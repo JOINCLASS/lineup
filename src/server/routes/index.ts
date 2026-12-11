@@ -6,7 +6,7 @@ import type { Agents } from '../agents';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { listTree, PathError, readFile, writeFile } from '../files';
+import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 
 export class HttpError extends Error {
@@ -101,11 +101,12 @@ export function defineRoutes(): Route[] {
   );
   get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
     path: str(query.path, 'path'),
-    content: await readFile((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
+    ...(await readFileVersioned((await svc.workspaces.get(params.id)).path, str(query.path, 'path'))),
   }));
-  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容' }, async ({ svc, params, body }) => {
-    await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''));
-    return { ok: true };
+  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容', baseVersion: 'body: 読んだときの版（違えば 409 で保存しない。省略時は検査しない）' }, async ({ svc, params, body }) => {
+    const baseVersion = typeof body.baseVersion === 'string' ? body.baseVersion : undefined;
+    const version = await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''), baseVersion);
+    return { ok: true, version };
   });
   get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),

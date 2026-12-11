@@ -68,8 +68,9 @@ describe('エラー分類', () => {
     const { app, wsId } = await start();
     const f = await app.inject('/api/workspaces/' + wsId + '/file?path=a.txt');
     expect(f.statusCode).toBe(200);
-    expect(f.json()).toEqual({ path: 'a.txt', content: 'a\n' });
+    // 既存フィールドは維持し、version だけが追加される（T2）
+    expect(f.json()).toMatchObject({ path: 'a.txt', content: 'a\n' });
     const p = await app.inject({ method: 'PUT', url: '/api/workspaces/' + wsId + '/file', payload: { path: 'a.txt', content: 'b' } });
-    expect(p.json()).toEqual({ ok: true });
+    expect(p.json()).toMatchObject({ ok: true });
   });
 });
