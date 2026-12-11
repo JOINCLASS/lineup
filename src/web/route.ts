@@ -7,6 +7,7 @@ export type Route =
   | { page: 'runNew' }
   | { page: 'runs' }
   | { page: 'run'; id: string }
+  | { page: 'runCompare'; id: string; left?: string; right?: string }
   | { page: 'compare'; left?: string; right?: string };
 
 export function parseRoute(pathname: string, search: string): Route {
@@ -23,6 +24,14 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };
   if (parts[0] === 'runs') {
     if (parts.length === 1) return { page: 'runs' };
+    if (parts.length === 3 && parts[2] === 'compare' && parts[1] !== 'new') {
+      const r: Route = { page: 'runCompare', id: decodeURIComponent(parts[1]) };
+      const left = q.get('left');
+      const right = q.get('right');
+      if (left) r.left = left;
+      if (right) r.right = right;
+      return r;
+    }
     if (parts.length === 2) return parts[1] === 'new' ? { page: 'runNew' } : { page: 'run', id: decodeURIComponent(parts[1]) };
   }
   if (parts[0] === 'compare'&& parts.length === 1) {

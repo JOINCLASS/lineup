@@ -5,6 +5,8 @@ import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { ComparePage } from './components/ComparePage';
 import { RunNew, RunList, RunDetail, type RunForm } from './components/Runs';
+import { RunCompare } from './components/RunCompare';
+import { loadSide, switchTarget, type SideDiff } from './compareState';
 import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -145,6 +147,41 @@ function RunDetailRoute({ id, refreshKey }: { id: string; refreshKey: number }) 
   return <RunDetail run={run} cleanup={cleanup} busy={busy} error={error} result={result} onCleanup={setCleanup} onAdopt={adopt} />;
 }
 
+function RunCompareRoute({ id, left, right }: { id: string; left?: string; right?: string }) {
+  const [run, setRun] = useState<RunGroup | null>(null);
+  const [l, setL] = useState<SideDiff | null>(null);
+  const [r, setR] = useState<SideDiff | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.run(id).then(setRun).catch((e: unknown) => setError(errorMessage(e)));
+  }, [id]);
+  useEffect(() => {
+    let live = true;
+    setL(null);
+    setR(null);
+    if (!run) return;
+    if (left) loadSide(api, run, left).then((d) => live && setL(d)).catch((e: unknown) => live && setError(errorMessage(e)));
+    if (right) loadSide(api, run, right).then((d) => live && setR(d)).catch((e: unknown) => live && setError(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, [run, left, right]);
+  if (!run) return <p className="empty">{error || '読み込み中…'}</p>;
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <RunCompare
+        run={run}
+        left={left}
+        right={right}
+        leftDiff={left ? l : undefined}
+        rightDiff={right ? r : undefined}
+        onChange={(side, v) => switchTarget(go, id, { left, right }, side, v)}
+      />
+    </>
+  );
+}
+
 function App() {
   const [route, setRoute] = useState(() => parseRoute(location.pathname, location.search));
   const [repo, setRepo] = useState<RepoInfo | null>(null);
@@ -244,6 +281,7 @@ function App() {
         {route.page === 'runNew' && <RunNewRoute kinds={kinds} workspaces={workspaces} repo={repo} />}
         {route.page === 'runs' && <RunListRoute />}
         {route.page === 'run' && <RunDetailRoute id={route.id} refreshKey={now} />}
+        {route.page === 'runCompare' && <RunCompareRoute id={route.id} left={route.left} right={route.right} />}
         {route.page === 'compare' && <CompareRoute workspaces={workspaces} left={route.left} right={route.right} />}
       </main>
     </div>

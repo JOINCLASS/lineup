@@ -97,3 +97,8 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .git-commit { display: flex; gap: 4px; }
 .git-commit input { flex: 1; }
 .git-merge, .git-remote { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.diff-text { font-family: monospace; font-size: 12px; overflow: auto; margin: 0; }
+.diff-text .add { background: #e6ffed; }
+.diff-text .del { background: #ffeef0; }
+.diff-text .meta { color: #6a737d; }
