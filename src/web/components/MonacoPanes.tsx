@@ -26,8 +26,22 @@ export function CodeEditor({ path, value, onChange, onSave }: CodeProps) {
   );
 }
 
-export function MonacoDiff({ original, modified, path }: { original: string; modified: string; path?: string }) {
+export function MonacoDiff({
+  original,
+  modified,
+  path,
+  editable,
+  onModifiedChange,
+}: {
+  original: string;
+  modified: string;
+  path?: string;
+  editable?: boolean;
+  onModifiedChange?: (v: string) => void;
+}) {
   const edRef = useRef<DiffEditorLike | null>(null);
+  const onChangeRef = useRef(onModifiedChange);
+  onChangeRef.current = onModifiedChange;
   // ラッパーの自動破棄はモデルを先に dispose して例外になるため、自前の順序で破棄する
   useEffect(
     () => () => {
@@ -42,6 +56,8 @@ export function MonacoDiff({ original, modified, path }: { original: string; mod
       keepCurrentModifiedModel
       onMount={(ed) => {
         edRef.current = ed as unknown as DiffEditorLike;
+        const mod = ed.getModifiedEditor();
+        mod.onDidChangeModelContent(() => onChangeRef.current?.(mod.getValue()));
       }}
       height="100%"
       theme="vs-dark"
@@ -49,7 +65,7 @@ export function MonacoDiff({ original, modified, path }: { original: string; mod
       modified={modified}
       originalModelPath={path && `head:${path}`}
       modifiedModelPath={path && `work:${path}`}
-      options={{ readOnly: true }}
+      options={{ readOnly: !editable, originalEditable: false }}
     />
   );
 }
