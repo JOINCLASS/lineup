@@ -195,9 +195,3 @@ async function withIgnored<T extends { path: string }>(root: string, entries: T[
   return entries.map((e) => ({ ...e, ignored: ignored.has(e.path) }));
 }
 
-export function statusOf(e: unknown): number {
-  if (e instanceof HttpError || e instanceof AgentError) return e.status;
-  if (e instanceof PathError) return 400;
-  if (e && typeof (e as { status?: unknown }).status === 'number') return (e as { status: number }).status;
-  return 500;
-}
