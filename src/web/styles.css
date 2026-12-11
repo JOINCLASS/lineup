@@ -84,6 +84,12 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .xterm-host { flex: 1; min-height: 0; padding: 4px; }
 .compare-page select { background: #2b2d30; color: inherit; border: 1px solid #393b40; padding: 4px; }
 .compare-select { display: flex; gap: 8px; align-items: center; }
+.cand-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; margin: 12px 0; }
+.cand-col { border: 1px solid #3a3d44; padding: 8px; border-radius: 4px; }
+.cand-col.adopted { border-color: #4caf50; }
+.adopted-badge { background: #4caf50; color: #fff; padding: 1px 6px; border-radius: 3px; font-size: 12px; }
+.verify-passed { color: #4caf50; } .verify-failed { color: #e57373; }
+.compare-files { list-style: none; padding: 0; } .compare-files li { cursor: pointer; padding: 1px 6px; } .compare-files li.selected { background: #32343a; }
 .compare-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .compare-col ul { list-style: none; padding: 0; margin: 0; }
 .compare-col li { cursor: pointer; padding: 1px 6px; }

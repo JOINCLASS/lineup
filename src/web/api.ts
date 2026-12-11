@@ -1,4 +1,4 @@
-import type { AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
+import type { RunCompareData, RunFileDiff, AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
@@ -65,6 +65,11 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<{ run: RunGroup; failures: { kind: string; branch: string; reason: string }[] }>('/api/runs', { method: 'POST', body: JSON.stringify(input) }),
     adoptRun: (id: string, workspaceId: string, cleanup: boolean) =>
       call<AdoptResult>(`/api/runs/${encodeURIComponent(id)}/adopt`, { method: 'POST', body: JSON.stringify({ workspaceId, cleanup }) }),
+    runCompare: (id: string) => call<RunCompareData>(`/api/runs/${encodeURIComponent(id)}/compare`),
+    runFileDiff: (id: string, file: string, a: string, b: string) =>
+      call<RunFileDiff>(`/api/runs/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
+    verifyRun: (id: string, command?: string) =>
+      call<{ state: string; command: string | null }>(`/api/runs/${encodeURIComponent(id)}/verify`, { method: 'POST', body: JSON.stringify(command ? { command } : {}) }),
     createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
   };
 }

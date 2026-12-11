@@ -5,8 +5,9 @@ import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { ComparePage } from './components/ComparePage';
 import { RunNew, RunList, RunDetail, type RunForm } from './components/Runs';
-import { RunCompare } from './components/RunCompare';
-import { loadSide, switchTarget, type SideDiff } from './compareState';
+import { CompareBoard } from './components/CompareBoard';
+import { switchTarget } from './compareState';
+import { runVerifyAndReload } from './compareBoardState';
 import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
@@ -18,7 +19,7 @@ import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
-import type { AdoptResult, RunGroup, CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
+import type { RunCompareData, RunFileDiff, AdoptResult, RunGroup, CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = initToken(location, sessionStorage, history);
 const api = createApi(undefined, token);
@@ -148,37 +149,61 @@ function RunDetailRoute({ id, refreshKey }: { id: string; refreshKey: number }) 
 }
 
 function RunCompareRoute({ id, left, right }: { id: string; left?: string; right?: string }) {
-  const [run, setRun] = useState<RunGroup | null>(null);
-  const [l, setL] = useState<SideDiff | null>(null);
-  const [r, setR] = useState<SideDiff | null>(null);
+  const [data, setData] = useState<RunCompareData | null>(null);
+  const [files, setFiles] = useState<string[]>([]);
+  const [file, setFile] = useState<string | undefined>();
+  const [diff, setDiff] = useState<RunFileDiff | null>(null);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
+  const fail = (e: unknown) => setError(errorMessage(e));
   useEffect(() => {
-    api.run(id).then(setRun).catch((e: unknown) => setError(errorMessage(e)));
+    api.runCompare(id).then(setData).catch(fail);
   }, [id]);
   useEffect(() => {
     let live = true;
-    setL(null);
-    setR(null);
-    if (!run) return;
-    if (left) loadSide(api, run, left).then((d) => live && setL(d)).catch((e: unknown) => live && setError(errorMessage(e)));
-    if (right) loadSide(api, run, right).then((d) => live && setR(d)).catch((e: unknown) => live && setError(errorMessage(e)));
+    setFiles([]);
+    setFile(undefined);
+    setDiff(null);
+    if (left && right) {
+      api.compare(left, right)
+        .then((r) => live && setFiles([...new Set([...r.left, ...r.right].map((c) => c.path))].sort()))
+        .catch((e: unknown) => live && fail(e));
+    }
     return () => {
       live = false;
     };
-  }, [run, left, right]);
-  if (!run) return <p className="empty">{error || '読み込み中…'}</p>;
+  }, [left, right]);
+  useEffect(() => {
+    let live = true;
+    setDiff(null);
+    if (left && right && file) api.runFileDiff(id, file, left, right).then((d) => live && setDiff(d)).catch((e: unknown) => live && fail(e));
+    return () => {
+      live = false;
+    };
+  }, [id, left, right, file]);
+  if (!data) return <p className="empty">{error || '読み込み中…'}</p>;
   return (
-    <>
-      {error && <p className="error">{error}</p>}
-      <RunCompare
-        run={run}
-        left={left}
-        right={right}
-        leftDiff={left ? l : undefined}
-        rightDiff={right ? r : undefined}
-        onChange={(side, v) => switchTarget(go, id, { left, right }, side, v)}
-      />
-    </>
+    <CompareBoard
+      data={data}
+      a={left}
+      b={right}
+      files={files}
+      file={file}
+      diff={diff}
+      verifying={verifying}
+      error={error}
+      onPick={(side, v) => switchTarget(go, id, { left, right }, side === 'a' ? 'left' : 'right', v)}
+      onFile={setFile}
+      onVerify={(command) => {
+        setVerifying(true);
+        setError('');
+        runVerifyAndReload(api, id, command || undefined).then(setData).catch(fail).finally(() => setVerifying(false));
+      }}
+      onAdopt={(wid) => {
+        setError('');
+        api.adoptRun(id, wid, false).then(() => api.runCompare(id)).then(setData).catch(fail);
+      }}
+    />
   );
 }
 

@@ -94,6 +94,39 @@ export interface RunGroup {
   items: RunItemStatus[];
   adopted?: { workspaceId: string; at: number };
 }
+export type VerifyView =
+  | { state: 'not-run' }
+  | { state: 'running' }
+  | { state: 'passed' | 'failed'; exitCode: number | null; tail: string; durationMs: number; timedOut: boolean };
+export interface CompareCandidate {
+  id: string;
+  kind: string;
+  branch: string;
+  state: string;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+  verify: VerifyView;
+}
+export interface RunCompareData {
+  runId: string;
+  baseBranch: string;
+  adopted: { workspaceId: string; at: number } | null;
+  verifyCommand: string | null;
+  candidates: CompareCandidate[];
+}
+export interface DiffSideData {
+  exists: boolean;
+  content: string;
+  omitted?: boolean;
+  size?: number;
+  reason?: string;
+}
+export interface RunFileDiff {
+  file: string;
+  a: DiffSideData;
+  b: DiffSideData;
+}
 export interface AdoptResult {
   mode: 'ff' | 'merge';
   committed: boolean;
