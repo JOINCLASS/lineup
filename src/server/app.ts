@@ -6,7 +6,8 @@ import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
 import { PtyGroup } from './pty';
-import { defineRoutes, statusOf, type Ctx, type Services } from './routes';
+import { classifyError } from './errors';
+import { defineRoutes, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
 
 export interface AppOptions {
@@ -67,9 +68,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err: Error, _req, reply) => {
-    const status = statusOf(err);
+    const { status, body } = classifyError(err);
     if (status === 500) console.error('AI Workbench: 内部エラー', err);
-    reply.code(status).send({ error: status === 500 ? '内部エラー' : err.message });
+    reply.code(status).send(body);
   });
 
   for (const route of defineRoutes()) {
