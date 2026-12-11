@@ -303,13 +303,24 @@ export function defineRoutes(): Route[] {
   get(
     '/api/agents/:aid/wait',
     'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
-    { aid: 'path: エージェント ID', until: 'query: idle | exited', timeout: 'query: 秒（既定 30、最大 600）' },
+    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）' },
     async ({ svc, params, query }) => {
       if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
-      if (query.until !== 'idle' && query.until !== 'exited') throw new HttpError('until は idle か exited');
+      if (query.until !== 'idle' && query.until !== 'exited' && query.until !== 'pattern') throw new HttpError('until は idle か exited か pattern');
+      let re: RegExp | undefined;
+      if (query.until === 'pattern') {
+        if (!query.re) throw new HttpError('until=pattern には re が必要');
+        try {
+          re = new RegExp(query.re);
+        } catch {
+          throw new HttpError('re が不正な正規表現');
+        }
+      }
       const sec = query.timeout === undefined ? 30 : Number(query.timeout);
       if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
-      const { timedOut, session } = await svc.agents.wait(params.aid, query.until, Math.min(sec, 600) * 1000);
+      const ms = Math.min(sec, 600) * 1000;
+      const { timedOut, session } =
+        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms) : await svc.agents.wait(params.aid, query.until, ms);
       return { timedOut, status: session.status, exitCode: session.exitCode, session };
     },
   );

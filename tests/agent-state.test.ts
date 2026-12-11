@@ -23,7 +23,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
-function makeRepo(agents: unknown[]): string {
+function makeRepo(agents: unknown[], idleSeconds = 60): string {
   const repo = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-as-'))), 'repo');
   mkdirSync(repo);
   const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' });
@@ -31,7 +31,7 @@ function makeRepo(agents: unknown[]): string {
   git('config', 'user.email', 't@example.com');
   git('config', 'user.name', 't');
   writeFileSync(join(repo, 'README.md'), 'hello\n');
-  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ idleSeconds: 60, agents }));
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ idleSeconds, agents }));
   git('add', '.');
   git('commit', '-m', 'init');
   return repo;
@@ -39,8 +39,8 @@ function makeRepo(agents: unknown[]): string {
 
 const sh = (id: string, script: string, idlePattern?: string) => ({ id, label: id, command: 'sh', args: ['-c', script], idlePattern });
 
-async function start(agents: unknown[]) {
-  const repo = makeRepo(agents);
+async function start(agents: unknown[], idleSeconds = 60) {
+  const repo = makeRepo(agents, idleSeconds);
   const app = withDefaults(await buildApp({ repo }));
   cleanups.push(() => app.close());
   const ws = (await app.inject({ method: 'GET', url: '/api/workspaces' })).json()[0];
@@ -62,6 +62,43 @@ describe('idlePattern / wait / plain / logs', () => {
     const r = await wait(app, id, 'until=idle&timeout=10');
     expect(r.statusCode).toBe(200);
     expect(r.json()).toMatchObject({ timedOut: false, status: 'idle' });
+  });
+
+  ptyTest('idlePattern 付きはパターン不一致なら無出力が続いても idle にならない', async () => {
+    const { app, run } = await start([sh('nomatch', 'echo working; sleep 30', 'NEVER_MATCHES$')], 0.2);
+    const id = await run('nomatch');
+    const r = await wait(app, id, 'until=idle&timeout=1');
+    expect(r.json()).toMatchObject({ timedOut: true, status: 'running' });
+  });
+
+  ptyTest('idlePattern 無しは従来の無出力秒数で idle になる', async () => {
+    const { app, run } = await start([sh('plain', 'echo hi; sleep 30')], 0.3);
+    const id = await run('plain');
+    const r = await wait(app, id, 'until=idle&timeout=10');
+    expect(r.json()).toMatchObject({ timedOut: false, status: 'idle' });
+  });
+
+  ptyTest('wait until=pattern&re= は一致する出力で返る', async () => {
+    const { app, run } = await start([sh('pat', 'echo start; sleep 0.3; echo DONE-42; sleep 30')]);
+    const id = await run('pat');
+    const r = await wait(app, id, `until=pattern&re=${encodeURIComponent('DONE-\\d+')}&timeout=10`);
+    expect(r.statusCode).toBe(200);
+    expect(r.json().timedOut).toBe(false);
+  });
+
+  ptyTest('wait until=pattern は不一致なら timedOut', async () => {
+    const { app, run } = await start([sh('pat2', 'echo start; sleep 30')]);
+    const id = await run('pat2');
+    const r = await wait(app, id, 'until=pattern&re=ZZZ&timeout=1');
+    expect(r.json().timedOut).toBe(true);
+  });
+
+  ptyTest('wait until=pattern: 不正な正規表現・re 欠落は 400、既存の until は従来どおり', async () => {
+    const { app, run } = await start([sh('pat3', 'sleep 30')]);
+    const id = await run('pat3');
+    expect((await wait(app, id, `until=pattern&re=${encodeURIComponent('([')}`)).statusCode).toBe(400);
+    expect((await wait(app, id, 'until=pattern')).statusCode).toBe(400);
+    expect((await wait(app, id, 'until=idle&timeout=0')).statusCode).toBe(200);
   });
 
   ptyTest('不正な正規表現でも落ちず秒数判定になる', async () => {
