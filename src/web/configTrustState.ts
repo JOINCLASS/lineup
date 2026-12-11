@@ -13,6 +13,11 @@ export function approveTrust(api: Api, s: TrustStatus): Promise<TrustStatus> {
   return api.approveConfigTrust(s.hash as string);
 }
 
+/** トークンを保存するかを設定 API に送り、サーバーが反映した値を返す（トークン自体は扱わない） */
+export async function setTokenPersist(api: Api, persistToken: boolean): Promise<boolean> {
+  return (await api.setSettings({ persistToken })).persistToken;
+}
+
 /** 拒否は API を呼ばず閉じるだけ（未承認のまま既定の種別のみ使える） */
 export function rejectTrust(close: () => void): void {
   close();

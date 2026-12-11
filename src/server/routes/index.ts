@@ -11,11 +11,15 @@ import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
+import { compareRun, diffRun } from '../runCompare';
+import { runVerify } from '../verify';
 import { readBaseBranch } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
-import type { Runs } from '../runs';
+import type { AgentSpec, Runs } from '../runs';
 import type { ConfigTrust } from '../configTrust';
+import { persistEnabled, setPersistEnabled } from '../tokenStore';
+import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
   constructor(
@@ -42,6 +46,8 @@ export interface Services {
   warnings: string[];
   /** リポジトリ設定の承認（未指定なら承認検査なし） */
   trust?: ConfigTrust;
+  /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
+  settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
 }
@@ -59,6 +65,8 @@ export interface HttpRoute {
   description: string;
   /** 引数名 → 説明（パス・クエリ・ボディをまとめて記す） */
   params: Record<string, string>;
+  /** 入力検証の定義（query・body）。検証と GET /api の JSON Schema は、ここから作る */
+  input?: { query?: Def; body?: Def };
   handler: (ctx: Ctx) => Promise<unknown> | unknown;
 }
 
@@ -104,7 +112,13 @@ export function defineRoutes(): Route[] {
   const put = send('PUT');
   const del = send('DELETE');
 
-  get('/api', 'API の一覧（パス・メソッド・引数・説明）を返す', {}, () => ({ routes: routes.map(({ handler: _h, ...r }) => r) }));
+  get('/api', 'API の一覧（パス・メソッド・引数・説明・引数の JSON Schema）を返す', {}, () => ({
+    routes: routes.map((r) => {
+      if (r.method === 'WS') return { method: r.method, path: r.path, description: r.description, params: r.params, schema: { path: pathSchema(r.path) } };
+      const { handler: _h, input, ...rest } = r;
+      return { ...rest, schema: schemaOf(r.path, input) };
+    }),
+  }));
   get('/api/repo', '開いているリポジトリの名前・パス・現在のブランチ・設定の警告', {}, async ({ svc }) => {
     const all = await svc.workspaces.list();
     // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
@@ -250,7 +264,8 @@ export function defineRoutes(): Route[] {
       instruction: 'body: 指示文',
       baseBranch: 'body: 元ブランチ（既定は設定の baseBranch）',
       shortName: 'body: 短い名前（任意。英数字とハイフン、最大20文字）',
-      kindIds: 'body: エージェント種別 ID の配列',
+      kindIds: 'body: エージェント種別 ID の配列（各 1 本。agents があればそちらを優先）',
+      agents: 'body: 種別ごとの本数 [{ kind, count }]（count は 1 以上の整数、合計 6 まで）',
     },
     async ({ svc, body }) => {
       svc.refreshKinds();
@@ -259,9 +274,19 @@ export function defineRoutes(): Route[] {
         baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
         shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
         kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
+        agents: body.agents as AgentSpec[] | undefined,
       });
       await svc.events.sync();
-      return out;
+      if (out.run.items.length === 0) {
+        const reasons = out.failures.map((f) => `${f.kind}: ${f.reason}`).join(' / ');
+        throw new HttpError(`全候補の起動に失敗した（${reasons}）`, 400, { failures: out.failures });
+      }
+      const statuses = new Map((await svc.runs.status(out.run.id)).items.map((i) => [i.workspaceId, i.state]));
+      return {
+        ...out,
+        runId: out.run.id,
+        candidates: out.run.items.map((i) => ({ id: i.workspaceId, kind: i.kind, branch: i.branch, status: statuses.get(i.workspaceId) ?? 'none' })),
+      };
     },
   );
   get('/api/runs', 'run group の一覧', {}, ({ svc }) => svc.runs.list());
@@ -282,6 +307,39 @@ export function defineRoutes(): Route[] {
       return res;
     },
   );
+  get(
+    '/api/runs/:id/compare',
+    '比較: 候補ごとの変更ファイル数・追加/削除行数・検証結果（未実行/成功/失敗）と採用印',
+    { id: 'path: run group ID' },
+    ({ svc, params }) => compareRun(svc.runs, params.id),
+  );
+  get(
+    '/api/runs/:id/diff',
+    '比較: 2 候補の同一ファイルの内容（片側のみ可。.git・作業場外は拒否。大きなファイルは省略を明示）',
+    { id: 'path: run group ID', file: 'query: 作業場内の相対パス', a: 'query: 候補（作業場）ID', b: 'query: 候補（作業場）ID' },
+    ({ svc, params, query }) => diffRun(svc.runs, svc.workspaces, params.id, str(query.file, 'file'), str(query.a, 'a'), str(query.b, 'b')),
+  );
+  post(
+    '/api/runs/:id/verify',
+    '検証コマンドを各候補の作業場で実行し、結果（終了コード・出力末尾・所要時間）を保存する。command 省略時は保存済みを使い、無ければ未実行',
+    { id: 'path: run group ID', command: 'body: 検証コマンド（任意。例: npm test）' },
+    async ({ svc, params, body }) => {
+      const run = await svc.runs.get(params.id);
+      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || '';
+      if (!command) return { state: 'not-run', command: null, results: {} };
+      const entries = await Promise.all(
+        run.items.map(async (i) => {
+          const ws = await svc.workspaces.get(i.workspaceId).catch(() => null);
+          if (!ws) return null;
+          return [i.workspaceId, await runVerify(ws.path, command)] as const;
+        }),
+      );
+      const results = Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => e !== null));
+      // 新しいコマンドなら前の結果は捨てる（saveVerify が同一コマンドのときだけ併合する）
+      await svc.runs.saveVerify(params.id, command, results);
+      return { state: 'done', command, results };
+    },
+  );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
     svc.refreshKinds();
     return svc.kinds;
@@ -294,6 +352,14 @@ export function defineRoutes(): Route[] {
     if (typeof body.hash !== 'string' || !svc.trust.approve(body.hash)) throw new HttpError('設定が変わったか承認不要。再読み込みして内容を確認する', 409);
     svc.refreshKinds();
     return svc.trust.status();
+  });
+  get('/api/settings', 'アプリ設定（トークンを保存するか。トークン自体は返さない）', {}, ({ svc }) => ({
+    persistToken: svc.settingsDir ? persistEnabled(svc.settingsDir) : true,
+  }));
+  put('/api/settings', 'アプリ設定を更新する（persistToken=false で保存済みトークンを削除）', { persistToken: 'body: トークンを保存するか' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    setPersistEnabled(svc.settingsDir, body.persistToken as boolean);
+    return { persistToken: persistEnabled(svc.settingsDir) };
   });
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
@@ -386,7 +452,52 @@ export function defineRoutes(): Route[] {
       socket.on('close', off);
     },
   });
+  applyInputs(routes);
   return routes;
+}
+
+// ルートごとの入力検証の定義（唯一の定義）。実行時の検証と GET /api の Schema は、これから作る
+const files = d.array(d.text(), true);
+const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
+  'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
+  'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
+  'PUT /api/workspaces/:id/file': { body: d.object({ path: d.string(), content: d.optional(d.text()), baseVersion: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
+  'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
+  'GET /api/runs/:id/diff': { query: d.object({ file: d.string(), a: d.string(), b: d.string() }) },
+  'POST /api/runs/:id/verify': { body: d.object({ command: d.optional(d.text()) }) },
+  'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
+  'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
+  'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
+  'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
+  'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
+};
+
+function applyInputs(routes: Route[]) {
+  for (const r of routes) {
+    if (r.method === 'WS') continue;
+    const input = INPUTS[`${r.method} ${r.path}`];
+    if (!input) continue;
+    r.input = input;
+    const inner = r.handler;
+    r.handler = (ctx) => {
+      const reason = (input.query && validate(input.query, ctx.query, 'query')) || (input.body && validate(input.body, ctx.body, 'body'));
+      if (reason) throw new HttpError(reason);
+      return inner(ctx);
+    };
+  }
+}
+
+function pathSchema(path: string): JsonSchema {
+  return toJsonSchema(d.object(Object.fromEntries([...path.matchAll(/:(\w+)/g)].map((m) => [m[1], d.string()]))));
+}
+
+function schemaOf(path: string, input: HttpRoute['input']) {
+  const empty = { type: 'object', properties: {} };
+  return { path: pathSchema(path), query: input?.query ? toJsonSchema(input.query) : empty, body: input?.body ? toJsonSchema(input.body) : empty };
 }
 
 // .gitignore 対象に ignored: true を付ける（check-ignore は該当なしで終了コード 1 になるので無視する）

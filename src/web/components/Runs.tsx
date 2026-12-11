@@ -1,15 +1,16 @@
 import { elapsed } from '../format';
-import { stateLabel, summarize, canStartRun } from '../runsState';
+import { stateLabel, summarize, canStartRun, validateCounts, type Counts } from '../runsState';
 import type { AdoptResult, AgentKind, RunGroup } from '../types';
 
 export interface RunForm {
   instruction: string;
   baseBranch: string;
   shortName: string;
-  selected: string[];
+  counts: Counts;
+  verifyCommand: string;
 }
 
-export function RunNew({ kinds, branches, instruction, baseBranch, shortName, selected, busy, error, onChange, onStart }: RunForm & {
+export function RunNew({ kinds, branches, instruction, baseBranch, shortName, counts, verifyCommand, busy, error, onChange, onStart }: RunForm & {
   kinds: AgentKind[];
   branches: string[];
   busy: boolean;
@@ -17,7 +18,7 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, se
   onChange: (patch: Partial<RunForm>) => void;
   onStart: () => void;
 }) {
-  const toggle = (id: string) => onChange({ selected: selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id] });
+  const countError = validateCounts(counts);
   return (
     <div className="run-new">
       <h2>並列で試す</h2>
@@ -32,20 +33,36 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, se
         </select>
       </label>
       <label>
-        短い名前（任意）
+        ブランチ接頭辞（任意）
         <input value={shortName} maxLength={20} onChange={(e) => onChange({ shortName: e.target.value })} />
       </label>
+      <label>
+        検証コマンド（任意）
+        <input value={verifyCommand} placeholder="npm test" onChange={(e) => onChange({ verifyCommand: e.target.value })} />
+      </label>
       <fieldset>
-        <legend>エージェント種別</legend>
+        <legend>エージェント種別と本数</legend>
         {kinds.map((k) => (
           <label key={k.id}>
-            <input type="checkbox" checked={selected.includes(k.id)} disabled={!k.installed} onChange={() => toggle(k.id)} /> {k.label}
-            {!k.installed && '（未導入）'}
+            {k.label}
+            {!k.installed && '（未導入）'}{' '}
+            <input
+              type="number"
+              aria-label={`${k.label} 本数`}
+              min={0}
+              max={6}
+              value={counts[k.id] ?? 0}
+              disabled={!k.installed}
+              onChange={(e) => onChange({ counts: { ...counts, [k.id]: Math.trunc(Number(e.target.value)) || 0 } })}
+            />
+            本
           </label>
         ))}
+        <small>本数（合計 6 まで）</small>
       </fieldset>
+      {countError && <p className="error">{countError}</p>}
       {error && <p className="error">{error}</p>}
-      <button disabled={busy || !canStartRun(instruction, selected)} onClick={onStart}>開始</button>
+      <button disabled={busy || !canStartRun(instruction, counts)} onClick={onStart}>開始</button>
     </div>
   );
 }

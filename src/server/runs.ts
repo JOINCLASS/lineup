@@ -7,6 +7,7 @@ import type { Agents, AgentSession } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
 import { diff } from './gitOps';
+import type { VerifyResult } from './verify';
 import { changes, WorkspaceError, type Workspaces } from './workspaces';
 
 export interface RunItem {
@@ -24,6 +25,8 @@ export interface RunGroup {
   items: RunItem[];
   /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
   adopted?: { workspaceId: string; at: number };
+  /** 検証コマンドと作業場ごとの結果（無ければ未実行） */
+  verify?: { command: string; results: Record<string, VerifyResult> };
 }
 export interface RunFailure {
   kind: string;
@@ -36,6 +39,8 @@ export interface RunItemStatus extends RunItem {
   elapsedMs: number;
   changedFiles: number;
   diffLines: number;
+  additions: number;
+  deletions: number;
 }
 export interface RunStatus extends RunGroup {
   items: RunItemStatus[];
@@ -46,6 +51,30 @@ const slug = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-'
 /** 指示文から英数字とハイフンのみ・最大 20 文字の短い名前を作る */
 export function shortNameFrom(instruction: string): string {
   return slug(instruction).slice(0, 20).replace(/-$/, '') || 'run';
+}
+
+export interface AgentSpec {
+  kind: string;
+  count: number;
+}
+/** 合計本数の上限 */
+export const MAX_CANDIDATES = 6;
+
+/** agents（種別×本数）または旧形式 kindIds を検証して種別×本数の並びにする。不正は 400 */
+function normalizeAgents(input: { kindIds?: string[]; agents?: AgentSpec[] }): AgentSpec[] {
+  if (input.agents !== undefined) {
+    if (!Array.isArray(input.agents) || input.agents.length === 0) throw new WorkspaceError('agents は 1 件以上の配列が必要');
+    let total = 0;
+    for (const a of input.agents) {
+      if (!a || typeof a.kind !== 'string' || a.kind === '') throw new WorkspaceError('agents[].kind が必要');
+      if (!Number.isInteger(a.count) || a.count < 1) throw new WorkspaceError(`本数は 1 以上の整数が必要: ${a.kind}`);
+      total += a.count;
+    }
+    if (total > MAX_CANDIDATES) throw new WorkspaceError(`合計本数は ${MAX_CANDIDATES} 以下にしてください（指定: ${total}）`);
+    return input.agents.map((a) => ({ kind: a.kind, count: a.count }));
+  }
+  if (!Array.isArray(input.kindIds) || input.kindIds.length === 0) throw new WorkspaceError('エージェント種別を選んでください');
+  return [...new Set(input.kindIds)].map((kind) => ({ kind, count: 1 }));
 }
 
 export class Runs {
@@ -107,27 +136,63 @@ export class Runs {
     });
   }
 
+  /** 採用印を付ける。既にあれば置き換える（1 実行 1 候補）。候補でなければ 400 */
+  async setAdopted(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (!r.items.some((i) => i.workspaceId === workspaceId)) throw new WorkspaceError('この run group の作業場ではない', 400);
+      r.adopted = { workspaceId, at: Date.now() };
+      return all;
+    });
+  }
+
+  /** 検証コマンドと結果を保存する（作業場ごとに上書き。他の作業場の結果は残す） */
+  async saveVerify(id: string, command: string, results: Record<string, VerifyResult>): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      r.verify = { command, results: r.verify?.command === command ? { ...r.verify.results, ...results } : results };
+      return all;
+    });
+  }
+
+  /** 既存ブランチ・同一リクエスト内の重複を避けて -2, -3 … の連番を付ける（既存ブランチには触れない） */
+  private async uniqueBranch(base: string, used: Set<string>): Promise<string> {
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? base : `${base}-${n}`;
+      if (used.has(name)) continue;
+      const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]).then(() => true, () => false);
+      if (exists) continue;
+      used.add(name);
+      return name;
+    }
+  }
+
   async create(input: {
     instruction: string;
     baseBranch: string;
     shortName?: string;
-    kindIds: string[];
+    /** 旧形式（種別のみ。各 1 本） */
+    kindIds?: string[];
+    /** 種別ごとの本数。指定があれば kindIds より優先する */
+    agents?: AgentSpec[];
   }): Promise<{ run: RunGroup; failures: RunFailure[] }> {
     const instruction = (input.instruction ?? '').trim();
     if (!instruction) throw new WorkspaceError('指示文が空です');
-    if (!Array.isArray(input.kindIds) || input.kindIds.length === 0) throw new WorkspaceError('エージェント種別を選んでください');
+    const specs = normalizeAgents(input);
     const shortName = slug(input.shortName?.trim() ?? '').slice(0, 20) || shortNameFrom(instruction);
     const run: RunGroup = { id: randomUUID().slice(0, 8), instruction, baseBranch: input.baseBranch, shortName, createdAt: Date.now(), items: [] };
     const failures: RunFailure[] = [];
 
-    for (const kindId of [...new Set(input.kindIds)]) {
-      const branch = `try/${shortName}-${slug(kindId) || 'agent'}`;
+    const usedBranches = new Set<string>();
+    const candidates = specs.flatMap((sp) => Array.from({ length: sp.count }, () => sp.kind));
+    for (const kindId of candidates) {
+      const branch = await this.uniqueBranch(`try/${shortName}-${slug(kindId) || 'agent'}`, usedBranches);
       try {
         const kind = this.kinds.find((k) => k.id === kindId);
         if (!kind) throw new WorkspaceError(`不明なエージェント種別: ${kindId}`);
         if (!kind.installed) throw new WorkspaceError(`未導入: ${kind.command}`);
-        const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
-        if (exists) throw new WorkspaceError(`同名のブランチが既にある: ${branch}`);
         const ws = await this.workspaces.create(branch, input.baseBranch);
         try {
           const session = this.agents.start(kind, ws.id, ws.path, instruction, branch);
@@ -152,13 +217,14 @@ export class Runs {
     const items = await Promise.all(
       run.items.map(async (it): Promise<RunItemStatus> => {
         const ws = wss.find((w) => w.id === it.workspaceId);
-        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0 };
+        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
         const changedFiles = await changes(ws.path).then((c) => c.length, () => 0);
         const text = await diff(ws.path, { base: run.baseBranch }).then((d) => d.text, () => '');
-        const diffLines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
-        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines };
+        const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
+        const additions = lines.filter((l) => l[0] === '+').length;
+        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };
       }),
     );
     return { ...run, items };

@@ -116,4 +116,23 @@ describe('adopt', () => {
     await expect(adopt(deps(), run.id, { workspaceId: b.id })).rejects.toMatchObject({ status: 409 });
     expect((await runs.get(run.id)).adopted?.workspaceId).toBe(a.id);
   });
+
+  ptyTest('採用印が保存され、再採用で置き換わる。印の無い既存データも読める', async () => {
+    const { run, a, b } = await setup();
+    expect((await runs.get(run.id)).adopted).toBeUndefined();
+    await runs.setAdopted(run.id, a.id);
+    expect((await runs.get(run.id)).adopted?.workspaceId).toBe(a.id);
+    await runs.setAdopted(run.id, b.id);
+    const again = new Runs(repo, wss, agents, kinds);
+    expect((await again.get(run.id)).adopted?.workspaceId).toBe(b.id);
+    await expect(runs.setAdopted(run.id, 'nope')).rejects.toMatchObject({ status: 400 });
+  });
+
+  ptyTest('検証結果が run メタデータに保存される', async () => {
+    const { run, a } = await setup();
+    const res = { state: 'passed' as const, exitCode: 0, tail: 'ok', durationMs: 5, timedOut: false };
+    await runs.saveVerify(run.id, 'npm test', { [a.id]: res });
+    const got = await new Runs(repo, wss, agents, kinds).get(run.id);
+    expect(got.verify).toEqual({ command: 'npm test', results: { [a.id]: res } });
+  });
 });
