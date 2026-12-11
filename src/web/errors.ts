@@ -40,7 +40,17 @@ export function errorMessage(e: unknown): string {
 
 const BENIGN = /^ResizeObserver loop (limit exceeded|completed with undelivered notifications)/;
 
-type Listener = (ev: Event) => void;
+/**
+ * 例外の発生元（スタック最上位のフレーム）が monaco の場合だけ Monaco の内部例外とみなす。
+ * メッセージ（ファイル名など）や、下位のフレームに monaco が混ざるだけの例外、API エラーは対象外
+ */
+function isMonacoInternal(error: unknown): boolean {
+  if (!(error instanceof Error) || error instanceof ApiError || !error.stack) return false;
+  const top = error.stack.split('\n').find((l) => /^\s*at\s/.test(l) || /@.+:\d+:\d+/.test(l));
+  return !!top && /monaco/i.test(top);
+}
+
+type Listener =(ev: Event) => void;
 interface Target {
   addEventListener(type: string, fn: Listener): void;
   removeEventListener(type: string, fn: Listener): void;
@@ -50,12 +60,21 @@ interface Target {
 export function installGlobalErrorHandlers(target: Target, onError: (message: string) => void): () => void {
   const onRejection: Listener = (ev) => {
     ev.preventDefault();
-    onError(errorMessage((ev as Event & { reason?: unknown }).reason));
+    const reason = (ev as Event & { reason?: unknown }).reason;
+    if (isMonacoInternal(reason)) {
+      console.error(reason);
+      return;
+    }
+    onError(errorMessage(reason));
   };
   const onWindowError: Listener = (ev) => {
     const e = ev as Event & { message?: string; error?: unknown };
     // Monaco・xterm が出す無害な通知は表示しない
     if (e.message && BENIGN.test(e.message)) return;
+    if (isMonacoInternal(e.error)) {
+      console.error(e.error ?? e.message);
+      return;
+    }
     onError(e.message || errorMessage(e.error));
   };
   target.addEventListener('unhandledrejection', onRejection);
