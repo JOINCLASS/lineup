@@ -1,7 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { editTab, isSaveKey, loadTab, openTab, saveTab, type Tab } from '../editorState';
-import type { Change, DiffResult, TreeEntry, Workspace } from '../types';
+import type { AgentKind, AgentSession, Change, DiffResult, TreeEntry, Workspace } from '../types';
+import { AgentTabs } from './AgentTabs';
+import { LaunchDialog } from './LaunchDialog';
+import { XTerm } from './XTerm';
 import { ChangesList } from './ChangesList';
 import { DiffPanel } from './DiffPanel';
 import { EditorTabs } from './EditorTabs';
@@ -12,7 +15,14 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted }: { api: Api; workspace: Workspace; onDeleted: () => void }) {
+export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, initialAgent }: {
+  api: Api;
+  workspace: Workspace;
+  onDeleted: () => void;
+  kinds?: AgentKind[];
+  token?: string;
+  initialAgent?: string;
+}) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
@@ -22,6 +32,9 @@ export function WorkspaceView({ api, workspace, onDeleted }: { api: Api; workspa
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [error, setError] = useState('');
+  const [agents, setAgents] = useState<AgentSession[]>([]);
+  const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
+  const [launching, setLaunching] = useState(false);
 
   const fail = (e: unknown) => setError((e as Error).message);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
@@ -37,6 +50,28 @@ export function WorkspaceView({ api, workspace, onDeleted }: { api: Api; workspa
     loadDir('');
     loadChanges();
   }, [id, loadDir, loadChanges]);
+
+  const loadAgents = useCallback(
+    () => api.agents().then((l) => setAgents(l.filter((a) => a.workspaceId === id))).catch(() => {}),
+    [api, id],
+  );
+  useEffect(() => {
+    loadAgents();
+    const t = setInterval(loadAgents, 3000);
+    return () => clearInterval(t);
+  }, [loadAgents]);
+
+  const launch = async (kindId: string, prompt: string) => {
+    try {
+      const a = await api.startAgent(id, kindId, prompt || undefined);
+      setLaunching(false);
+      await loadAgents();
+      setTermTab(a.id);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const stop = (aid: string) => api.stopAgent(aid).then(loadAgents).catch(fail);
 
   const toggle = (path: string) => {
     const open = expanded.has(path);
@@ -94,6 +129,7 @@ export function WorkspaceView({ api, workspace, onDeleted }: { api: Api; workspa
       <div className="ws-bar">
         <span className="branch">{workspace.branch}</span>
         <span className="meta">{workspace.path}</span>
+        <a href={`/compare?left=${id}`}>比較</a>
         <button type="button" className="danger" disabled={workspace.isMain} onClick={remove}>
           削除
         </button>
@@ -116,6 +152,11 @@ export function WorkspaceView({ api, workspace, onDeleted }: { api: Api; workspa
         </Suspense>
       </div>
       <ChangesList changes={changes} selected={selected} onSelect={select} />
+      <div className="terminal-area">
+        <AgentTabs agents={agents} active={termTab} onSelect={setTermTab} onStop={stop} onLaunch={() => setLaunching(true)} />
+        {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
+        <XTerm key={termTab ?? 'shell'} path={termTab ? `/ws/agent/${termTab}` : `/ws/terminal/${id}`} token={token} />
+      </div>
     </div>
   );
 }
