@@ -1,6 +1,6 @@
 // サーバーの例外を HTTP ステータスと {error, detail?} に分類する。
 import { AgentError } from './agents';
-import { PathError, VersionConflictError } from './files';
+import { FileExistsError, PathError, VersionConflictError } from './files';
 import { GitError } from './git';
 import { HttpError } from './routes';
 
@@ -39,6 +39,7 @@ export function classifyError(e: unknown): Classified {
   if (err?.code === 'ENOENT') return { status: 404, body: { error: '見つからない', detail: message } };
   if (e instanceof HttpError && e.extra) return { status: e.status, body: { error: e.message, ...e.extra } };
   if (e instanceof HttpError || e instanceof AgentError) return { status: e.status, body: { error: e.message } };
+  if (e instanceof FileExistsError) return { status: 409, body: { error: e.message } };
   if (e instanceof PathError) return { status: 400, body: { error: e.message } };
   const http = typeof err?.status === 'number' ? err.status : err?.statusCode;
   if (typeof http === 'number' && http >= 400 && http < 500) return { status: http, body: { error: message } };

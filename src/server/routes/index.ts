@@ -7,7 +7,7 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { listTree, PathError, readFileVersioned, writeFile } from '../files';
+import { createFile, deleteFile, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
@@ -177,6 +177,18 @@ export function defineRoutes(): Route[] {
     const baseVersion = typeof body.baseVersion === 'string' ? body.baseVersion : undefined;
     const version = await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''), baseVersion);
     return { ok: true, version };
+  });
+  post('/api/workspaces/:id/file/create', 'ファイルを新規作成する（既存パスは 409）', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容（任意）' }, async ({ svc, params, body }) => {
+    await createFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''));
+    return { ok: true };
+  });
+  del('/api/workspaces/:id/file', 'ファイルを削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
+    await deleteFile((await svc.workspaces.get(params.id)).path, str(query.path, 'path'));
+    return { ok: true };
+  });
+  post('/api/workspaces/:id/file/rename', 'ファイルの名前を変える（同名が在れば 409）', { id: 'path: 作業場 ID', from: 'body: 元の相対パス', to: 'body: 新しい相対パス' }, async ({ svc, params, body }) => {
+    await renameFile((await svc.workspaces.get(params.id)).path, str(body.from, 'from'), str(body.to, 'to'));
+    return { ok: true };
   });
   get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),
@@ -462,6 +474,9 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
   'PUT /api/workspaces/:id/file': { body: d.object({ path: d.string(), content: d.optional(d.text()), baseVersion: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/file/create': { body: d.object({ path: d.string(), content: d.optional(d.text()) }) },
+  'DELETE /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
+  'POST /api/workspaces/:id/file/rename': { body: d.object({ from: d.string(), to: d.string() }) },
   'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
