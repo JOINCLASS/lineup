@@ -1,6 +1,6 @@
 // worktree の一覧・作成・削除と、変更・差分・比較。
 import { createHash } from 'node:crypto';
-import { realpathSync, rmdirSync } from 'node:fs';
+import { existsSync, realpathSync, rmdirSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
 import { readFile } from './files';
 import { git } from './git';
@@ -56,8 +56,12 @@ export class Workspaces {
   async list(): Promise<Workspace[]> {
     const out = await git(this.repo, ['worktree', 'list', '--porcelain']);
     const blocks = out.trim().split('\n\n').filter(Boolean);
+    const alive = blocks
+      .map((b, i) => ({ b, i }))
+      // ディレクトリが消えた worktree（prunable）は一覧から外す。1件の欠落で全体を失敗させない
+      .filter(({ b }) => existsSync(b.split('\n')[0].slice('worktree '.length)));
     return Promise.all(
-      blocks.map(async (b, i) => {
+      alive.map(async ({ b, i }) => {
         const lines = b.split('\n');
         const path = realpathSync(lines[0].slice('worktree '.length));
         const ref = lines.find((l) => l.startsWith('branch '));

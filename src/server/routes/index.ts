@@ -80,7 +80,9 @@ export function defineRoutes(): Route[] {
 
   get('/api', 'API の一覧（パス・メソッド・引数・説明）を返す', {}, () => ({ routes: routes.map(({ handler: _h, ...r }) => r) }));
   get('/api/repo', '開いているリポジトリの名前・パス・現在のブランチ・設定の警告', {}, async ({ svc }) => {
-    const main = (await svc.workspaces.list())[0];
+    const all = await svc.workspaces.list();
+    // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
+    const main = all.find((w) => w.path === svc.repo) ?? all[0];
     return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
   });
   get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
