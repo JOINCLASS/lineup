@@ -2,8 +2,8 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
-import { ConfigTrustView } from '../src/web/components/ConfigTrustDialog';
-import { approveTrust, needsApproval, rejectTrust } from '../src/web/configTrustState';
+import { ConfigTrustView, TokenPersistView } from '../src/web/components/ConfigTrustDialog';
+import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../src/web/configTrustState';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const pending = {
@@ -66,5 +66,30 @@ describe('設定承認ダイアログ', () => {
     expect(needsApproval({ ...pending, approved: true })).toBe(false);
     expect(needsApproval({ ...pending, required: false })).toBe(false);
     expect(renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, approved: true }, onApprove() {}, onReject() {} }))).toBe('');
+  });
+});
+
+describe('トークン保存の切り替え', () => {
+  const onChange = () => {};
+  test('切り替え項目が表示され既定は保存', () => {
+    const html = renderToStaticMarkup(createElement(TokenPersistView, { persistToken: true, onChange }));
+    expect(html).toContain('トークンを保存する');
+    expect(html).toMatch(/checked/);
+    expect(renderToStaticMarkup(createElement(TokenPersistView, { persistToken: false, onChange }))).not.toMatch(/checked/);
+  });
+
+  test('切り替えると設定 API に保存の有無が送られる', async () => {
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => json({ persistToken: false }));
+    const api = createApi(f as unknown as typeof fetch);
+    expect(await setTokenPersist(api, false)).toBe(false);
+    const [url, init] = f.mock.calls[0];
+    expect(url).toContain('/api/settings');
+    expect(init?.method).toBe('PUT');
+    expect(JSON.parse(String(init?.body))).toEqual({ persistToken: false });
+  });
+
+  test('トークンの値が画面に表示されない', () => {
+    const props = { persistToken: true, onChange, token: 'secret-abc' };
+    expect(renderToStaticMarkup(createElement(TokenPersistView, props))).not.toContain('secret-abc');
   });
 });

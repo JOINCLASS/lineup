@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
-import { approveTrust, needsApproval, rejectTrust } from '../configTrustState';
+import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../configTrustState';
 import type { TrustStatus } from '../types';
 
 type Api = ReturnType<typeof createApi>;
@@ -23,6 +23,43 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         <button type="button" className="danger" onClick={onReject}>拒否</button>
       </div>
     </div>
+  );
+}
+
+/** トークンを保存する/しないの切り替え。トークンの値は受け取らず表示しない */
+export function TokenPersistView({ persistToken, onChange, error }: { persistToken: boolean; onChange: (v: boolean) => void; error?: string }) {
+  return (
+    <div className="token-persist-setting">
+      <label>
+        <input type="checkbox" checked={persistToken} onChange={(e) => onChange(e.target.checked)} />
+        トークンを保存する
+      </label>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+/** 設定 API の値を読み、切り替えを送る（既定は保存） */
+export function TokenPersistSetting({ api }: { api: Api }) {
+  const [persist, setPersist] = useState(true);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.settings().then((s) => setPersist(s.persistToken), () => {});
+  }, [api]);
+  return (
+    <TokenPersistView
+      persistToken={persist}
+      error={error}
+      onChange={(v) =>
+        void setTokenPersist(api, v).then(
+          (r) => {
+            setPersist(r);
+            setError('');
+          },
+          (e) => setError((e as Error).message),
+        )
+      }
+    />
   );
 }
 

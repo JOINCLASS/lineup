@@ -55,6 +55,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     kinds: config.kinds,
     warnings: config.warnings,
     trust,
+    settingsDir: opts.userConfigDir,
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える
       if (!trust) return;
