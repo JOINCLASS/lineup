@@ -46,7 +46,8 @@ export function readBaseBranch(repo: string): string {
   return 'main';
 }
 
-export function loadConfig(repo: string): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
+/** trusted=false のときはリポジトリ設定のエージェント定義を無視し、組み込み種別だけにする */
+export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
   const warnings: string[] = [];
   let defs = DEFAULTS;
   let idleSeconds = 5;
@@ -59,7 +60,7 @@ export function loadConfig(repo: string): { kinds: AgentKind[]; idleSeconds: num
   if (raw !== undefined) {
     try {
       const j = JSON.parse(raw);
-      const extra = (j.agents ?? []) as AgentKindDef[];
+      const extra = (trusted ? (j.agents ?? []) : []) as AgentKindDef[];
       if (!Array.isArray(extra) || extra.some((a) => !a || typeof a.id !== 'string' || typeof a.command !== 'string')) {
         throw new Error('agents の形式が不正');
       }

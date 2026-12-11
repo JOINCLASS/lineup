@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
+import { defaultUserConfigDir } from './configTrust';
 import { resolveToken, tokenValid } from './auth';
 import { withToken } from '../shared/ws-url';
 import { PtyGroup } from './pty';
@@ -88,7 +89,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   }
 
   const ptys = new PtyGroup();
-  const app = await buildApp({ repo, token, fallback, ptys });
+  const app = await buildApp({ repo, token, fallback, ptys, userConfigDir: defaultUserConfigDir() });
   await app.listen({ port: opts.port, host: '127.0.0.1' });
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : opts.port;

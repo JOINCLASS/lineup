@@ -6,6 +6,7 @@ import websocket from '@fastify/websocket';
 import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
+import { ConfigTrust } from './configTrust';
 import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
@@ -20,6 +21,8 @@ export interface AppOptions {
   token?: string;
   /** PTY の登録先。未指定なら app が作る（close 時に全部終わらせる） */
   ptys?: PtyGroup;
+  /** ユーザー設定フォルダ。指定するとリポジトリ設定の承認を必須にする（未指定は承認検査なし＝組み込み用） */
+  userConfigDir?: string;
   /** /api・/ws 以外のリクエストを渡す先（Vite のミドルウェア、静的配信など） */
   fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
 }
@@ -31,7 +34,8 @@ declare module 'fastify' {
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
-  const config = loadConfig(opts.repo);
+  const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
+  const config = loadConfig(opts.repo, trust ? trust.status().approved : true);
   const ptys = opts.ptys ?? new PtyGroup();
   const workspaces = new Workspaces(opts.repo);
   const events = new EventHub(workspaces, (id) => ptys.liveOf(id).length > 0);
@@ -50,6 +54,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     terminals: new Terminals(ptys),
     kinds: config.kinds,
     warnings: config.warnings,
+    trust,
+    refreshKinds: () => {
+      // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える
+      if (!trust) return;
+      svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, trust.status().approved).kinds);
+    },
   };
   svc.agents.onState = (id, state) => events.emit({ type: 'agent-state', data: { id, state } });
   const app = Fastify();
