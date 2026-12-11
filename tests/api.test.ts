@@ -121,6 +121,45 @@ describe('GET /api', () => {
     const pw = list.find((r) => r.path === '/api/workspaces' && r.method === 'POST')!;
     expect(Object.keys(pw.params as object)).toContain('branch');
   });
+
+  test('各 API の引数の JSON Schema（パス・クエリ・ボディ）を返し、既存項目も残る', async () => {
+    const { app } = await start();
+    const list = (await app.inject('/api')).json().routes as Array<Record<string, any>>;
+    const pw = list.find((r) => r.path === '/api/workspaces' && r.method === 'POST')!;
+    expect(pw.description.length).toBeGreaterThan(0);
+    expect(pw.params.branch).toBeTypeOf('string');
+    expect(pw.schema.body).toMatchObject({ type: 'object', required: ['branch'], properties: { branch: { type: 'string' } } });
+    const file = list.find((r) => r.path === '/api/workspaces/:id/file' && r.method === 'GET')!;
+    expect(file.schema.path).toMatchObject({ type: 'object', required: ['id'], properties: { id: { type: 'string' } } });
+    expect(file.schema.query).toMatchObject({ type: 'object', required: ['path'] });
+    const stage = list.find((r) => r.path === '/api/workspaces/:id/stage')!;
+    expect(stage.schema.body.properties.files).toMatchObject({ type: 'array', items: { type: 'string' } });
+  });
+
+  test('不正なボディは Schema の必須・型違反と同じ理由で 400', async () => {
+    const { app } = await start();
+    const list = (await app.inject('/api')).json().routes as Array<Record<string, any>>;
+    const body = list.find((r) => r.path === '/api/workspaces' && r.method === 'POST')!.schema.body;
+    expect(body.required).toContain('branch');
+    const missing = await app.inject({ method: 'POST', url: '/api/workspaces', payload: {} });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json().error).toContain('branch');
+    const wrong = await app.inject({ method: 'POST', url: '/api/workspaces', payload: { branch: 5 } });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().error).toContain('branch');
+    const arr = await app.inject({ method: 'POST', url: '/api/workspaces/x/stage', payload: { files: 'a' } });
+    expect(arr.statusCode).toBe(400);
+    expect(arr.json().error).toContain('files');
+  });
+
+  test('Schema と検証は同じ定義から生成される', async () => {
+    const { toJsonSchema, validate, s } = await import('../src/server/schema');
+    const def = s.object({ a: s.string(), b: s.optional(s.array(s.string())) });
+    expect(toJsonSchema(def)).toEqual({ type: 'object', properties: { a: { type: 'string', minLength: 1 }, b: { type: 'array', items: { type: 'string', minLength: 1 } } }, required: ['a'] });
+    expect(validate(def, { a: 'x' }, 'body')).toBeNull();
+    expect(validate(def, {}, 'body')).toContain('a');
+    expect(validate(def, { a: 'x', b: [1] }, 'body')).toContain('b');
+  });
 });
 
 describe('API 経由の操作', () => {
