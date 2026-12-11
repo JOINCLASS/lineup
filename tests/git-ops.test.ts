@@ -1,6 +1,6 @@
 // T1: 作業場の git 操作（stage/unstage/commit/diff/merge）
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
@@ -117,5 +117,26 @@ describe('merge', () => {
     if (!r.ok) expect(r.conflicts).toEqual(['a.txt']);
     expect(g(repo, 'status', '--porcelain').trim()).toBe('');
     expect(() => g(repo, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')).toThrow();
+  });
+});
+
+describe('--literal-pathspecs', () => {
+  test('* を含む名前だけを stage でき、他は巻き込まれない', async () => {
+    writeFileSync(join(repo, '*.txt'), 's');
+    writeFileSync(join(repo, 'other.txt'), 'o');
+    await stage(repo, ['*.txt']);
+    expect(await stagedFiles(repo)).toEqual(['*.txt']);
+  });
+  test(':(top)x という名前のファイルだけを stage できる', async () => {
+    writeFileSync(join(repo, ':(top)x'), 's');
+    writeFileSync(join(repo, 'x'), 'o');
+    await stage(repo, [':(top)x']);
+    expect(await stagedFiles(repo)).toEqual([':(top)x']);
+  });
+  test('git add 系の呼び出しはすべて --literal-pathspecs を付ける', () => {
+    const src = readFileSync(join(__dirname, '../src/server/gitOps.ts'), 'utf8');
+    const adds = src.split('\n').filter((l) => l.includes("'add'"));
+    expect(adds.length).toBeGreaterThan(0);
+    for (const l of adds) expect(l).toContain('--literal-pathspecs');
   });
 });

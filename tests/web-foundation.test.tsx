@@ -7,6 +7,7 @@ import { createApi } from '../src/web/api';
 import { ErrorBoundary, ErrorView } from '../src/web/components/ErrorBoundary';
 import { installGlobalErrorHandlers, errorMessage } from '../src/web/errors';
 import { connectEvents } from '../src/web/useEvents';
+import { initToken } from '../src/web/token';
 
 describe('エラー表示', () => {
   test('失敗する fetch でも未捕捉例外にならずエラー表示が出る', async () => {
@@ -80,5 +81,30 @@ describe('イベント購読', () => {
     expect(got).toEqual([{ type: 'files-changed', data: { workspaceId: 'w1' } }]);
     stop();
     expect(close).toHaveBeenCalled();
+  });
+});
+
+describe('URL トークン除去', () => {
+  test('読み込み後に history.replaceState で token が消え、保持したトークンで API が成功する', async () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const replaceState = vi.fn();
+    const loc = { search: '?token=abc&x=1', pathname: '/workspaces/w1', hash: '#h' };
+    const token = initToken(loc, storage, { replaceState });
+    expect(token).toBe('abc');
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/workspaces/w1?x=1#h');
+    const calls: RequestInit[] = [];
+    const f = (async (_u: unknown, init: RequestInit) => {
+      calls.push(init);
+      return new Response('[]', { status: 200 });
+    }) as unknown as typeof fetch;
+    await createApi(f, token).workspaces();
+    expect((calls[0].headers as Record<string, string>).authorization).toBe('Bearer abc');
+  });
+  test('token が無ければ replaceState せず保存済みを使う', () => {
+    const replaceState = vi.fn();
+    const storage = { getItem: () => 'saved', setItem: vi.fn() };
+    expect(initToken({ search: '', pathname: '/', hash: '' }, storage, { replaceState })).toBe('saved');
+    expect(replaceState).not.toHaveBeenCalled();
   });
 });
