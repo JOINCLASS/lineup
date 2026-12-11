@@ -73,7 +73,7 @@ describe('/runs/:id', () => {
     expect(html).toContain('差分 42 行');
     expect(html).toContain('これを採用');
     expect(html).toContain('/workspaces/w1');
-    expect(html).toContain('/compare?left=w1&amp;right=w2');
+    expect(html).toContain('/runs/r1/compare?left=w1&amp;right=w2');
   });
   test('「これを採用」で片付け選択に応じた adopt が呼ばれる', async () => {
     const { api, calls } = setup(() => json({ mode: 'ff', removed: ['w2'], kept: [] }));

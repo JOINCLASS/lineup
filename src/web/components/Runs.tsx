@@ -95,7 +95,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
                 {i.kind} · {stateLabel(i.state ?? '')} · {elapsed(0, i.elapsedMs ?? 0)} · 変更 {i.changedFiles ?? 0} · 差分 {i.diffLines ?? 0} 行
               </span>{' '}
               {other && n === 0 && (
-                <a href={`/compare?left=${encodeURIComponent(i.workspaceId)}&right=${encodeURIComponent(other.workspaceId)}`}>比較</a>
+                <a href={`/runs/${encodeURIComponent(run.id)}/compare?left=${encodeURIComponent(i.workspaceId)}&right=${encodeURIComponent(other.workspaceId)}`}>比較</a>
               )}{' '}
               <button disabled={busy || !!run.adopted} onClick={() => onAdopt(i.workspaceId)}>これを採用</button>
             </li>
