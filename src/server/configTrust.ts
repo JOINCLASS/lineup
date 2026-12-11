@@ -20,7 +20,20 @@ export interface TrustStatus {
   content: string | null;
   /** 設定が定義するエージェントのコマンド一覧 */
   agents: Array<{ id: string; command: string; args: string[] }>;
+  /** 設定が定義する準備コマンド（複数行の文字列。無ければ null） */
+  setupCommands: string | null;
 }
+
+/** 準備コマンドの正規化（空行と前後の空白を除く）。設定値は文字列または文字列配列 */
+export function normalizeSetupCommands(v: unknown): string {
+  const lines = Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split('\n') : [];
+  return lines
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+export const setupHash = (commands: string) => createHash('sha256').update(`setup\n${commands}`).digest('hex');
 
 export class ConfigTrust {
   private realRepo: string;
@@ -56,11 +69,14 @@ export class ConfigTrust {
     } catch {
       /* 設定なし */
     }
-    if (content === null) return { required: false, approved: true, hash: null, content: null, agents: [] };
+    if (content === null) return { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null };
     const hash = createHash('sha256').update(content).digest('hex');
     let agents: TrustStatus['agents'] = [];
+    let setupCommands: string | null = null;
     try {
-      const a = JSON.parse(content).agents;
+      const parsed = JSON.parse(content);
+      setupCommands = normalizeSetupCommands(parsed.setupCommands) || null;
+      const a = parsed.agents;
       if (Array.isArray(a)) {
         agents = a
           .filter((x) => x && typeof x.id === 'string' && typeof x.command === 'string')
@@ -69,21 +85,41 @@ export class ConfigTrust {
     } catch {
       /* 不正な JSON はコマンドを定義しない */
     }
-    const required = agents.length > 0;
+    const required = agents.length > 0 || setupCommands !== null;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
-    return { required, approved, hash, content, agents };
+    return { required, approved, hash, content, agents, setupCommands };
   }
 
   /** 現在の設定のハッシュが expected と一致するときだけ承認を記録する。不一致なら false */
   approve(expected: string): boolean {
     const s = this.status();
     if (!s.required || s.hash !== expected) return false;
+    this.record(s.hash);
+    return true;
+  }
+
+  /** 準備コマンドが実行してよいか。リポジトリ設定の値なら設定の承認、それ以外は同じハッシュの個別承認が要る */
+  setupApproved(commands: string): boolean {
+    const s = this.status();
+    if (s.setupCommands !== null && s.setupCommands === commands && s.approved) return true;
+    const h = setupHash(commands);
+    return this.records()[this.key(h)]?.hash === h;
+  }
+
+  /** 準備コマンドのハッシュが expected と一致するときだけ個別承認を記録する */
+  approveSetup(commands: string, expected: string): boolean {
+    const h = setupHash(commands);
+    if (!commands || h !== expected) return false;
+    this.record(h);
+    return true;
+  }
+
+  private record(hash: string): void {
     const all = this.records();
-    all[this.key(s.hash)] = { path: this.realRepo, hash: s.hash, approvedAt: new Date().toISOString() };
+    all[this.key(hash)] = { path: this.realRepo, hash, approvedAt: new Date().toISOString() };
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const tmp = join(this.dir, `${RECORD_FILE}.tmp`);
     writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
     renameSync(tmp, join(this.dir, RECORD_FILE));
-    return true;
   }
 }
