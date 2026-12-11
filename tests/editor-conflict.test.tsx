@@ -1,0 +1,129 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test, vi } from 'vitest';
+import { createApi } from '../src/web/api';
+import { EditorTabs } from '../src/web/components/EditorTabs';
+import { ConflictDialog } from '../src/web/components/ConflictDialog';
+import { editTab, isDirty, loadTab, openTab, saveTab, takeDisk, overwriteTab, refreshTabs, confirmCloseTab, hasUnsaved, type Tab } from '../src/web/editorState';
+import { confirmWindowClose, UNSAVED_MESSAGE } from '../src/electron/quitGuard';
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+
+/** 簡易の「ディスク」。PUT は版が違えば 409 */
+function fakeDisk(init: { content: string; version: string }) {
+  const disk = { ...init };
+  const puts: Array<{ content: string; baseVersion?: string }> = [];
+  const f = vi.fn(async (_u: string, i?: RequestInit) => {
+    if (i?.method === 'PUT') {
+      const b = JSON.parse(String(i.body));
+      puts.push({ content: b.content, baseVersion: b.baseVersion });
+      if (b.baseVersion !== disk.version) return json({ error: 'ディスクの内容が変わりました', ...disk }, 409);
+      disk.content = b.content;
+      disk.version = 'v' + puts.length + '-new';
+      return json({ ok: true, version: disk.version });
+    }
+    return json({ path: 'a.ts', ...disk });
+  });
+  return { disk, puts, api: createApi(f as unknown as typeof fetch) };
+}
+
+const conflicted = async () => {
+  const d = fakeDisk({ content: 'base', version: 'v1' });
+  let tabs = openTab([], await loadTab(d.api, 'w1', 'a.ts'));
+  tabs = editTab(tabs, 'a.ts', 'mine');
+  d.disk.content = 'theirs';
+  d.disk.version = 'v2';
+  tabs = await saveTab(d.api, 'w1', tabs, 'a.ts');
+  return { ...d, tabs };
+};
+
+describe('409 の衝突', () => {
+  test('409 で「ディスクの内容が変わりました」と差分が出る', async () => {
+    const { tabs } = await conflicted();
+    expect(tabs[0].conflict).toEqual({ content: 'theirs', version: 'v2' });
+    expect(isDirty(tabs[0])).toBe(true);
+    const Editor = ({ original, modified }: { original: string; modified: string }) => createElement('pre', null, `D[${original}|${modified}]`);
+    const html = renderToStaticMarkup(createElement(ConflictDialog, { tab: tabs[0], Editor, onTakeDisk() {}, onOverwrite() {} }));
+    expect(html).toContain('ディスクの内容が変わりました');
+    expect(html).toContain('D[theirs|mine]');
+    expect(html).toContain('ディスクを採る');
+    expect(html).toContain('自分の変更で上書き');
+  });
+
+  test('「ディスクを採る」でディスクの内容に置き換わる', async () => {
+    const { tabs } = await conflicted();
+    const next = takeDisk(tabs, 'a.ts');
+    expect(next[0]).toMatchObject({ content: 'theirs', saved: 'theirs', version: 'v2' });
+    expect(next[0].conflict).toBeUndefined();
+    expect(isDirty(next[0])).toBe(false);
+  });
+
+  test('「自分の変更で上書き」で最新の版を付けて再送される', async () => {
+    const { tabs } = await conflicted();
+    const d = fakeDisk({ content: 'theirs', version: 'v2' });
+    const out = await overwriteTab(d.api, 'w1', tabs, 'a.ts');
+    expect(d.puts).toEqual([{ content: 'mine', baseVersion: 'v2' }]);
+    expect(d.disk.content).toBe('mine');
+    expect(out[0].conflict).toBeUndefined();
+    expect(isDirty(out[0])).toBe(false);
+  });
+});
+
+describe('未保存の保護', () => {
+  const dirty = editTab(openTab([], { path: 'a.ts', content: 'x', saved: 'x' }), 'a.ts', 'y');
+  test('未保存タブに印が出て、閉じるときに確認が出る', () => {
+    const html = renderToStaticMarkup(createElement(EditorTabs, { tabs: dirty, active: 'a.ts', onSelect() {}, onClose() {} }));
+    expect(html).toContain('●');
+    const confirm = vi.fn(() => false);
+    expect(confirmCloseTab(dirty[0], confirm)).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+    const clean = { path: 'b', content: 'x', saved: 'x' };
+    const c2 = vi.fn(() => false);
+    expect(confirmCloseTab(clean, c2)).toBe(true);
+    expect(c2).not.toHaveBeenCalled();
+    expect(hasUnsaved(dirty)).toBe(true);
+    expect(hasUnsaved([clean])).toBe(false);
+  });
+});
+
+describe('files-changed の自動更新', () => {
+  test('未編集タブは読み直され、編集中タブは衝突表示になる', async () => {
+    const d = fakeDisk({ content: 'old', version: 'v1' });
+    const clean = await loadTab(d.api, 'w1', 'a.ts');
+    const editing = editTab([{ ...clean, path: 'b.ts' }], 'b.ts', 'mine')[0];
+    const tabs: Tab[] = [clean, editing];
+    d.disk.content = 'new';
+    d.disk.version = 'v2';
+    const out = await refreshTabs(d.api, 'w1', tabs);
+    expect(out[0]).toMatchObject({ content: 'new', saved: 'new', version: 'v2' });
+    expect(out[0].conflict).toBeUndefined();
+    expect(out[1].content).toBe('mine');
+    expect(out[1].conflict).toEqual({ content: 'new', version: 'v2' });
+  });
+  test('版が同じなら何も変えない', async () => {
+    const d = fakeDisk({ content: 'old', version: 'v1' });
+    const tabs = [await loadTab(d.api, 'w1', 'a.ts')];
+    expect(await refreshTabs(d.api, 'w1', tabs)).toEqual(tabs);
+  });
+});
+
+describe('Electron の終了確認', () => {
+  const mk = (unsaved: unknown) => ({ webContents: { executeJavaScript: vi.fn(async () => unsaved) } });
+  test('未保存があり「やめる」を選ぶと閉じない', async () => {
+    const ask = vi.fn(async () => false);
+    expect(await confirmWindowClose(mk(true), ask)).toBe(false);
+    expect(ask).toHaveBeenCalledWith(UNSAVED_MESSAGE);
+  });
+  test('未保存があり「閉じる」を選ぶと閉じる', async () => {
+    expect(await confirmWindowClose(mk(true), async () => true)).toBe(true);
+  });
+  test('未保存が無ければ確認せず閉じる', async () => {
+    const ask = vi.fn(async () => false);
+    expect(await confirmWindowClose(mk(false), ask)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+  });
+  test('状態を取れなくても閉じられる', async () => {
+    const win = { webContents: { executeJavaScript: vi.fn(async () => { throw new Error('x'); }) } };
+    expect(await confirmWindowClose(win, async () => false)).toBe(true);
+  });
+});

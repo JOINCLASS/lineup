@@ -122,6 +122,8 @@ function App() {
     const a = (e.target as HTMLElement).closest('a');
     if (!a || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
+    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    if (w.__wbHasUnsaved?.() && a.pathname !== location.pathname && !confirm('未保存の変更があります。破棄して離れますか？')) return;
     history.pushState(null, '', a.pathname + a.search);
     setRoute(parseRoute(a.pathname, a.search));
   };

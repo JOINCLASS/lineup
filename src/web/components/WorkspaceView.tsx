@@ -1,6 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { editTab, isSaveKey, loadTab, openTab, saveTab, type Tab } from '../editorState';
+import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
+import { useEvents } from '../useEvents';
+import { ConflictDialog } from './ConflictDialog';
 import type { AgentKind, AgentSession, Change, DiffResult, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { LaunchDialog } from './LaunchDialog';
@@ -50,6 +52,44 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     loadDir('');
     loadChanges();
   }, [id, loadDir, loadChanges]);
+
+  // 未保存の公開（Electron の終了確認・ブラウザの beforeunload 用）
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  useEffect(() => {
+    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    w.__wbHasUnsaved = () => hasUnsaved(tabsRef.current);
+    const bu = (e: BeforeUnloadEvent) => {
+      if (hasUnsaved(tabsRef.current)) e.preventDefault();
+    };
+    addEventListener('beforeunload', bu);
+    return () => {
+      delete w.__wbHasUnsaved;
+      removeEventListener('beforeunload', bu);
+    };
+  }, []);
+
+  // files-changed: 木・変更一覧・開いているタブを更新する
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  useEvents((e) => {
+    if (e.type !== 'files-changed' || e.data.workspaceId !== id) return;
+    for (const dir of Object.keys(entriesRef.current)) loadDir(dir);
+    loadChanges();
+    const snapshot = tabsRef.current;
+    refreshTabs(api, id, snapshot)
+      .then((next) =>
+        // 読み込み中に編集が進んだタブは触らない
+        setTabs((cur) =>
+          cur.map((t) => {
+            const before = snapshot.find((s) => s.path === t.path);
+            const n = next.find((x) => x.path === t.path);
+            return before && n && before.content === t.content ? n : t;
+          }),
+        ),
+      )
+      .catch(fail);
+  }, token);
 
   const loadAgents = useCallback(
     () => api.agents().then((l) => setAgents(l.filter((a) => a.workspaceId === id))).catch(() => {}),
@@ -103,7 +143,20 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
 
+  const takeDiskAction = () => active && setTabs((t) => takeDisk(t, active));
+  const overwrite = async () => {
+    if (!active) return;
+    try {
+      setTabs(await overwriteTab(api, id, tabs, active));
+      loadChanges();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const close = (path: string) => {
+    const t = tabs.find((x) => x.path === path);
+    if (t && !confirmCloseTab(t)) return;
     setTabs((t) => t.filter((x) => x.path !== path));
     if (active === path) setActive(tabs.find((t) => t.path !== path)?.path ?? null);
   };
@@ -138,6 +191,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} />
       <div className="editor-area">
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
+        {cur?.conflict && (
+          <Suspense fallback={null}>
+            <ConflictDialog tab={cur} Editor={MonacoDiff} onTakeDisk={takeDiskAction} onOverwrite={overwrite} />
+          </Suspense>
+        )}
         <div className="editor-body">
           {cur && !cur.unsupported ? (
             <Suspense fallback={<p className="empty">読み込み中…</p>}>
