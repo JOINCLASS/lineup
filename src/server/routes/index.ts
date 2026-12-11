@@ -3,16 +3,20 @@ import { basename } from 'node:path';
 import type { WebSocket } from 'ws';
 import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
+import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { listTree, PathError, readFile, writeFile } from '../files';
+import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
+import type { Terminals } from '../terminals';
 
 export class HttpError extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** エラー本文に足す追加フィールド（例: 409 の running） */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -22,8 +26,11 @@ export interface Services {
   repo: string;
   workspaces: Workspaces;
   agents: Agents;
+  events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
+  /** 作業場ごとの端末（出力バッファ付き） */
+  terminals: Terminals;
   kinds: AgentKind[];
   warnings: string[];
 }
@@ -89,11 +96,44 @@ export function defineRoutes(): Route[] {
     return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
   });
   get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
-  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, ({ svc, body }) =>
-    svc.workspaces.create(str(body.branch, 'branch')),
-  );
-  del('/api/workspaces/:id', '作業場を削除する（未コミット変更・メインは拒否）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, async ({ svc, body }) => {
+    const ws = await svc.workspaces.create(str(body.branch, 'branch'));
+    await svc.events.sync();
+    svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
+    return ws;
+  });
+  del(
+    '/api/workspaces/:id',
+    '作業場を削除する（未コミット変更・メインは拒否。稼働中のエージェント・端末があれば 409 で一覧を返し、force=stop で止めてから削除）',
+    { id: 'path: 作業場 ID', force: 'query: stop で稼働中のエージェント・端末を止めてから削除' },
+    async ({ svc, params, query }) => {
+    if (query.force !== undefined && query.force !== 'stop') throw new HttpError('force は stop のみ');
+    const ws = await svc.workspaces.get(params.id);
+    if (ws.isMain) throw new HttpError('メインの作業場は削除できない');
+    const agents = svc.agents.list(ws.id).filter((a) => a.status !== 'exited');
+    const terminals = svc.ptys.liveOf(ws.id).filter((p) => p.kind === 'terminal');
+    if (agents.length || terminals.length) {
+      if (query.force !== 'stop') {
+        throw new HttpError(`稼働中のエージェント ${agents.length} 件・端末 ${terminals.length} 件がある`, 409, { running: { agents, terminals } });
+      }
+      await svc.ptys.killWorkspace(ws.id);
+    }
     await svc.workspaces.remove(params.id);
+    await svc.events.sync();
+    svc.events.emit({ type: 'workspace-removed', data: { id: params.id } });
+    return { ok: true };
+    },
+  );
+  get('/api/workspaces/:id/terminals', '作業場の端末一覧', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    await svc.workspaces.get(params.id);
+    return svc.terminals.list(params.id);
+  });
+  post('/api/workspaces/:id/terminals', '端末を追加する', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    const ws = await svc.workspaces.get(params.id);
+    return svc.terminals.create(ws.id, ws.path);
+  });
+  del('/api/workspaces/:id/terminals/:tid', '端末を個別に閉じる', { id: 'path: 作業場 ID', tid: 'path: 端末 ID' }, ({ svc, params }) => {
+    if (!svc.terminals.close(params.id, params.tid)) throw new HttpError('端末が見つからない', 404);
     return { ok: true };
   });
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
@@ -101,11 +141,12 @@ export function defineRoutes(): Route[] {
   );
   get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
     path: str(query.path, 'path'),
-    content: await readFile((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
+    ...(await readFileVersioned((await svc.workspaces.get(params.id)).path, str(query.path, 'path'))),
   }));
-  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容' }, async ({ svc, params, body }) => {
-    await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''));
-    return { ok: true };
+  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容', baseVersion: 'body: 読んだときの版（違えば 409 で保存しない。省略時は検査しない）' }, async ({ svc, params, body }) => {
+    const baseVersion = typeof body.baseVersion === 'string' ? body.baseVersion : undefined;
+    const version = await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''), baseVersion);
+    return { ok: true, version };
   });
   get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),
@@ -135,8 +176,21 @@ export function defineRoutes(): Route[] {
     return { ok: true };
   });
   get('/api/agents/:aid/output', 'エージェントの出力の末尾', { aid: 'path: エージェント ID', tail: 'query: 文字数（既定 4000）' }, ({ svc, params, query }) => ({
-    output: svc.agents.output(params.aid, query.tail ? Number(query.tail) : undefined),
+    output: svc.agents.output(params.aid, query.tail ? Number(query.tail) : undefined, query.plain === '1'),
   }));
+  get(
+    '/api/agents/:aid/wait',
+    'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
+    { aid: 'path: エージェント ID', until: 'query: idle | exited', timeout: 'query: 秒（既定 30、最大 600）' },
+    async ({ svc, params, query }) => {
+      if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
+      if (query.until !== 'idle' && query.until !== 'exited') throw new HttpError('until は idle か exited');
+      const sec = query.timeout === undefined ? 30 : Number(query.timeout);
+      if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
+      const { timedOut, session } = await svc.agents.wait(params.aid, query.until, Math.min(sec, 600) * 1000);
+      return { timedOut, status: session.status, exitCode: session.exitCode, session };
+    },
+  );
   get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>
     svc.workspaces.compare(str(query.left, 'left'), str(query.right, 'right')),
   );
@@ -150,22 +204,17 @@ export function defineRoutes(): Route[] {
   routes.push({
     method: 'WS',
     path: '/ws/terminal/:workspaceId',
-    description: '作業場のフォルダでシェルを起動し入出力を中継する。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
-    params: { workspaceId: 'path: 作業場 ID' },
-    handler: async (socket, { svc, params }) => {
+    description: '作業場の端末（サーバーで保持）へ接続し入出力を中継する。接続時にバッファを再送。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
+    params: { workspaceId: 'path: 作業場 ID', term: 'query: 端末 ID（省略で最初の端末。無ければ作る）' },
+    handler: async (socket, { svc, params, query }) => {
       const ws = await svc.workspaces.get(params.workspaceId);
-      const shell = process.env.SHELL || '/bin/sh';
-      const proc = svc.ptys.spawn(shell, [], ws.path);
-      svc.ptys.onData(proc, (d) => socket.readyState === socket.OPEN && socket.send(d));
-      svc.ptys.onExit(proc, () => socket.close());
-      relay(socket, (d) => proc.write(d), (c, r) => c > 0 && r > 0 && proc.resize(c, r));
-      socket.on('close', () => {
-        try {
-          proc.kill();
-        } catch {
-          /* 既に終わっている */
-        }
-      });
+      const tid = query.term ?? svc.terminals.list(ws.id)[0]?.id ?? svc.terminals.create(ws.id, ws.path).id;
+      const send = (d: string) => socket.readyState === socket.OPEN && socket.send(d);
+      const conn = svc.terminals.attach(ws.id, tid, send, () => socket.close());
+      if (!conn) throw new HttpError('端末が見つからない', 404);
+      if (conn.buffer) send(conn.buffer);
+      relay(socket, (d) => conn.write(d), (c, r) => c > 0 && r > 0 && conn.resize(c, r));
+      socket.on('close', conn.detach);
     },
   });
   routes.push({
@@ -195,9 +244,3 @@ async function withIgnored<T extends { path: string }>(root: string, entries: T[
   return entries.map((e) => ({ ...e, ignored: ignored.has(e.path) }));
 }
 
-export function statusOf(e: unknown): number {
-  if (e instanceof HttpError || e instanceof AgentError) return e.status;
-  if (e instanceof PathError) return 400;
-  if (e && typeof (e as { status?: unknown }).status === 'number') return (e as { status: number }).status;
-  return 500;
-}

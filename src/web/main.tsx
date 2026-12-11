@@ -8,6 +8,10 @@ import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
 import { WorkspaceView } from './components/WorkspaceView';
+import { ErrorBoundary, ErrorView } from './components/ErrorBoundary';
+import { errorMessage, installGlobalErrorHandlers } from './errors';
+import { useEvents } from './useEvents';
+import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
 import type { CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
@@ -85,13 +89,26 @@ function App() {
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
+  // 操作・未捕捉の失敗は利用者が閉じるまで残す。定期更新の失敗は成功すれば消える
   const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
 
+  const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
     Promise.all([api.workspaces(), api.agents()])
-      .then(([w, a]) => { setWorkspaces(w); setAgents(a); setNow(Date.now()); setError(''); })
-      .catch((e: Error) => setError(e.message));
+      .then(([w, a]) => {
+        // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
+        notifyTransitions(agentTransitions(prevStates.current, a));
+        prevStates.current = new Map(a.map((x) => [x.id, x.status]));
+        setWorkspaces(w); setAgents(a); setNow(Date.now()); setLoadError('');
+      })
+      .catch((e: unknown) => setLoadError(errorMessage(e)));
   }, []);
+
+  // 未捕捉の Promise 拒否・error も画面に出す
+  useEffect(() => installGlobalErrorHandlers(window, setError), []);
+  // 作業場・エージェントの変化は SSE で即時に反映する（定期更新は保険として残す）
+  useEvents(() => refresh(), token);
 
   useEffect(() => {
     api.repo().then(setRepo).catch((e: Error) => setError(e.message));
@@ -112,6 +129,8 @@ function App() {
     const a = (e.target as HTMLElement).closest('a');
     if (!a || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
+    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    if (w.__wbHasUnsaved?.() && a.pathname !== location.pathname && !confirm('未保存の変更があります。破棄して離れますか？')) return;
     history.pushState(null, '', a.pathname + a.search);
     setRoute(parseRoute(a.pathname, a.search));
   };
@@ -128,7 +147,8 @@ function App() {
       <Sidebar workspaces={workspaces} onAdd={add} />
       <Tabs route={route} workspaces={workspaces} />
       <main>
-        {error && <p className="empty">{error}</p>}
+        {error && <ErrorView message={error} onClose={() => setError('')} />}
+        {loadError && loadError !== error && <ErrorView message={loadError} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">
@@ -164,4 +184,8 @@ function App() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>,
+);

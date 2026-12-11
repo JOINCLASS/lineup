@@ -1,12 +1,16 @@
 // Fastify アプリの組み立て。ルート定義（routes/）から HTTP / WS を登録し、認証を配線する。
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { git } from './git';
 import Fastify,{ type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
+import { EventHub } from './events';
 import { PtyGroup } from './pty';
-import { defineRoutes, statusOf, type Ctx, type Services } from './routes';
+import { Terminals } from './terminals';
+import { classifyError } from './errors';
+import { defineRoutes, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
 
 export interface AppOptions {
@@ -19,18 +23,33 @@ export interface AppOptions {
   fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
 }
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    events: EventHub;
+  }
+}
+
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const config = loadConfig(opts.repo);
   const ptys = opts.ptys ?? new PtyGroup();
+  const workspaces = new Workspaces(opts.repo);
+  const events = new EventHub(workspaces);
+  // FR-14: ログは <git-common-dir>/workbench/logs に置く（作業ツリーには作らない）
+  const common = (await git(opts.repo, ['rev-parse', '--git-common-dir']).catch(() => '')).trim();
+  const logRoot = common ? join(resolve(opts.repo, common), 'workbench', 'logs') : undefined;
   const svc: Services = {
     repo: opts.repo,
-    workspaces: new Workspaces(opts.repo),
-    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs'), ptys),
+    workspaces,
+    events,
+    agents: new Agents(config.idleSeconds * 1000, logRoot, ptys),
     ptys,
+    terminals: new Terminals(ptys),
     kinds: config.kinds,
     warnings: config.warnings,
   };
+  svc.agents.onState = (id, state) => events.emit({ type: 'agent-state', data: { id, state } });
   const app = Fastify();
+  app.decorate('events', events);
   await app.register(websocket);
 
   // Fastify はルート照合前に %61 などをデコードするため、生の URL とデコード後の両方で判定する（デコード不能なら保護対象）
@@ -67,9 +86,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err: Error, _req, reply) => {
-    const status = statusOf(err);
+    const { status, body } = classifyError(err);
     if (status === 500) console.error('AI Workbench: 内部エラー', err);
-    reply.code(status).send({ error: status === 500 ? '内部エラー' : err.message });
+    reply.code(status).send(body);
   });
 
   for (const route of defineRoutes()) {
@@ -98,6 +117,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   }
 
+  app.get('/api/events', (_req, reply) => {
+    reply.hijack();
+    events.attach(reply.raw);
+  });
+
   app.setNotFoundHandler((req, reply) => {
     if (opts.fallback && !guarded(req.url)) {
       reply.hijack();
@@ -106,6 +130,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
     reply.code(404).send({ error: '見つからない' });
   });
-  app.addHook('onClose', async () => ptys.closeAll());
+  app.addHook('onClose', async () => {
+    events.close();
+    await ptys.closeAll();
+  });
+  await events.sync();
   return app;
 }

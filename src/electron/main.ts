@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from 'electron';
 import { startServer, type Started } from '../server/start';
 import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
+import { confirmWindowClose } from './quitGuard';
 import { pickFreePort } from './ports';
 import { defaultPickerDir, findRepoRoot, NOT_REPO_MESSAGE, PICK_PROMPT } from './repoPicker';
 import { resolveLoginPath } from './shellPath';
@@ -66,6 +67,26 @@ async function openRepo(repo: string): Promise<boolean> {
   saveLastRepo(settingsFile(app.getPath('userData')), next.repo);
   if (!win) {
     win = new BrowserWindow({ width: 1400, height: 900, title: 'AI Workbench', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    // 未保存の変更があれば閉じる前に確認する（Cmd+Q・メニュー・× のどれもウィンドウの close を通る）
+    let confirmed = false;
+    // 画面の beforeunload（ブラウザ用）は、承認済みの close を止めさせない
+    win.webContents.on('will-prevent-unload', (e) => {
+      if (confirmed) e.preventDefault();
+    });
+    win.on('close', (e) => {
+      if (confirmed || !win) return;
+      e.preventDefault();
+      const w = win;
+      void confirmWindowClose(w, async (message) => {
+        const r = await dialog.showMessageBox(w, { type: 'warning', message, buttons: ['閉じる', 'キャンセル'], defaultId: 1, cancelId: 1 });
+        return r.response === 0;
+      }).then((ok) => {
+        if (ok) {
+          confirmed = true;
+          w.close();
+        }
+      });
+    });
     // ウィンドウを閉じたらサーバーも端末・エージェントも終わらせてアプリを終了する
     win.on('closed', () => {
       win = null;
@@ -120,5 +141,10 @@ app.on('before-quit', (e) => {
     return;
   }
   e.preventDefault();
+  // Cmd+Q などウィンドウの close を通らない終了でも、未保存なら先に確認する
+  if (win && !win.isDestroyed()) {
+    win.close(); // close ハンドラが確認し、承認されれば closed → shutdown へ進む
+    return;
+  }
   void shutdown();
 });

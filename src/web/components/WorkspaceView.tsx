@@ -1,8 +1,12 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { editTab, isSaveKey, loadTab, openTab, saveTab, type Tab } from '../editorState';
-import type { AgentKind, AgentSession, Change, DiffResult, TreeEntry, Workspace } from '../types';
+import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
+import { useEvents } from '../useEvents';
+import { ConflictDialog } from './ConflictDialog';
+import type { AgentKind, AgentSession, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
+import { TerminalTabs } from './TerminalTabs';
+import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { ChangesList } from './ChangesList';
@@ -35,6 +39,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
   const [launching, setLaunching] = useState(false);
+  const [terminals, setTerminals] = useState<TerminalInfo[]>([]);
+  const [termId, setTermId] = useState<string | null>(null);
 
   const fail = (e: unknown) => setError((e as Error).message);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
@@ -47,9 +53,50 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     setActive(null);
     setSelected(null);
     setDiff(null);
+    // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
+    setTermTab(initialAgent ?? null);
+    setAgents([]);
     loadDir('');
     loadChanges();
   }, [id, loadDir, loadChanges]);
+
+  // 未保存の公開（Electron の終了確認・ブラウザの beforeunload 用）
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  useEffect(() => {
+    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    w.__wbHasUnsaved = () => hasUnsaved(tabsRef.current);
+    const bu = (e: BeforeUnloadEvent) => {
+      if (hasUnsaved(tabsRef.current)) e.preventDefault();
+    };
+    addEventListener('beforeunload', bu);
+    return () => {
+      delete w.__wbHasUnsaved;
+      removeEventListener('beforeunload', bu);
+    };
+  }, []);
+
+  // files-changed: 木・変更一覧・開いているタブを更新する
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  useEvents((e) => {
+    if (e.type !== 'files-changed' || e.data.workspaceId !== id) return;
+    for (const dir of Object.keys(entriesRef.current)) loadDir(dir);
+    loadChanges();
+    const snapshot = tabsRef.current;
+    refreshTabs(api, id, snapshot)
+      .then((next) =>
+        // 読み込み中に編集が進んだタブは触らない
+        setTabs((cur) =>
+          cur.map((t) => {
+            const before = snapshot.find((s) => s.path === t.path);
+            const n = next.find((x) => x.path === t.path);
+            return before && n && before.content === t.content ? n : t;
+          }),
+        ),
+      )
+      .catch(fail);
+  }, token);
 
   const loadAgents = useCallback(
     () => api.agents().then((l) => setAgents(l.filter((a) => a.workspaceId === id))).catch(() => {}),
@@ -70,6 +117,44 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     } catch (e) {
       fail(e);
     }
+  };
+  // 端末はサーバー側に残る。作業場を開くたびに一覧を取り直して再接続する（無いときだけ作る）
+  useEffect(() => {
+    let live = true;
+    setTerminals([]);
+    setTermId(null);
+    ensureTerminals(api, id)
+      .then((l) => {
+        if (!live) return;
+        setTerminals(l);
+        setTermId(l[0]?.id ?? null);
+      })
+      .catch(fail);
+    return () => {
+      live = false;
+    };
+  }, [api, id]);
+  const addTerm = () =>
+    api
+      .addTerminal(id)
+      .then((t) => {
+        setTerminals((l) => [...l, t]);
+        setTermId(t.id);
+        setTermTab(null);
+      })
+      .catch(fail);
+  const closeTerm = (tid: string) =>
+    api
+      .closeTerminal(id, tid)
+      .then(() => {
+        const rest = terminals.filter((t) => t.id !== tid);
+        setTerminals(rest);
+        if (termId === tid) setTermId(rest[0]?.id ?? null);
+      })
+      .catch(fail);
+  const selectTerm = (tid: string) => {
+    setTermId(tid);
+    setTermTab(null);
   };
   const stop = (aid: string) => api.stopAgent(aid).then(loadAgents).catch(fail);
 
@@ -103,7 +188,20 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
 
+  const takeDiskAction = () => active && setTabs((t) => takeDisk(t, active));
+  const overwrite = async () => {
+    if (!active) return;
+    try {
+      setTabs(await overwriteTab(api, id, tabs, active));
+      loadChanges();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const close = (path: string) => {
+    const t = tabs.find((x) => x.path === path);
+    if (t && !confirmCloseTab(t)) return;
     setTabs((t) => t.filter((x) => x.path !== path));
     if (active === path) setActive(tabs.find((t) => t.path !== path)?.path ?? null);
   };
@@ -116,8 +214,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const remove = async () => {
     if (!confirm(`作業場「${workspace.branch}」を削除しますか？`)) return;
     try {
-      await api.deleteWorkspace(id);
-      onDeleted();
+      if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) onDeleted();
     } catch (e) {
       fail(e);
     }
@@ -138,6 +235,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} />
       <div className="editor-area">
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
+        {cur?.conflict && (
+          <Suspense fallback={null}>
+            <ConflictDialog tab={cur} Editor={MonacoDiff} onTakeDisk={takeDiskAction} onOverwrite={overwrite} />
+          </Suspense>
+        )}
         <div className="editor-body">
           {cur && !cur.unsupported ? (
             <Suspense fallback={<p className="empty">読み込み中…</p>}>
@@ -153,9 +255,22 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <ChangesList changes={changes} selected={selected} onSelect={select} />
       <div className="terminal-area">
-        <AgentTabs agents={agents} active={termTab} onSelect={setTermTab} onStop={stop} onLaunch={() => setLaunching(true)} />
+        <AgentTabs
+          agents={agents}
+          active={termTab}
+          onSelect={setTermTab}
+          onStop={stop}
+          onLaunch={() => setLaunching(true)}
+          terminalTabs={<TerminalTabs terminals={terminals} active={termTab === null ? termId : null} onSelect={selectTerm} onAdd={addTerm} onClose={closeTerm} />}
+        />
         {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
-        <XTerm key={termTab ?? 'shell'} path={termTab ? `/ws/agent/${termTab}` : `/ws/terminal/${id}`} token={token} />
+        {termTab ? (
+          <XTerm key={termTab} path={`/ws/agent/${termTab}`} token={token} />
+        ) : termId ? (
+          <XTerm key={`${id}:${termId}`} path={terminalPath(id, termId)} token={token} />
+        ) : (
+          <p className="empty">端末がありません。「＋」で追加してください</p>
+        )}
       </div>
     </div>
   );

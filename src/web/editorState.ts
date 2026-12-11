@@ -1,4 +1,5 @@
 import type { createApi } from './api';
+import { ConflictError } from './errors';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -6,33 +7,82 @@ export interface Tab {
   path: string;
   content: string;
   saved: string;
+  /** 読んだ（保存した）ときのディスクの版 */
+  version?: string;
+  /** 保存時や自動更新で見つかった、ディスク側の現在の内容と版 */
+  conflict?: { content: string; version: string };
   /** 開けない理由（バイナリ・大きいファイルなど） */
   unsupported?: string;
 }
 
 export const isDirty = (t: Tab) => !t.unsupported && t.content !== t.saved;
+export const hasUnsaved = (tabs: Tab[]) => tabs.some(isDirty);
+
+export const UNSAVED_TAB_MESSAGE = '未保存の変更があります。破棄して閉じますか？';
+
+/** 閉じてよいか。未保存なら confirm で確認する */
+export const confirmCloseTab = (t: Tab, confirmFn: (m: string) => boolean = (m) => confirm(m)) =>
+  !isDirty(t) || confirmFn(UNSAVED_TAB_MESSAGE);
 
 export const isSaveKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean }) =>
   (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
 
 export const openTab = (tabs: Tab[], tab: Tab): Tab[] => (tabs.some((t) => t.path === tab.path) ? tabs : [...tabs, tab]);
 
-export const editTab = (tabs: Tab[], path: string, content: string): Tab[] =>
-  tabs.map((t) => (t.path === path ? { ...t, content } : t));
+const patch = (tabs: Tab[], path: string, f: (t: Tab) => Tab): Tab[] => tabs.map((t) => (t.path === path ? f(t) : t));
+
+export const editTab = (tabs: Tab[], path: string, content: string): Tab[] => patch(tabs, path, (t) => ({ ...t, content }));
 
 export async function loadTab(api: Api, id: string, path: string): Promise<Tab> {
   try {
-    const { content } = await api.file(id, path);
-    return { path, content, saved: content };
+    const { content, version } = await api.file(id, path);
+    return { path, content, saved: content, version };
   } catch (e) {
     return { path, content: '', saved: '', unsupported: (e as Error).message };
   }
 }
 
+/** 保存。ディスクの版が違えば（409）タブを衝突状態にして返す。他の失敗は投げる */
 export async function saveTab(api: Api, id: string, tabs: Tab[], path: string): Promise<Tab[]> {
   const tab = tabs.find((t) => t.path === path);
   if (!tab || tab.unsupported) return tabs;
-  await api.writeFile(id, path, tab.content);
-  // 保存中に編集が進んでいても、保存した内容を基準にする
-  return tabs.map((t) => (t.path === path ? { ...t, saved: tab.content } : t));
+  try {
+    const r = await api.writeFile(id, path, tab.content, tab.version);
+    // 保存中に編集が進んでいても、保存した内容を基準にする
+    return patch(tabs, path, (t) => ({ ...t, saved: tab.content, version: r.version ?? t.version, conflict: undefined }));
+  } catch (e) {
+    if (e instanceof ConflictError) return patch(tabs, path, (t) => ({ ...t, conflict: { content: e.content, version: e.version } }));
+    throw e;
+  }
+}
+
+/** 「ディスクを採る」: ディスクの内容に置き換える */
+export const takeDisk = (tabs: Tab[], path: string): Tab[] =>
+  patch(tabs, path, (t) =>
+    t.conflict ? { path: t.path, content: t.conflict.content, saved: t.conflict.content, version: t.conflict.version } : t,
+  );
+
+/** 「自分の変更で上書き」: 衝突で得た最新の版を付けて再送する */
+export async function overwriteTab(api: Api, id: string, tabs: Tab[], path: string): Promise<Tab[]> {
+  const tab = tabs.find((t) => t.path === path);
+  if (!tab?.conflict) return tabs;
+  return saveTab(api, id, patch(tabs, path, (t) => ({ ...t, version: t.conflict!.version })), path);
+}
+
+/** files-changed 用。未編集は読み直し、編集中は版が違えば衝突表示にする */
+export async function refreshTabs(api: Api, id: string, tabs: Tab[]): Promise<Tab[]> {
+  return Promise.all(
+    tabs.map(async (t) => {
+      if (t.unsupported) return t;
+      try {
+        const cur = await api.file(id, t.path);
+        if (!cur.version || cur.version === t.version) return t;
+        if (!isDirty(t)) return { path: t.path, content: cur.content, saved: cur.content, version: cur.version };
+        if (t.conflict?.version === cur.version) return t;
+        return { ...t, conflict: { content: cur.content, version: cur.version } };
+      } catch {
+        return t; // 消えた・読めない場合はそのまま
+      }
+    }),
+  );
 }

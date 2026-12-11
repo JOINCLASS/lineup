@@ -7,17 +7,20 @@ export interface AgentKindDef {
   label: string;
   command: string;
   args: string[];
+  /** 入力待ちを示す出力の正規表現（出力末尾に対して判定）。無い・不正なら無出力秒数で判定 */
+  idlePattern?: string;
 }
 export interface AgentKind extends AgentKindDef {
   installed: boolean;
 }
 
 const DEFAULTS: AgentKindDef[] = [
-  { id: 'claude', label: 'Claude Code', command: 'claude', args: [] },
-  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [] },
-  { id: 'aider', label: 'Aider', command: 'aider', args: [] },
-  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [] },
-  { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'] },
+  // idlePattern の既定値は仮（実機のプロンプトでの確認が必要）。出力末尾 500 文字（ANSI 除去後）に対して判定する
+  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], idlePattern: '(\\? for shortcuts|\\(y/n\\)|>\\s*$)' },
+  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], idlePattern: '(Type your message|>\\s*$)' },
+  { id: 'aider', label: 'Aider', command: 'aider', args: [], idlePattern: '(^|\\n)(aider )?>\\s*$' },
+  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], idlePattern: '(›|>)\\s*$' },
+  { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], idlePattern: '>>>\\s*$' },
 ];
 
 export function onPath(command: string): boolean {
@@ -30,6 +33,17 @@ export function onPath(command: string): boolean {
     }
   }
   return false;
+}
+
+/** 基準ブランチ（workbench.config.json の baseBranch、既定 main）。↑↓ の計算のたびに読むので、変更はすぐ反映される */
+export function readBaseBranch(repo: string): string {
+  try {
+    const v = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).baseBranch;
+    if (typeof v === 'string' && v.trim() && !v.startsWith('-')) return v.trim();
+  } catch {
+    /* 無い・不正なら既定値 */
+  }
+  return 'main';
 }
 
 export function loadConfig(repo: string): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
@@ -50,7 +64,7 @@ export function loadConfig(repo: string): { kinds: AgentKind[]; idleSeconds: num
         throw new Error('agents の形式が不正');
       }
       const map = new Map(DEFAULTS.map((d) => [d.id, d]));
-      for (const a of extra) map.set(a.id, { id: a.id, label: a.label ?? a.id, command: a.command, args: a.args ?? [] });
+      for (const a of extra) map.set(a.id, { id: a.id, label: a.label ?? a.id, command: a.command, args: a.args ?? [], idlePattern: typeof a.idlePattern === 'string' ? a.idlePattern : map.get(a.id)?.idlePattern });
       defs = [...map.values()];
       if (typeof j.idleSeconds === 'number') idleSeconds = j.idleSeconds;
     } catch (e) {

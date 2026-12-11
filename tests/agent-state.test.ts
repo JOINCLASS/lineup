@@ -1,0 +1,131 @@
+// FR-5〜7, FR-14: idlePattern・wait API・plain 出力・ログ置き場
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+import { buildApp } from '../src/server/app';
+import { spawnPty } from '../src/server/pty';
+import { withDefaults } from './helpers';
+
+const ptyAvailable = (() => {
+  try {
+    spawnPty('/bin/sh', ['-c', 'true'], tmpdir()).kill();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const ptyTest = test.skipIf(!ptyAvailable);
+
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!();
+});
+
+function makeRepo(agents: unknown[]): string {
+  const repo = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-as-'))), 'repo');
+  mkdirSync(repo);
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' });
+  git('init', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 't');
+  writeFileSync(join(repo, 'README.md'), 'hello\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ idleSeconds: 60, agents }));
+  git('add', '.');
+  git('commit', '-m', 'init');
+  return repo;
+}
+
+const sh = (id: string, script: string, idlePattern?: string) => ({ id, label: id, command: 'sh', args: ['-c', script], idlePattern });
+
+async function start(agents: unknown[]) {
+  const repo = makeRepo(agents);
+  const app = withDefaults(await buildApp({ repo }));
+  cleanups.push(() => app.close());
+  const ws = (await app.inject({ method: 'GET', url: '/api/workspaces' })).json()[0];
+  const run = async (kindId: string) => {
+    const r = await app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/agents`, payload: { kindId } });
+    expect(r.statusCode).toBe(200);
+    return r.json().id as string;
+  };
+  return { app, repo, ws, run };
+}
+
+const wait = (app: Awaited<ReturnType<typeof start>>['app'], id: string, q: string) =>
+  app.inject({ method: 'GET', url: `/api/agents/${id}/wait?${q}` });
+
+describe('idlePattern / wait / plain / logs', () => {
+  ptyTest('idlePattern に一致する出力で idle になる', async () => {
+    const { app, run } = await start([sh('fake', 'echo busy; sleep 0.3; printf "READY> "; sleep 30', 'READY> $')]);
+    const id = await run('fake');
+    const r = await wait(app, id, 'until=idle&timeout=10');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ timedOut: false, status: 'idle' });
+  });
+
+  ptyTest('不正な正規表現でも落ちず秒数判定になる', async () => {
+    const { app, run } = await start([sh('bad', 'printf "READY> "; sleep 30', '([')]);
+    const id = await run('bad');
+    await new Promise((r) => setTimeout(r, 600));
+    const r = await wait(app, id, 'until=idle&timeout=1');
+    expect(r.json().timedOut).toBe(true); // idleSeconds=60 なので idle にならない
+    expect(r.json().status).toBe('running');
+  });
+
+  ptyTest('wait は exited で状態を返す', async () => {
+    const { app, run } = await start([sh('quick', 'echo bye')]);
+    const id = await run('quick');
+    const r = await wait(app, id, 'until=exited&timeout=10');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ timedOut: false, status: 'exited' });
+  });
+
+  ptyTest('wait はタイムアウトで timedOut:true', async () => {
+    const { app, run } = await start([sh('slow', 'sleep 30')]);
+    const id = await run('slow');
+    const r = await wait(app, id, 'until=exited&timeout=1');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ timedOut: true, status: 'running' });
+  });
+
+  test('wait: 不明 id は 404', async () => {
+    const { app } = await start([sh('x', 'true')]);
+    expect((await wait(app, 'nope', 'until=idle')).statusCode).toBe(404);
+    expect((await wait(app, 'nope', 'until=bogus')).statusCode).toBe(404);
+  });
+
+  ptyTest('wait: until 不正は 400', async () => {
+    const { app, run } = await start([sh('slow', 'sleep 30')]);
+    const id = await run('slow');
+    expect((await wait(app, id, 'until=bogus')).statusCode).toBe(400);
+    expect((await wait(app, id, 'timeout=1')).statusCode).toBe(400);
+  });
+
+  ptyTest('plain=1 は ANSI 制御文字を除き、なしは従来どおり', async () => {
+    const script = String.raw`printf '\033[31mred\033[0m \033[2J\033[1;1H\033]0;title\007done\n'; sleep 30`;
+    const { app, run } = await start([sh('ansi', script, 'done')]);
+    const id = await run('ansi');
+    await wait(app, id, 'until=idle&timeout=10');
+    const raw = (await app.inject({ method: 'GET', url: `/api/agents/${id}/output` })).json().output as string;
+    expect(raw).toContain('\x1b[31m');
+    const plain = (await app.inject({ method: 'GET', url: `/api/agents/${id}/output?plain=1` })).json().output as string;
+    expect(plain).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f]/);
+    expect(plain).toContain('red');
+    expect(plain).toContain('done');
+    expect(plain).not.toContain('title');
+  });
+
+  ptyTest('ログは git-common-dir 配下にあり作業ツリーに .workbench を作らない', async () => {
+    const { app, repo, ws, run } = await start([sh('log', 'echo logged')]);
+    const id = await run('log');
+    await wait(app, id, 'until=exited&timeout=10');
+    await new Promise((r) => setTimeout(r, 300));
+    const common = realpathSync(join(repo, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: repo }).toString().trim()));
+    expect(existsSync(join(repo, '.workbench'))).toBe(false);
+    expect(existsSync(join(ws.path, '.workbench'))).toBe(false);
+    const dir = join(common, 'workbench', 'logs');
+    expect(existsSync(dir)).toBe(true);
+    expect(readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.log'))).toBe(true);
+  });
+});

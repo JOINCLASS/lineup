@@ -1,12 +1,20 @@
-import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TreeEntry, Workspace } from './types';
+import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
+import { ApiError, ConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
   async function call<T>(url: string, init?: RequestInit): Promise<T> {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-workbench': '1' };
     if (token) headers.authorization = `Bearer ${token}`;
-    const res = await f(url, { ...init, headers });
+    const res = await f(url, { ...init, headers }).catch((e: unknown) => {
+      throw new ApiError(`サーバーに接続できません: ${errorMessage(e)}`);
+    });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+    if (!res.ok) {
+      const b = body as { error?: string; detail?: string; content?: string; version?: string };
+      if (res.status === 409 && typeof b.content === 'string' && typeof b.version === 'string') throw new ConflictError(b.error ?? '衝突', b.content, b.version);
+      if (res.status === 409 && (b as { running?: unknown }).running) throw new RunningError(b.error ?? '稼働中', b.detail);
+      throw new ApiError(b.error ?? `HTTP ${res.status}`, b.detail);
+    }
     return body as T;
   }
   return {
@@ -15,9 +23,12 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     agents: () => call<AgentSession[]>('/api/agents'),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
-    file: (id: string, path: string) => call<{ path: string; content: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
-    writeFile: (id: string, path: string, content: string) =>
-      call<{ ok: boolean }>(`/api/workspaces/${id}/file`, { method: 'PUT', body: JSON.stringify({ path, content }) }),
+    file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
+    writeFile: (id: string, path: string, content: string, baseVersion?: string) =>
+      call<{ ok: boolean; version?: string }>(`/api/workspaces/${id}/file`, {
+        method: 'PUT',
+        body: JSON.stringify(baseVersion === undefined ? { path, content } : { path, content, baseVersion }),
+      }),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
     startAgent: (wid: string, kindId: string, prompt?: string) =>
@@ -28,7 +39,10 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<CompareResult>(`/api/compare?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`),
     compareFile: (left: string, right: string, path: string) =>
       call<CompareFile>(`/api/compare/file?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}&path=${encodeURIComponent(path)}`),
-    deleteWorkspace: (id: string) => call<{ ok: boolean }>(`/api/workspaces/${id}`, { method: 'DELETE' }),
+    deleteWorkspace: (id: string, force?: 'stop') => call<{ ok: boolean }>(`/api/workspaces/${id}${force ? `?force=${force}` : ''}`, { method: 'DELETE' }),
+    terminals: (id: string) => call<TerminalInfo[]>(`/api/workspaces/${id}/terminals`),
+    addTerminal: (id: string) => call<TerminalInfo>(`/api/workspaces/${id}/terminals`, { method: 'POST', body: '{}' }),
+    closeTerminal: (id: string, tid: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/terminals/${tid}`, { method: 'DELETE' }),
     createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
   };
 }

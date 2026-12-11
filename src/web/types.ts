@@ -5,6 +5,10 @@ export interface Workspace {
   changedCount: number;
   ahead: number | null;
   behind: number | null;
+  baseBranch?: string;
+  baseReason?: string;
+  detached?: boolean;
+  sha?: string;
   isMain: boolean;
 }
 export interface AgentKind {
@@ -22,6 +26,11 @@ export interface AgentSession {
   exitCode: number | null;
   startedAt: number;
   lastOutput: string;
+}
+export interface TerminalInfo {
+  id: string;
+  workspaceId: string;
+  pid: number;
 }
 export interface TreeEntry {
   name: string;

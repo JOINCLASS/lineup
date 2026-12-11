@@ -111,7 +111,7 @@ describe('統合', () => {
     const ws = (await post('/api/workspaces', { branch: 'logs' })).json();
     const s = (await post(`/api/workspaces/${ws.id}/agents`, { kindId: 'cat' })).json();
     await post(`/api/agents/${s.id}/input`, { data: 'log-marker-42\n' });
-    const has = () => listFiles(join(repo, '.workbench', 'logs')).filter((f) => f.endsWith('.log') && readFileSync(f, 'utf8').includes('log-marker-42'));
+    const has = () => listFiles(join(repo, '.git', 'workbench', 'logs')).filter((f) => f.endsWith('.log') && readFileSync(f, 'utf8').includes('log-marker-42'));
     const found = await until(has, (l) => l.length > 0);
     expect(found.length).toBeGreaterThan(0);
     await app.inject({ method: 'POST', url: `/api/agents/${s.id}/stop` });
