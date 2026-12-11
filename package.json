@@ -4,7 +4,25 @@
   "private": true,
   "type": "module",
   "description": "AI に優しい社内の開発エディタ。1つのリポジトリの複数ブランチ（git worktree）で、複数の LLM エージェントを同時に動かす",
+  "main": "dist/electron/main.cjs",
+  "build": {
+    "appId": "jp.internal.ai-workbench",
+    "productName": "AI Workbench",
+    "asar": false,
+    "npmRebuild": false,
+    "directories": { "output": "release" },
+    "files": [
+      "dist/electron/**",
+      "dist/web/**",
+      "package.json",
+      { "from": "build/electron-native/node_modules/node-pty", "to": "node_modules/node-pty", "filter": ["**/*", "!deps/**", "!src/**", "!build/Release/obj*/**", "!build/Release/.deps/**"] }
+    ],
+    "mac": { "target": "dir", "identity": null, "category": "public.app-category.developer-tools" }
+  },
   "scripts": {
+    "build:electron": "node scripts/bundle-electron.mjs",
+    "app": "npm run build && npm run build:electron && electron .",
+    "dist:mac": "npm run build && npm run build:electron && node scripts/build-electron-pty.mjs && electron-builder --mac dir --publish never",
     "dev": "tsx src/server/main.ts --dev",
     "build": "vite build",
     "start": "tsx src/server/main.ts",
@@ -24,6 +42,10 @@
     "ws": "^8.23.2"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.1",
+    "electron": "^39.0.0",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

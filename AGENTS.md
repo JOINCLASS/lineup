@@ -27,6 +27,13 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - 本番: `npm run build` の後 `npm start`。起動時にランダムなトークンを生成し、トークン付き URL を表示する
 - `--repo <path>` で対象リポジトリを指定（省略時はカレントディレクトリ）
 
+## デスクトップアプリ（Electron）
+- `src/electron/main.ts` がメイン処理（`src/server/start.ts` の `startServer` を 127.0.0.1・OS 選択の番号・起動ごとのランダムトークンで起動し、BrowserWindow で開く。ウィンドウを閉じるとサーバーと PTY を終了）。electron に依存するので tsc の対象外
+- テストする部品は electron 非依存で分離: `ports.ts`（空き番号）/ `shellPath.ts`（`$SHELL -ilc` の PATH）/ `lastRepo.ts`（最後に開いたリポジトリ）。テストは `tests/electron-main.test.ts`
+- 起動（開発）: `npm run app`
+- ビルド: `npm run dist:mac`（`release/` に `AI Workbench.app`、署名なし）
+- node-pty の Electron 向けビルドは `scripts/build-electron-pty.mjs` が `build/electron-native/` の複製の中で行う。`node_modules` を Electron 向けに書き換えない（`npm test` が壊れるため）。`electron-rebuild` を `node_modules` に直接かけたり、`npmRebuild` を有効にしたりしない
+
 ## 検証
 - `npm run typecheck`
 - `npm test`（vitest。実 PTY には `cat` / `sh` などの擬似エージェントを使う）

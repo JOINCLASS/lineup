@@ -1,0 +1,96 @@
+// Electron のメイン処理。アプリの中で src/server を 127.0.0.1 の空き番号で起動し、起動ごとのランダムなトークンを必須にして、そのページをウィンドウで開く。
+// テストする部品は ports / shellPath / lastRepo に分けてある。
+import { join } from 'node:path';
+import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from 'electron';
+import { startServer, type Started } from '../server/start';
+import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
+import { pickFreePort } from './ports';
+import { resolveLoginPath } from './shellPath';
+
+let win: BrowserWindow | null = null;
+let current: Started | null = null;
+let quitting = false;
+
+/** サーバー（と、その配下のエージェント・端末の PTY）を終わらせる */
+async function stopServer(): Promise<void> {
+  const s = current;
+  current = null;
+  if (s) await s.close().catch((e) => console.error('AI Workbench: 停止に失敗', e));
+}
+
+async function chooseRepo(): Promise<string | undefined> {
+  const opts = { title: 'リポジトリを開く', properties: ['openDirectory' as const], buttonLabel: '開く' };
+  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+  return r.canceled ? undefined : r.filePaths[0];
+}
+
+/** repo でサーバーを起動し直してウィンドウに表示する。失敗したら false（元の状態は保つ） */
+async function openRepo(repo: string): Promise<boolean> {
+  let next: Started;
+  try {
+    // 番号は OS に選ばせる（4317・4330 は避ける）。トークンは startServer が起動ごとにランダム生成する
+    next = await startServer({ repo, port: await pickFreePort(), webRoot: join(app.getAppPath(), 'dist', 'web') });
+  } catch (e) {
+    dialog.showErrorBox('リポジトリを開けません', (e as Error).message);
+    return false;
+  }
+  await stopServer();
+  current = next;
+  saveLastRepo(settingsFile(app.getPath('userData')), next.repo);
+  if (!win) {
+    win = new BrowserWindow({ width: 1400, height: 900, title: 'AI Workbench', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    // ウィンドウを閉じたらサーバーも端末・エージェントも終わらせてアプリを終了する
+    win.on('closed', () => {
+      win = null;
+      void stopServer().finally(() => app.quit());
+    });
+    // 外部へのナビゲーションはアプリ内で開かない
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.on('will-navigate', (e, url) => {
+      if (!url.startsWith(current?.url ?? '\0')) e.preventDefault();
+    });
+  }
+  await win.loadURL(next.openUrl);
+  win.setTitle(`AI Workbench — ${next.repo}`);
+  return true;
+}
+
+async function switchRepo(): Promise<void> {
+  const repo = await chooseRepo();
+  if (repo) await openRepo(repo);
+}
+
+function buildMenu(): void {
+  const template: MenuItemConstructorOptions[] = [
+    { role: 'appMenu' },
+    { label: 'ファイル', submenu: [{ label: 'リポジトリを開く…', accelerator: 'CmdOrCtrl+O', click: () => void switchRepo() }, { type: 'separator' }, { role: 'close' }] },
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+app.whenReady().then(async () => {
+  // GUI アプリは端末の PATH を引き継がないので、ログインシェルから取って子プロセス（端末・エージェント）へ渡す
+  process.env.PATH = await resolveLoginPath();
+  buildMenu();
+  // 最後に開いたリポジトリがあればそれを、無ければ（または開けなければ）フォルダ選択ダイアログで選ぶ
+  const last = loadLastRepo(settingsFile(app.getPath('userData')));
+  if (last && (await openRepo(last))) return;
+  const repo = await chooseRepo();
+  if (!repo || !(await openRepo(repo))) app.quit();
+});
+
+app.on('window-all-closed', () => app.quit());
+
+// どの経路で終わるときも、サーバーを閉じて PTY を終わらせてから抜ける
+app.on('before-quit', (e) => {
+  if (quitting || !current) return;
+  e.preventDefault();
+  quitting = true;
+  void stopServer().finally(() => app.quit());
+});
+process.on('exit', () => {
+  void current?.close();
+});

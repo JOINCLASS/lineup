@@ -1,0 +1,105 @@
+// サーバーの起動本体。CLI（main.ts）と Electron アプリ（src/electron）の両方から使う。
+import { existsSync, readFileSync } from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, join, resolve } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { buildApp } from './app';
+import { resolveToken, tokenValid } from './auth';
+import { resolveInside } from './static';
+import { openRepo, Workspaces } from './workspaces';
+import { embedWorkspaces } from './workspacesPage';
+
+export interface StartOptions {
+  /** 開くリポジトリ（git のルートに解決される） */
+  repo: string;
+  /** 0 なら OS が空き番号を選ぶ */
+  port: number;
+  dev?: boolean;
+  /** 未指定なら resolveToken の規則（本番はランダム生成） */
+  token?: string;
+  /** ビルド済み画面の場所（既定 dist/web） */
+  webRoot?: string;
+}
+
+export interface Started {
+  app: FastifyInstance;
+  repo: string;
+  port: number;
+  token: string | undefined;
+  url: string;
+  /** トークン付きの URL */
+  openUrl: string;
+  /** サーバーを閉じる。エージェントと端末の PTY も終了させる */
+  close(): Promise<void>;
+}
+
+const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
+
+export async function startServer(opts: StartOptions): Promise<Started> {
+  const dev = !!opts.dev;
+  const repo = await openRepo(resolve(opts.repo));
+  const token = opts.token ?? resolveToken({ dev, env: process.env });
+  const webRoot = resolve(opts.webRoot ?? 'dist/web');
+
+  function serveStatic(req: IncomingMessage, res: ServerResponse) {
+    const requested = resolveInside(webRoot, new URL(req.url ?? '/', 'http://x').pathname);
+    // root の外・不正なパスは index.html に落とす（外のファイルは返さない）
+    let file = requested ?? join(webRoot, 'index.html');
+    if (!existsSync(file) || extname(file) === '') file = join(webRoot, 'index.html');
+    if (!existsSync(file)) {
+      res.writeHead(404).end('画面が未ビルド: npm run build を実行する');
+      return;
+    }
+    res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  }
+
+  let fallback: (req: IncomingMessage, res: ServerResponse) => unknown = serveStatic;
+  let viteServer: import('vite').ViteDevServer | undefined;
+  if (dev) {
+    const { createServer } = await import('vite');
+    const vite = (viteServer = await createServer({ server: { middlewareMode: true }, appType: 'spa' }));
+    fallback = (req, res) => {
+      // dev でも同じ判定で、プロジェクトの外を指すパスは Vite に渡さず拒否する
+      if (resolveInside(process.cwd(), new URL(req.url ?? '/', 'http://x').pathname) === null) {
+        res.writeHead(403).end('forbidden');
+        return;
+      }
+      return vite.middlewares(req, res);
+    };
+  }
+
+  // /workspaces は作業場へのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）
+  {
+    const inner = fallback;
+    fallback = async (req, res) => {
+      const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+      if (req.method !== 'GET' || pathname.replace(/\/$/, '') !== '/workspaces' || !tokenValid(token, req.headers, req.url ?? '/')) return inner(req, res);
+      try {
+        const list = await new Workspaces(repo).list();
+        let html = readFileSync(dev ? resolve('src/web/index.html') : join(webRoot, 'index.html'), 'utf8');
+        if (dev) html = await viteServer!.transformIndexHtml('/index.html', html, req.url);
+        res.writeHead(200, { 'content-type': 'text/html' }).end(embedWorkspaces(html, list));
+      } catch {
+        inner(req, res);
+      }
+    };
+  }
+
+  const app = await buildApp({ repo, token, fallback });
+  await app.listen({ port: opts.port, host: '127.0.0.1' });
+  const addr = app.server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : opts.port;
+  const url = `http://127.0.0.1:${port}/`;
+  return {
+    app,
+    repo,
+    port,
+    token,
+    url,
+    openUrl: token ? `${url}?token=${token}` : url,
+    close: async () => {
+      await app.close();
+      await viteServer?.close();
+    },
+  };
+}
