@@ -6,10 +6,10 @@ import type { IncomingHttpHeaders } from 'node:http';
  * 毎回ランダム生成（dev・本番とも）。WORKBENCH_TOKEN があればそれを使う。
  * WORKBENCH_DEV_NO_TOKEN=1 かつ dev のときだけトークンなし（tetsuwa の画面撮影用。Host・Origin・独自ヘッダーの確認は残る）。
  */
-export function resolveToken(opts: { dev: boolean; env: Record<string, string | undefined> }): string | undefined {
+export function resolveToken(opts: { dev: boolean; env: Record<string, string | undefined>; store?: () => string }): string | undefined {
   if (opts.env.WORKBENCH_TOKEN) return opts.env.WORKBENCH_TOKEN;
   if (opts.dev && opts.env.WORKBENCH_DEV_NO_TOKEN === '1') return undefined;
-  return randomBytes(24).toString('hex');
+  return opts.store ? opts.store() : randomBytes(24).toString('hex');
 }
 
 /** 状態を変える API が要求する独自ヘッダー（単純なフォーム送信では付けられない）。 */

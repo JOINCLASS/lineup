@@ -6,6 +6,7 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
 import { defaultUserConfigDir } from './configTrust';
 import { resolveToken, tokenValid } from './auth';
+import { loadOrCreateToken } from './tokenStore';
 import { withToken } from '../shared/ws-url';
 import { PtyGroup } from './pty';
 import { resolveInside } from './static';
@@ -41,7 +42,7 @@ const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javasc
 export async function startServer(opts: StartOptions): Promise<Started> {
   const dev = !!opts.dev;
   const repo = await openRepo(resolve(opts.repo));
-  const token = opts.token ?? resolveToken({ dev, env: process.env });
+  const token = opts.token ?? resolveToken({ dev, env: process.env, store: () => loadOrCreateToken(defaultUserConfigDir()) });
   const webRoot = resolve(opts.webRoot ?? 'dist/web');
 
   function serveStatic(req: IncomingMessage, res: ServerResponse) {
