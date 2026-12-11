@@ -16,6 +16,7 @@ import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from 
 import { DiffPanel } from './DiffPanel';
 import { EditorTabs } from './EditorTabs';
 import { FileTree } from './FileTree';
+import { applyDelete, applyRename, createFileAt, deleteFileAt, renameFileAt } from '../fileTreeOps';
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
@@ -234,6 +235,49 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
 
+  const reloadTree = () => Object.keys(entries).forEach((dir) => void loadDir(dir));
+  const createFile = async (dir: string) => {
+    const input = window.prompt('作成するファイルのパス', dir ? `${dir}/` : '')?.trim();
+    if (!input) return;
+    try {
+      const path = await createFileAt(api, id, input, loadDir);
+      setError('');
+      loadChanges();
+      await open(path);
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const deleteFile = async (path: string) => {
+    try {
+      if (!(await deleteFileAt(api, id, path, (m) => window.confirm(m)))) return;
+      setError('');
+      const r = applyDelete(tabs, path, active);
+      setTabs(r.tabs);
+      setActive(r.active);
+      reloadTree();
+      loadChanges();
+    } catch (e) {
+      fail(e);
+    }
+  };
+  const renameFile = async (path: string) => {
+    const to = window.prompt('新しいパス', path)?.trim();
+    if (!to) return;
+    try {
+      await renameFileAt(api, id, path, to);
+      setError('');
+      const r = applyRename(tabs, path, to, active);
+      setTabs(r.tabs);
+      setActive(r.active);
+      reloadTree();
+      if (to.includes('/')) loadDir(to.slice(0, to.lastIndexOf('/')));
+      loadChanges();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const cur = tabs.find((t) => t.path === active);
   return (
     <div className="workspace-view" onKeyDown={(e) => isSaveKey(e) && (e.preventDefault(), save())}>
@@ -248,7 +292,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         </button>
         {error && <span className="error">{error}</span>}
       </div>
-      <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} />
+      <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
         {cur?.conflict && (

@@ -31,6 +31,9 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
         method: 'PUT',
         body: JSON.stringify(baseVersion === undefined ? { path, content } : { path, content, baseVersion }),
       }),
+    createFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/create`, { method: 'POST', body: JSON.stringify({ path }) }),
+    deleteFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+    renameFile: (id: string, from: string, to: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/rename`, { method: 'POST', body: JSON.stringify({ from, to }) }),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
     workspaceDiff: (id: string, base: string) =>
