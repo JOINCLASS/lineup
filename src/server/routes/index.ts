@@ -5,6 +5,7 @@ import { spawnPty } from '../pty';
 import type { Agents } from '../agents';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
+import { git } from '../git';
 import { listTree, PathError, readFile, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 
@@ -94,7 +95,7 @@ export function defineRoutes(): Route[] {
     return { ok: true };
   });
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
-    listTree((await svc.workspaces.get(params.id)).path, query.path ?? ''),
+    withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
   );
   get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
     path: str(query.path, 'path'),
@@ -174,6 +175,16 @@ export function defineRoutes(): Route[] {
     },
   });
   return routes;
+}
+
+// .gitignore 対象に ignored: true を付ける（check-ignore は該当なしで終了コード 1 になるので無視する）
+async function withIgnored<T extends { path: string }>(root: string, entries: T[]) {
+  let ignored = new Set<string>();
+  if (entries.length) {
+    const out = await git(root, ['check-ignore', '-z', '--', ...entries.map((e) => e.path)]).catch(() => '');
+    ignored = new Set(out.split('\0').filter(Boolean).map((x) => x.replace(/\/$/, '')));
+  }
+  return entries.map((e) => ({ ...e, ignored: ignored.has(e.path) }));
 }
 
 export function statusOf(e: unknown): number {

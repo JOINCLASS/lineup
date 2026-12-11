@@ -2,6 +2,7 @@ import type { AgentSession } from './types';
 
 export type Route =
   | { page: 'dashboard' }
+  | { page: 'workspaces' }
   | { page: 'workspace'; id: string; tab?: string; agent?: string }
   | { page: 'compare'; left?: string; right?: string };
 
@@ -16,6 +17,7 @@ export function parseRoute(pathname: string, search: string): Route {
     if (agent) r.agent = agent;
     return r;
   }
+  if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };
   if (parts[0] === 'compare' && parts.length === 1) {
     const r: Route = { page: 'compare' };
     const left = q.get('left');

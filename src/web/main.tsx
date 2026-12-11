@@ -6,7 +6,8 @@ import { Dashboard } from './components/Dashboard';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
-import { parseRoute } from './route';
+import { WorkspaceView } from './components/WorkspaceView';
+import { parseRoute, workspaceHref } from './route';
 import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('wb_token') ?? undefined;
@@ -16,7 +17,7 @@ const api = createApi(undefined, token);
 function App() {
   const [route, setRoute] = useState(() => parseRoute(location.pathname, location.search));
   const [repo, setRepo] = useState<RepoInfo | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => (window as unknown as { __WORKSPACES__?: Workspace[] }).__WORKSPACES__ ?? []);
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
@@ -65,7 +66,31 @@ function App() {
       <main>
         {error && <p className="empty">{error}</p>}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
-        {route.page === 'workspace' && <p className="empty">作業場の画面（別タスクで実装）</p>}
+        {route.page === 'workspaces' && (
+          <ul className="ws-list">
+            {workspaces.map((w) => (
+              <li key={w.id}>
+                <a href={workspaceHref(w.id)}>{w.branch}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {route.page === 'workspace' && (() => {
+          const ws = workspaces.find((w) => w.id === route.id);
+          return ws ? (
+            <WorkspaceView
+              api={api}
+              workspace={ws}
+              onDeleted={() => {
+                history.pushState(null, '', '/');
+                setRoute(parseRoute('/', ''));
+                refresh();
+              }}
+            />
+          ) : (
+            <p className="empty">作業場が見つかりません</p>
+          );
+        })()}
         {route.page === 'compare' && <p className="empty">作業場の比較（別タスクで実装）</p>}
       </main>
     </div>

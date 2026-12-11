@@ -23,6 +23,21 @@ export interface AgentSession {
   startedAt: number;
   lastOutput: string;
 }
+export interface TreeEntry {
+  name: string;
+  path: string;
+  type: 'dir' | 'file';
+  ignored: boolean;
+}
+export interface Change {
+  path: string;
+  status: string;
+}
+export interface DiffResult {
+  path: string;
+  head: string;
+  working: string;
+}
 export interface RepoInfo {
   name: string;
   branch: string;

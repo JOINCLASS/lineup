@@ -1,0 +1,130 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test, vi } from 'vitest';
+import { parseRoute } from '../src/web/route';
+import { createApi } from '../src/web/api';
+import { FileTree } from '../src/web/components/FileTree';
+import { EditorTabs } from '../src/web/components/EditorTabs';
+import { ChangesList } from '../src/web/components/ChangesList';
+import { DiffPanel } from '../src/web/components/DiffPanel';
+import { isSaveKey, loadTab, openTab, editTab, saveTab, isDirty } from '../src/web/editorState';
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+
+describe('ファイルの木', () => {
+  const root = [
+    { name: 'node_modules', path: 'node_modules', type: 'dir' as const, ignored: true },
+    { name: 'src', path: 'src', type: 'dir' as const, ignored: false },
+    { name: 'dist.js', path: 'dist.js', type: 'file' as const, ignored: true },
+    { name: 'a.ts', path: 'a.ts', type: 'file' as const, ignored: false },
+  ];
+  test('ignored を薄く表示し node_modules は畳んだまま', () => {
+    const html = renderToStaticMarkup(
+      createElement(FileTree, {
+        entries: { '': root, node_modules: [{ name: 'xyz', path: 'node_modules/xyz', type: 'file' as const, ignored: true }] },
+        expanded: new Set(['']),
+        onToggle() {},
+        onOpen() {},
+      }),
+    );
+    expect(html).toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*node_modules/);
+    expect(html).toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*dist\.js/);
+    expect(html).not.toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*a\.ts/);
+    expect(html).not.toContain('xyz');
+  });
+  test('展開で初めて子を取得する（遅延読み込み）', async () => {
+    const calls: string[] = [];
+    const api = createApi((async (u: string) => {
+      calls.push(u);
+      return json([]);
+    }) as unknown as typeof fetch);
+    await api.tree('w1');
+    expect(calls).toEqual(['/api/workspaces/w1/tree?path=']);
+    await api.tree('w1', 'node_modules');
+    expect(calls[1]).toBe('/api/workspaces/w1/tree?path=node_modules');
+  });
+});
+
+describe('エディタのタブと保存', () => {
+  const noop = { onSelect() {}, onClose() {} };
+  test('Ctrl+S / Cmd+S を保存キーと判定する', () => {
+    expect(isSaveKey({ key: 's', ctrlKey: true, metaKey: false })).toBe(true);
+    expect(isSaveKey({ key: 'S', ctrlKey: false, metaKey: true })).toBe(true);
+    expect(isSaveKey({ key: 's', ctrlKey: false, metaKey: false })).toBe(false);
+  });
+  test('保存で API が呼ばれ未保存印が消える', async () => {
+    const f = vi.fn(async () => json({ ok: true }));
+    const api = createApi(f as unknown as typeof fetch);
+    let tabs = openTab([], { path: 'a.ts', content: 'x', saved: 'x' });
+    tabs = editTab(tabs, 'a.ts', 'y');
+    expect(isDirty(tabs[0])).toBe(true);
+    tabs = await saveTab(api, 'w1', tabs, 'a.ts');
+    expect(f).toHaveBeenCalledWith(
+      '/api/workspaces/w1/file',
+      expect.objectContaining({ method: 'PUT', body: JSON.stringify({ path: 'a.ts', content: 'y' }) }),
+    );
+    expect(isDirty(tabs[0])).toBe(false);
+    expect(renderToStaticMarkup(createElement(EditorTabs, { tabs, active: 'a.ts', ...noop }))).not.toContain('●');
+  });
+  test('未保存のタブに印が付く', () => {
+    const tabs = editTab(openTab([], { path: 'a.ts', content: 'x', saved: 'x' }), 'a.ts', 'z');
+    const html = renderToStaticMarkup(createElement(EditorTabs, { tabs, active: 'a.ts', ...noop }));
+    expect(html).toContain('●');
+    expect(html).toContain('a.ts');
+  });
+  test('バイナリ・大きいファイルは開かず旨を表示する', async () => {
+    const api = createApi((async () => json({ error: 'ファイルが大きすぎる' }, 400)) as unknown as typeof fetch);
+    const tab = await loadTab(api, 'w1', 'big.bin');
+    expect(tab.unsupported).toBe('ファイルが大きすぎる');
+    const html = renderToStaticMarkup(createElement(EditorTabs, { tabs: [tab], active: 'big.bin', ...noop }));
+    expect(html).toContain('開けません');
+    expect(html).toContain('ファイルが大きすぎる');
+  });
+});
+
+test('/workspaces の HTML に作業場へのリンクが埋め込まれる', async () => {
+  const { embedWorkspaces } = await import('../src/server/workspacesPage');
+  const html = embedWorkspaces('<body><div id="root"></div></body>', [{ id: 'abc', branch: 'feat/x' }] as never);
+  expect(html).toContain('href="/workspaces/abc"');
+  expect(html).toContain('__WORKSPACES__');
+});
+
+test('/workspaces は作業場一覧ページ（各作業場へのリンク元）', () => {
+  expect(parseRoute('/workspaces', '')).toEqual({ page: 'workspaces' });
+});
+
+describe('変更一覧と差分', () => {
+  const changes = [
+    { path: 'a.ts', status: 'M' },
+    { path: 'n.ts', status: '?' },
+  ];
+  test('変更一覧に「変更」と各ファイルが出る', () => {
+    const html = renderToStaticMarkup(createElement(ChangesList, { changes, selected: null, onSelect() {} }));
+    expect(html).toContain('変更');
+    expect(html).toContain('a.ts');
+    expect(html).toContain('n.ts');
+  });
+  test('変更ファイルの選択で差分エディタが表示される', () => {
+    const Stub = ({ original, modified }: { original: string; modified: string }) =>
+      createElement('div', { 'data-diff': `${original}->${modified}` });
+    const none = renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }));
+    expect(none).not.toContain('data-diff');
+    const html = renderToStaticMarkup(createElement(DiffPanel, { diff: { path: 'a.ts', head: 'old', working: 'new' }, Editor: Stub }));
+    expect(html).toContain('data-diff="old-&gt;new"');
+  });
+  test('api: 変更・差分・削除', async () => {
+    const calls: [string, string | undefined][] = [];
+    const api = createApi((async (u: string, i?: RequestInit) => {
+      calls.push([u, i?.method]);
+      return json({});
+    }) as unknown as typeof fetch);
+    await api.changes('w1');
+    await api.diff('w1', 'a b.ts');
+    await api.deleteWorkspace('w1');
+    expect(calls).toEqual([
+      ['/api/workspaces/w1/changes', undefined],
+      ['/api/workspaces/w1/diff?path=a%20b.ts', undefined],
+      ['/api/workspaces/w1', 'DELETE'],
+    ]);
+  });
+});
