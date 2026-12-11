@@ -4,8 +4,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { buildApp } from './app';
-import { resolveToken } from './auth';
-import { openRepo } from './workspaces';
+import { resolveToken, tokenValid } from './auth';
+import { openRepo, Workspaces } from './workspaces';
+import { embedWorkspaces } from './workspacesPage';
 
 const args = process.argv.slice(2);
 const dev = args.includes('--dev');
@@ -35,11 +36,29 @@ function serveStatic(req: IncomingMessage, res: ServerResponse) {
   res.writeHead(200, { 'content-type': MIME[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
 }
 
-let fallback = serveStatic;
+let fallback: (req: IncomingMessage, res: ServerResponse) => unknown = serveStatic;
+let viteServer: import('vite').ViteDevServer | undefined;
 if (dev) {
   const { createServer } = await import('vite');
-  const vite = await createServer({ server: { middlewareMode: true }, appType: 'spa' });
+  const vite = (viteServer = await createServer({ server: { middlewareMode: true }, appType: 'spa' }));
   fallback = (req, res) => vite.middlewares(req, res);
+}
+
+// /workspaces は作業場へのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）
+{
+  const inner = fallback;
+  fallback = async (req, res) => {
+    const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+    if (req.method !== 'GET' || pathname.replace(/\/$/, '') !== '/workspaces' || !tokenValid(token, req.headers, req.url ?? '/')) return inner(req, res);
+    try {
+      const list = await new Workspaces(repo).list();
+      let html = readFileSync(dev ? resolve('src/web/index.html') : join(resolve('dist/web'), 'index.html'), 'utf8');
+      if (dev) html = await viteServer!.transformIndexHtml('/index.html', html, req.url);
+      res.writeHead(200, { 'content-type': 'text/html' }).end(embedWorkspaces(html, list));
+    } catch {
+      inner(req, res);
+    }
+  };
 }
 
 const app = await buildApp({ repo, token, fallback });

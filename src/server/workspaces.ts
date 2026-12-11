@@ -60,10 +60,15 @@ export class Workspaces {
       .map((b, i) => ({ b, i }))
       // ディレクトリが消えた worktree（prunable）は一覧から外す。1件の欠落で全体を失敗させない
       .filter(({ b }) => existsSync(b.split('\n')[0].slice('worktree '.length)));
-    return Promise.all(
-      alive.map(async ({ b, i }) => {
+    const items = await Promise.all(
+      alive.map(async ({ b, i }): Promise<Workspace | null> => {
         const lines = b.split('\n');
-        const path = realpathSync(lines[0].slice('worktree '.length));
+        let path: string;
+        try {
+          path = realpathSync(lines[0].slice('worktree '.length));
+        } catch {
+          return null; // 壊れた worktree 1件で一覧全体を失敗させない
+        }
         const ref = lines.find((l) => l.startsWith('branch '));
         const branch = ref ? ref.slice('branch refs/heads/'.length) : '(detached)';
         let ahead: number | null = null;
@@ -75,10 +80,14 @@ export class Workspaces {
         } catch {
           /* upstream なし */
         }
-        const changedCount = (await changes(path)).length;
+        const changedCount = await changes(path).then(
+          (c) => c.length,
+          () => 0,
+        );
         return { id: workspaceId(path), path, branch, changedCount, ahead, behind, isMain: i === 0 };
       }),
     );
+    return items.filter((w): w is Workspace => w !== null);
   }
 
   async get(id: string): Promise<Workspace> {
