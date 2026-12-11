@@ -1,0 +1,9 @@
+// Monaco を CDN から読まず、ビルドに同梱する（オフラインで動く）
+import * as monaco from 'monaco-editor';
+import { loader } from '@monaco-editor/react';
+import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+
+(self as unknown as { MonacoEnvironment: unknown }).MonacoEnvironment = {
+  getWorker: () => new EditorWorker(),
+};
+loader.config({ monaco });

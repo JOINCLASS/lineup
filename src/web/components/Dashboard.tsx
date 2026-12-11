@@ -6,7 +6,7 @@ const STATUS = { running: '動作中', idle: '入力待ち' } as const;
 
 export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number }) {
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
-  if (cells.length === 0) return <p className="empty">動作中のエージェントはありません</p>;
+  if (cells.length === 0) return <p className="empty">動作中のエージェントはありません。サイドバーの「＋」で作業場を作り、エージェントを起動してください</p>;
   return (
     <div className="grid">
       {cells.map(({ w, a }) => {

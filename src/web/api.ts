@@ -1,12 +1,18 @@
 import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TreeEntry, Workspace } from './types';
+import { ApiError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
   async function call<T>(url: string, init?: RequestInit): Promise<T> {
     const headers: Record<string, string> = { 'content-type': 'application/json', 'x-workbench': '1' };
     if (token) headers.authorization = `Bearer ${token}`;
-    const res = await f(url, { ...init, headers });
+    const res = await f(url, { ...init, headers }).catch((e: unknown) => {
+      throw new ApiError(`サーバーに接続できません: ${errorMessage(e)}`);
+    });
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((body as { error?: string }).error ?? `HTTP ${res.status}`);
+    if (!res.ok) {
+      const b = body as { error?: string; detail?: string };
+      throw new ApiError(b.error ?? `HTTP ${res.status}`, b.detail);
+    }
     return body as T;
   }
   return {

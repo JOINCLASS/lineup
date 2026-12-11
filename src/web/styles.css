@@ -1,4 +1,20 @@
-:root { color-scheme: dark; }
+/* 共通定義: 状態色・余白・文字サイズ */
+:root {
+  color-scheme: dark;
+  --state-running: #6fbf73;
+  --state-idle: #e5c07b;
+  --state-exited: #8b8f98;
+  --state-failed: #e06c75;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --font-sm: 12px;
+  --font-md: 14px;
+  --font-lg: 18px;
+}
+.error-banner { display: flex; gap: var(--space-3); align-items: flex-start; margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); background: #3a2326; border: 1px solid var(--state-failed); border-radius: 4px; color: #f3c4c8; }
+.error-banner pre { flex: 1; margin: 0; font: var(--font-sm)/1.5 ui-monospace, monospace; white-space: pre-wrap; }
 body { margin: 0; background: #1e1f22; color: #d8dade; font: 14px/1.5 system-ui, sans-serif; }
 a { color: inherit; text-decoration: none; }
 .layout { display: grid; grid-template: auto auto 1fr / 260px 1fr; height: 100vh; }
@@ -19,9 +35,9 @@ main { padding: 16px; overflow: auto; }
 .cell { display: block; background: #2b2d30; border: 1px solid #393b40; border-radius: 6px; padding: 10px; }
 .cell:hover { border-color: #3574f0; }
 .cell-head { display: flex; justify-content: space-between; }
-.cell.running .status { color: #6fbf73; }
-.cell.idle .status { color: #e5c07b; }
-.cell.exited .status { color: #8b8f98; }
+.cell.running .status { color: var(--state-running); }
+.cell.idle .status { color: var(--state-idle); }
+.cell.exited .status { color: var(--state-exited); }
 .cell pre { margin: 6px 0 0; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; max-height: 6em; overflow: hidden; }
 .empty { color: #8b8f98; }
 main:has(.workspace-view) { padding: 0; overflow: hidden; }
