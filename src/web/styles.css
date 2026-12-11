@@ -40,6 +40,8 @@ main { padding: 16px; overflow: auto; }
 .cell.exited .status { color: var(--state-exited); }
 .cell pre { margin: 6px 0 0; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; max-height: 6em; overflow: hidden; }
 .empty { color: #8b8f98; }
+.runs-link { display: flex; gap: 16px; align-items: center; margin: 0 0 12px; }
+.runs-cta { background: #3b6fd4; color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 600; text-decoration: none; }
 .empty-guide ul { color: #c9ccd3; line-height: 1.8; }
 .mark.idle { color: var(--state-idle); }
 .mark.exited { color: var(--state-exited); }

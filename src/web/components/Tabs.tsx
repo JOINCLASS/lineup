@@ -12,6 +12,7 @@ export function Tabs({ route, workspaces }: { route: Route; workspaces: Workspac
           {w.branch}
         </a>
       ))}
+      <a className={cls(route.page === 'runNew' || route.page === 'runs' || route.page === 'run')} href="/runs/new">並列で試す</a>
       <a className={cls(route.page === 'compare')} href="/compare">比較</a>
     </nav>
   );
