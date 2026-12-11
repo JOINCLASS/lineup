@@ -1,3 +1,4 @@
+import '../monacoSetup';
 import { DiffEditor, Editor } from '@monaco-editor/react';
 import { useRef } from 'react';
 
