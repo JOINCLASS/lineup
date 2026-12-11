@@ -1,4 +1,4 @@
-import type { Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
+import type { AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
 import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
@@ -53,6 +53,12 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     push: (id: string) => call<{ output: string }>(`/api/workspaces/${id}/push`, { method: 'POST', body: JSON.stringify({ confirm: true }) }),
     pr: (id: string, title: string, body?: string) =>
       call<{ url: string }>(`/api/workspaces/${id}/pr`, { method: 'POST', body: JSON.stringify({ confirm: true, title, body }) }),
+    runs: () => call<RunGroup[]>('/api/runs'),
+    run: (id: string) => call<RunGroup>(`/api/runs/${encodeURIComponent(id)}`),
+    createRun: (input: { instruction: string; baseBranch: string; shortName: string; kindIds: string[] }) =>
+      call<{ run: RunGroup; failures: { kind: string; branch: string; reason: string }[] }>('/api/runs', { method: 'POST', body: JSON.stringify(input) }),
+    adoptRun: (id: string, workspaceId: string, cleanup: boolean) =>
+      call<AdoptResult>(`/api/runs/${encodeURIComponent(id)}/adopt`, { method: 'POST', body: JSON.stringify({ workspaceId, cleanup }) }),
     createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
   };
 }

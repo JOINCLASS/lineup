@@ -7,19 +7,27 @@ const STATUS = { running: '動作中', idle: '入力待ち' } as const;
 
 export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number }) {
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
+  const runsLink = (
+    <p className="runs-link">
+      <a className="runs-cta" href="/runs/new">＋ 並列で試す</a> <a href="/runs">run 一覧</a>
+    </p>
+  );
   if (cells.length === 0)
     return (
       <div className="empty-guide">
+        {runsLink}
         <p className="empty">動作中のエージェントはありません。次の行動を選んでください</p>
         <ul>
           <li>サイドバーの「＋作業場」で作業場を作り、エージェントを起動する</li>
           <li>
-            <a href="/compare">並列で試す</a>（複数の作業場の結果を比べる）
+            <a href="/runs/new">並列で試す</a>（複数の作業場の結果を比べる）
           </li>
         </ul>
       </div>
     );
   return (
+    <>
+    {runsLink}
     <div className="grid">
       {cells.map(({ w, a }) => {
         const label = kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId;
@@ -40,5 +48,6 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
         );
       })}
     </div>
+    </>
   );
 }
