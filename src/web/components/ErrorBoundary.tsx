@@ -6,7 +6,7 @@ export function ErrorView({ message, onClose, actionLabel = '閉じる' }: { mes
     <div className="error-banner" role="alert">
       <pre>{message}</pre>
       {onClose && (
-        <button type="button" onClick={onClose}>
+        <button type="button" className="error-banner-close" aria-label={actionLabel} onClick={onClose}>
           {actionLabel}
         </button>
       )}
