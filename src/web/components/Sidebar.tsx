@@ -1,5 +1,6 @@
 import type { Workspace } from '../types';
 import { workspaceHref } from '../route';
+import { baseLabel } from '../dashboardState';
 
 export function Sidebar({ workspaces, onAdd }: { workspaces: Workspace[]; onAdd?: () => void }) {
   return (
@@ -14,7 +15,7 @@ export function Sidebar({ workspaces, onAdd }: { workspaces: Workspace[]; onAdd?
             <a href={workspaceHref(w.id)}>
               <span className="branch">{w.branch}</span>
               <span className="meta">
-                変更 {w.changedCount} · ↑{w.ahead ?? '—'} ↓{w.behind ?? '—'}
+                変更 {w.changedCount} · {baseLabel(w)}
               </span>
             </a>
           </li>

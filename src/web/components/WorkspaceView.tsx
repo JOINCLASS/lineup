@@ -3,8 +3,10 @@ import type { createApi } from '../api';
 import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
-import type { AgentKind, AgentSession, Change, DiffResult, TreeEntry, Workspace } from '../types';
+import type { AgentKind, AgentSession, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
+import { TerminalTabs } from './TerminalTabs';
+import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { ChangesList } from './ChangesList';
@@ -37,6 +39,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
   const [launching, setLaunching] = useState(false);
+  const [terminals, setTerminals] = useState<TerminalInfo[]>([]);
+  const [termId, setTermId] = useState<string | null>(null);
 
   const fail = (e: unknown) => setError((e as Error).message);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
@@ -49,6 +53,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     setActive(null);
     setSelected(null);
     setDiff(null);
+    // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
+    setTermTab(initialAgent ?? null);
+    setAgents([]);
     loadDir('');
     loadChanges();
   }, [id, loadDir, loadChanges]);
@@ -111,6 +118,44 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       fail(e);
     }
   };
+  // 端末はサーバー側に残る。作業場を開くたびに一覧を取り直して再接続する（無いときだけ作る）
+  useEffect(() => {
+    let live = true;
+    setTerminals([]);
+    setTermId(null);
+    ensureTerminals(api, id)
+      .then((l) => {
+        if (!live) return;
+        setTerminals(l);
+        setTermId(l[0]?.id ?? null);
+      })
+      .catch(fail);
+    return () => {
+      live = false;
+    };
+  }, [api, id]);
+  const addTerm = () =>
+    api
+      .addTerminal(id)
+      .then((t) => {
+        setTerminals((l) => [...l, t]);
+        setTermId(t.id);
+        setTermTab(null);
+      })
+      .catch(fail);
+  const closeTerm = (tid: string) =>
+    api
+      .closeTerminal(id, tid)
+      .then(() => {
+        const rest = terminals.filter((t) => t.id !== tid);
+        setTerminals(rest);
+        if (termId === tid) setTermId(rest[0]?.id ?? null);
+      })
+      .catch(fail);
+  const selectTerm = (tid: string) => {
+    setTermId(tid);
+    setTermTab(null);
+  };
   const stop = (aid: string) => api.stopAgent(aid).then(loadAgents).catch(fail);
 
   const toggle = (path: string) => {
@@ -169,8 +214,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const remove = async () => {
     if (!confirm(`作業場「${workspace.branch}」を削除しますか？`)) return;
     try {
-      await api.deleteWorkspace(id);
-      onDeleted();
+      if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) onDeleted();
     } catch (e) {
       fail(e);
     }
@@ -211,9 +255,22 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <ChangesList changes={changes} selected={selected} onSelect={select} />
       <div className="terminal-area">
-        <AgentTabs agents={agents} active={termTab} onSelect={setTermTab} onStop={stop} onLaunch={() => setLaunching(true)} />
+        <AgentTabs
+          agents={agents}
+          active={termTab}
+          onSelect={setTermTab}
+          onStop={stop}
+          onLaunch={() => setLaunching(true)}
+          terminalTabs={<TerminalTabs terminals={terminals} active={termTab === null ? termId : null} onSelect={selectTerm} onAdd={addTerm} onClose={closeTerm} />}
+        />
         {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
-        <XTerm key={termTab ?? 'shell'} path={termTab ? `/ws/agent/${termTab}` : `/ws/terminal/${id}`} token={token} />
+        {termTab ? (
+          <XTerm key={termTab} path={`/ws/agent/${termTab}`} token={token} />
+        ) : termId ? (
+          <XTerm key={`${id}:${termId}`} path={terminalPath(id, termId)} token={token} />
+        ) : (
+          <p className="empty">端末がありません。「＋」で追加してください</p>
+        )}
       </div>
     </div>
   );

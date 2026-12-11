@@ -40,6 +40,10 @@ main { padding: 16px; overflow: auto; }
 .cell.exited .status { color: var(--state-exited); }
 .cell pre { margin: 6px 0 0; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; max-height: 6em; overflow: hidden; }
 .empty { color: #8b8f98; }
+.empty-guide ul { color: #c9ccd3; line-height: 1.8; }
+.mark.idle { color: var(--state-idle); }
+.mark.exited { color: var(--state-exited); }
+.terminal-tabs { display: inline-flex; gap: 4px; align-items: center; }
 main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .workspace-view { display: grid; grid-template: auto 1fr / 240px 1fr 260px; height: 100%; }
 .ws-bar { grid-column: 1 / 4; display: flex; gap: 12px; align-items: center; padding: 6px 12px; background: #25262a; border-bottom: 1px solid #393b40; }

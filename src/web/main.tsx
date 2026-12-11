@@ -11,6 +11,7 @@ import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, ErrorView } from './components/ErrorBoundary';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { useEvents } from './useEvents';
+import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
 import type { CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
@@ -92,9 +93,15 @@ function App() {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
 
+  const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
     Promise.all([api.workspaces(), api.agents()])
-      .then(([w, a]) => { setWorkspaces(w); setAgents(a); setNow(Date.now()); setLoadError(''); })
+      .then(([w, a]) => {
+        // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
+        notifyTransitions(agentTransitions(prevStates.current, a));
+        prevStates.current = new Map(a.map((x) => [x.id, x.status]));
+        setWorkspaces(w); setAgents(a); setNow(Date.now()); setLoadError('');
+      })
       .catch((e: unknown) => setLoadError(errorMessage(e)));
   }, []);
 

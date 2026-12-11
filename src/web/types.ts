@@ -27,6 +27,11 @@ export interface AgentSession {
   startedAt: number;
   lastOutput: string;
 }
+export interface TerminalInfo {
+  id: string;
+  workspaceId: string;
+  pid: number;
+}
 export interface TreeEntry {
   name: string;
   path: string;

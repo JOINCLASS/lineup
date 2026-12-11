@@ -15,6 +15,14 @@ export class ConflictError extends ApiError {
   }
 }
 
+/** 削除などで 409（稼働中のエージェント・端末がある） */
+export class RunningError extends ApiError {
+  constructor(message: string, detail?: string) {
+    super(message, detail);
+    this.name = 'RunningError';
+  }
+}
+
 /** 例外から表示用の文字列を作る。API の detail（git の stderr の要点など）があれば続ける */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.detail ? `${e.message}\n${e.detail}` : e.message;
