@@ -1,5 +1,5 @@
 // 画面とAPIを 127.0.0.1 だけで配るサーバー。--dev のときは Vite のミドルウェアで画面を配る。
-// ポートは環境変数 PORT（既定 4317）。--repo <path> で開くリポジトリを指定（省略時はカレントディレクトリ）。
+// ポートは環境変数 PORT（既定 4330。4317 は社内のオフィス画面が使う）。--repo <path> で開くリポジトリを指定（省略時はカレントディレクトリ）。
 import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, resolve } from 'node:path';
@@ -12,7 +12,7 @@ import { embedWorkspaces } from './workspacesPage';
 const args = process.argv.slice(2);
 const dev = args.includes('--dev');
 const repoArg = args.indexOf('--repo') >= 0 ? args[args.indexOf('--repo') + 1] : undefined;
-const port = Number(process.env.PORT ?? 4317);
+const port = Number(process.env.PORT ?? 4330);
 
 let repo: string;
 try {

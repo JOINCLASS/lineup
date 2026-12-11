@@ -23,7 +23,7 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - WebSocket: `/ws/terminal/:workspaceId`、`/ws/agent/:aid`。送信は `{type:"input",data}` / `{type:"resize",cols,rows}`、受信は出力テキスト
 
 ## 起動
-- 開発: `npm run dev`（環境変数 `PORT`。`WORKBENCH_TOKEN` が設定されていれば必須）
+- 開発: `npm run dev`（環境変数 `PORT`、既定 4330 → http://127.0.0.1:4330/。`WORKBENCH_TOKEN` が設定されていれば必須）
 - 本番: `npm run build` の後 `npm start`。起動時にランダムなトークンを生成し、トークン付き URL を表示する
 - `--repo <path>` で対象リポジトリを指定（省略時はカレントディレクトリ）
 
