@@ -1,5 +1,5 @@
-import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TreeEntry, Workspace } from './types';
-import { ApiError, ConflictError, errorMessage } from './errors';
+import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
+import { ApiError, ConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
   async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -12,6 +12,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     if (!res.ok) {
       const b = body as { error?: string; detail?: string; content?: string; version?: string };
       if (res.status === 409 && typeof b.content === 'string' && typeof b.version === 'string') throw new ConflictError(b.error ?? '衝突', b.content, b.version);
+      if (res.status === 409 && (b as { running?: unknown }).running) throw new RunningError(b.error ?? '稼働中', b.detail);
       throw new ApiError(b.error ?? `HTTP ${res.status}`, b.detail);
     }
     return body as T;
@@ -38,7 +39,10 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<CompareResult>(`/api/compare?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`),
     compareFile: (left: string, right: string, path: string) =>
       call<CompareFile>(`/api/compare/file?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}&path=${encodeURIComponent(path)}`),
-    deleteWorkspace: (id: string) => call<{ ok: boolean }>(`/api/workspaces/${id}`, { method: 'DELETE' }),
+    deleteWorkspace: (id: string, force?: 'stop') => call<{ ok: boolean }>(`/api/workspaces/${id}${force ? `?force=${force}` : ''}`, { method: 'DELETE' }),
+    terminals: (id: string) => call<TerminalInfo[]>(`/api/workspaces/${id}/terminals`),
+    addTerminal: (id: string) => call<TerminalInfo>(`/api/workspaces/${id}/terminals`, { method: 'POST', body: '{}' }),
+    closeTerminal: (id: string, tid: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/terminals/${tid}`, { method: 'DELETE' }),
     createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
   };
 }
