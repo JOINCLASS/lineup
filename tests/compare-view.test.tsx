@@ -6,6 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
+import { CompareBoard } from '../src/web/components/CompareBoard';
 import { RunCompare } from '../src/web/components/RunCompare';
 import { BASE, loadSide, compareHref, switchTarget } from '../src/web/compareState';
 import { parseRoute } from '../src/web/route';
@@ -86,5 +87,93 @@ describe('/runs/:id/compare', () => {
       leftDiff: { text: '+a', truncated: true }, rightDiff: { text: '+b', truncated: false }, onChange: noop,
     }));
     expect(html.match(/差分が大きいため省略/g)?.length).toBe(1);
+  });
+});
+
+const cand = (id: string, kind: string, over: Record<string, unknown> = {}) => ({
+  id, kind, branch: `try/fix-${kind}`, state: 'idle', changedFiles: 2, additions: 10, deletions: 3, verify: { state: 'not-run' }, ...over,
+});
+const vr = (state: string) => ({ state, exitCode: state === 'passed' ? 0 : 1, tail: '', durationMs: 1200, timedOut: false });
+const data = (over: Record<string, unknown> = {}) => ({
+  runId: 'r1', baseBranch: 'main', adopted: null, verifyCommand: null,
+  candidates: [cand('w1', 'claude', { changedFiles: 4, additions: 21, deletions: 5, verify: vr('passed') }),
+    cand('w2', 'codex', { verify: vr('failed') }),
+    cand('w3', 'gemini')],
+  ...over,
+});
+const board = (props: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(CompareBoard, {
+  data: data(), files: [], onPick: noop, onFile: noop, onVerify: noop, onAdopt: noop, ...props,
+} as never));
+
+describe('比較ボード（3候補以上）', () => {
+  test('3候補の変更ファイル数・行数・検証結果が列で表示される', () => {
+    const html = board();
+    expect(html.match(/class="cand-col/g)?.length).toBe(3);
+    expect(html).toContain('変更ファイル 4');
+    expect(html).toContain('+21');
+    expect(html).toContain('−5');
+    expect(html).toContain('成功');
+    expect(html).toContain('失敗');
+  });
+
+  test('検証未実行は「未実行」と表示される', () => {
+    expect(board().match(/未実行/g)?.length).toBe(1);
+    const html = board({ data: data({ candidates: [cand('w1', 'claude'), cand('w2', 'codex'), cand('w3', 'gemini')] }) });
+    expect(html.match(/未実行/g)?.length).toBe(3);
+  });
+
+  test('2候補とファイルを選ぶと左右の差分が表示される', () => {
+    const html = board({
+      a: 'w1', b: 'w2', files: ['a.txt'], file: 'a.txt',
+      diff: { file: 'a.txt', a: { exists: true, content: 'LEFT-BODY' }, b: { exists: true, content: 'RIGHT-BODY' } },
+    });
+    expect(html.indexOf('LEFT-BODY')).toBeGreaterThan(-1);
+    expect(html.indexOf('RIGHT-BODY')).toBeGreaterThan(html.indexOf('LEFT-BODY'));
+  });
+
+  test('片側にしか無いファイルも差分として表示される', () => {
+    const html = board({
+      a: 'w1', b: 'w2', files: ['new.txt'], file: 'new.txt',
+      diff: { file: 'new.txt', a: { exists: false, content: '' }, b: { exists: true, content: 'ONLY-RIGHT' } },
+    });
+    expect(html).toContain('ONLY-RIGHT');
+    expect(html).toContain('存在しない');
+  });
+
+  test('検証を実行すると候補ごとに成功/失敗が更新される', async () => {
+    const calls: string[] = [];
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url.endsWith('/verify')) return json({ state: 'done', command: 'npm test', results: {} });
+      return json(data({ verifyCommand: 'npm test', candidates: [
+        cand('w1', 'claude', { verify: vr('failed') }), cand('w2', 'codex', { verify: vr('passed') }), cand('w3', 'gemini', { verify: vr('passed') })] }));
+    });
+    const api = createApi(f as unknown as typeof fetch);
+    const { runVerifyAndReload } = await import('../src/web/compareBoardState');
+    const next = await runVerifyAndReload(api, 'r1', 'npm test');
+    expect(calls[0]).toBe('POST /api/runs/r1/verify');
+    expect(calls[1]).toBe('GET /api/runs/r1/compare');
+    expect(next.candidates.map((c) => c.verify.state)).toEqual(['failed', 'passed', 'passed']);
+    expect(board({ data: next })).not.toContain('未実行');
+  });
+
+  test('採用すると該当候補に印が付き、再採用で置き換わる', () => {
+    const one = board({ data: data({ adopted: { workspaceId: 'w2', at: 1 } }) });
+    expect(one.match(/採用済み/g)?.length).toBe(1);
+    expect(one.indexOf('採用済み')).toBeGreaterThan(one.indexOf('try/fix-codex'));
+    expect(one.indexOf('採用済み')).toBeLessThan(one.indexOf('try/fix-gemini'));
+    const two = board({ data: data({ adopted: { workspaceId: 'w3', at: 2 } }) });
+    expect(two.match(/採用済み/g)?.length).toBe(1);
+    expect(two.indexOf('採用済み')).toBeGreaterThan(two.indexOf('try/fix-gemini'));
+  });
+
+  test('採用の印は再読み込み後（サーバー保存）も残る', async () => {
+    const { compareRun } = await import('../src/server/runCompare');
+    const runs = {
+      status: async () => ({ id: 'r1', baseBranch: 'main', adopted: { workspaceId: 'w1', at: 5 }, items: [{ workspaceId: 'w1', kind: 'claude', branch: 'b', state: 'idle', changedFiles: 0, additions: 0, deletions: 0 }] }),
+    };
+    const d = await compareRun(runs as never, 'r1');
+    expect(d.adopted).toEqual({ workspaceId: 'w1', at: 5 });
+    expect(board({ data: d })).toContain('採用済み');
   });
 });
