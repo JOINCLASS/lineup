@@ -1,5 +1,7 @@
 // エージェントセッション（PTY）。出力はメモリ上の上限付きバッファに保持する。
 import { randomUUID } from 'node:crypto';
+import { appendFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { IPty } from 'node-pty';
 import type { AgentKind } from './config';
 import { spawnPty } from './pty';
@@ -35,9 +37,12 @@ interface Internal {
 
 export class Agents {
   private sessions = new Map<string, Internal>();
-  constructor(private idleMs: number) {}
+  constructor(
+    private idleMs: number,
+    private logRoot?: string,
+  ) {}
 
-  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string): AgentSession {
+  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
     const proc = spawnPty(kind.command, kind.args, cwd);
@@ -55,6 +60,14 @@ export class Agents {
         lastOutput: '',
       },
     };
+    // FR-13: 出力を <logRoot>/<作業場>/<種別>-<日時>.log に追記する（環境変数の値は書かない）
+    let logFile: string | undefined;
+    let logQueue: Promise<unknown> = Promise.resolve();
+    if (this.logRoot) {
+      const dir = join(this.logRoot, logName.replace(/[^\w.-]+/g, '_'));
+      logFile = join(dir, `${kind.id}-${new Date().toISOString().replace(/[:.]/g, '-')}-${s.info.id.slice(0, 6)}.log`);
+      logQueue = mkdir(dir, { recursive: true }).catch(() => undefined);
+    }
     const arm = () => {
       clearTimeout(s.timer);
       s.timer = setTimeout(() => {
@@ -62,6 +75,10 @@ export class Agents {
       }, this.idleMs);
     };
     proc.onData((d) => {
+      if (logFile) {
+        const f = logFile;
+        logQueue = logQueue.then(() => appendFile(f, d)).catch(() => undefined);
+      }
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
       s.info.lastOutput = s.buffer.slice(-1000);
       if (s.info.status !== 'exited') {
