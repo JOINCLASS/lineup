@@ -36,6 +36,8 @@ export class PtyGroup {
   private closing = new WeakSet<pty.IPty>();
 
   private meta = new Map<pty.IPty, PtyMeta>();
+  /** PTY の起動・終了のたびに呼ばれる（ファイル監視の購読同期に使う） */
+  onLiveChange?: () => void;
 
   /** 稼働中の PTY のうち、作業場 ID が一致するものの（種別・pid） */
   liveOf(workspaceId: string): Array<{ kind: PtyMeta['kind']; pid: number }> {
@@ -83,9 +85,11 @@ export class PtyGroup {
         this.live.delete(proc);
         this.meta.delete(proc);
         resolve();
+        this.onLiveChange?.();
       });
     });
     this.live.set(proc, exited);
+    this.onLiveChange?.();
     return proc;
   }
 

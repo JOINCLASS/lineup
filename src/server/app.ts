@@ -34,7 +34,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const config = loadConfig(opts.repo);
   const ptys = opts.ptys ?? new PtyGroup();
   const workspaces = new Workspaces(opts.repo);
-  const events = new EventHub(workspaces);
+  const events = new EventHub(workspaces, (id) => ptys.liveOf(id).length > 0);
+  ptys.onLiveChange = () => void events.sync();
   // FR-14: ログは <git-common-dir>/workbench/logs に置く（作業ツリーには作らない）
   const common = (await git(opts.repo, ['rev-parse', '--git-common-dir']).catch(() => '')).trim();
   const logRoot = common ? join(resolve(opts.repo, common), 'workbench', 'logs') : undefined;
