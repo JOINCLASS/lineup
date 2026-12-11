@@ -18,7 +18,10 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
         {runsLink}
         <p className="empty">動作中のエージェントはありません。次の行動を選んでください</p>
         <ul>
-          <li>サイドバーの「＋作業場」で作業場を作り、エージェントを起動する</li>
+          <li>
+            {workspaces.length === 0 ? '作業場がまだありません。' : ''}
+            サイドバーの「＋作業場」で<strong>作業場を作成</strong>し、エージェントを起動する
+          </li>
           <li>
             <a href="/runs/new">並列で試す</a>（複数の作業場の結果を比べる）
           </li>
