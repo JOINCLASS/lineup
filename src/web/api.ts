@@ -51,6 +51,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     unstage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/unstage`, { method: 'POST', body: JSON.stringify({ files }) }),
     commit: (id: string, message: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
     merge: (id: string, mode: 'ff' | 'merge') => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode }) }),
+    settings: () => call<{ persistToken: boolean }>('/api/settings'),
+    setSettings: (s: { persistToken: boolean }) => call<{ persistToken: boolean }>('/api/settings', { method: 'PUT', body: JSON.stringify(s) }),
     configTrust: () => call<TrustStatus>('/api/config-trust'),
     approveConfigTrust: (hash: string) => call<TrustStatus>('/api/config-trust', { method: 'POST', body: JSON.stringify({ hash }) }),
     capabilities: (id: string) => call<Capabilities>(`/api/workspaces/${id}/capabilities`),

@@ -20,6 +20,23 @@ export function persistEnabled(dir: string): boolean {
   }
 }
 
+/** 保存の有無を settings.json に書く（他のキーは残す）。「保存しない」にしたときは保存済みトークンも消す */
+export function setPersistEnabled(dir: string, value: boolean): void {
+  let cur: Record<string, unknown> = {};
+  try {
+    const v = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+    if (v && typeof v === 'object' && !Array.isArray(v)) cur = v as Record<string, unknown>;
+  } catch {
+    /* 無い・不正なら新規 */
+  }
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, 'settings.json');
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...cur, persistToken: value }, null, 2) + '\n', { mode: 0o600 });
+  renameSync(tmp, file);
+  if (!value) rmSync(join(dir, TOKEN_FILE), { force: true });
+}
+
 function readValid(file: string): string | null {
   try {
     const st = statSync(file);

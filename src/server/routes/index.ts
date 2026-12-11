@@ -16,6 +16,7 @@ import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
 import type { ConfigTrust } from '../configTrust';
+import { persistEnabled, setPersistEnabled } from '../tokenStore';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -43,6 +44,8 @@ export interface Services {
   warnings: string[];
   /** リポジトリ設定の承認（未指定なら承認検査なし） */
   trust?: ConfigTrust;
+  /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
+  settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
 }
@@ -315,6 +318,14 @@ export function defineRoutes(): Route[] {
     svc.refreshKinds();
     return svc.trust.status();
   });
+  get('/api/settings', 'アプリ設定（トークンを保存するか。トークン自体は返さない）', {}, ({ svc }) => ({
+    persistToken: svc.settingsDir ? persistEnabled(svc.settingsDir) : true,
+  }));
+  put('/api/settings', 'アプリ設定を更新する（persistToken=false で保存済みトークンを削除）', { persistToken: 'body: トークンを保存するか' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    setPersistEnabled(svc.settingsDir, body.persistToken as boolean);
+    return { persistToken: persistEnabled(svc.settingsDir) };
+  });
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
     '/api/workspaces/:id/agents',
@@ -423,6 +434,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
+  'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
   'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
   'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
 };
