@@ -14,7 +14,7 @@ import { adopt } from '../adopt';
 import { readBaseBranch } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
-import type { Runs } from '../runs';
+import type { AgentSpec, Runs } from '../runs';
 import type { ConfigTrust } from '../configTrust';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
@@ -259,7 +259,8 @@ export function defineRoutes(): Route[] {
       instruction: 'body: 指示文',
       baseBranch: 'body: 元ブランチ（既定は設定の baseBranch）',
       shortName: 'body: 短い名前（任意。英数字とハイフン、最大20文字）',
-      kindIds: 'body: エージェント種別 ID の配列',
+      kindIds: 'body: エージェント種別 ID の配列（各 1 本。agents があればそちらを優先）',
+      agents: 'body: 種別ごとの本数 [{ kind, count }]（count は 1 以上の整数、合計 6 まで）',
     },
     async ({ svc, body }) => {
       svc.refreshKinds();
@@ -268,9 +269,19 @@ export function defineRoutes(): Route[] {
         baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
         shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
         kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
+        agents: body.agents as AgentSpec[] | undefined,
       });
       await svc.events.sync();
-      return out;
+      if (out.run.items.length === 0) {
+        const reasons = out.failures.map((f) => `${f.kind}: ${f.reason}`).join(' / ');
+        throw new HttpError(`全候補の起動に失敗した（${reasons}）`, 400, { failures: out.failures });
+      }
+      const statuses = new Map((await svc.runs.status(out.run.id)).items.map((i) => [i.workspaceId, i.state]));
+      return {
+        ...out,
+        runId: out.run.id,
+        candidates: out.run.items.map((i) => ({ id: i.workspaceId, kind: i.kind, branch: i.branch, status: statuses.get(i.workspaceId) ?? 'none' })),
+      };
     },
   );
   get('/api/runs', 'run group の一覧', {}, ({ svc }) => svc.runs.list());

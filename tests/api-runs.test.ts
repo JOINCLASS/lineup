@@ -23,7 +23,7 @@ afterEach(async () => {
   while (cleanups.length) await cleanups.pop()!();
 });
 
-async function start(token?: string) {
+async function start(token?: string, extraAgents: Array<Record<string, unknown>> = []) {
   const repo = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-runs-'))), 'repo');
   mkdirSync(repo);
   const g = (...a: string[]) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' });
@@ -34,7 +34,7 @@ async function start(token?: string) {
   writeFileSync(join(repo, 'a.txt'), 'a\n');
   writeFileSync(
     join(repo, 'workbench.config.json'),
-    JSON.stringify({ agents: [{ id: 'fake1', label: 'f1', command: 'sh', args: ['-c', 'exec cat'] }] }),
+    JSON.stringify({ agents: [{ id: 'fake1', label: 'f1', command: 'sh', args: ['-c', 'exec cat'] }, ...extraAgents] }),
   );
   g('add', '.');
   g('commit', '-qm', 'init');
@@ -140,5 +140,96 @@ describe('runs API', () => {
       ['GET', '/api/workspaces/:id/capabilities'],
     ];
     for (const [m, p] of expected) expect(has(m, p), `${m} ${p}`).toBe(true);
+  });
+});
+
+describe('runs API: agents（種別×本数）', () => {
+  const fake2 = { id: 'fake2', label: 'f2', command: 'sh', args: ['-c', 'exec cat'] };
+  const missing = { id: 'ghost', label: 'g', command: 'no-such-cmd-wb-xyz', args: [] };
+  const run = (call: Awaited<ReturnType<typeof start>>['call'], body: object) =>
+    call('POST', '/api/runs', { instruction: 'hi', baseBranch: 'main', shortName: 'p', ...body });
+  const branches = (r: { json: () => { candidates: Array<{ branch: string }> } }) => r.json().candidates.map((c) => c.branch);
+
+  ptyTest('fake1×2・fake2×1 で 3 候補が作られ種別が反映される', async () => {
+    const { call } = await start(undefined, [fake2]);
+    const res = await run(call, { agents: [{ kind: 'fake1', count: 2 }, { kind: 'fake2', count: 1 }] });
+    expect(res.statusCode).toBe(200);
+    const j = res.json();
+    expect(j.failures).toEqual([]);
+    expect(j.runId).toBe(j.run.id);
+    expect(j.candidates.map((c: { kind: string }) => c.kind)).toEqual(['fake1', 'fake1', 'fake2']);
+    expect(branches(res)).toEqual(['try/p-fake1', 'try/p-fake1-2', 'try/p-fake2']);
+    expect(j.candidates[0]).toMatchObject({ id: expect.any(String), status: expect.any(String) });
+  });
+
+  test('本数 0・負数・小数・合計 7 以上は 4xx', async () => {
+    const { call } = await start();
+    for (const agents of [
+      [{ kind: 'fake1', count: 0 }],
+      [{ kind: 'fake1', count: -1 }],
+      [{ kind: 'fake1', count: 1.5 }],
+      [{ kind: 'fake1', count: 7 }],
+      [{ kind: 'fake1', count: 3 }, { kind: 'fake1', count: 4 }],
+      [],
+    ]) {
+      const res = await run(call, { agents });
+      expect(res.statusCode, JSON.stringify(agents)).toBeGreaterThanOrEqual(400);
+      expect(res.statusCode).toBeLessThan(500);
+    }
+  });
+
+  ptyTest('合計 6 までは許可される', async () => {
+    const { call } = await start();
+    const res = await run(call, { agents: [{ kind: 'fake1', count: 6 }] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().candidates).toHaveLength(6);
+  });
+
+  ptyTest('同じ接頭辞で 2 回起動すると 2 回目に -2 が付き、既存ブランチは変更されない', async () => {
+    const { call, g } = await start();
+    await run(call, { kindIds: ['fake1'] });
+    const before = g('rev-parse', 'try/p-fake1').trim();
+    const res = await run(call, { kindIds: ['fake1'] });
+    expect(res.statusCode).toBe(200);
+    expect(branches(res)).toEqual(['try/p-fake1-2']);
+    expect(g('rev-parse', 'try/p-fake1').trim()).toBe(before);
+  });
+
+  ptyTest('同一リクエスト内の重複に -2, -3 が付く', async () => {
+    const { call } = await start();
+    const res = await run(call, { agents: [{ kind: 'fake1', count: 3 }] });
+    expect(branches(res)).toEqual(['try/p-fake1', 'try/p-fake1-2', 'try/p-fake1-3']);
+  });
+
+  test('全種別が起動失敗すると 4xx で候補ごとの理由を返し、ブランチ・作業場が残らない', async () => {
+    const { call, g } = await start(undefined, [missing]);
+    const wsBefore = (await call('GET', '/api/workspaces')).json().length;
+    const res = await run(call, { agents: [{ kind: 'ghost', count: 2 }] });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.statusCode).toBeLessThan(500);
+    const j = res.json();
+    expect(j.failures).toHaveLength(2);
+    expect(j.failures[0]).toMatchObject({ kind: 'ghost', reason: expect.any(String) });
+    expect(g('branch', '--list', 'try/*').trim()).toBe('');
+    expect((await call('GET', '/api/workspaces')).json()).toHaveLength(wsBefore);
+    expect((await call('GET', '/api/runs')).json()).toEqual([]);
+  });
+
+  ptyTest('一部失敗では成功分が作られ failures に理由が出る', async () => {
+    const { call, g } = await start(undefined, [missing]);
+    const res = await run(call, { agents: [{ kind: 'fake1', count: 1 }, { kind: 'ghost', count: 1 }] });
+    expect(res.statusCode).toBe(200);
+    const j = res.json();
+    expect(j.candidates).toHaveLength(1);
+    expect(j.failures).toHaveLength(1);
+    expect(j.failures[0]).toMatchObject({ kind: 'ghost', reason: expect.any(String) });
+    expect(g('branch', '--list', 'try/*')).not.toContain('ghost');
+  });
+
+  ptyTest('既存の kindIds のみ指定も動く', async () => {
+    const { call } = await start();
+    const res = await run(call, { kindIds: ['fake1'] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().candidates[0]).toMatchObject({ kind: 'fake1', branch: 'try/p-fake1' });
   });
 });
