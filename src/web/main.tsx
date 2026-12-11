@@ -1,18 +1,82 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import { lazy, Suspense, useCallback, useRef, useEffect, useState, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
+import { ComparePage } from './components/ComparePage';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
 import { WorkspaceView } from './components/WorkspaceView';
 import { parseRoute, workspaceHref } from './route';
-import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
+import type { CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('wb_token') ?? undefined;
 if (token) sessionStorage.setItem('wb_token', token);
 const api = createApi(undefined, token);
+
+const MonacoDiff = lazy(() => import('./components/MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
+
+function CompareRoute({ workspaces, left, right }: { workspaces: Workspace[]; left?: string; right?: string }) {
+  const [result, setResult] = useState<CompareResult | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [file, setFile] = useState<CompareFile | null>(null);
+  const [error, setError] = useState('');
+  // 最新の要求だけを反映する（古い応答が後から届いても捨てる）
+  const seq = useRef(0); // 作業場の組
+  const fseq = useRef(0); // ファイル選択
+  useEffect(() => {
+    const my = ++seq.current;
+    fseq.current++;
+    setResult(null);
+    setSelected(null);
+    setFile(null);
+    setError('');
+    if (left && right)
+      api
+        .compare(left, right)
+        .then((r) => my === seq.current && setResult(r))
+        .catch((e: Error) => my === seq.current && setError(e.message));
+    return () => {
+      seq.current++;
+      fseq.current++;
+    };
+  }, [left, right]);
+  const pick = (path: string) => {
+    setSelected(path);
+    if (!left || !right) return;
+    const my = ++fseq.current;
+    api
+      .compareFile(left, right, path)
+      .then((f) => my === fseq.current && setFile(f))
+      .catch((e: Error) => my === fseq.current && setError(e.message));
+  };
+  const choose = (l: string, r: string) => {
+    const q = new URLSearchParams();
+    if (l) q.set('left', l);
+    if (r) q.set('right', r);
+    history.pushState(null, '', `/compare${q.size ? `?${q}` : ''}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  };
+  return (
+    <>
+      {error && <p className="empty">{error}</p>}
+      <Suspense fallback={null}>
+        <ComparePage
+          workspaces={workspaces}
+          left={left}
+          right={right}
+          result={result}
+          file={file}
+          selected={selected}
+          onSelectWorkspaces={choose}
+          onSelectFile={pick}
+          Editor={MonacoDiff}
+        />
+      </Suspense>
+    </>
+  );
+}
 
 function App() {
   const [route, setRoute] = useState(() => parseRoute(location.pathname, location.search));
@@ -81,6 +145,9 @@ function App() {
             <WorkspaceView
               api={api}
               workspace={ws}
+              kinds={kinds}
+              token={token}
+              initialAgent={route.tab === 'agent' ? route.agent : undefined}
               onDeleted={() => {
                 history.pushState(null, '', '/');
                 setRoute(parseRoute('/', ''));
@@ -91,7 +158,7 @@ function App() {
             <p className="empty">作業場が見つかりません</p>
           );
         })()}
-        {route.page === 'compare' && <p className="empty">作業場の比較（別タスクで実装）</p>}
+        {route.page === 'compare' && <CompareRoute workspaces={workspaces} left={route.left} right={route.right} />}
       </main>
     </div>
   );

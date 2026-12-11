@@ -38,6 +38,17 @@ export interface DiffResult {
   head: string;
   working: string;
 }
+export interface CompareResult {
+  base: string;
+  left: { status: string; path: string }[];
+  right: { status: string; path: string }[];
+}
+export interface CompareFile {
+  path: string;
+  base: string;
+  left: string;
+  right: string;
+}
 export interface RepoInfo {
   name: string;
   branch: string;
