@@ -1,0 +1,27 @@
+{
+  "verify": [
+    "npm run typecheck",
+    "npm test"
+  ],
+  "allow": [
+    "git status",
+    "git diff",
+    "git log",
+    "git show",
+    "npm install",
+    "npm test",
+    "npm run typecheck",
+    "npm run build",
+    "npx vitest ",
+    "npx tsc "
+  ],
+  "mode": "auto",
+  "evidence": {
+    "serve": "npm run dev",
+    "baseUrl": "http://127.0.0.1:{port}/"
+  },
+  "budget": {
+    "maxCostUsd": 15,
+    "maxPlanCostUsd": 80
+  }
+}
