@@ -1,0 +1,195 @@
+// HTTP / WebSocket ルートの定義。Fastify への登録と GET /api の一覧は、ここから生成する。
+import { basename } from 'node:path';
+import type { WebSocket } from 'ws';
+import { spawnPty } from '../pty';
+import type { Agents } from '../agents';
+import { AgentError } from '../agents';
+import type { AgentKind } from '../config';
+import { git } from '../git';
+import { listTree, PathError, readFile, writeFile } from '../files';
+import { changes, type Workspaces } from '../workspaces';
+
+export class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export interface Services {
+  repo: string;
+  workspaces: Workspaces;
+  agents: Agents;
+  kinds: AgentKind[];
+  warnings: string[];
+}
+
+export interface Ctx {
+  svc: Services;
+  params: Record<string, string>;
+  query: Record<string, string | undefined>;
+  body: Record<string, unknown>;
+}
+
+export interface HttpRoute {
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path: string;
+  description: string;
+  /** 引数名 → 説明（パス・クエリ・ボディをまとめて記す） */
+  params: Record<string, string>;
+  handler: (ctx: Ctx) => Promise<unknown> | unknown;
+}
+
+export interface WsRoute {
+  method: 'WS';
+  path: string;
+  description: string;
+  params: Record<string, string>;
+  handler: (socket: WebSocket, ctx: Ctx) => Promise<void> | void;
+}
+
+export type Route = HttpRoute | WsRoute;
+
+const str = (v: unknown, name: string): string => {
+  if (typeof v !== 'string' || v === '') throw new HttpError(`${name} が必要`);
+  return v;
+};
+
+function relay(socket: WebSocket, onInput: (d: string) => void, onResize: (c: number, r: number) => void) {
+  socket.on('message', (raw) => {
+    try {
+      const m = JSON.parse(raw.toString());
+      if (m.type === 'input' && typeof m.data === 'string') onInput(m.data);
+      else if (m.type === 'resize') onResize(Number(m.cols), Number(m.rows));
+    } catch {
+      /* 不正なメッセージは無視 */
+    }
+  });
+}
+
+export function defineRoutes(): Route[] {
+  const routes: Route[] = [];
+  const get = (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
+    routes.push({ method: 'GET', path, description, params, handler });
+  const send = (method: 'POST' | 'PUT' | 'DELETE') => (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
+    routes.push({ method, path, description, params, handler });
+  const post = send('POST');
+  const put = send('PUT');
+  const del = send('DELETE');
+
+  get('/api', 'API の一覧（パス・メソッド・引数・説明）を返す', {}, () => ({ routes: routes.map(({ handler: _h, ...r }) => r) }));
+  get('/api/repo', '開いているリポジトリの名前・パス・現在のブランチ・設定の警告', {}, async ({ svc }) => {
+    const all = await svc.workspaces.list();
+    // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
+    const main = all.find((w) => w.path === svc.repo) ?? all[0];
+    return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
+  });
+  get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
+  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, ({ svc, body }) =>
+    svc.workspaces.create(str(body.branch, 'branch')),
+  );
+  del('/api/workspaces/:id', '作業場を削除する（未コミット変更・メインは拒否）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    await svc.workspaces.remove(params.id);
+    return { ok: true };
+  });
+  get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
+    withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
+  );
+  get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
+    path: str(query.path, 'path'),
+    content: await readFile((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
+  }));
+  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容' }, async ({ svc, params, body }) => {
+    await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''));
+    return { ok: true };
+  });
+  get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
+    changes((await svc.workspaces.get(params.id)).path),
+  );
+  get('/api/workspaces/:id/diff', 'HEAD と作業ツリーの内容', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, ({ svc, params, query }) =>
+    svc.workspaces.diff(params.id, str(query.path, 'path')),
+  );
+  get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無）', {}, ({ svc }) => svc.kinds);
+  get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
+  post(
+    '/api/workspaces/:id/agents',
+    'エージェントを起動する（未導入は 4xx）',
+    { id: 'path: 作業場 ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
+    async ({ svc, params, body }) => {
+      const ws = await svc.workspaces.get(params.id);
+      const kind = svc.kinds.find((k) => k.id === body.kindId);
+      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch);
+    },
+  );
+  get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
+  post('/api/agents/:aid/input', 'エージェントへ入力を送る', { aid: 'path: エージェント ID', data: 'body: 送る文字列' }, ({ svc, params, body }) => {
+    svc.agents.input(params.aid, str(body.data, 'data'));
+    return { ok: true };
+  });
+  post('/api/agents/:aid/stop', 'エージェントを停止する', { aid: 'path: エージェント ID' }, ({ svc, params }) => {
+    svc.agents.stop(params.aid);
+    return { ok: true };
+  });
+  get('/api/agents/:aid/output', 'エージェントの出力の末尾', { aid: 'path: エージェント ID', tail: 'query: 文字数（既定 4000）' }, ({ svc, params, query }) => ({
+    output: svc.agents.output(params.aid, query.tail ? Number(query.tail) : undefined),
+  }));
+  get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>
+    svc.workspaces.compare(str(query.left, 'left'), str(query.right, 'right')),
+  );
+  get(
+    '/api/compare/file',
+    '比較: 1ファイルの base / left / right の内容',
+    { left: 'query: 作業場 ID', right: 'query: 作業場 ID', path: 'query: 相対パス' },
+    ({ svc, query }) => svc.workspaces.compareFile(str(query.left, 'left'), str(query.right, 'right'), str(query.path, 'path')),
+  );
+
+  routes.push({
+    method: 'WS',
+    path: '/ws/terminal/:workspaceId',
+    description: '作業場のフォルダでシェルを起動し入出力を中継する。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
+    params: { workspaceId: 'path: 作業場 ID' },
+    handler: async (socket, { svc, params }) => {
+      const ws = await svc.workspaces.get(params.workspaceId);
+      const shell = process.env.SHELL || '/bin/sh';
+      const proc = spawnPty(shell, [], ws.path);
+      proc.onData((d) => socket.readyState === socket.OPEN && socket.send(d));
+      proc.onExit(() => socket.close());
+      relay(socket, (d) => proc.write(d), (c, r) => c > 0 && r > 0 && proc.resize(c, r));
+      socket.on('close', () => proc.kill());
+    },
+  });
+  routes.push({
+    method: 'WS',
+    path: '/ws/agent/:aid',
+    description: 'エージェントの端末を中継する。接続時に保持済みの出力を送る。メッセージ形式は /ws/terminal と同じ',
+    params: { aid: 'path: エージェント ID' },
+    handler: (socket, { svc, params }) => {
+      const { agents } = svc;
+      if (!agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
+      socket.send(agents.output(params.aid, 256 * 1024));
+      const off = agents.subscribe(params.aid, (d) => socket.readyState === socket.OPEN && socket.send(d));
+      relay(socket, (d) => agents.input(params.aid, d), (c, r) => agents.resize(params.aid, c, r));
+      socket.on('close', off);
+    },
+  });
+  return routes;
+}
+
+// .gitignore 対象に ignored: true を付ける（check-ignore は該当なしで終了コード 1 になるので無視する）
+async function withIgnored<T extends { path: string }>(root: string, entries: T[]) {
+  let ignored = new Set<string>();
+  if (entries.length) {
+    const out = await git(root, ['check-ignore', '-z', '--', ...entries.map((e) => e.path)]).catch(() => '');
+    ignored = new Set(out.split('\0').filter(Boolean).map((x) => x.replace(/\/$/, '')));
+  }
+  return entries.map((e) => ({ ...e, ignored: ignored.has(e.path) }));
+}
+
+export function statusOf(e: unknown): number {
+  if (e instanceof HttpError || e instanceof AgentError) return e.status;
+  if (e instanceof PathError) return 400;
+  if (e && typeof (e as { status?: unknown }).status === 'number') return (e as { status: number }).status;
+  return 500;
+}

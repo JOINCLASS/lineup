@@ -1,0 +1,97 @@
+// Fastify アプリの組み立て。ルート定義（routes/）から HTTP / WS を登録し、認証を配線する。
+import { join } from 'node:path';
+import Fastify,{ type FastifyInstance } from 'fastify';
+import websocket from '@fastify/websocket';
+import { Agents } from './agents';
+import { originAllowed, tokenValid } from './auth';
+import { loadConfig } from './config';
+import { defineRoutes, statusOf, type Ctx, type Services } from './routes';
+import { Workspaces } from './workspaces';
+
+export interface AppOptions {
+  repo: string;
+  /** 未指定ならトークン認証なし */
+  token?: string;
+  /** /api・/ws 以外のリクエストを渡す先（Vite のミドルウェア、静的配信など） */
+  fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
+}
+
+export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
+  const config = loadConfig(opts.repo);
+  const svc: Services = {
+    repo: opts.repo,
+    workspaces: new Workspaces(opts.repo),
+    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs')),
+    kinds: config.kinds,
+    warnings: config.warnings,
+  };
+  const app = Fastify();
+  await app.register(websocket);
+
+  // Fastify はルート照合前に %61 などをデコードするため、生の URL とデコード後の両方で判定する（デコード不能なら保護対象）
+  const isGuarded = (p: string) => p === '/api' || p.startsWith('/api/') || p.startsWith('/ws/');
+  const guarded = (url: string) => {
+    const raw = url.split(/[?#]/)[0];
+    if (isGuarded(raw)) return true;
+    try {
+      return isGuarded(decodeURIComponent(raw));
+    } catch {
+      return true;
+    }
+  };
+  app.addHook('onRequest', async (req, reply) => {
+    if (!guarded(req.url)) return;
+    const isWs = (() => {
+      try {
+        return decodeURIComponent(req.url.split(/[?#]/)[0]).startsWith('/ws/');
+      } catch {
+        return true;
+      }
+    })();
+    if (isWs && !originAllowed(req.headers)) return reply.code(403).send({ error: 'Origin が不正' });
+    if (!tokenValid(opts.token, req.headers, req.url)) return reply.code(401).send({ error: 'トークンが必要' });
+  });
+
+  app.setErrorHandler((err: Error, _req, reply) => {
+    const status = statusOf(err);
+    if (status === 500) console.error('AI Workbench: 内部エラー', err);
+    reply.code(status).send({ error: status === 500 ? '内部エラー' : err.message });
+  });
+
+  for (const route of defineRoutes()) {
+    const ctxOf = (req: { params: unknown; query: unknown; body: unknown }): Ctx => ({
+      svc,
+      params: (req.params ?? {}) as Ctx['params'],
+      query: (req.query ?? {}) as Ctx['query'],
+      body: (req.body ?? {}) as Ctx['body'],
+    });
+    if (route.method === 'WS') {
+      app.get(route.path, { websocket: true }, async (socket, req) => {
+        // ハンドラの準備中（作業場の解決など）に届いた入力を取りこぼさないよう、溜めて後で流す
+        const early: Array<[unknown, boolean]> = [];
+        const hold = (data: unknown, isBinary: boolean) => early.push([data, isBinary]);
+        socket.on('message', hold);
+        try {
+          await route.handler(socket, ctxOf(req));
+          socket.off('message', hold);
+          for (const [data, isBinary] of early) socket.emit('message', data, isBinary);
+        } catch (e) {
+          socket.close(1011, (e as Error).message.slice(0, 100));
+        }
+      });
+    } else {
+      app.route({ method: route.method, url: route.path, handler: async (req) => route.handler(ctxOf(req)) });
+    }
+  }
+
+  app.setNotFoundHandler((req, reply) => {
+    if (opts.fallback && !guarded(req.url)) {
+      reply.hijack();
+      opts.fallback(req.raw, reply.raw);
+      return;
+    }
+    reply.code(404).send({ error: '見つからない' });
+  });
+  app.addHook('onClose', async () => svc.agents.stopAll());
+  return app;
+}

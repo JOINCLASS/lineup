@@ -1,0 +1,169 @@
+// worktree の一覧・作成・削除と、変更・差分・比較。
+import { createHash } from 'node:crypto';
+import { existsSync, realpathSync, rmdirSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
+import { readFile } from './files';
+import { git } from './git';
+
+export class WorkspaceError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export interface Workspace {
+  id: string;
+  path: string;
+  branch: string;
+  changedCount: number;
+  ahead: number | null;
+  behind: number | null;
+  isMain: boolean;
+}
+
+export interface Change {
+  path: string;
+  status: string;
+}
+
+export const workspaceId = (path: string) => createHash('sha1').update(path).digest('hex').slice(0, 12);
+
+export async function openRepo(dir: string): Promise<string> {
+  try {
+    return realpathSync((await git(dir, ['rev-parse', '--show-toplevel'])).trim());
+  } catch {
+    throw new WorkspaceError(`git リポジトリではない: ${dir}`);
+  }
+}
+
+export async function changes(path: string): Promise<Change[]> {
+  const out = await git(path, ['status', '--porcelain', '-z', '--untracked-files=all']);
+  const result: Change[] = [];
+  const parts = out.split('\0').filter(Boolean);
+  for (let i = 0; i < parts.length; i++) {
+    result.push({ path: parts[i].slice(3), status: parts[i].slice(0, 2).trim() || '?' });
+    if (parts[i][0] === 'R' || parts[i][0] === 'C') i++;
+  }
+  return result;
+}
+
+export class Workspaces {
+  constructor(readonly repo: string) {}
+
+  async list(): Promise<Workspace[]> {
+    const out = await git(this.repo, ['worktree', 'list', '--porcelain']);
+    const blocks = out.trim().split('\n\n').filter(Boolean);
+    const alive = blocks
+      .map((b, i) => ({ b, i }))
+      // ディレクトリが消えた worktree（prunable）は一覧から外す。1件の欠落で全体を失敗させない
+      .filter(({ b }) => existsSync(b.split('\n')[0].slice('worktree '.length)));
+    const items = await Promise.all(
+      alive.map(async ({ b, i }): Promise<Workspace | null> => {
+        const lines = b.split('\n');
+        let path: string;
+        try {
+          path = realpathSync(lines[0].slice('worktree '.length));
+        } catch {
+          return null; // 壊れた worktree 1件で一覧全体を失敗させない
+        }
+        const ref = lines.find((l) => l.startsWith('branch '));
+        const branch = ref ? ref.slice('branch refs/heads/'.length) : '(detached)';
+        let ahead: number | null = null;
+        let behind: number | null = null;
+        try {
+          const [a, bh] = (await git(path, ['rev-list', '--left-right', '--count', 'HEAD...@{u}'])).trim().split(/\s+/);
+          ahead = Number(a);
+          behind = Number(bh);
+        } catch {
+          /* upstream なし */
+        }
+        const changedCount = await changes(path).then(
+          (c) => c.length,
+          () => 0,
+        );
+        return { id: workspaceId(path), path, branch, changedCount, ahead, behind, isMain: i === 0 };
+      }),
+    );
+    return items.filter((w): w is Workspace => w !== null);
+  }
+
+  async get(id: string): Promise<Workspace> {
+    const ws = (await this.list()).find((w) => w.id === id);
+    if (!ws) throw new WorkspaceError('作業場が見つからない', 404);
+    return ws;
+  }
+
+  async create(branch: string): Promise<Workspace> {
+    if (!branch || branch.startsWith('-')) throw new WorkspaceError(`不正なブランチ名: ${branch}`);
+    try {
+      await git(this.repo, ['check-ref-format', '--branch', branch]);
+    } catch {
+      throw new WorkspaceError(`不正なブランチ名: ${branch}`);
+    }
+    if ((await this.list()).some((w) => w.branch === branch)) throw new WorkspaceError(`既に作業場がある: ${branch}`);
+    const path = join(`${this.repo}.worktrees`, branch);
+    const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(
+      () => true,
+      () => false,
+    );
+    try {
+      await git(this.repo, exists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path]);
+    } catch (e) {
+      throw new WorkspaceError((e as Error).message);
+    }
+    return this.get(workspaceId(realpathSync(path)));
+  }
+
+  async remove(id: string): Promise<void> {
+    const ws = await this.get(id);
+    if (ws.isMain) throw new WorkspaceError('メインの作業場は削除できない');
+    if (ws.changedCount > 0) throw new WorkspaceError('未コミットの変更があるため削除できない');
+    await git(this.repo, ['worktree', 'remove', ws.path]);
+    // feat/x のようなブランチ名で作った親ディレクトリが空で残ると、後で同名の作業場を作れなくなる
+    const root = join(realpathSync(this.repo) + '.worktrees');
+    for (let dir = dirname(ws.path); dir.startsWith(root + sep); dir = dirname(dir)) {
+      try {
+        rmdirSync(dir); // 空でなければ失敗するので、他の作業場は巻き込まない
+      } catch {
+        break;
+      }
+    }
+  }
+
+  async diff(id: string, path: string) {
+    const ws = await this.get(id);
+    const head = await git(ws.path, ['show', `HEAD:${path}`]).catch(() => '');
+    const working = await readFile(ws.path, path).catch(() => '');
+    return { path, head, working };
+  }
+
+  private async base(left: string, right: string) {
+    const l = await this.get(left);
+    const r = await this.get(right);
+    const base = (await git(this.repo, ['merge-base', l.branch, r.branch])).trim();
+    return { l, r, base };
+  }
+
+  /** merge-base 基準の比較（各ブランチで何が変わったか）。 */
+  async compare(left: string, right: string) {
+    const { l, r, base } = await this.base(left, right);
+    const names = async (b: string) =>
+      (await git(this.repo, ['diff', '--name-status', base, b]))
+        .split('\n')
+        .filter(Boolean)
+        .map((x) => {
+          const [status, ...p] = x.split('\t');
+          return { status, path: p[p.length - 1] };
+        });
+    return { base, left: await names(l.branch), right: await names(r.branch) };
+  }
+
+  async compareFile(left: string, right: string, path: string) {
+    const { l, r, base } = await this.base(left, right);
+    const show = (ref: string) => git(this.repo, ['show', `${ref}:${path}`]).catch(() => '');
+    return { path, base: await show(base), left: await show(l.branch), right: await show(r.branch) };
+  }
+}

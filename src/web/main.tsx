@@ -1,7 +1,167 @@
+import { lazy, Suspense, useCallback, useRef, useEffect, useState, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import './styles.css';
+import { createApi } from './api';
+import { Dashboard } from './components/Dashboard';
+import { ComparePage } from './components/ComparePage';
+import { Header } from './components/Header';
+import { Sidebar } from './components/Sidebar';
+import { Tabs } from './components/Tabs';
+import { WorkspaceView } from './components/WorkspaceView';
+import { parseRoute, workspaceHref } from './route';
+import type { CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
+
+const token = new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('wb_token') ?? undefined;
+if (token) sessionStorage.setItem('wb_token', token);
+const api = createApi(undefined, token);
+
+const MonacoDiff = lazy(() => import('./components/MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
+
+function CompareRoute({ workspaces, left, right }: { workspaces: Workspace[]; left?: string; right?: string }) {
+  const [result, setResult] = useState<CompareResult | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [file, setFile] = useState<CompareFile | null>(null);
+  const [error, setError] = useState('');
+  // 最新の要求だけを反映する（古い応答が後から届いても捨てる）
+  const seq = useRef(0); // 作業場の組
+  const fseq = useRef(0); // ファイル選択
+  useEffect(() => {
+    const my = ++seq.current;
+    fseq.current++;
+    setResult(null);
+    setSelected(null);
+    setFile(null);
+    setError('');
+    if (left && right)
+      api
+        .compare(left, right)
+        .then((r) => my === seq.current && setResult(r))
+        .catch((e: Error) => my === seq.current && setError(e.message));
+    return () => {
+      seq.current++;
+      fseq.current++;
+    };
+  }, [left, right]);
+  const pick = (path: string) => {
+    setSelected(path);
+    if (!left || !right) return;
+    const my = ++fseq.current;
+    api
+      .compareFile(left, right, path)
+      .then((f) => my === fseq.current && setFile(f))
+      .catch((e: Error) => my === fseq.current && setError(e.message));
+  };
+  const choose = (l: string, r: string) => {
+    const q = new URLSearchParams();
+    if (l) q.set('left', l);
+    if (r) q.set('right', r);
+    history.pushState(null, '', `/compare${q.size ? `?${q}` : ''}`);
+    dispatchEvent(new PopStateEvent('popstate'));
+  };
+  return (
+    <>
+      {error && <p className="empty">{error}</p>}
+      <Suspense fallback={null}>
+        <ComparePage
+          workspaces={workspaces}
+          left={left}
+          right={right}
+          result={result}
+          file={file}
+          selected={selected}
+          onSelectWorkspaces={choose}
+          onSelectFile={pick}
+          Editor={MonacoDiff}
+        />
+      </Suspense>
+    </>
+  );
+}
 
 function App() {
-  return <h1>AI Workbench</h1>;
+  const [route, setRoute] = useState(() => parseRoute(location.pathname, location.search));
+  const [repo, setRepo] = useState<RepoInfo | null>(null);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>(() => (window as unknown as { __WORKSPACES__?: Workspace[] }).__WORKSPACES__ ?? []);
+  const [agents, setAgents] = useState<AgentSession[]>([]);
+  const [kinds, setKinds] = useState<AgentKind[]>([]);
+  const [now, setNow] = useState(Date.now());
+  const [error, setError] = useState('');
+
+  const refresh = useCallback(() => {
+    Promise.all([api.workspaces(), api.agents()])
+      .then(([w, a]) => { setWorkspaces(w); setAgents(a); setNow(Date.now()); setError(''); })
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  useEffect(() => {
+    api.repo().then(setRepo).catch((e: Error) => setError(e.message));
+    api.agentKinds().then(setKinds).catch(() => {});
+    refresh();
+    const t = setInterval(refresh, 3000);
+    const pop = () => setRoute(parseRoute(location.pathname, location.search));
+    addEventListener('popstate', pop);
+    return () => { clearInterval(t); removeEventListener('popstate', pop); };
+  }, [refresh]);
+
+  // 未知のパスはダッシュボードへ戻す
+  useEffect(() => {
+    if (route.page === 'dashboard' && location.pathname !== '/') history.replaceState(null, '', '/');
+  }, [route]);
+
+  const navigate = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest('a');
+    if (!a || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+    e.preventDefault();
+    history.pushState(null, '', a.pathname + a.search);
+    setRoute(parseRoute(a.pathname, a.search));
+  };
+
+  const add = async () => {
+    const branch = prompt('ブランチ名（新規または既存）');
+    if (!branch) return;
+    try { await api.createWorkspace(branch); refresh(); } catch (e) { setError((e as Error).message); }
+  };
+
+  return (
+    <div className="layout" onClick={navigate}>
+      <Header repo={repo} />
+      <Sidebar workspaces={workspaces} onAdd={add} />
+      <Tabs route={route} workspaces={workspaces} />
+      <main>
+        {error && <p className="empty">{error}</p>}
+        {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
+        {route.page === 'workspaces' && (
+          <ul className="ws-list">
+            {workspaces.map((w) => (
+              <li key={w.id}>
+                <a href={workspaceHref(w.id)}>{w.branch}</a>
+              </li>
+            ))}
+          </ul>
+        )}
+        {route.page === 'workspace' && (() => {
+          const ws = workspaces.find((w) => w.id === route.id);
+          return ws ? (
+            <WorkspaceView
+              api={api}
+              workspace={ws}
+              kinds={kinds}
+              token={token}
+              initialAgent={route.tab === 'agent' ? route.agent : undefined}
+              onDeleted={() => {
+                history.pushState(null, '', '/');
+                setRoute(parseRoute('/', ''));
+                refresh();
+              }}
+            />
+          ) : (
+            <p className="empty">作業場が見つかりません</p>
+          );
+        })()}
+        {route.page === 'compare' && <CompareRoute workspaces={workspaces} left={route.left} right={route.right} />}
+      </main>
+    </div>
+  );
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
