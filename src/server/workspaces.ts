@@ -119,7 +119,8 @@ export class Workspaces {
     return ws;
   }
 
-  async create(branch: string): Promise<Workspace> {
+  async create(branch: string, base?: string): Promise<Workspace> {
+    if (base !== undefined && (base === '' || base.startsWith('-'))) throw new WorkspaceError(`不正な元ブランチ: ${base}`);
     if (!branch || branch.startsWith('-')) throw new WorkspaceError(`不正なブランチ名: ${branch}`);
     try {
       await git(this.repo, ['check-ref-format', '--branch', branch]);
@@ -133,7 +134,7 @@ export class Workspaces {
       () => false,
     );
     try {
-      await git(this.repo, exists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path]);
+      await git(this.repo, exists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(base ? [base] : [])]);
     } catch (e) {
       throw new WorkspaceError((e as Error).message);
     }
