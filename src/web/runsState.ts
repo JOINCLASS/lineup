@@ -3,16 +3,37 @@ import type { AdoptResult, RunGroup } from './types';
 
 type Api = ReturnType<typeof createApi>;
 
-export const canStartRun = (instruction: string, kindIds: string[]) => instruction.trim() !== '' && kindIds.length > 0;
+/** 合計本数の上限（サーバーの MAX_CANDIDATES と同じ） */
+export const MAX_TOTAL = 6;
 
-/** 開始: POST /api/runs → /runs/:id へ遷移。一部失敗は失敗理由を返す */
+export type Counts = Record<string, number>;
+
+const total = (counts: Counts) => Object.values(counts).reduce((a, n) => a + (Number.isInteger(n) && n > 0 ? n : 0), 0);
+
+/** 入力エラー文（問題なければ空文字） */
+export function validateCounts(counts: Counts): string {
+  if (Object.values(counts).some((n) => !Number.isInteger(n) || n < 0)) return '本数は 0 以上の整数にしてください';
+  const t = total(counts);
+  return t > MAX_TOTAL ? `合計本数は ${MAX_TOTAL} 以下にしてください（指定: ${t}）` : '';
+}
+
+export const countsToAgents = (counts: Counts) =>
+  Object.entries(counts).filter(([, n]) => n > 0).map(([kind, count]) => ({ kind, count }));
+
+export const canStartRun = (instruction: string, counts: Counts) =>
+  instruction.trim() !== '' && total(counts) > 0 && validateCounts(counts) === '';
+
+/** 開始: POST /api/runs（agents）→ 比較画面へ遷移。一部失敗は失敗理由を返す。全失敗は ApiError（理由付き）を投げる */
 export async function startRun(
   api: Api,
-  input: { instruction: string; baseBranch: string; shortName: string; kindIds: string[] },
+  input: { instruction: string; baseBranch: string; shortName: string; counts: Counts; verifyCommand?: string },
   go: (href: string) => void,
 ): Promise<string[]> {
-  const out = await api.createRun(input);
-  go(`/runs/${encodeURIComponent(out.run.id)}`);
+  const { counts, verifyCommand, ...rest } = input;
+  const out = await api.createRun({ ...rest, agents: countsToAgents(counts), ...(verifyCommand?.trim() ? { verifyCommand: verifyCommand.trim() } : {}) });
+  const id = encodeURIComponent(out.run.id);
+  const ws = (out.run.items ?? []).map((i) => i.workspaceId);
+  go(ws.length >= 2 ? `/runs/${id}/compare?left=${encodeURIComponent(ws[0])}&right=${encodeURIComponent(ws[1])}` : `/runs/${id}`);
   return out.failures.map((f) => `${f.branch}: ${f.reason}`);
 }
 

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { RunNew, RunList, RunDetail } from '../src/web/components/Runs';
-import { canStartRun, startRun, adoptRun } from '../src/web/runsState';
+import { canStartRun, startRun, adoptRun, countsToAgents, validateCounts } from '../src/web/runsState';
 import { Dashboard } from '../src/web/components/Dashboard';
 import { parseRoute } from '../src/web/route';
 
@@ -21,25 +21,58 @@ const kinds = [
   { id: 'codex', label: 'Codex', command: 'codex', args: [], installed: true },
 ];
 const noop = () => {};
-const newProps = { kinds, branches: ['main'], instruction: 'x', baseBranch: 'main', shortName: '', busy: false, error: '', onChange: noop, onStart: noop };
+const newProps = { kinds, branches: ['main'], instruction: 'x', baseBranch: 'main', shortName: '', verifyCommand: '', busy: false, error: '', onChange: noop, onStart: noop };
 
 describe('/runs/new', () => {
   test('種別を 1 つも選ばないと開始ボタンが無効', () => {
-    expect(canStartRun('do it', [])).toBe(false);
-    expect(canStartRun('do it', ['claude'])).toBe(true);
-    expect(canStartRun('  ', ['claude'])).toBe(false);
-    const off = renderToStaticMarkup(createElement(RunNew, { ...newProps, selected: [] }));
+    expect(canStartRun('do it', {})).toBe(false);
+    expect(canStartRun('do it', { claude: 1 })).toBe(true);
+    expect(canStartRun('  ', { claude: 1 })).toBe(false);
+    const off = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: {} }));
     expect(off).toContain('並列で試す');
     expect(off).toMatch(/<button[^>]*disabled=""[^>]*>開始/);
-    const on = renderToStaticMarkup(createElement(RunNew, { ...newProps, selected: ['claude'] }));
+    const on = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 1 } }));
     expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>開始/);
   });
   test('開始で POST /api/runs が呼ばれ /runs/:id へ遷移する', async () => {
     const { api, calls } = setup(() => json({ run: { id: 'r1' }, failures: [] }));
     const go = vi.fn();
-    await startRun(api, { instruction: 'do it', baseBranch: 'main', shortName: '', kindIds: ['claude'] }, go);
-    expect(calls[0]).toMatch(/^POST \/api\/runs \{.*"kindIds":\["claude"\]/);
+    await startRun(api, { instruction: 'do it', baseBranch: 'main', shortName: '', counts: { claude: 2, codex: 1 } }, go);
+    expect(calls[0]).toMatch(/^POST \/api\/runs \{.*"agents":\[\{"kind":"claude","count":2\},\{"kind":"codex","count":1\}\]/);
     expect(go).toHaveBeenCalledWith('/runs/r1');
+  });
+  test('本数入力欄・接頭辞・検証コマンドが表示される', () => {
+    const html = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 2 } }));
+    expect(html).toContain('本数');
+    expect(html).toContain('ブランチ接頭辞');
+    expect(html).toContain('検証コマンド');
+    expect(html).toContain('value="2"');
+  });
+  test('countsToAgents は 0 を除く', () => {
+    expect(countsToAgents({ claude: 2, codex: 0 })).toEqual([{ kind: 'claude', count: 2 }]);
+  });
+  test('本数が上限を超えると入力エラーが出て開始できない', () => {
+    expect(validateCounts({ claude: 4, codex: 3 })).toMatch(/6/);
+    expect(validateCounts({ claude: 2 })).toBe('');
+    expect(canStartRun('x', { claude: 4, codex: 3 })).toBe(false);
+    const html = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 4, codex: 3 } }));
+    expect(html).toContain('合計本数は 6 以下');
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>開始/);
+  });
+  test('起動成功で比較画面へ遷移する', async () => {
+    const { api } = setup(() => json({ run: { id: 'r1', items: [{ workspaceId: 'a' }, { workspaceId: 'b' }] }, failures: [] }));
+    const go = vi.fn();
+    await startRun(api, { instruction: 'x', baseBranch: 'main', shortName: '', counts: { claude: 2 } }, go);
+    expect(go).toHaveBeenCalledWith('/runs/r1/compare?left=a&right=b');
+  });
+  test('全失敗時に候補ごとの理由がエラー表示される', async () => {
+    const { api } = setup(() => json({ error: '全候補の起動に失敗した（claude: 未導入 / codex: boom）', failures: [{ kind: 'claude', branch: 'try/x-claude', reason: '未導入' }, { kind: 'codex', branch: 'try/x-codex', reason: 'boom' }] }, 400));
+    const go = vi.fn();
+    const err = await startRun(api, { instruction: 'x', baseBranch: 'main', shortName: '', counts: { claude: 1, codex: 1 } }, go).catch((e: Error) => e);
+    expect(go).not.toHaveBeenCalled();
+    const html = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 1 }, error: (err as Error).message }));
+    expect(html).toContain('claude: 未導入');
+    expect(html).toContain('codex: boom');
   });
 });
 
