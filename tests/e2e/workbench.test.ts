@@ -99,10 +99,31 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     return block!.split('\n')[0].replace('worktree ', '');
   };
 
+  const authHeaders = { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1', 'content-type': 'application/json' };
+  const apiJson = async <T = any>(method: string, path: string, body?: unknown): Promise<T> => {
+    const res = await fetch(`${server.url}${path.replace(/^\//, '')}`, { method, headers: authHeaders, body: body === undefined ? undefined : JSON.stringify(body) });
+    if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
+    return (await res.json()) as T;
+  };
+  // 単体（-t で 1 件だけ）でも動くよう、前のテストが作る状態は各テストの冒頭で整える（済んでいれば何もしない）
+  const ensureApp = async () => {
+    await page.goto(page.url().startsWith(server.url) ? server.url : `${server.url}?token=${TOKEN}`);
+    await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
+    errors = [];
+  };
+  const ensureTrusted = async () => {
+    const st = await apiJson<{ required: boolean; approved: boolean; hash: string | null }>('GET', '/api/config-trust');
+    if (st.required && !st.approved) await apiJson('POST', '/api/config-trust', { hash: st.hash });
+  };
+  const ensureWorkspace = async () => {
+    const list = await apiJson<Array<{ branch: string }>>('GET', '/api/workspaces');
+    if (!list.some((w) => w.branch === 'feature-e2e')) await apiJson('POST', '/api/workspaces', { branch: 'feature-e2e' });
+  };
+
   it('トークン付きで開くと URL からトークンが消えダッシュボードが表示される', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
     await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
-    await expect.poll(() => page.url()).toBe(server.url);
+    await expect.poll(() => page.url(), { timeout: 20_000 }).toBe(server.url);
     expect(page.url()).not.toContain('token');
     // 保持したトークンで API が動いている
     await page.getByRole('button', { name: '＋作業場' }).waitFor();
@@ -130,6 +151,11 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('ファイルを開いて編集・保存できる', async () => {
+    await ensureTrusted();
+    await ensureWorkspace();
+    await ensureApp();
+    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    await page.locator('.workspace-view').waitFor();
     await page.locator('.tree-item', { hasText: 'README.md' }).click();
     const lines = page.locator('.monaco-editor .view-lines').first();
     await lines.waitFor({ timeout: 40_000 });
@@ -137,11 +163,12 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await lines.click();
     await page.waitForFunction(() => document.activeElement?.closest('.monaco-editor') != null);
     await page.keyboard.press('ControlOrMeta+End');
-    await page.keyboard.type('edited-by-e2e');
+    // 1 文字ずつ打つと、負荷時に画面の再描画と競合して文字が欠ける（edited-b-e2e）。1 回の入力で渡す
+    await page.keyboard.insertText('edited-by-e2e');
     await seesText(lines, 'edited-by-e2e');
     await page.keyboard.press('ControlOrMeta+s');
     const file = join(await workspacePath('feature-e2e'), 'README.md');
-    await expect.poll(() => readFileSync(file, 'utf8')).toContain('edited-by-e2e');
+    await expect.poll(() => readFileSync(file, 'utf8'), { timeout: 20_000 }).toContain('edited-by-e2e');
     expectNoErrors('エディタ');
   }, STEP);
 
@@ -168,6 +195,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('並列で試す→比較→採用が通る', async () => {
+    await ensureTrusted();
+    await ensureApp();
     await page.getByRole('link', { name: '＋ 並列で試す' }).click();
     await page.getByRole('heading', { name: '並列で試す' }).waitFor();
     await page.locator('textarea').fill('make a file');
@@ -191,8 +220,12 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     expectNoErrors('検証');
 
     // 比較画面の左右差分
-    await expect.poll(() => board.locator('.compare-files li').count(), { timeout: 40_000 }).toBeGreaterThan(0);
-    await board.locator('.compare-files li', { hasText: /agent-/ }).first().click();
+    // 左を Fake A、右を Fake B の候補にする（agent-a.txt は左にだけある）
+    await board.locator('.cand-col').first().getByLabel('左').check();
+    await board.locator('.cand-col').nth(2).getByLabel('右').check();
+    await expect.poll(() => page.url(), { timeout: 20_000 }).toContain('left=');
+    await expect.poll(() => board.locator('.compare-files li', { hasText: 'agent-a.txt' }).count(), { timeout: 40_000 }).toBeGreaterThan(0);
+    await board.locator('.compare-files li', { hasText: 'agent-a.txt' }).first().click();
     await hasCount(board.locator('.diff-text'), 1, 20_000);
     expectNoErrors('比較');
 
@@ -214,10 +247,24 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('画面確認: 比較画面（採用後の再訪で 3 候補・採用の印・検証結果が出る）', async () => {
-    const res = await fetch(`${server.url}api/runs`, { headers: { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1' } });
-    const runs = (await res.json()) as Array<{ id: string }>;
-    expect(runs.length).toBeGreaterThan(0);
-    await page.goto(`${server.url}runs/${runs[runs.length - 1].id}/compare`);
+    await ensureTrusted();
+    await ensureApp();
+    // 採用済みの run が無ければ（単体実行）API で 3 候補の run を作り、検証して採用しておく
+    let runs = await apiJson<Array<{ id: string; adopted?: unknown }>>('GET', '/api/runs');
+    let target = runs.find((r) => r.adopted);
+    if (!target) {
+      const { run } = await apiJson<{ run: { id: string; items: Array<{ workspaceId: string }> } }>('POST', '/api/runs', {
+        instruction: 'make a file', baseBranch: 'main', shortName: 'rev',
+        agents: [{ kind: 'fake-a', count: 2 }, { kind: 'fake-b', count: 1 }],
+      });
+      expect(run.items.length).toBe(3);
+      await apiJson('POST', `/api/runs/${run.id}/verify`, { command: 'test -f README.md' });
+      await apiJson('POST', `/api/runs/${run.id}/adopt`, { workspaceId: run.items[0].workspaceId });
+      runs = await apiJson('GET', '/api/runs');
+      target = runs.find((r) => r.id === run.id);
+    }
+    expect(target, '採用済みの run').toBeTruthy();
+    await page.goto(`${server.url}runs/${target!.id}/compare`);
     const board = page.locator('.compare-page');
     await board.waitFor();
     await hasCount(board.locator('.cand-col'), 3);
@@ -258,7 +305,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'commit', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
-    await expect.poll(() => git(wt, 'log', '--format=%s', '-1')).toBe('e2e commit');
+    await expect.poll(() => git(wt, 'log', '--format=%s', '-1'), { timeout: 20_000 }).toBe('e2e commit');
     expectNoErrors('commit');
   }, STEP);
 });

@@ -159,40 +159,45 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
   useEffect(() => {
     api.runCompare(id).then(setData).catch(fail);
   }, [id]);
+  // URL に left / right が無いときは先頭 2 候補を左右に使う
+  const cands = data?.candidates ?? [];
+  const a = left ?? cands[0]?.id;
+  const b = right ?? cands[1]?.id;
   useEffect(() => {
     let live = true;
     setFiles([]);
     setFile(undefined);
     setDiff(null);
-    if (left && right) {
-      api.compare(left, right)
-        .then((r) => live && setFiles([...new Set([...r.left, ...r.right].map((c) => c.path))].sort()))
+    if (a && b) {
+      // エージェントが書いただけの未コミットのファイルも出すため、作業ツリーの変更も合わせる
+      Promise.all([api.compare(a, b), api.changes(a), api.changes(b)])
+        .then(([r, ca, cb]) => live && setFiles([...new Set([...r.left, ...r.right, ...ca, ...cb].map((c) => c.path))].sort()))
         .catch((e: unknown) => live && fail(e));
     }
     return () => {
       live = false;
     };
-  }, [left, right]);
+  }, [a, b]);
   useEffect(() => {
     let live = true;
     setDiff(null);
-    if (left && right && file) api.runFileDiff(id, file, left, right).then((d) => live && setDiff(d)).catch((e: unknown) => live && fail(e));
+    if (a && b && file) api.runFileDiff(id, file, a, b).then((d) => live && setDiff(d)).catch((e: unknown) => live && fail(e));
     return () => {
       live = false;
     };
-  }, [id, left, right, file]);
+  }, [id, a, b, file]);
   if (!data) return <p className="empty">{error || '読み込み中…'}</p>;
   return (
     <CompareBoard
       data={data}
-      a={left}
-      b={right}
+      a={a}
+      b={b}
       files={files}
       file={file}
       diff={diff}
       verifying={verifying}
       error={error}
-      onPick={(side, v) => switchTarget(go, id, { left, right }, side === 'a' ? 'left' : 'right', v)}
+      onPick={(side, v) => switchTarget(go, id, { left: a, right: b }, side === 'a' ? 'left' : 'right', v)}
       onFile={setFile}
       onVerify={(command) => {
         setVerifying(true);

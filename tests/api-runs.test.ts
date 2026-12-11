@@ -184,7 +184,8 @@ describe('runs API: agents（種別×本数）', () => {
     const res = await run(call, { agents: [{ kind: 'fake1', count: 6 }] });
     expect(res.statusCode).toBe(200);
     expect(res.json().candidates).toHaveLength(6);
-  });
+    // 6 本の worktree 作成と PTY 起動を順に行うので、他のテストと並列で動くと 5 秒の既定を超える
+  }, 60_000);
 
   ptyTest('同じ接頭辞で 2 回起動すると 2 回目に -2 が付き、既存ブランチは変更されない', async () => {
     const { call, g } = await start();
