@@ -21,6 +21,12 @@ function ensureHelperExecutable() {
   }
 }
 
+/** PTY がどの作業場の何か（作業場の削除時に稼働中の一覧を出すため） */
+export interface PtyMeta {
+  workspaceId: string;
+  kind: 'agent' | 'terminal';
+}
+
 /**
  * PTY の集まり（サーバー1つ分）。エージェントも WebSocket の端末もここに登録し、終了時は closeAll で全部を片付ける。
  * 後始末を始めた PTY の onData / onExit は何もしない（Node の環境を片付ける最中に JS を呼んで落ちるのを避ける）。
@@ -29,12 +35,53 @@ export class PtyGroup {
   private live = new Map<pty.IPty, Promise<void>>();
   private closing = new WeakSet<pty.IPty>();
 
-  spawn(command: string, args: string[], cwd: string, cols = 100, rows = 30): pty.IPty {
+  private meta = new Map<pty.IPty, PtyMeta>();
+
+  /** 稼働中の PTY のうち、作業場 ID が一致するものの（種別・pid） */
+  liveOf(workspaceId: string): Array<{ kind: PtyMeta['kind']; pid: number }> {
+    return [...this.live.keys()]
+      .map((p) => ({ p, m: this.meta.get(p) }))
+      .filter(({ m }) => m?.workspaceId === workspaceId)
+      .map(({ p, m }) => ({ kind: m!.kind, pid: p.pid }));
+  }
+
+  /** 作業場の PTY を全部 kill して終了を待つ（onExit は通常どおり呼ばれる）。残れば SIGKILL */
+  async killWorkspace(workspaceId: string, timeoutMs = 2500): Promise<void> {
+    const targets = [...this.live].filter(([p]) => this.meta.get(p)?.workspaceId === workspaceId);
+    await Promise.all(
+      targets.map(async ([proc, exited]) => {
+        const wait = (ms: number) =>
+          new Promise<boolean>((resolve) => {
+            const t = setTimeout(() => resolve(false), ms);
+            void exited.then(() => {
+              clearTimeout(t);
+              resolve(true);
+            });
+          });
+        try {
+          proc.kill();
+        } catch {
+          /* 既に終わっている */
+        }
+        if (await wait(timeoutMs)) return;
+        try {
+          process.kill(proc.pid, 'SIGKILL');
+        } catch {
+          /* 既に終わっている */
+        }
+        await wait(500);
+      }),
+    );
+  }
+
+  spawn(command: string, args: string[], cwd: string, cols = 100, rows = 30, meta?: PtyMeta): pty.IPty {
     ensureHelperExecutable();
     const proc = pty.spawn(command, args, { name: 'xterm-256color', cols, rows, cwd, env: process.env as Record<string, string> });
+    if (meta) this.meta.set(proc, meta);
     const exited = new Promise<void>((resolve) => {
       proc.onExit(() => {
         this.live.delete(proc);
+        this.meta.delete(proc);
         resolve();
       });
     });
@@ -102,6 +149,6 @@ export class PtyGroup {
 
 const defaultGroup = new PtyGroup();
 
-export function spawnPty(command: string, args: string[], cwd: string, cols = 100, rows = 30, group: PtyGroup = defaultGroup): pty.IPty {
-  return group.spawn(command, args, cwd, cols, rows);
+export function spawnPty(command: string, args: string[], cwd: string, cols = 100, rows = 30, group: PtyGroup = defaultGroup, meta?: PtyMeta): pty.IPty {
+  return group.spawn(command, args, cwd, cols, rows, meta);
 }

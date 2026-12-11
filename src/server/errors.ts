@@ -10,6 +10,8 @@ export interface ErrorBody {
   /** 409（版の衝突）のときの現在のディスクの内容と版 */
   content?: string;
   version?: string;
+  /** 409（稼働中あり）のときの稼働一覧 */
+  running?: unknown;
 }
 
 export interface Classified {
@@ -35,6 +37,7 @@ export function classifyError(e: unknown): Classified {
     return { status: GIT_CONFLICT.test(message) ? 409 : 400, body: split(message, 'git が失敗した') };
   }
   if (err?.code === 'ENOENT') return { status: 404, body: { error: '見つからない', detail: message } };
+  if (e instanceof HttpError && e.extra) return { status: e.status, body: { error: e.message, ...e.extra } };
   if (e instanceof HttpError || e instanceof AgentError) return { status: e.status, body: { error: e.message } };
   if (e instanceof PathError) return { status: 400, body: { error: e.message } };
   const http = typeof err?.status === 'number' ? err.status : err?.statusCode;

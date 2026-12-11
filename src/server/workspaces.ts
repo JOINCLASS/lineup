@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync, rmdirSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
+import { readBaseBranch } from './config';
 import { readFile } from './files';
 import { git } from './git';
 
@@ -21,6 +22,14 @@ export interface Workspace {
   changedCount: number;
   ahead: number | null;
   behind: number | null;
+  /** ↑↓ の基準ブランチ */
+  baseBranch: string;
+  /** 基準との差を出せない理由（出せるときは無い） */
+  baseReason?: string;
+  /** detached HEAD のとき true。branch は短い sha になる */
+  detached: boolean;
+  /** HEAD の sha */
+  sha: string;
   isMain: boolean;
 }
 
@@ -70,21 +79,35 @@ export class Workspaces {
           return null; // 壊れた worktree 1件で一覧全体を失敗させない
         }
         const ref = lines.find((l) => l.startsWith('branch '));
-        const branch = ref ? ref.slice('branch refs/heads/'.length) : '(detached)';
+        const sha = (lines.find((l) => l.startsWith('HEAD ')) ?? '').slice('HEAD '.length);
+        const detached = !ref;
+        const branch = ref ? ref.slice('branch refs/heads/'.length) : sha.slice(0, 7);
+        const baseBranch = readBaseBranch(this.repo);
         let ahead: number | null = null;
         let behind: number | null = null;
-        try {
-          const [a, bh] = (await git(path, ['rev-list', '--left-right', '--count', 'HEAD...@{u}'])).trim().split(/\s+/);
-          ahead = Number(a);
-          behind = Number(bh);
-        } catch {
-          /* upstream なし */
+        let baseReason: string | undefined;
+        const baseOk = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${baseBranch}^{commit}`]).then(
+          () => true,
+          () => false,
+        );
+        if (!baseOk) {
+          baseReason = `基準ブランチ ${baseBranch} が無い`;
+        } else if (!sha || /^0+$/.test(sha)) {
+          baseReason = 'HEAD にコミットが無い';
+        } else {
+          try {
+            const [a, bh] = (await git(path, ['rev-list', '--left-right', '--count', `${sha}...refs/heads/${baseBranch}`])).trim().split(/\s+/);
+            ahead = Number(a);
+            behind = Number(bh);
+          } catch (e) {
+            baseReason = `基準との差を計算できない: ${(e as Error).message}`;
+          }
         }
         const changedCount = await changes(path).then(
           (c) => c.length,
           () => 0,
         );
-        return { id: workspaceId(path), path, branch, changedCount, ahead, behind, isMain: i === 0 };
+        return { id: workspaceId(path), path, branch, changedCount, ahead, behind, baseBranch, ...(baseReason ? { baseReason } : {}), detached, sha, isMain: i === 0 };
       }),
     );
     return items.filter((w): w is Workspace => w !== null);

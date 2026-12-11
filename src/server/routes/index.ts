@@ -14,6 +14,8 @@ export class HttpError extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** エラー本文に足す追加フィールド（例: 409 の running） */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -97,12 +99,28 @@ export function defineRoutes(): Route[] {
     svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
     return ws;
   });
-  del('/api/workspaces/:id', '作業場を削除する（未コミット変更・メインは拒否）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+  del(
+    '/api/workspaces/:id',
+    '作業場を削除する（未コミット変更・メインは拒否。稼働中のエージェント・端末があれば 409 で一覧を返し、force=stop で止めてから削除）',
+    { id: 'path: 作業場 ID', force: 'query: stop で稼働中のエージェント・端末を止めてから削除' },
+    async ({ svc, params, query }) => {
+    if (query.force !== undefined && query.force !== 'stop') throw new HttpError('force は stop のみ');
+    const ws = await svc.workspaces.get(params.id);
+    if (ws.isMain) throw new HttpError('メインの作業場は削除できない');
+    const agents = svc.agents.list(ws.id).filter((a) => a.status !== 'exited');
+    const terminals = svc.ptys.liveOf(ws.id).filter((p) => p.kind === 'terminal');
+    if (agents.length || terminals.length) {
+      if (query.force !== 'stop') {
+        throw new HttpError(`稼働中のエージェント ${agents.length} 件・端末 ${terminals.length} 件がある`, 409, { running: { agents, terminals } });
+      }
+      await svc.ptys.killWorkspace(ws.id);
+    }
     await svc.workspaces.remove(params.id);
     await svc.events.sync();
     svc.events.emit({ type: 'workspace-removed', data: { id: params.id } });
     return { ok: true };
-  });
+    },
+  );
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
     withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
   );
@@ -176,7 +194,7 @@ export function defineRoutes(): Route[] {
     handler: async (socket, { svc, params }) => {
       const ws = await svc.workspaces.get(params.workspaceId);
       const shell = process.env.SHELL || '/bin/sh';
-      const proc = svc.ptys.spawn(shell, [], ws.path);
+      const proc = svc.ptys.spawn(shell, [], ws.path, 100, 30, { workspaceId: ws.id, kind: 'terminal' });
       svc.ptys.onData(proc, (d) => socket.readyState === socket.OPEN && socket.send(d));
       svc.ptys.onExit(proc, () => socket.close());
       relay(socket, (d) => proc.write(d), (c, r) => c > 0 && r > 0 && proc.resize(c, r));
