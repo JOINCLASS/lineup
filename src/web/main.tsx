@@ -93,14 +93,14 @@ const go = (href: string) => {
 
 function RunNewRoute({ kinds, workspaces, repo }: { kinds: AgentKind[]; workspaces: Workspace[]; repo: RepoInfo | null }) {
   const branches = [...new Set([repo?.branch, ...workspaces.filter((w) => !w.detached).map((w) => w.branch)].filter((b): b is string => !!b))];
-  const [form, setForm] = useState<RunForm>({ instruction: '', baseBranch: '', shortName: '', selected: [] });
+  const [form, setForm] = useState<RunForm>({ instruction: '', baseBranch: '', shortName: '', counts: {}, verifyCommand: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const baseBranch = form.baseBranch || branches[0] || '';
   const start = () => {
     setBusy(true);
     setError('');
-    startRun(api, { instruction: form.instruction, baseBranch, shortName: form.shortName, kindIds: form.selected }, go)
+    startRun(api, { instruction: form.instruction, baseBranch, shortName: form.shortName, counts: form.counts, verifyCommand: form.verifyCommand }, go)
       .then((failures) => failures.length && alert(`一部の起動に失敗しました:\n${failures.join('\n')}`))
       .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => setBusy(false));

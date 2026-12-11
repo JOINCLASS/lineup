@@ -61,7 +61,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<{ url: string }>(`/api/workspaces/${id}/pr`, { method: 'POST', body: JSON.stringify({ confirm: true, title, body }) }),
     runs: () => call<RunGroup[]>('/api/runs'),
     run: (id: string) => call<RunGroup>(`/api/runs/${encodeURIComponent(id)}`),
-    createRun: (input: { instruction: string; baseBranch: string; shortName: string; kindIds: string[] }) =>
+    createRun: (input: { instruction: string; baseBranch: string; shortName: string; agents: { kind: string; count: number }[]; verifyCommand?: string }) =>
       call<{ run: RunGroup; failures: { kind: string; branch: string; reason: string }[] }>('/api/runs', { method: 'POST', body: JSON.stringify(input) }),
     adoptRun: (id: string, workspaceId: string, cleanup: boolean) =>
       call<AdoptResult>(`/api/runs/${encodeURIComponent(id)}/adopt`, { method: 'POST', body: JSON.stringify({ workspaceId, cleanup }) }),
