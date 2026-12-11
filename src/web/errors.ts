@@ -7,6 +7,14 @@ export class ApiError extends Error {
   }
 }
 
+/** 保存時の 409（ディスクの版が違う）。現在のディスクの内容と版を持つ */
+export class ConflictError extends ApiError {
+  constructor(message: string, public content: string, public version: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
 /** 例外から表示用の文字列を作る。API の detail（git の stderr の要点など）があれば続ける */
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) return e.detail ? `${e.message}\n${e.detail}` : e.message;
