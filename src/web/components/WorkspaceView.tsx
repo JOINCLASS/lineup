@@ -252,7 +252,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
         {cur?.conflict && (
           <Suspense fallback={null}>
-            <ConflictDialog tab={cur} Editor={MonacoDiff} onTakeDisk={takeDiskAction} onOverwrite={overwrite} />
+            <ConflictDialog tab={cur} Editor={MonacoDiff} onTakeDisk={takeDiskAction} onOverwrite={overwrite} onEdit={(v) => setTabs((t) => editTab(t, cur.path, v))} />
           </Suspense>
         )}
         <div className="editor-body">

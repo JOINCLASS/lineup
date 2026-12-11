@@ -48,6 +48,34 @@ describe('409 の衝突', () => {
     expect(html).toContain('D[theirs|mine]');
     expect(html).toContain('ディスクを採る');
     expect(html).toContain('自分の変更で上書き');
+    expect(html).toContain('両方を見て手で直す');
+  });
+
+  test('差分表示が十分な高さを持つ', async () => {
+    const { tabs } = await conflicted();
+    const Editor = () => createElement('pre', null, 'x');
+    const html = renderToStaticMarkup(createElement(ConflictDialog, { tab: tabs[0], Editor, onTakeDisk() {}, onOverwrite() {}, onEdit() {} }));
+    const m = /class="conflict-diff"[^>]*style="[^"]*height:\s*(\d+)vh/.exec(html);
+    expect(m).not.toBeNull();
+    expect(Number(m![1])).toBeGreaterThanOrEqual(40);
+  });
+
+  test('「両方を見て手で直す」で差分エディタが編集可能になり保存できる', async () => {
+    const { tabs } = await conflicted();
+    const Editor = ({ editable }: { original: string; modified: string; editable?: boolean }) => createElement('pre', null, `E[${editable ? 'rw' : 'ro'}]`);
+    const render = (mode?: 'manual') =>
+      renderToStaticMarkup(createElement(ConflictDialog, { tab: tabs[0], Editor, onTakeDisk() {}, onOverwrite() {}, onEdit() {}, initialMode: mode }));
+    expect(render()).toContain('E[ro]');
+    const manual = render('manual');
+    expect(manual).toContain('E[rw]');
+    expect(manual).toContain('保存');
+    // 編集して保存すると、最新の版を付けてディスクが編集内容になる
+    const d = fakeDisk({ content: 'theirs', version: 'v2' });
+    const edited = editTab(tabs, 'a.ts', 'merged');
+    const out = await overwriteTab(d.api, 'w1', edited, 'a.ts');
+    expect(d.disk.content).toBe('merged');
+    expect(out[0].conflict).toBeUndefined();
+    expect(isDirty(out[0])).toBe(false);
   });
 
   test('「ディスクを採る」でディスクの内容に置き換わる', async () => {
