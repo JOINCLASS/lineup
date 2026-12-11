@@ -13,7 +13,11 @@
     "npm run typecheck",
     "npm run build",
     "npx vitest ",
-    "npx tsc "
+    "npx tsc ",
+    "npm run app",
+    "npm run dist:mac",
+    "npx electron-builder ",
+    "npx @electron/rebuild"
   ],
   "mode": "auto",
   "evidence": {
