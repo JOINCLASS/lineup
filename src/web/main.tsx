@@ -10,10 +10,11 @@ import { switchTarget } from './compareState';
 import { runVerifyAndReload } from './compareBoardState';
 import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
+import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
 import { WorkspaceView } from './components/WorkspaceView';
-import { ErrorBoundary, ErrorView } from './components/ErrorBoundary';
+import { ErrorBoundary, ErrorView, LoadErrorGuide } from './components/ErrorBoundary';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
@@ -117,7 +118,7 @@ function RunListRoute() {
   }, []);
   return (
     <>
-      {error && <p className="error">{error}</p>}
+      {error && <LoadErrorGuide message={error} onReload={() => location.reload()} />}
       <RunList runs={runs} />
     </>
   );
@@ -265,10 +266,11 @@ function App() {
     setRoute(parseRoute(a.pathname, a.search));
   };
 
-  const add = async () => {
-    const branch = prompt('ブランチ名（新規または既存）');
-    if (!branch) return;
-    try { await api.createWorkspace(branch); refresh(); } catch (e) { setError((e as Error).message); }
+  const add = () => {
+    if (route.page !== 'dashboard') {
+      history.pushState(null, '', '/');
+      setRoute(parseRoute('/', ''));
+    }
   };
 
   return (
@@ -278,7 +280,8 @@ function App() {
       <Tabs route={route} workspaces={workspaces} />
       <main>
         {error && <ErrorView message={error} onClose={() => setError('')} />}
-        {loadError && loadError !== error && <ErrorView message={loadError} />}
+        {loadError && loadError !== error && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} onError={setError} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">

@@ -7,10 +7,12 @@ import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
 import { ConfigTrust } from './configTrust';
+import { SetupRunner } from './setup';
 import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
 import { classifyError } from './errors';
+import { ripgrepAvailable } from './search';
 import { defineRoutes, type Ctx, type Services } from './routes';
 import { Runs } from './runs';
 import { Workspaces } from './workspaces';
@@ -37,6 +39,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
   const config = loadConfig(opts.repo, trust ? trust.status().approved : true);
   const ptys = opts.ptys ?? new PtyGroup();
+  void ripgrepAvailable(); // 起動時に一度だけ ripgrep の有無を検出してキャッシュする
   const workspaces = new Workspaces(opts.repo);
   const events = new EventHub(workspaces, (id) => ptys.liveOf(id).length > 0);
   ptys.onLiveChange = () => void events.sync();
@@ -55,6 +58,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     kinds: config.kinds,
     warnings: config.warnings,
     trust,
+    setup: new SetupRunner(trust),
     settingsDir: opts.userConfigDir,
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える

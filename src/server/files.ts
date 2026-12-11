@@ -92,3 +92,42 @@ export async function listTree(root: string, rel: string) {
     .map((e) => ({ name: e.name, path: join(rel || '', e.name), type: e.isDirectory() ? 'dir' : 'file' }))
     .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'dir' ? -1 : 1));
 }
+
+/** 作成・名前変更先が既に存在する（409） */
+export class FileExistsError extends PathError {}
+
+/** 新規作成。既存パスは上書きせず FileExistsError。親フォルダは作る */
+export async function createFile(root: string, rel: string, content = ''): Promise<void> {
+  const p = await safePath(root, rel);
+  await fs.mkdir(dirname(p), { recursive: true });
+  try {
+    await fs.writeFile(p, content, { flag: 'wx' });
+  } catch (e) {
+    if ((e as { code?: string }).code === 'EEXIST') throw new FileExistsError('既に存在する');
+    throw e;
+  }
+}
+
+/** ファイルの削除（フォルダは対象外。無ければ ENOENT で 404） */
+export async function deleteFile(root: string, rel: string): Promise<void> {
+  const p = await safePath(root, rel);
+  if (p === (await fs.realpath(root))) throw new PathError('作業場のルートは削除できない');
+  if ((await fs.lstat(p)).isDirectory()) throw new PathError('フォルダは削除できない');
+  await fs.unlink(p);
+}
+
+/** 名前変更。移動先が存在すれば上書きせず FileExistsError */
+export async function renameFile(root: string, from: string, to: string): Promise<void> {
+  const src = await safePath(root, from);
+  const dst = await safePath(root, to);
+  if (src === (await fs.realpath(root))) throw new PathError('作業場のルートは変更できない');
+  if ((await fs.lstat(src)).isDirectory()) throw new PathError('フォルダの名前変更は未対応');
+  await fs.mkdir(dirname(dst), { recursive: true });
+  try {
+    await fs.link(src, dst); // 既存なら EEXIST（上書きしない）
+  } catch (e) {
+    if ((e as { code?: string }).code === 'EEXIST') throw new FileExistsError('同名が既に存在する');
+    throw e;
+  }
+  await fs.unlink(src);
+}

@@ -25,6 +25,11 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - stage/commit/merge: `POST /api/workspaces/:id/stage|unstage`（`{files}`）、`.../commit`（`{message}`、空は 400）、`.../merge`（`{mode: "ff"|"merge"}`、衝突は中止して 409 と `conflicts`）
 - push/PR: `GET /api/workspaces/:id/capabilities`、`POST .../push`、`POST .../pr`（どちらも `{confirm: true}` が必須）
 - 並列で試す: `POST /api/runs`、`GET /api/runs`、`GET /api/runs/:id`、`POST /api/runs/:id/adopt`（採用済みは 409）
+- ブランチ・作成: `GET /api/repo/branches`（ローカルブランチと現在のブランチ）。`POST /api/workspaces` は任意で `baseBranch`・`setupCommands`（複数行）を受ける
+- 準備コマンド: `GET /api/workspaces/:id/setup`（状態・成否・出力）、`POST .../setup/approve`。未承認の内容は実行せず「承認待ち」を返す
+- ファイル操作: `POST /api/workspaces/:id/file/create`（既存は 409）、`DELETE .../file?path=`、`POST .../file/rename`（`{from,to}`、同名は 409）。作業場外・`.git`・シンボリックリンク脱出は拒否
+- 検索: `GET /api/workspaces/:id/search?q=&case=`（ripgrep があれば使い、無ければ `git grep`。引数配列で起動、タイムアウトあり、最大 500 件で超過を明示）、`GET /api/workspaces/:id/files`（Cmd+P 用の一覧。`.git` と無視対象を除く）
+- 設定の承認: `GET/POST /api/config-trust`。`workbench.config.json`（準備コマンドを含む）は、現在のハッシュを承認するまで反映・実行しない。UI は同じ承認ダイアログを使う
 
 ### curl 例
 状態を変える API は `Authorization: Bearer` と `X-Workbench: 1` が必要（Host は 127.0.0.1:<port>）。
@@ -52,7 +57,7 @@ curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 
 
 ## MCP サーバー
 `npm run mcp`（stdio、`src/mcp/`）。稼働中のサーバーの HTTP API を呼ぶので、認証・Host/Origin の確認はサーバー側に一箇所で保たれる。環境変数 `WORKBENCH_TOKEN`（必須。無いと起動時にエラー）、`WORKBENCH_URL`（既定 http://127.0.0.1:4330）。
-ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`。
+ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`（ほか `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait`）。検索・ファイル作成/削除/名前変更の MCP ツールは未追加。必要な間は上記の HTTP API（search など）を直接使う。
 - WebSocket: `/ws/terminal/:workspaceId`、`/ws/agent/:aid`。送信は `{type:"input",data}` / `{type:"resize",cols,rows}`、受信は出力テキスト
 
 ## 起動
@@ -70,6 +75,7 @@ curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 
 ## 検証
 - `npm run typecheck`
 - `npm test`（vitest。実 PTY には `cat` / `sh` などの擬似エージェントを使う）
+- e2e: `npm test -- tests/e2e`（実 Chrome を playwright-core で操作。トークン付きの実サーバーを起動する。Chrome が無い環境では skip）。通常の `npm test` にも含まれる
 - 変更後は両方を全体で実行し、通ることを確かめてから終える
 
 ## 安全上の注意

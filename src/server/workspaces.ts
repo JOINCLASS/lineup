@@ -135,8 +135,16 @@ export class Workspaces {
       () => true,
       () => false,
     );
+    // 新規ブランチの起点はローカルブランチに限る（引数配列で git を呼ぶ。シェルは経由しない）
+    if (!exists && base) {
+      const baseOk = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${base}^{commit}`]).then(
+        () => true,
+        () => false,
+      );
+      if (!baseOk) throw new WorkspaceError(`元ブランチが無い: ${base}`, 404);
+    }
     try {
-      await git(this.repo, exists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(base ? [base] : [])]);
+      await git(this.repo, exists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(base ? [`refs/heads/${base}`] : [])]);
     } catch (e) {
       throw new WorkspaceError((e as Error).message);
     }

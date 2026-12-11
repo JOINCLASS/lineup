@@ -8,9 +8,31 @@ interface CodeProps {
   value: string;
   onChange: (v: string) => void;
   onSave: () => void;
+  line?: { path: string; n: number; seq: number };
 }
 
-export function CodeEditor({ path, value, onChange, onSave }: CodeProps) {
+interface RevealTarget {
+  revealLineInCenter: (n: number) => void;
+  setPosition: (p: { lineNumber: number; column: number }) => void;
+  focus: () => void;
+}
+
+export function CodeEditor({ path, value, onChange, onSave, line }: CodeProps) {
+  const edRef = useRef<RevealTarget | null>(null);
+  // 検索ヒットの要求は、対象ファイルが表示中で、まだ適用していないときだけ一度だけ適用する
+  const appliedSeq = useRef(0);
+  const lineRef = useRef(line);
+  lineRef.current = line;
+  const reveal = (focus: boolean) => {
+    const ed = edRef.current;
+    const l = lineRef.current;
+    if (!l || !ed || l.path !== path || l.seq === appliedSeq.current) return;
+    appliedSeq.current = l.seq;
+    ed.revealLineInCenter(l.n);
+    ed.setPosition({ lineNumber: l.n, column: 1 });
+    if (focus) ed.focus();
+  };
+  useEffect(() => reveal(true), [line, path]);
   // onMount の登録は一度きりなので、常に最新の onSave を ref 経由で呼ぶ
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
@@ -21,7 +43,11 @@ export function CodeEditor({ path, value, onChange, onSave }: CodeProps) {
       path={path}
       value={value}
       onChange={(v) => onChange(v ?? '')}
-      onMount={(ed, monaco) => ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current())}
+      onMount={(ed, monaco) => {
+        edRef.current = ed;
+        ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
+        reveal(false);
+      }}
     />
   );
 }
