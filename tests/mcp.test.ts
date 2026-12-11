@@ -1,6 +1,6 @@
 // T9: MCP サーバー（稼働中サーバーの HTTP API を呼ぶ）と AGENTS.md
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -114,9 +114,141 @@ describe('MCP', () => {
     expect(r.isError).toBe(true);
   });
 
-  test('トークンが環境変数に無いと明確なエラーになる', () => {
-    expect(() => resolveMcpConfig({})).toThrow(McpConfigError);
-    expect(() => resolveMcpConfig({})).toThrow(/WORKBENCH_TOKEN/);
+  const NINE = ['send_input', 'stop_agent', 'get_run', 'adopt_run', 'read_file', 'write_file', 'stage_commit', 'merge', 'wait'];
+
+  test('ツール一覧に9ツールすべてが出る', async () => {
+    const { rpc } = await start();
+    const res = (await rpc('tools/list')) as { result: { tools: Array<{ name: string }> } };
+    const names = res.result.tools.map((t) => t.name);
+    for (const n of NINE) expect(names).toContain(n);
+  });
+
+  test('各ツールが対応する既存APIを呼ぶ', async () => {
+    const calls: Array<{ method: string; path: string; query: string; body: any }> = [];
+    const fake = (async (url: URL, init: RequestInit) => {
+      calls.push({ method: init.method!, path: url.pathname, query: url.search, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const mcp = createMcp({ baseUrl: 'http://x', token: 't' }, fake);
+    let n = 0;
+    const call = (name: string, args: Record<string, unknown>) => mcp.handle({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } });
+    await call('send_input', { agentId: 'a1', data: 'hi' });
+    await call('stop_agent', { agentId: 'a1' });
+    await call('get_run', { runId: 'r1' });
+    await call('adopt_run', { runId: 'r1', workspaceId: 'w1', cleanup: true });
+    await call('read_file', { workspaceId: 'w1', path: 'a.txt' });
+    await call('write_file', { workspaceId: 'w1', path: 'a.txt', content: 'z' });
+    await call('stage_commit', { workspaceId: 'w1', files: ['a.txt'], message: 'm' });
+    await call('merge', { workspaceId: 'w1', mode: 'merge' });
+    await call('wait', { agentId: 'a1', until: 'exited', timeout: 5 });
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
+      'POST /api/agents/a1/input',
+      'POST /api/agents/a1/stop',
+      'GET /api/runs/r1',
+      'POST /api/runs/r1/adopt',
+      'GET /api/workspaces/w1/file',
+      'PUT /api/workspaces/w1/file',
+      'POST /api/workspaces/w1/stage',
+      'POST /api/workspaces/w1/commit',
+      'POST /api/workspaces/w1/merge',
+      'GET /api/agents/a1/wait',
+    ]);
+    expect(calls[0].body).toEqual({ data: 'hi' });
+    expect(calls[4].query).toBe('?path=a.txt');
+    expect(calls[6].body).toEqual({ files: ['a.txt'] });
+    expect(calls[7].body).toEqual({ message: 'm' });
+  });
+
+  test('read_file / write_file / stage_commit が実サーバーで動き、範囲外パスの write_file はエラーになる', async () => {
+    const { tool, g } = await start();
+    const ws = await tool('create_workspace', { branch: 'feat/rw' });
+    expect((await tool('write_file', { workspaceId: ws.data.id, path: 'n.txt', content: 'hello\n' })).isError).toBe(false);
+    expect((await tool('read_file', { workspaceId: ws.data.id, path: 'n.txt' })).data.content).toBe('hello\n');
+    expect((await tool('write_file', { workspaceId: ws.data.id, path: '../escape.txt', content: 'x' })).isError).toBe(true);
+    expect((await tool('write_file', { workspaceId: ws.data.id, path: '.git/config', content: 'x' })).isError).toBe(true);
+    expect((await tool('write_file', { workspaceId: ws.data.id, path: '/etc/evil', content: 'x' })).isError).toBe(true);
+    const sc = await tool('stage_commit', { workspaceId: ws.data.id, files: ['n.txt'], message: 'add n' });
+    expect(sc.isError).toBe(false);
+    expect(g('log', '--oneline', 'feat/rw')).toContain('add n');
+  });
+
+  test('wait: 上限を超える指定は上限に丸められる', async () => {
+    let query = '';
+    const fake = (async (url: URL) => {
+      query = url.search;
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    const mcp = createMcp({ baseUrl: 'http://x', token: 't' }, fake);
+    await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait', arguments: { agentId: 'a', timeout: 99999 } } });
+    expect(new URLSearchParams(query).get('timeout')).toBe('600');
+    expect(new URLSearchParams(query).get('until')).toBe('idle');
+  });
+
+  ptyTest('wait がタイムアウト・入力待ち・完了で返る', async () => {
+    const { tool } = await start();
+    const ws = await tool('create_workspace', { branch: 'feat/wait' });
+    const a = await tool('start_agent', { workspaceId: ws.data.id, kindId: 'fake1' });
+    const idle = await tool('wait', { agentId: a.data.id, until: 'idle', timeout: 20 });
+    expect(idle.data.timedOut).toBe(false);
+    expect(idle.data.status).toBe('idle');
+    const to = await tool('wait', { agentId: a.data.id, until: 'exited', timeout: 0.3 });
+    expect(to.isError).toBe(false);
+    expect(to.data.timedOut).toBe(true);
+    await tool('stop_agent', { agentId: a.data.id });
+    const done = await tool('wait', { agentId: a.data.id, until: 'exited', timeout: 20 });
+    expect(done.data.timedOut).toBe(false);
+    expect(done.data.status).toBe('exited');
+  }, 60_000);
+
+  function tokenDir(content: string | null, mode = 0o600) {
+    const dir = mkdtempSync(join(tmpdir(), 'wb-tokdir-'));
+    if (content !== null) {
+      writeFileSync(join(dir, 'token'), content, { mode });
+      chmodSync(join(dir, 'token'), mode);
+    }
+    return dir;
+  }
+
+  test('トークンファイルだけを与えたMCPが認証に成功する', async () => {
+    const token = 'ab'.repeat(24);
+    const repo = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-mcpf-'))), 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) => execFileSync('git', a, { cwd: repo });
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 't@example.com');
+    g('config', 'user.name', 't');
+    g('config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a\n');
+    g('add', '.');
+    g('commit', '-qm', 'init');
+    const app = await buildApp({ repo, token });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    cleanups.push(() => app.close());
+    const port = (app.server.address() as AddressInfo).port;
+    const cfg = resolveMcpConfig({ WORKBENCH_CONFIG_DIR: tokenDir(token + '\n'), WORKBENCH_URL: `http://127.0.0.1:${port}` });
+    expect(cfg.token).toBe(token);
+    const list = { jsonrpc: '2.0' as const, id: 1, method: 'tools/call', params: { name: 'list_workspaces', arguments: {} } };
+    const r = (await createMcp(cfg).handle(list)) as { result: { isError?: boolean } };
+    expect(r.result.isError).toBeUndefined();
+    const rb = (await createMcp({ ...cfg, token: 'wrong' }).handle(list)) as { result: { isError?: boolean } };
+    expect(rb.result.isError).toBe(true);
+  });
+
+  test('環境変数のトークン指定がファイルより優先される', () => {
+    const cfg = resolveMcpConfig({ WORKBENCH_TOKEN: 'from-env', WORKBENCH_CONFIG_DIR: tokenDir('cd'.repeat(24)) });
+    expect(cfg.token).toBe('from-env');
+  });
+
+  test('トークンファイルが無い・権限過大・空の場合は原因を示すエラーで失敗する', () => {
+    expect(() => resolveMcpConfig({ WORKBENCH_CONFIG_DIR: tokenDir(null) })).toThrow(/token.*がありません/);
+    expect(() => resolveMcpConfig({ WORKBENCH_CONFIG_DIR: tokenDir('ab'.repeat(24), 0o644) })).toThrow(/権限/);
+    expect(() => resolveMcpConfig({ WORKBENCH_CONFIG_DIR: tokenDir('\n') })).toThrow(/空/);
+  });
+
+  test('トークンが環境変数にもファイルにも無いと明確なエラーになる', () => {
+    const empty = mkdtempSync(join(tmpdir(), 'wb-tok-'));
+    expect(() => resolveMcpConfig({ WORKBENCH_CONFIG_DIR: empty })).toThrow(McpConfigError);
+    expect(() => resolveMcpConfig({ WORKBENCH_CONFIG_DIR: empty })).toThrow(/トークンファイル.*がありません/);
     expect(resolveMcpConfig({ WORKBENCH_TOKEN: 't', WORKBENCH_URL: 'http://127.0.0.1:1' })).toEqual({ baseUrl: 'http://127.0.0.1:1', token: 't' });
   });
 

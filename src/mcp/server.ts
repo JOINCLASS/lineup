@@ -1,5 +1,9 @@
 // MCP サーバー本体（stdio / JSON-RPC）。稼働中の AI Workbench の HTTP API を呼ぶだけで、認証等の決まりはサーバー側に一箇所で保つ。
 
+import { readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
 export class McpConfigError extends Error {}
 
 export interface McpConfig {
@@ -7,14 +11,40 @@ export interface McpConfig {
   token: string;
 }
 
-export function resolveMcpConfig(env: Record<string, string | undefined>): McpConfig {
-  const token = env.WORKBENCH_TOKEN;
-  if (!token) {
-    throw new McpConfigError('環境変数 WORKBENCH_TOKEN が未設定です。稼働中の AI Workbench のトークンを設定してください（接続先は WORKBENCH_URL、既定 http://127.0.0.1:4330）');
+/** トークンファイル <dir>/token を読む。無い・読めない・権限過大・空なら原因を示して McpConfigError */
+function readTokenFile(dir: string): string {
+  const file = join(dir, 'token');
+  let text: string;
+  try {
+    const st = statSync(file);
+    if (!st.isFile()) throw new McpConfigError(`トークンファイル ${file} が通常のファイルではありません`);
+    if ((st.mode & 0o077) !== 0) throw new McpConfigError(`トークンファイル ${file} の権限が過大です（600 にしてください）`);
+    text = readFileSync(file, 'utf8').trim();
+  } catch (e) {
+    if (e instanceof McpConfigError) throw e;
+    throw new McpConfigError(
+      (e as NodeJS.ErrnoException).code === 'ENOENT'
+        ? `トークンファイル ${file} がありません。AI Workbench を一度起動するか、環境変数 WORKBENCH_TOKEN を設定してください（「トークンを保存しない」設定ではファイルは作られません）`
+        : `トークンファイル ${file} を読めません: ${(e as Error).message}`,
+    );
   }
+  if (!text) throw new McpConfigError(`トークンファイル ${file} が空です`);
+  return text;
+}
+
+/** トークンは環境変数 WORKBENCH_TOKEN を優先し、無ければトークンファイル（WORKBENCH_CONFIG_DIR か ~/.config/ai-workbench の token）から読む */
+export function resolveMcpConfig(env: Record<string, string | undefined>): McpConfig {
+  const token = env.WORKBENCH_TOKEN || readTokenFile(env.WORKBENCH_CONFIG_DIR || join(homedir(), '.config', 'ai-workbench'));
   return { baseUrl: (env.WORKBENCH_URL || 'http://127.0.0.1:4330').replace(/\/+$/, ''), token };
 }
 
+interface Req {
+  method: 'GET' | 'POST' | 'PUT';
+  path: string;
+  query?: Record<string, unknown>;
+  body?: unknown;
+}
+const WAIT_MAX = 600;
 type Args = Record<string, unknown>;
 interface Tool {
   name: string;
@@ -22,7 +52,7 @@ interface Tool {
   properties: Record<string, { type: string; description: string; items?: { type: string } }>;
   required: string[];
   /** HTTP 呼び出しへの変換 */
-  request(a: Args): { method: 'GET' | 'POST'; path: string; query?: Record<string, unknown>; body?: unknown };
+  request(a: Args): Req | Req[];
 }
 
 const s = (description: string) => ({ type: 'string', description });
@@ -80,6 +110,79 @@ const TOOLS: Tool[] = [
     required: ['workspaceId'],
     request: (a) => ({ method: 'GET', path: `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}/diff`, query: { base: a.base } }),
   },
+  {
+    name: 'send_input',
+    description: 'エージェントへ入力を送る',
+    properties: { agentId: s('エージェント ID'), data: s('送る文字列') },
+    required: ['agentId', 'data'],
+    request: (a) => ({ method: 'POST', path: `/api/agents/${seg(a.agentId, 'agentId')}/input`, body: { data: a.data } }),
+  },
+  {
+    name: 'stop_agent',
+    description: 'エージェントを停止する',
+    properties: { agentId: s('エージェント ID') },
+    required: ['agentId'],
+    request: (a) => ({ method: 'POST', path: `/api/agents/${seg(a.agentId, 'agentId')}/stop` }),
+  },
+  {
+    name: 'get_run',
+    description: '並列実行（run）の詳細と各作業場の状態',
+    properties: { runId: s('run ID') },
+    required: ['runId'],
+    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}` }),
+  },
+  {
+    name: 'adopt_run',
+    description: '候補を採用する（commit して元ブランチへ merge）',
+    properties: { runId: s('run ID'), workspaceId: s('採用する作業場 ID'), cleanup: { type: 'boolean', description: '残りの作業場を削除する' }, message: s('commit メッセージ（任意）') },
+    required: ['runId', 'workspaceId'],
+    request: (a) => ({ method: 'POST', path: `/api/runs/${seg(a.runId, 'runId')}/adopt`, body: { workspaceId: a.workspaceId, cleanup: a.cleanup, message: a.message } }),
+  },
+  {
+    name: 'read_file',
+    description: '作業場のファイルを読む',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'GET', path: `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}/file`, query: { path: a.path } }),
+  },
+  {
+    name: 'write_file',
+    description: '作業場のファイルを書く（リポジトリ外・.git はサーバーが拒否する）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス'), content: s('内容'), baseVersion: s('読んだときの版（任意）') },
+    required: ['workspaceId', 'path', 'content'],
+    request: (a) => ({ method: 'PUT', path: `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}/file`, body: { path: a.path, content: a.content, baseVersion: a.baseVersion } }),
+  },
+  {
+    name: 'stage_commit',
+    description: '指定ファイルを stage して commit する',
+    properties: { workspaceId: s('作業場 ID'), files: { type: 'array', items: { type: 'string' }, description: '相対パスの配列' }, message: s('commit メッセージ') },
+    required: ['workspaceId', 'files', 'message'],
+    request: (a) => {
+      const base = `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}`;
+      return [
+        { method: 'POST', path: `${base}/stage`, body: { files: a.files } },
+        { method: 'POST', path: `${base}/commit`, body: { message: a.message } },
+      ];
+    },
+  },
+  {
+    name: 'merge',
+    description: '作業場のブランチを元ブランチへ merge する（衝突時は 409）',
+    properties: { workspaceId: s('作業場 ID'), mode: s('ff | merge（既定 ff）') },
+    required: ['workspaceId'],
+    request: (a) => ({ method: 'POST', path: `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}/merge`, body: { mode: a.mode } }),
+  },
+  {
+    name: 'wait',
+    description: `エージェントが完了（exited）または入力待ち（idle）になるまで待つ。タイムアウトは timedOut: true。上限 ${WAIT_MAX} 秒`,
+    properties: { agentId: s('エージェント ID'), until: s('idle | exited（既定 idle）'), timeout: { type: 'number', description: `秒（既定 30、最大 ${WAIT_MAX}）` } },
+    required: ['agentId'],
+    request: (a) => {
+      const t = a.timeout === undefined ? 30 : Number(a.timeout);
+      if (!Number.isFinite(t) || t < 0) throw new Error('timeout が不正です');
+      return { method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/wait`, query: { until: a.until ?? 'idle', timeout: Math.min(t, WAIT_MAX) } };
+    },
+  },
 ];
 
 interface Rpc {
@@ -91,12 +194,22 @@ interface Rpc {
 
 export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
   async function callApi(t: Tool, args: Args): Promise<{ ok: boolean; text: string }> {
-    let req;
+    let reqs: Req[];
     try {
-      req = t.request(args);
+      const r = t.request(args);
+      reqs = Array.isArray(r) ? r : [r];
     } catch (e) {
       return { ok: false, text: (e as Error).message };
     }
+    let last = { ok: true, text: '' };
+    for (const req of reqs) {
+      last = await callOne(req); // 複数段のツールは最初の失敗で止める
+      if (!last.ok) break;
+    }
+    return last;
+  }
+
+  async function callOne(req: Req): Promise<{ ok: boolean; text: string }> {
     const url = new URL(cfg.baseUrl + req.path);
     for (const [k, v] of Object.entries(req.query ?? {})) if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
     const timeoutMs = req.path.endsWith('/wait') ? 620_000 : 60_000;
