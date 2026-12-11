@@ -1,0 +1,206 @@
+// FR-0: 本物の Chrome（playwright-core + channel: 'chrome'）で、トークン付きの実サーバーを一気通貫に操作する。
+// Chrome が起動できない環境では全体を skip する。各段階で pageerror と console error が 0 件であることを確かめる。
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startServer, type Started } from '../../src/server/start';
+
+const sh = promisify(execFile);
+const TOKEN = 'e2e-token-0123456789';
+const STEP = 60_000;
+
+/** Chrome の有無は実際に起動を試して判定する */
+async function launchChrome(): Promise<Browser | null> {
+  try {
+    return await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 });
+  } catch {
+    return null;
+  }
+}
+const browser = await launchChrome();
+
+/** Playwright 標準の expect は使えないので、vitest の expect.poll で同じ待ちを書く */
+const textOf = (l: Locator) => l.allInnerTexts().then((a) => a.join('\n'));
+const seesText = (l: Locator, text: string, timeout = 20_000) => expect.poll(() => textOf(l), { timeout }).toContain(text);
+const hasCount = (l: Locator, n: number, timeout = 20_000) => expect.poll(() => l.count(), { timeout }).toBe(n);
+
+const git = (cwd: string, ...args: string[]) => sh('git', args, { cwd }).then((r) => r.stdout.trim());
+
+describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
+  let tmp: string;
+  let repo: string;
+  let cfgDir: string;
+  let server: Started;
+  let ctx: BrowserContext;
+  let page: Page;
+  let errors: string[] = [];
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+
+  /** 段階ごとに pageerror / console error を確認して空にする */
+  const expectNoErrors = (stage: string) => {
+    const got = errors;
+    errors = [];
+    expect(got, `${stage}: ページエラー`).toEqual([]);
+  };
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-')));
+    repo = join(tmp, 'repo');
+    cfgDir = join(tmp, 'userconfig');
+    mkdirSync(repo);
+    process.env.WORKBENCH_CONFIG_DIR = cfgDir;
+    await git(repo, 'init', '-q', '-b', 'main');
+    await git(repo, 'config', 'user.email', 'e2e@example.com');
+    await git(repo, 'config', 'user.name', 'e2e');
+    writeFileSync(join(repo, 'README.md'), '# e2e\n');
+    // 擬似エージェント（sh）。ファイルを書いてから「ready> 」で入力を待つ
+    const fake = (id: string) => ({
+      id: `fake-${id}`,
+      label: `Fake ${id.toUpperCase()}`,
+      command: 'sh',
+      args: ['-c', `echo made-by-${id} > agent-${id}.txt; printf 'ready> '; read l; printf 'ready> '; read m`],
+      idlePattern: 'ready> $',
+    });
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ agents: [fake('a'), fake('b')] }, null, 2));
+    await git(repo, 'add', '-A');
+    await git(repo, 'commit', '-q', '-m', 'init');
+
+    // 画面は一時フォルダへビルドする（dist を汚さない）
+    const webRoot = join(tmp, 'web');
+    await sh(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', webRoot, '--emptyOutDir'], { cwd: resolve('.'), maxBuffer: 64 * 1024 * 1024 });
+    expect(existsSync(join(webRoot, 'index.html'))).toBe(true);
+
+    server = await startServer({ repo, port: 0, token: TOKEN, webRoot });
+    ctx = await browser!.newContext({ viewport: { width: 1400, height: 900 } });
+    page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error' && !/favicon/.test(m.location().url ?? '')) errors.push(`console: ${m.text()}`);
+    });
+  }, 300_000);
+
+  afterAll(async () => {
+    await ctx?.close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }, 60_000);
+
+  const workspacePath = async (branch: string) => {
+    const list = await git(repo, 'worktree', 'list', '--porcelain');
+    const block = list.split('\n\n').find((b) => b.includes(`branch refs/heads/${branch}`));
+    return block!.split('\n')[0].replace('worktree ', '');
+  };
+
+  it('トークン付きで開くと URL からトークンが消えダッシュボードが表示される', async () => {
+    await page.goto(`${server.url}?token=${TOKEN}`);
+    await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
+    await expect.poll(() => page.url()).toBe(server.url);
+    expect(page.url()).not.toContain('token');
+    // 保持したトークンで API が動いている
+    await page.getByRole('button', { name: '＋作業場' }).waitFor();
+    expectNoErrors('ダッシュボード');
+  }, STEP);
+
+  it('作業場を作成し、未承認設定の承認ダイアログで承認できる', async () => {
+    page.once('dialog', (d) => void d.accept('feature-e2e'));
+    await page.getByRole('button', { name: '＋作業場' }).click();
+    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    await page.locator('.workspace-view').waitFor();
+    const dlg = page.getByRole('alertdialog', { name: '設定の承認' });
+    await dlg.waitFor();
+    await seesText(dlg, 'fake-a');
+    await seesText(dlg, 'fake-b');
+    await dlg.getByRole('button', { name: '承認' }).click();
+    await dlg.waitFor({ state: 'hidden' });
+    // 承認記録はリポジトリ外のユーザー設定に残る
+    expect(readFileSync(join(cfgDir, 'config-trust.json'), 'utf8')).toContain(repo);
+    expect(existsSync(join(repo, 'config-trust.json'))).toBe(false);
+    // 種別は画面の読み込み時に取得するので、承認後に読み直す
+    await page.reload();
+    await page.locator('.workspace-view').waitFor();
+    expectNoErrors('作業場・承認ダイアログ');
+  }, STEP);
+
+  it('ファイルを開いて編集・保存できる', async () => {
+    await page.locator('.tree-item', { hasText: 'README.md' }).click();
+    const editor = page.locator('.monaco-editor').first();
+    await editor.waitFor({ timeout: 40_000 });
+    await editor.click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type('edited-by-e2e');
+    await page.keyboard.press('ControlOrMeta+s');
+    const file = join(await workspacePath('feature-e2e'), 'README.md');
+    await expect.poll(() => readFileSync(file, 'utf8')).toContain('edited-by-e2e');
+    expectNoErrors('エディタ');
+  }, STEP);
+
+  it('端末で echo を打つと出力が画面に出る', async () => {
+    const term = page.locator('.xterm-host .xterm');
+    await term.waitFor();
+    await term.click();
+    // 入力のエコーには「$((」が残るので、計算結果 e2e-42 が見えれば出力が画面に出ている
+    await page.keyboard.type('echo e2e-$((20+22))\n');
+    await seesText(page.locator('.xterm-rows'), 'e2e-42');
+    expectNoErrors('端末');
+  }, STEP);
+
+  it('擬似エージェント（sh）起動で入力待ちになる', async () => {
+    await page.getByRole('button', { name: '＋エージェント' }).click();
+    const form = page.locator('.launch-dialog');
+    await form.locator('select').selectOption('fake-a');
+    await form.getByRole('button', { name: '起動' }).click();
+    await seesText(page.locator('.agent-tabs'), 'fake-a · 入力待ち', 30_000);
+    // ダッシュボードにも入力待ちが出る
+    await page.goto(server.url);
+    await seesText(page.locator('.cell.idle'), '入力待ち', 30_000);
+    expectNoErrors('エージェント・入力待ち');
+  }, STEP);
+
+  it('並列で試す→比較→採用が通る', async () => {
+    await page.getByRole('link', { name: '＋ 並列で試す' }).click();
+    await page.getByRole('heading', { name: '並列で試す' }).waitFor();
+    await page.locator('textarea').fill('make a file');
+    await page.getByLabel('Fake A').check();
+    await page.getByLabel('Fake B').check();
+    await page.getByRole('button', { name: '開始' }).click();
+    const detail = page.locator('.run-detail');
+    await detail.waitFor();
+    // 各エージェントがファイルを書くまで（変更 1）待つ
+    await hasCount(detail.locator('li').filter({ hasText: '変更 1' }), 2, 40_000);
+    expectNoErrors('並列で試す');
+
+    await detail.getByRole('link', { name: '比較' }).click();
+    await page.locator('.compare-page').waitFor();
+    await hasCount(page.locator('.diff-text'), 2);
+    await seesText(page.locator('.compare-lists'), 'made-by-a');
+    await seesText(page.locator('.compare-lists'), 'made-by-b');
+    expectNoErrors('比較');
+
+    await page.getByRole('link', { name: 'グループに戻る' }).click();
+    page.once('dialog', (d) => void d.accept());
+    await page.locator('.run-detail').getByRole('button', { name: 'これを採用' }).first().click();
+    await seesText(page.locator('.run-detail'), '採用しました', 30_000);
+    expect(await git(repo, 'log', '--format=%s', '-1')).toContain('採用');
+    expectNoErrors('採用');
+  }, 120_000);
+
+  it('作業場で変更を選んで commit できる', async () => {
+    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    await page.locator('.workspace-view').waitFor();
+    const row = page.locator('.git-changes li', { hasText: 'README.md' });
+    await row.getByRole('checkbox').check();
+    await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
+    await page.getByRole('button', { name: 'commit', exact: true }).click();
+    const wt = await workspacePath('feature-e2e');
+    await expect.poll(() => git(wt, 'log', '--format=%s', '-1')).toBe('e2e commit');
+    expectNoErrors('commit');
+  }, STEP);
+});

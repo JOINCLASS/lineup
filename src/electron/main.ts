@@ -3,6 +3,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from 'electron';
 import { startServer, type Started } from '../server/start';
+import { withToken } from '../shared/ws-url';
 import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
 import { confirmWindowClose } from './quitGuard';
 import { pickFreePort } from './ports';
@@ -98,7 +99,7 @@ async function openRepo(repo: string): Promise<boolean> {
       if (!url.startsWith(current?.url ?? '\0')) e.preventDefault();
     });
   }
-  await win.loadURL(next.openUrl);
+  await win.loadURL(withToken(next.url, next.token));
   win.setTitle(`AI Workbench — ${next.repo}`);
   return true;
 }

@@ -1,4 +1,4 @@
-import type { AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
+import type { AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
@@ -51,6 +51,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     unstage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/unstage`, { method: 'POST', body: JSON.stringify({ files }) }),
     commit: (id: string, message: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
     merge: (id: string, mode: 'ff' | 'merge') => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode }) }),
+    configTrust: () => call<TrustStatus>('/api/config-trust'),
+    approveConfigTrust: (hash: string) => call<TrustStatus>('/api/config-trust', { method: 'POST', body: JSON.stringify({ hash }) }),
     capabilities: (id: string) => call<Capabilities>(`/api/workspaces/${id}/capabilities`),
     push: (id: string) => call<{ output: string }>(`/api/workspaces/${id}/push`, { method: 'POST', body: JSON.stringify({ confirm: true }) }),
     pr: (id: string, title: string, body?: string) =>

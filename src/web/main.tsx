@@ -15,12 +15,12 @@ import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, ErrorView } from './components/ErrorBoundary';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { useEvents } from './useEvents';
+import { initToken } from './token';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
 import type { AdoptResult, RunGroup, CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
-const token = new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('wb_token') ?? undefined;
-if (token) sessionStorage.setItem('wb_token', token);
+const token = initToken(location, sessionStorage, history);
 const api = createApi(undefined, token);
 
 const MonacoDiff = lazy(() => import('./components/MonacoPanes').then((m) => ({ default: m.MonacoDiff })));

@@ -145,8 +145,10 @@ describe('GET /api/events', () => {
   });
 
   test('アプリを閉じると監視が全て解放される', async () => {
-    const { app } = await start();
+    const { app, port, headers } = await start();
+    const s = await sse(port, '/api/events?token=tok', headers); // 画面購読があるときだけ監視される
     await until(() => app.events.watchedCount() === 1);
+    s.close();
     await app.close();
     expect(app.events.watchedCount()).toBe(0);
   });

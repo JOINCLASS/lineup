@@ -15,6 +15,7 @@ import { readBaseBranch } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { Runs } from '../runs';
+import type { ConfigTrust } from '../configTrust';
 
 export class HttpError extends Error {
   constructor(
@@ -39,6 +40,10 @@ export interface Services {
   terminals: Terminals;
   kinds: AgentKind[];
   warnings: string[];
+  /** リポジトリ設定の承認（未指定なら承認検査なし） */
+  trust?: ConfigTrust;
+  /** 設定ファイルの現状に合わせて kinds を入れ替える */
+  refreshKinds: () => void;
 }
 
 export interface Ctx {
@@ -248,6 +253,7 @@ export function defineRoutes(): Route[] {
       kindIds: 'body: エージェント種別 ID の配列',
     },
     async ({ svc, body }) => {
+      svc.refreshKinds();
       const out = await svc.runs.create({
         instruction: typeof body.instruction === 'string' ? body.instruction : '',
         baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
@@ -276,7 +282,19 @@ export function defineRoutes(): Route[] {
       return res;
     },
   );
-  get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無）', {}, ({ svc }) => svc.kinds);
+  get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
+    svc.refreshKinds();
+    return svc.kinds;
+  });
+  get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
+    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [] },
+  );
+  post('/api/config-trust', 'workbench.config.json を承認する（hash が現在の設定と違えば 409）', { hash: 'body: GET で見たハッシュ' }, ({ svc, body }) => {
+    if (!svc.trust) throw new HttpError('承認は不要', 400);
+    if (typeof body.hash !== 'string' || !svc.trust.approve(body.hash)) throw new HttpError('設定が変わったか承認不要。再読み込みして内容を確認する', 409);
+    svc.refreshKinds();
+    return svc.trust.status();
+  });
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
     '/api/workspaces/:id/agents',
@@ -284,7 +302,11 @@ export function defineRoutes(): Route[] {
     { id: 'path: 作業場 ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
+      svc.refreshKinds();
       const kind = svc.kinds.find((k) => k.id === body.kindId);
+      if (!kind && svc.trust && svc.trust.status().agents.some((a) => a.id === body.kindId) && !svc.trust.status().approved) {
+        throw new HttpError('workbench.config.json が未承認のため、この種別は使えない', 403);
+      }
       return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch);
     },
   );
@@ -303,13 +325,24 @@ export function defineRoutes(): Route[] {
   get(
     '/api/agents/:aid/wait',
     'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
-    { aid: 'path: エージェント ID', until: 'query: idle | exited', timeout: 'query: 秒（既定 30、最大 600）' },
+    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）' },
     async ({ svc, params, query }) => {
       if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
-      if (query.until !== 'idle' && query.until !== 'exited') throw new HttpError('until は idle か exited');
+      if (query.until !== 'idle' && query.until !== 'exited' && query.until !== 'pattern') throw new HttpError('until は idle か exited か pattern');
+      let re: RegExp | undefined;
+      if (query.until === 'pattern') {
+        if (!query.re) throw new HttpError('until=pattern には re が必要');
+        try {
+          re = new RegExp(query.re);
+        } catch {
+          throw new HttpError('re が不正な正規表現');
+        }
+      }
       const sec = query.timeout === undefined ? 30 : Number(query.timeout);
       if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
-      const { timedOut, session } = await svc.agents.wait(params.aid, query.until, Math.min(sec, 600) * 1000);
+      const ms = Math.min(sec, 600) * 1000;
+      const { timedOut, session } =
+        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms) : await svc.agents.wait(params.aid, query.until, ms);
       return { timedOut, status: session.status, exitCode: session.exitCode, session };
     },
   );

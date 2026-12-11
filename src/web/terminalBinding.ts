@@ -13,10 +13,7 @@ export interface SocketLike {
   close(): void;
 }
 
-export function wsUrl(loc: { protocol: string; host: string }, path: string, token?: string) {
-  const base = `${loc.protocol === 'https:' ? 'wss:' : 'ws:'}//${loc.host}${path}`;
-  return token ? `${base}?token=${encodeURIComponent(token)}` : base;
-}
+export { wsUrl } from '../shared/ws-url';
 
 /** 端末の入出力・リサイズを WebSocket に中継する（サーバーの {type:"input"|"resize"} 形式）。 */
 export function bindTerminal(socket: SocketLike, term: TermLike) {

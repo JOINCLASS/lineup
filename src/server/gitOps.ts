@@ -26,7 +26,7 @@ async function checkedPaths(cwd: string, files: string[]): Promise<string[]> {
 }
 
 export async function stage(cwd: string, files: string[]): Promise<void> {
-  await git(cwd, ['add', '--', ...(await checkedPaths(cwd, files))]);
+  await git(cwd, ['--literal-pathspecs', 'add', '--', ...(await checkedPaths(cwd, files))]);
 }
 
 export async function unstage(cwd: string, files: string[]): Promise<void> {
@@ -59,7 +59,7 @@ export async function diff(
   const tmpIndex = await tempIndex(cwd);
   const env = { GIT_INDEX_FILE: tmpIndex };
   try {
-    if (untracked.length) await gitEnv(cwd, env, ['add', '--', ...untracked]);
+    if (untracked.length) await gitEnv(cwd, env, ['--literal-pathspecs', 'add', '--', ...untracked]);
     const target = base ? await git(cwd, ['merge-base', base, 'HEAD']).then((s) => s.trim()) : 'HEAD';
     let text = await gitEnv(cwd, env, ['diff', '--no-color', target, '--']);
     let truncated = false;

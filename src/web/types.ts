@@ -38,6 +38,13 @@ export interface TreeEntry {
   type: 'dir' | 'file';
   ignored: boolean;
 }
+export interface TrustStatus {
+  required: boolean;
+  approved: boolean;
+  hash: string | null;
+  content: string | null;
+  agents: Array<{ id: string; command: string; args: string[] }>;
+}
 export interface Capabilities {
   remote: boolean;
   gh: boolean;
