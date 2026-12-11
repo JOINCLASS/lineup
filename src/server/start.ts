@@ -5,6 +5,7 @@ import { extname, join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
 import { resolveToken, tokenValid } from './auth';
+import { PtyGroup } from './pty';
 import { resolveInside } from './static';
 import { openRepo, Workspaces } from './workspaces';
 import { embedWorkspaces } from './workspacesPage';
@@ -85,7 +86,8 @@ export async function startServer(opts: StartOptions): Promise<Started> {
     };
   }
 
-  const app = await buildApp({ repo, token, fallback });
+  const ptys = new PtyGroup();
+  const app = await buildApp({ repo, token, fallback, ptys });
   await app.listen({ port: opts.port, host: '127.0.0.1' });
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : opts.port;
@@ -98,6 +100,8 @@ export async function startServer(opts: StartOptions): Promise<Started> {
     url,
     openUrl: token ? `${url}?token=${token}` : url,
     close: async () => {
+      // 先に全 PTY（エージェント・端末）を終わらせ、その終了を待ってからサーバーを閉じる
+      await ptys.closeAll();
       await app.close();
       await viteServer?.close();
     },

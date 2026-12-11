@@ -1,7 +1,7 @@
 // HTTP / WebSocket ルートの定義。Fastify への登録と GET /api の一覧は、ここから生成する。
 import { basename } from 'node:path';
 import type { WebSocket } from 'ws';
-import { spawnPty } from '../pty';
+import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
@@ -22,6 +22,8 @@ export interface Services {
   repo: string;
   workspaces: Workspaces;
   agents: Agents;
+  /** エージェントと端末の PTY（終了時にまとめて片付ける） */
+  ptys: PtyGroup;
   kinds: AgentKind[];
   warnings: string[];
 }
@@ -153,11 +155,17 @@ export function defineRoutes(): Route[] {
     handler: async (socket, { svc, params }) => {
       const ws = await svc.workspaces.get(params.workspaceId);
       const shell = process.env.SHELL || '/bin/sh';
-      const proc = spawnPty(shell, [], ws.path);
-      proc.onData((d) => socket.readyState === socket.OPEN && socket.send(d));
-      proc.onExit(() => socket.close());
+      const proc = svc.ptys.spawn(shell, [], ws.path);
+      svc.ptys.onData(proc, (d) => socket.readyState === socket.OPEN && socket.send(d));
+      svc.ptys.onExit(proc, () => socket.close());
       relay(socket, (d) => proc.write(d), (c, r) => c > 0 && r > 0 && proc.resize(c, r));
-      socket.on('close', () => proc.kill());
+      socket.on('close', () => {
+        try {
+          proc.kill();
+        } catch {
+          /* 既に終わっている */
+        }
+      });
     },
   });
   routes.push({

@@ -19,6 +19,18 @@ async function stopServer(): Promise<void> {
   if (s) await s.close().catch((e) => console.error('AI Workbench: 停止に失敗', e));
 }
 
+/**
+ * 終了の後始末（before-quit・ウィンドウの closed・どちらもここを通る）。
+ * PTY を全部終わらせてからサーバーを閉じ（stopServer の中）、最後に app.exit(0) で抜ける。
+ * Node の環境の片付けに PTY の通知が重ならないよう、app.quit() ではなく exit で抜ける。
+ */
+let shuttingDown: Promise<void> | null = null;
+function shutdown(): Promise<void> {
+  quitting = true;
+  shuttingDown ??= stopServer().finally(() => app.exit(0));
+  return shuttingDown;
+}
+
 /** git リポジトリのルートを選ばせる。リポジトリでないフォルダなら案内してもう一度。キャンセルなら undefined */
 async function chooseRepo(): Promise<string | undefined> {
   for (;;) {
@@ -57,7 +69,7 @@ async function openRepo(repo: string): Promise<boolean> {
     // ウィンドウを閉じたらサーバーも端末・エージェントも終わらせてアプリを終了する
     win.on('closed', () => {
       win = null;
-      void stopServer().finally(() => app.quit());
+      void shutdown();
     });
     // 外部へのナビゲーションはアプリ内で開かない
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -103,11 +115,10 @@ app.on('window-all-closed', () => app.quit());
 
 // どの経路で終わるときも、サーバーを閉じて PTY を終わらせてから抜ける
 app.on('before-quit', (e) => {
-  if (quitting || !current) return;
+  if (quitting) {
+    e.preventDefault();
+    return;
+  }
   e.preventDefault();
-  quitting = true;
-  void stopServer().finally(() => app.quit());
-});
-process.on('exit', () => {
-  void current?.close();
+  void shutdown();
 });

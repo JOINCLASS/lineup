@@ -4,7 +4,7 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { IPty } from 'node-pty';
 import type { AgentKind } from './config';
-import { spawnPty } from './pty';
+import { PtyGroup } from './pty';
 
 const MAX_BUFFER = 256 * 1024;
 
@@ -40,12 +40,13 @@ export class Agents {
   constructor(
     private idleMs: number,
     private logRoot?: string,
+    readonly ptys: PtyGroup = new PtyGroup(),
   ) {}
 
   start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const proc = spawnPty(kind.command, kind.args, cwd);
+    const proc = this.ptys.spawn(kind.command, kind.args, cwd);
     const s: Internal = {
       proc,
       buffer: '',
@@ -74,7 +75,7 @@ export class Agents {
         if (s.info.status === 'running') s.info.status = 'idle';
       }, this.idleMs);
     };
-    proc.onData((d) => {
+    this.ptys.onData(proc, (d) => {
       if (logFile) {
         const f = logFile;
         logQueue = logQueue.then(() => appendFile(f, d)).catch(() => undefined);
@@ -87,7 +88,7 @@ export class Agents {
       }
       for (const l of s.listeners) l(d);
     });
-    proc.onExit(({ exitCode }) => {
+    this.ptys.onExit(proc, ({ exitCode }) => {
       clearTimeout(s.timer);
       s.info.status = 'exited';
       s.info.exitCode = exitCode;
@@ -131,7 +132,8 @@ export class Agents {
     s.listeners.add(fn);
     return () => s.listeners.delete(fn);
   }
-  stopAll() {
-    for (const s of this.sessions.values()) if (s.info.status !== 'exited') s.proc.kill();
+  /** 全 PTY（エージェント・端末）を終わらせて、終了を待つ */
+  stopAll(): Promise<void> {
+    return this.ptys.closeAll();
   }
 }

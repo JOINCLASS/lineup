@@ -5,6 +5,7 @@ import websocket from '@fastify/websocket';
 import { Agents } from './agents';
 import { originAllowed, tokenValid } from './auth';
 import { loadConfig } from './config';
+import { PtyGroup } from './pty';
 import { defineRoutes, statusOf, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
 
@@ -12,16 +13,20 @@ export interface AppOptions {
   repo: string;
   /** 未指定ならトークン認証なし */
   token?: string;
+  /** PTY の登録先。未指定なら app が作る（close 時に全部終わらせる） */
+  ptys?: PtyGroup;
   /** /api・/ws 以外のリクエストを渡す先（Vite のミドルウェア、静的配信など） */
   fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const config = loadConfig(opts.repo);
+  const ptys = opts.ptys ?? new PtyGroup();
   const svc: Services = {
     repo: opts.repo,
     workspaces: new Workspaces(opts.repo),
-    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs')),
+    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs'), ptys),
+    ptys,
     kinds: config.kinds,
     warnings: config.warnings,
   };
@@ -92,6 +97,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
     reply.code(404).send({ error: '見つからない' });
   });
-  app.addHook('onClose', async () => svc.agents.stopAll());
+  app.addHook('onClose', async () => ptys.closeAll());
   return app;
 }
