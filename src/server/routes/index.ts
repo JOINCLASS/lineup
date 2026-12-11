@@ -16,6 +16,7 @@ import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { Runs } from '../runs';
 import type { ConfigTrust } from '../configTrust';
+import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
   constructor(
@@ -59,6 +60,8 @@ export interface HttpRoute {
   description: string;
   /** 引数名 → 説明（パス・クエリ・ボディをまとめて記す） */
   params: Record<string, string>;
+  /** 入力検証の定義（query・body）。検証と GET /api の JSON Schema は、ここから作る */
+  input?: { query?: Def; body?: Def };
   handler: (ctx: Ctx) => Promise<unknown> | unknown;
 }
 
@@ -104,7 +107,13 @@ export function defineRoutes(): Route[] {
   const put = send('PUT');
   const del = send('DELETE');
 
-  get('/api', 'API の一覧（パス・メソッド・引数・説明）を返す', {}, () => ({ routes: routes.map(({ handler: _h, ...r }) => r) }));
+  get('/api', 'API の一覧（パス・メソッド・引数・説明・引数の JSON Schema）を返す', {}, () => ({
+    routes: routes.map((r) => {
+      if (r.method === 'WS') return { method: r.method, path: r.path, description: r.description, params: r.params, schema: { path: pathSchema(r.path) } };
+      const { handler: _h, input, ...rest } = r;
+      return { ...rest, schema: schemaOf(r.path, input) };
+    }),
+  }));
   get('/api/repo', '開いているリポジトリの名前・パス・現在のブランチ・設定の警告', {}, async ({ svc }) => {
     const all = await svc.workspaces.list();
     // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
@@ -386,7 +395,49 @@ export function defineRoutes(): Route[] {
       socket.on('close', off);
     },
   });
+  applyInputs(routes);
   return routes;
+}
+
+// ルートごとの入力検証の定義（唯一の定義）。実行時の検証と GET /api の Schema は、これから作る
+const files = d.array(d.text(), true);
+const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
+  'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
+  'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
+  'PUT /api/workspaces/:id/file': { body: d.object({ path: d.string(), content: d.optional(d.text()), baseVersion: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
+  'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
+  'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
+  'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
+  'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
+  'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
+};
+
+function applyInputs(routes: Route[]) {
+  for (const r of routes) {
+    if (r.method === 'WS') continue;
+    const input = INPUTS[`${r.method} ${r.path}`];
+    if (!input) continue;
+    r.input = input;
+    const inner = r.handler;
+    r.handler = (ctx) => {
+      const reason = (input.query && validate(input.query, ctx.query, 'query')) || (input.body && validate(input.body, ctx.body, 'body'));
+      if (reason) throw new HttpError(reason);
+      return inner(ctx);
+    };
+  }
+}
+
+function pathSchema(path: string): JsonSchema {
+  return toJsonSchema(d.object(Object.fromEntries([...path.matchAll(/:(\w+)/g)].map((m) => [m[1], d.string()]))));
+}
+
+function schemaOf(path: string, input: HttpRoute['input']) {
+  const empty = { type: 'object', properties: {} };
+  return { path: pathSchema(path), query: input?.query ? toJsonSchema(input.query) : empty, body: input?.body ? toJsonSchema(input.body) : empty };
 }
 
 // .gitignore 対象に ignored: true を付ける（check-ignore は該当なしで終了コード 1 になるので無視する）
