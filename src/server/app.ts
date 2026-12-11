@@ -7,6 +7,7 @@ import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
 import { ConfigTrust } from './configTrust';
+import { SetupRunner } from './setup';
 import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
@@ -55,6 +56,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     kinds: config.kinds,
     warnings: config.warnings,
     trust,
+    setup: new SetupRunner(trust),
     settingsDir: opts.userConfigDir,
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える

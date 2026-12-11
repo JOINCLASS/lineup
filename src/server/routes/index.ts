@@ -13,11 +13,12 @@ import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
 import { runVerify } from '../verify';
-import { readBaseBranch } from '../config';
+import { readBaseBranch, readSetupCommands } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
-import type { ConfigTrust } from '../configTrust';
+import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
+import type { SetupRunner } from '../setup';
 import { persistEnabled, setPersistEnabled } from '../tokenStore';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
@@ -46,6 +47,8 @@ export interface Services {
   warnings: string[];
   /** リポジトリ設定の承認（未指定なら承認検査なし） */
   trust?: ConfigTrust;
+  /** 作業場作成後の準備コマンド（承認済みのみ実行） */
+  setup: SetupRunner;
   /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
   settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
@@ -123,7 +126,7 @@ export function defineRoutes(): Route[] {
     const all = await svc.workspaces.list();
     // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
     const main = all.find((w) => w.path === svc.repo) ?? all[0];
-    return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
+    return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings, setupCommands: readSetupCommands(svc.repo) };
   });
   get('/api/repo/branches', 'ローカルブランチの一覧と現在のブランチ', {}, async ({ svc }) => {
     const out = await git(svc.repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
@@ -131,13 +134,40 @@ export function defineRoutes(): Route[] {
     return { branches: out.split('\n').filter(Boolean), current };
   });
   get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
-  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名', baseBranch: 'body: 元ブランチ（任意。既定はリポジトリの現在ブランチ）' }, async ({ svc, body }) => {
-    const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
-    const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
-    await svc.events.sync();
-    svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
-    return ws;
+  post(
+    '/api/workspaces',
+    '作業場を作成する（新規または既存ブランチ）。準備コマンドは承認済みの内容だけ作成後に実行し、未承認なら setup.state=pending（承認待ち）を返す',
+    {
+      branch: 'body: ブランチ名',
+      baseBranch: 'body: 元ブランチ（任意。既定はリポジトリの現在ブランチ）',
+      setupCommands: 'body: 準備コマンド（任意。複数行。省略時はリポジトリ設定の値。未承認なら実行しない）',
+    },
+    async ({ svc, body }) => {
+      const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
+      if (body.setupCommands !== undefined && typeof body.setupCommands !== 'string') throw new HttpError('setupCommands は文字列');
+      const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo);
+      const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
+      const setup = svc.setup.submit(ws.id, ws.path, commands);
+      await svc.events.sync();
+      svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
+      return { ...ws, setup };
+    },
+  );
+  get('/api/workspaces/:id/setup', '準備コマンドの状態・成否・出力', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    await svc.workspaces.get(params.id);
+    return svc.setup.get(params.id);
   });
+  post(
+    '/api/workspaces/:id/setup/approve',
+    '承認待ちの準備コマンドを承認して実行する（hash が承認待ちの内容と違えば 409）',
+    { id: 'path: 作業場 ID', hash: 'body: GET /setup で見たハッシュ' },
+    async ({ svc, params, body }) => {
+      const ws = await svc.workspaces.get(params.id);
+      const r = typeof body.hash === 'string' ? svc.setup.approve(ws.id, ws.path, body.hash) : null;
+      if (!r) throw new HttpError('承認待ちが無いか内容が変わった。再読み込みして確認する', 409);
+      return r;
+    },
+  );
   del(
     '/api/workspaces/:id',
     '作業場を削除する（未コミット変更・メインは拒否。稼働中のエージェント・端末があれば 409 で一覧を返し、force=stop で止めてから削除）',
@@ -363,7 +393,7 @@ export function defineRoutes(): Route[] {
     return svc.kinds;
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
-    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [] },
+    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null },
   );
   post('/api/config-trust', 'workbench.config.json を承認する（hash が現在の設定と違えば 409）', { hash: 'body: GET で見たハッシュ' }, ({ svc, body }) => {
     if (!svc.trust) throw new HttpError('承認は不要', 400);
@@ -478,6 +508,7 @@ export function defineRoutes(): Route[] {
 const files = d.array(d.text(), true);
 const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
+  'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },
   'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
   'PUT /api/workspaces/:id/file': { body: d.object({ path: d.string(), content: d.optional(d.text()), baseVersion: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/file/create': { body: d.object({ path: d.string(), content: d.optional(d.text()) }) },

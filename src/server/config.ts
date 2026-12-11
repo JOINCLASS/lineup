@@ -1,6 +1,7 @@
 // workbench.config.json からエージェント種別を読む。不正なら既定値と警告。
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { normalizeSetupCommands } from './configTrust';
 
 export interface AgentKindDef {
   id: string;
@@ -44,6 +45,15 @@ export function readBaseBranch(repo: string): string {
     /* 無い・不正なら既定値 */
   }
   return 'main';
+}
+
+/** リポジトリ設定の準備コマンド（既定値）。文字列または文字列配列。無ければ空文字 */
+export function readSetupCommands(repo: string): string {
+  try {
+    return normalizeSetupCommands(JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).setupCommands);
+  } catch {
+    return '';
+  }
 }
 
 /** trusted=false のときはリポジトリ設定のエージェント定義を無視し、組み込み種別だけにする */
