@@ -7,6 +7,7 @@ import type { Agents, AgentSession } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
 import { diff } from './gitOps';
+import type { VerifyResult } from './verify';
 import { changes, WorkspaceError, type Workspaces } from './workspaces';
 
 export interface RunItem {
@@ -24,6 +25,8 @@ export interface RunGroup {
   items: RunItem[];
   /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
   adopted?: { workspaceId: string; at: number };
+  /** 検証コマンドと作業場ごとの結果（無ければ未実行） */
+  verify?: { command: string; results: Record<string, VerifyResult> };
 }
 export interface RunFailure {
   kind: string;
@@ -36,6 +39,8 @@ export interface RunItemStatus extends RunItem {
   elapsedMs: number;
   changedFiles: number;
   diffLines: number;
+  additions: number;
+  deletions: number;
 }
 export interface RunStatus extends RunGroup {
   items: RunItemStatus[];
@@ -131,6 +136,27 @@ export class Runs {
     });
   }
 
+  /** 採用印を付ける。既にあれば置き換える（1 実行 1 候補）。候補でなければ 400 */
+  async setAdopted(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (!r.items.some((i) => i.workspaceId === workspaceId)) throw new WorkspaceError('この run group の作業場ではない', 400);
+      r.adopted = { workspaceId, at: Date.now() };
+      return all;
+    });
+  }
+
+  /** 検証コマンドと結果を保存する（作業場ごとに上書き。他の作業場の結果は残す） */
+  async saveVerify(id: string, command: string, results: Record<string, VerifyResult>): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      r.verify = { command, results: r.verify?.command === command ? { ...r.verify.results, ...results } : results };
+      return all;
+    });
+  }
+
   /** 既存ブランチ・同一リクエスト内の重複を避けて -2, -3 … の連番を付ける（既存ブランチには触れない） */
   private async uniqueBranch(base: string, used: Set<string>): Promise<string> {
     for (let n = 1; ; n++) {
@@ -191,13 +217,14 @@ export class Runs {
     const items = await Promise.all(
       run.items.map(async (it): Promise<RunItemStatus> => {
         const ws = wss.find((w) => w.id === it.workspaceId);
-        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0 };
+        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
         const changedFiles = await changes(ws.path).then((c) => c.length, () => 0);
         const text = await diff(ws.path, { base: run.baseBranch }).then((d) => d.text, () => '');
-        const diffLines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
-        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines };
+        const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
+        const additions = lines.filter((l) => l[0] === '+').length;
+        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };
       }),
     );
     return { ...run, items };
