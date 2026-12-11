@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
+import { withDefaults } from './helpers';
 
 test('ディレクトリが消えた worktree があっても一覧と /api/repo が成功する', async () => {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-stale-')));
@@ -21,7 +22,7 @@ test('ディレクトリが消えた worktree があっても一覧と /api/repo
   git('worktree', 'add', '-b', 'alive', join(base, 'alive'));
   rmSync(gone, { recursive: true });
 
-  const app = await buildApp({ repo });
+  const app = withDefaults(await buildApp({ repo }));
   try {
     const repoRes = await app.inject('/api/repo');
     expect(repoRes.statusCode).toBe(200);

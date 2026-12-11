@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
+import { withDefaults } from './helpers';
 
 const ptyAvailable = (() => {
   try {
@@ -48,7 +49,7 @@ function makeRepo(): string {
 
 async function start(token?: string) {
   const repo = makeRepo();
-  const app = await buildApp({ repo, token });
+  const app = withDefaults(await buildApp({ repo, token }));
   cleanups.push(() => app.close());
   const post = (url: string, payload: object) => app.inject({ method: 'POST', url, payload });
   return { app, repo, post };

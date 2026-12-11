@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import Fastify,{ type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { Agents } from './agents';
-import { originAllowed, tokenValid } from './auth';
+import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
 import { PtyGroup } from './pty';
 import { defineRoutes, statusOf, type Ctx, type Services } from './routes';
@@ -45,7 +45,16 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   };
   app.addHook('onRequest', async (req, reply) => {
+    // 全モード・全パス共通: Host が自分のアドレス以外なら 403（DNS リバインディング対策）
+    const addr = app.server.address();
+    if (!hostAllowed(req.headers, typeof addr === 'object' && addr ? addr.port : undefined)) {
+      return reply.code(403).send({ error: 'Host が不正' });
+    }
     if (!guarded(req.url)) return;
+    if (MUTATING.has(req.method)) {
+      if (!originAllowed(req.headers)) return reply.code(403).send({ error: 'Origin が不正' });
+      if (!workbenchHeaderValid(req.headers)) return reply.code(403).send({ error: 'X-Workbench ヘッダーが必要' });
+    }
     const isWs = (() => {
       try {
         return decodeURIComponent(req.url.split(/[?#]/)[0]).startsWith('/ws/');

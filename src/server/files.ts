@@ -1,20 +1,28 @@
 // パス制限付きのファイル操作。ルート外（.. / 絶対パス / シンボリックリンク経由）を拒否する。
 import { promises as fs } from 'node:fs';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 export class PathError extends Error {}
+
+/** ルートからの相対パスのどこかに .git があるか（大文字小文字の違いも同一視する） */
+function touchesGit(realRoot: string, full: string): boolean {
+  return relative(realRoot, full).split(sep).some((s) => s.toLowerCase() === '.git');
+}
 
 export async function safePath(root: string, rel: string): Promise<string> {
   if (isAbsolute(rel) || rel.includes('\0')) throw new PathError('不正なパス');
   const realRoot = await fs.realpath(root);
   const full = resolve(realRoot, rel);
   if (full !== realRoot && !full.startsWith(realRoot + sep)) throw new PathError('作業場の外は扱えない');
+  // .git（フォルダでも worktree の .git ファイルでも）とその配下は読み書きとも拒否
+  if (touchesGit(realRoot, full)) throw new PathError('.git は扱えない');
   // 存在する最も深い祖先の実体パスがルート内か確認する（シンボリックリンク対策）
   let probe = full;
   for (;;) {
     try {
       const real = await fs.realpath(probe);
       if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new PathError('作業場の外は扱えない');
+      if (touchesGit(realRoot, real)) throw new PathError('.git は扱えない');
       break;
     } catch (e) {
       if (e instanceof PathError) throw e;

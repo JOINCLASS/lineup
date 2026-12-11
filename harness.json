@@ -21,7 +21,7 @@
   ],
   "mode": "auto",
   "evidence": {
-    "serve": "npm run dev",
+    "serve": "WORKBENCH_DEV_NO_TOKEN=1 npm run dev",
     "baseUrl": "http://127.0.0.1:{port}/"
   },
   "budget": {

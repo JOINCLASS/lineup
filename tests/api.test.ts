@@ -8,6 +8,7 @@ import WebSocket from 'ws';
 import { buildApp } from '../src/server/app';
 import { resolveToken } from '../src/server/auth';
 import { spawnPty } from '../src/server/pty';
+import { withDefaults } from './helpers';
 
 // PTY を確保できない環境（OS サンドボックス等）では PTY 依存のテストだけを skip する
 const ptyAvailable = (() => {
@@ -46,7 +47,7 @@ function makeRepo(): string {
 
 async function start(opts: { token?: string } = {}) {
   const repo = makeRepo();
-  const app = await buildApp({ repo, token: opts.token });
+  const app = withDefaults(await buildApp({ repo, token: opts.token }));
   await app.listen({ port: 0, host: '127.0.0.1' });
   cleanups.push(() => app.close());
   const port = (app.server.address() as AddressInfo).port;
@@ -77,8 +78,11 @@ describe('トークン認証', () => {
     expect(ws.status).toBe(401);
   });
 
-  test('dev では WORKBENCH_TOKEN 未設定ならトークン無しで通り、設定時は必須になる', async () => {
-    expect(resolveToken({ dev: true, env: {} })).toBeUndefined();
+  test('dev でもトークンは必須（ランダム生成）。WORKBENCH_DEV_NO_TOKEN=1 のときだけ外れる', async () => {
+    expect(resolveToken({ dev: true, env: {} })).toMatch(/^[0-9a-f]{32,}$/);
+    expect(resolveToken({ dev: true, env: { WORKBENCH_DEV_NO_TOKEN: '1' } })).toBeUndefined();
+    // dev 以外では NO_TOKEN は効かない
+    expect(resolveToken({ dev: false, env: { WORKBENCH_DEV_NO_TOKEN: '1' } })).toMatch(/^[0-9a-f]{32,}$/);
     expect(resolveToken({ dev: true, env: { WORKBENCH_TOKEN: 'abc' } })).toBe('abc');
     const a = resolveToken({ dev: false, env: {} });
     expect(a).toMatch(/^[0-9a-f]{32,}$/);
