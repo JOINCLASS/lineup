@@ -52,8 +52,14 @@ export async function adopt(
     for (const other of run.items) {
       if (other.workspaceId === item.workspaceId) continue;
       try {
-        for (const s of agents.list(other.workspaceId)) agents.stop(s.id);
-        await workspaces.remove(other.workspaceId);
+        const sessions = agents.list(other.workspaceId);
+        for (const s of sessions) agents.stop(s.id);
+        // 終了を待ってから消す（負荷が高いと終了前に削除して失敗することがある）
+        await Promise.all(sessions.map((s) => Promise.resolve().then(() => agents.wait(s.id, 'exited', 5000)).catch(() => undefined)));
+        await workspaces.remove(other.workspaceId).catch(async () => {
+          await new Promise((r) => setTimeout(r, 300));
+          await workspaces.remove(other.workspaceId);
+        });
         removed.push(other.workspaceId);
       } catch (e) {
         kept.push({ workspaceId: other.workspaceId, reason: e instanceof Error ? e.message : String(e) });
