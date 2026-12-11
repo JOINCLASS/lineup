@@ -10,6 +10,7 @@ import { switchTarget } from './compareState';
 import { runVerifyAndReload } from './compareBoardState';
 import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
+import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -265,10 +266,11 @@ function App() {
     setRoute(parseRoute(a.pathname, a.search));
   };
 
-  const add = async () => {
-    const branch = prompt('ブランチ名（新規または既存）');
-    if (!branch) return;
-    try { await api.createWorkspace(branch); refresh(); } catch (e) { setError((e as Error).message); }
+  const add = () => {
+    if (route.page !== 'dashboard') {
+      history.pushState(null, '', '/');
+      setRoute(parseRoute('/', ''));
+    }
   };
 
   return (
@@ -279,6 +281,7 @@ function App() {
       <main>
         {error && <ErrorView message={error} onClose={() => setError('')} />}
         {loadError && loadError !== error && <ErrorView message={loadError} />}
+        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} onError={setError} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">

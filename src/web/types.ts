@@ -10,6 +10,7 @@ export interface Workspace {
   detached?: boolean;
   sha?: string;
   isMain: boolean;
+  setup?: { state: string; hash: string | null; commands: string };
 }
 export interface AgentKind {
   id: string;
@@ -44,6 +45,7 @@ export interface TrustStatus {
   hash: string | null;
   content: string | null;
   agents: Array<{ id: string; command: string; args: string[] }>;
+  setupCommands?: string | null;
 }
 export interface Capabilities {
   remote: boolean;

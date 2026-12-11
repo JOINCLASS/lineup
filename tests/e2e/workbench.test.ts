@@ -131,8 +131,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('作業場を作成し、未承認設定の承認ダイアログで承認できる', async () => {
-    page.once('dialog', (d) => void d.accept('feature-e2e'));
-    await page.getByRole('button', { name: '＋作業場' }).click();
+    await page.getByLabel('ブランチ名（新規または既存）').fill('feature-e2e');
+    await page.getByRole('button', { name: '作成', exact: true }).click();
     await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
     await page.locator('.workspace-view').waitFor();
     const dlg = page.getByRole('alertdialog', { name: '設定の承認' });

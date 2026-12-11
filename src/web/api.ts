@@ -21,7 +21,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     return body as T;
   }
   return {
-    repo: () => call<RepoInfo & { path: string; warnings: string[] }>('/api/repo'),
+    repo: () => call<RepoInfo & { path: string; warnings: string[]; setupCommands?: string }>('/api/repo'),
     workspaces: () => call<Workspace[]>('/api/workspaces'),
     agents: () => call<AgentSession[]>('/api/agents'),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
@@ -77,6 +77,9 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<RunFileDiff>(`/api/runs/${encodeURIComponent(id)}/diff?file=${encodeURIComponent(file)}&a=${encodeURIComponent(a)}&b=${encodeURIComponent(b)}`),
     verifyRun: (id: string, command?: string) =>
       call<{ state: string; command: string | null }>(`/api/runs/${encodeURIComponent(id)}/verify`, { method: 'POST', body: JSON.stringify(command ? { command } : {}) }),
-    createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
+    branches: () => call<{ branches: string[]; current?: string }>('/api/repo/branches'),
+    createWorkspace: (branch: string, opts: { baseBranch?: string; setupCommands?: string } = {}) =>
+      call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch, ...opts }) }),
+    approveSetup: (id: string, hash: string) => call<unknown>(`/api/workspaces/${id}/setup/approve`, { method: 'POST', body: JSON.stringify({ hash }) }),
   };
 }
