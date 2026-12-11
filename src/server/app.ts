@@ -11,6 +11,7 @@ import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
 import { classifyError } from './errors';
 import { defineRoutes, type Ctx, type Services } from './routes';
+import { Runs } from './runs';
 import { Workspaces } from './workspaces';
 
 export interface AppOptions {
@@ -37,11 +38,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   // FR-14: ログは <git-common-dir>/workbench/logs に置く（作業ツリーには作らない）
   const common = (await git(opts.repo, ['rev-parse', '--git-common-dir']).catch(() => '')).trim();
   const logRoot = common ? join(resolve(opts.repo, common), 'workbench', 'logs') : undefined;
+  const agents = new Agents(config.idleSeconds * 1000, logRoot, ptys);
   const svc: Services = {
     repo: opts.repo,
     workspaces,
     events,
-    agents: new Agents(config.idleSeconds * 1000, logRoot, ptys),
+    agents,
+    runs: new Runs(opts.repo, workspaces, agents, config.kinds),
     ptys,
     terminals: new Terminals(ptys),
     kinds: config.kinds,

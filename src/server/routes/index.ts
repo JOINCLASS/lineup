@@ -10,6 +10,11 @@ import { git } from '../git';
 import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 import type { Terminals } from '../terminals';
+import { adopt } from '../adopt';
+import { readBaseBranch } from '../config';
+import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
+import { capabilities, createPr, push } from '../gitRemote';
+import type { Runs } from '../runs';
 
 export class HttpError extends Error {
   constructor(
@@ -26,6 +31,7 @@ export interface Services {
   repo: string;
   workspaces: Workspaces;
   agents: Agents;
+  runs: Runs;
   events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
@@ -64,6 +70,11 @@ export type Route = HttpRoute | WsRoute;
 const str = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || v === '') throw new HttpError(`${name} が必要`);
   return v;
+};
+
+const strings = (v: unknown, name: string): string[] => {
+  if (!Array.isArray(v) || v.length === 0 || v.some((x) => typeof x !== 'string')) throw new HttpError(`${name} は文字列の配列が必要`);
+  return v as string[];
 };
 
 function relay(socket: WebSocket, onInput: (d: string) => void, onResize: (c: number, r: number) => void) {
@@ -151,8 +162,119 @@ export function defineRoutes(): Route[] {
   get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),
   );
-  get('/api/workspaces/:id/diff', 'HEAD と作業ツリーの内容', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, ({ svc, params, query }) =>
-    svc.workspaces.diff(params.id, str(query.path, 'path')),
+  get(
+    '/api/workspaces/:id/diff',
+    'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
+    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）' },
+    async ({ svc, params, query }) =>
+      query.path !== undefined
+        ? svc.workspaces.diff(params.id, str(query.path, 'path'))
+        : gitDiff((await svc.workspaces.get(params.id)).path, { base: query.base }),
+  );
+  post(
+    '/api/workspaces/:id/stage',
+    '変更ファイルを stage する（リポジトリ内・.git 以外のみ）',
+    { id: 'path: 作業場 ID', files: 'body: 相対パスの配列' },
+    async ({ svc, params, body }) => {
+      await stage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
+      return { ok: true };
+    },
+  );
+  post('/api/workspaces/:id/unstage', 'stage を取り消す', { id: 'path: 作業場 ID', files: 'body: 相対パスの配列' }, async ({ svc, params, body }) => {
+    await unstage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
+    return { ok: true };
+  });
+  post(
+    '/api/workspaces/:id/commit',
+    'stage 済みの変更を commit する（メッセージが空なら 400）',
+    { id: 'path: 作業場 ID', message: 'body: コミットメッセージ' },
+    async ({ svc, params, body }) => {
+      await commit((await svc.workspaces.get(params.id)).path, typeof body.message === 'string' ? body.message : '');
+      return { ok: true };
+    },
+  );
+  post(
+    '/api/workspaces/:id/merge',
+    'この作業場のブランチを元ブランチ（メイン作業場）へ merge する。衝突時は中止して 409 と衝突ファイル一覧を返す',
+    { id: 'path: 作業場 ID', mode: 'body: ff | merge（既定 ff）' },
+    async ({ svc, params, body }) => {
+      const ws = await svc.workspaces.get(params.id);
+      if (ws.isMain) throw new HttpError('メインの作業場は merge できない');
+      const main = (await svc.workspaces.list()).find((w) => w.isMain);
+      if (!main) throw new HttpError('メイン作業場が見つからない', 404);
+      const mode = body.mode === undefined ? 'ff' : body.mode;
+      if (mode !== 'ff' && mode !== 'merge') throw new HttpError('mode は ff か merge');
+      const res = await merge(main.path, ws.branch, mode);
+      if (!res.ok) throw new HttpError(res.reason, 409, { conflicts: res.conflicts });
+      return res;
+    },
+  );
+  get('/api/workspaces/:id/capabilities', 'push・PR が使えるか（remote の有無と gh の有無）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
+    capabilities((await svc.workspaces.get(params.id)).path),
+  );
+  post(
+    '/api/workspaces/:id/push',
+    '現在のブランチを push する。confirm: true が必須',
+    { id: 'path: 作業場 ID', confirm: 'body: true（必須）', remote: 'body: リモート名（既定 origin）' },
+    async ({ svc, params, body }) => ({
+      output: await push((await svc.workspaces.get(params.id)).path, {
+        confirm: body.confirm === true,
+        remote: typeof body.remote === 'string' ? body.remote : undefined,
+      }),
+    }),
+  );
+  post(
+    '/api/workspaces/:id/pr',
+    'gh で PR を作成する。confirm: true が必須。base の既定は元ブランチ',
+    { id: 'path: 作業場 ID', confirm: 'body: true（必須）', title: 'body: タイトル', body: 'body: 本文（任意）', base: 'body: base ブランチ（任意）' },
+    async ({ svc, params, body }) => {
+      const ws = await svc.workspaces.get(params.id);
+      const url = await createPr(ws.path, {
+        confirm: body.confirm === true,
+        title: typeof body.title === 'string' ? body.title : '',
+        body: typeof body.body === 'string' ? body.body : undefined,
+        base: typeof body.base === 'string' ? body.base : readBaseBranch(svc.repo),
+      });
+      return { url };
+    },
+  );
+  post(
+    '/api/runs',
+    '並列で試す: 種別ごとに作業場 try/<短い名前>-<種別> を作りエージェントを起動する。一部失敗しても成功分は残し failures で返す',
+    {
+      instruction: 'body: 指示文',
+      baseBranch: 'body: 元ブランチ（既定は設定の baseBranch）',
+      shortName: 'body: 短い名前（任意。英数字とハイフン、最大20文字）',
+      kindIds: 'body: エージェント種別 ID の配列',
+    },
+    async ({ svc, body }) => {
+      const out = await svc.runs.create({
+        instruction: typeof body.instruction === 'string' ? body.instruction : '',
+        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
+        shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
+        kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
+      });
+      await svc.events.sync();
+      return out;
+    },
+  );
+  get('/api/runs', 'run group の一覧', {}, ({ svc }) => svc.runs.list());
+  get('/api/runs/:id', 'run group の詳細（各作業場の状態・経過時間・変更ファイル数・差分行数）', { id: 'path: run group ID' }, ({ svc, params }) =>
+    svc.runs.status(params.id),
+  );
+  post(
+    '/api/runs/:id/adopt',
+    '採用: 選んだ作業場を commit して元ブランチへ merge し、cleanup: true なら残りの作業場を削除する。採用済みは 409',
+    { id: 'path: run group ID', workspaceId: 'body: 採用する作業場 ID', cleanup: 'body: true で残りを削除（既定 false）', message: 'body: commit メッセージ（任意）' },
+    async ({ svc, params, body }) => {
+      const res = await adopt(svc, params.id, {
+        workspaceId: str(body.workspaceId, 'workspaceId'),
+        cleanup: body.cleanup === true,
+        message: typeof body.message === 'string' ? body.message : undefined,
+      });
+      await svc.events.sync();
+      return res;
+    },
   );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無）', {}, ({ svc }) => svc.kinds);
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
