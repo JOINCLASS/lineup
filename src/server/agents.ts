@@ -112,7 +112,7 @@ export class Agents {
           this.setState(s, 'idle');
         } else {
           this.setState(s, 'running');
-          arm();
+          if (!s.idle) arm();
         }
       }
       for (const l of s.listeners) l(d);
@@ -122,7 +122,7 @@ export class Agents {
       s.info.exitCode = exitCode;
       this.setState(s, 'exited');
     });
-    arm();
+    if (!s.idle) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
     this.sessions.set(s.info.id, s);
     if (prompt) proc.write(prompt + '\r');
     return s.info;
@@ -180,6 +180,26 @@ export class Agents {
       };
       const timer = setTimeout(() => done(true), timeoutMs);
       this.waiters.add(check);
+    });
+  }
+  /** 出力（ANSI 除去後・末尾 MAX_BUFFER 文字）が re に一致するまで待つ。exited なら即返る */
+  waitPattern(id: string, re: RegExp, timeoutMs: number): Promise<{ timedOut: boolean; session: AgentSession }> {
+    const s = this.get(id);
+    const ok = () => s.info.status === 'exited' || re.test(stripAnsi(s.buffer));
+    if (ok()) return Promise.resolve({ timedOut: false, session: { ...s.info } });
+    return new Promise((resolve) => {
+      const done = (timedOut: boolean) => {
+        clearTimeout(timer);
+        s.listeners.delete(check);
+        this.waiters.delete(check);
+        resolve({ timedOut, session: { ...s.info } });
+      };
+      const check = () => {
+        if (ok()) done(false);
+      };
+      const timer = setTimeout(() => done(true), timeoutMs);
+      s.listeners.add(check); // 出力のたびに判定
+      this.waiters.add(check); // exited への遷移でも判定
     });
   }
   subscribe(id: string, fn: (d: string) => void): () => void {
