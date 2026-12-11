@@ -35,6 +35,17 @@ export function onPath(command: string): boolean {
   return false;
 }
 
+/** 基準ブランチ（workbench.config.json の baseBranch、既定 main）。↑↓ の計算のたびに読むので、変更はすぐ反映される */
+export function readBaseBranch(repo: string): string {
+  try {
+    const v = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).baseBranch;
+    if (typeof v === 'string' && v.trim() && !v.startsWith('-')) return v.trim();
+  } catch {
+    /* 無い・不正なら既定値 */
+  }
+  return 'main';
+}
+
 export function loadConfig(repo: string): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
   const warnings: string[] = [];
   let defs = DEFAULTS;

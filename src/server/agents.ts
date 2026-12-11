@@ -69,7 +69,7 @@ export class Agents {
   start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const proc = this.ptys.spawn(kind.command, kind.args, cwd);
+    const proc = this.ptys.spawn(kind.command, kind.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {
       proc,
       idle: compilePattern(kind.idlePattern),

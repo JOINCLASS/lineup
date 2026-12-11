@@ -5,6 +5,10 @@ export interface Workspace {
   changedCount: number;
   ahead: number | null;
   behind: number | null;
+  baseBranch?: string;
+  baseReason?: string;
+  detached?: boolean;
+  sha?: string;
   isMain: boolean;
 }
 export interface AgentKind {
