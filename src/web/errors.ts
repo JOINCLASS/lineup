@@ -15,6 +15,14 @@ export class ConflictError extends ApiError {
   }
 }
 
+/** merge の衝突（409）。衝突ファイル一覧を持つ */
+export class MergeConflictError extends ApiError {
+  constructor(message: string, public conflicts: string[]) {
+    super(message);
+    this.name = 'MergeConflictError';
+  }
+}
+
 /** 削除などで 409（稼働中のエージェント・端末がある） */
 export class RunningError extends ApiError {
   constructor(message: string, detail?: string) {

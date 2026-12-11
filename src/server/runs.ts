@@ -1,0 +1,166 @@
+// run group（並列で試す）: 永続化・種別ごとの作業場作成とエージェント起動・状態の算出。
+// 永続化するのは作成時の事実だけ。状態・経過時間・変更数・差分行数は作業場とエージェントから都度算出する。
+import { randomUUID } from 'node:crypto';
+import { promises as fs } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import type { Agents, AgentSession } from './agents';
+import type { AgentKind } from './config';
+import { git } from './git';
+import { diff } from './gitOps';
+import { changes, WorkspaceError, type Workspaces } from './workspaces';
+
+export interface RunItem {
+  workspaceId: string;
+  kind: string;
+  branch: string;
+  startedAt: number;
+}
+export interface RunGroup {
+  id: string;
+  instruction: string;
+  baseBranch: string;
+  shortName: string;
+  createdAt: number;
+  items: RunItem[];
+  /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
+  adopted?: { workspaceId: string; at: number };
+}
+export interface RunFailure {
+  kind: string;
+  branch: string;
+  reason: string;
+}
+export type RunItemState = AgentSession['status'] | 'none' | 'missing';
+export interface RunItemStatus extends RunItem {
+  state: RunItemState;
+  elapsedMs: number;
+  changedFiles: number;
+  diffLines: number;
+}
+export interface RunStatus extends RunGroup {
+  items: RunItemStatus[];
+}
+
+const slug = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+/** 指示文から英数字とハイフンのみ・最大 20 文字の短い名前を作る */
+export function shortNameFrom(instruction: string): string {
+  return slug(instruction).slice(0, 20).replace(/-$/, '') || 'run';
+}
+
+export class Runs {
+  private lock: Promise<unknown> = Promise.resolve();
+
+  constructor(
+    private repo: string,
+    private workspaces: Workspaces,
+    private agents: Agents,
+    private kinds: AgentKind[],
+  ) {}
+
+  private async file(): Promise<string> {
+    const common = (await git(this.repo, ['rev-parse', '--git-common-dir'])).trim();
+    return join(resolve(this.repo, common), 'workbench', 'runs.json');
+  }
+
+  private async load(): Promise<RunGroup[]> {
+    try {
+      const j = JSON.parse(await fs.readFile(await this.file(), 'utf8'));
+      return Array.isArray(j) ? j : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** 読み書きを直列化して、同時に作った run が上書きし合わないようにする */
+  private update(fn: (all: RunGroup[]) => RunGroup[]): Promise<void> {
+    const next = this.lock.then(async () => {
+      const f = await this.file();
+      await fs.mkdir(dirname(f), { recursive: true });
+      const out = fn(await this.load());
+      const tmp = `${f}.${process.pid}.tmp`;
+      await fs.writeFile(tmp, JSON.stringify(out, null, 2));
+      await fs.rename(tmp, f);
+    });
+    this.lock = next.catch(() => undefined);
+    return next;
+  }
+
+  async list(): Promise<RunGroup[]> {
+    return this.load();
+  }
+
+  async get(id: string): Promise<RunGroup> {
+    const r = (await this.load()).find((x) => x.id === id);
+    if (!r) throw new WorkspaceError('run group が見つからない', 404);
+    return r;
+  }
+
+  /** 採用済みを記録する。既に採用済みなら 409 */
+  async markAdopted(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409);
+      r.adopted = { workspaceId, at: Date.now() };
+      return all;
+    });
+  }
+
+  async create(input: {
+    instruction: string;
+    baseBranch: string;
+    shortName?: string;
+    kindIds: string[];
+  }): Promise<{ run: RunGroup; failures: RunFailure[] }> {
+    const instruction = (input.instruction ?? '').trim();
+    if (!instruction) throw new WorkspaceError('指示文が空です');
+    if (!Array.isArray(input.kindIds) || input.kindIds.length === 0) throw new WorkspaceError('エージェント種別を選んでください');
+    const shortName = slug(input.shortName?.trim() ?? '').slice(0, 20) || shortNameFrom(instruction);
+    const run: RunGroup = { id: randomUUID().slice(0, 8), instruction, baseBranch: input.baseBranch, shortName, createdAt: Date.now(), items: [] };
+    const failures: RunFailure[] = [];
+
+    for (const kindId of [...new Set(input.kindIds)]) {
+      const branch = `try/${shortName}-${slug(kindId) || 'agent'}`;
+      try {
+        const kind = this.kinds.find((k) => k.id === kindId);
+        if (!kind) throw new WorkspaceError(`不明なエージェント種別: ${kindId}`);
+        if (!kind.installed) throw new WorkspaceError(`未導入: ${kind.command}`);
+        const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
+        if (exists) throw new WorkspaceError(`同名のブランチが既にある: ${branch}`);
+        const ws = await this.workspaces.create(branch, input.baseBranch);
+        try {
+          const session = this.agents.start(kind, ws.id, ws.path, instruction, branch);
+          run.items.push({ workspaceId: ws.id, kind: kindId, branch, startedAt: session.startedAt });
+        } catch (e) {
+          // 起動に失敗した作業場は残さない（失敗として返すので、孤児を作らない）
+          await this.workspaces.remove(ws.id).catch(() => undefined);
+          throw e;
+        }
+      } catch (e) {
+        failures.push({ kind: kindId, branch, reason: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    if (run.items.length > 0) await this.update((all) => [...all, run]);
+    return { run, failures };
+  }
+
+  /** 作業場の現状から状態・経過時間・変更ファイル数・差分行数を算出する（保存しない） */
+  async status(id: string): Promise<RunStatus> {
+    const run = await this.get(id);
+    const wss = await this.workspaces.list();
+    const items = await Promise.all(
+      run.items.map(async (it): Promise<RunItemStatus> => {
+        const ws = wss.find((w) => w.id === it.workspaceId);
+        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0 };
+        const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
+        const state: RunItemState = sessions[0]?.status ?? 'none';
+        const changedFiles = await changes(ws.path).then((c) => c.length, () => 0);
+        const text = await diff(ws.path, { base: run.baseBranch }).then((d) => d.text, () => '');
+        const diffLines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l)).length;
+        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines };
+      }),
+    );
+    return { ...run, items };
+  }
+}

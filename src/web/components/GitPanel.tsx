@@ -1,0 +1,64 @@
+import type { Capabilities, Change } from '../types';
+import { canCommit, showRemoteActions, type MergeMode } from '../gitPanelState';
+
+interface Props {
+  changes: Change[];
+  message: string;
+  mergeMode: MergeMode;
+  conflicts: string[];
+  caps: Capabilities | null;
+  onToggle: (c: Change) => void;
+  onMessage: (m: string) => void;
+  onCommit: () => void;
+  onMergeMode: (m: MergeMode) => void;
+  onMerge: () => void;
+  onPush: () => void;
+  onPr: () => void;
+}
+
+export function GitPanel(p: Props) {
+  const stagedCount = p.changes.filter((c) => c.staged).length;
+  return (
+    <section className="git-panel">
+      <ul className="git-changes">
+        {p.changes.map((c) => (
+          <li key={c.path}>
+            <label>
+              <input type="checkbox" checked={!!c.staged} onChange={() => p.onToggle(c)} />
+              <span className="status">{c.status}</span> {c.path}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="git-commit">
+        <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
+        <button type="button" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>commit</button>
+      </div>
+      <div className="git-merge">
+        <label>
+          <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> fast-forward
+        </label>
+        <label>
+          <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> merge commit
+        </label>
+        <button type="button" onClick={p.onMerge}>元ブランチへ merge</button>
+      </div>
+      {p.conflicts.length > 0 && (
+        <div className="error" role="alert">
+          merge が衝突したため中止しました:
+          <ul>
+            {p.conflicts.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {showRemoteActions(p.caps) && (
+        <div className="git-remote">
+          <button type="button" onClick={p.onPush}>push</button>
+          <button type="button" onClick={p.onPr}>PR 作成</button>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -40,6 +40,8 @@ main { padding: 16px; overflow: auto; }
 .cell.exited .status { color: var(--state-exited); }
 .cell pre { margin: 6px 0 0; font: 12px/1.4 ui-monospace, monospace; white-space: pre-wrap; max-height: 6em; overflow: hidden; }
 .empty { color: #8b8f98; }
+.runs-link { display: flex; gap: 16px; align-items: center; margin: 0 0 12px; }
+.runs-cta { background: #3b6fd4; color: #fff; padding: 8px 16px; border-radius: 6px; font-weight: 600; text-decoration: none; }
 .empty-guide ul { color: #c9ccd3; line-height: 1.8; }
 .mark.idle { color: var(--state-idle); }
 .mark.exited { color: var(--state-exited); }
@@ -87,3 +89,16 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .compare-col li:hover, .compare-col li.selected { background: #32343a; }
 .compare-diff { margin-top: 12px; }
 .compare-diff .diff-body { height: 50vh; }
+.changes-col { display: flex; flex-direction: column; overflow: auto; border-left: 1px solid #393b40; background: #25262a; }
+.changes-col .changes { border-left: 0; overflow: visible; }
+.git-panel { padding: 6px 10px; border-top: 1px solid #393b40; display: flex; flex-direction: column; gap: 6px; }
+.git-panel ul { list-style: none; margin: 0; padding: 0; }
+.git-panel .status { color: #e5c07b; display: inline-block; width: 1.2em; }
+.git-commit { display: flex; gap: 4px; }
+.git-commit input { flex: 1; }
+.git-merge, .git-remote { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.diff-text { font-family: monospace; font-size: 12px; overflow: auto; margin: 0; }
+.diff-text .add { background: #e6ffed; }
+.diff-text .del { background: #ffeef0; }
+.diff-text .meta { color: #6a737d; }

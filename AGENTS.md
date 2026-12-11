@@ -20,6 +20,39 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - `GET /api/agent-kinds`、`GET/POST /api/workspaces/:id/agents`、`GET /api/agents`
 - `POST /api/agents/:aid/input|stop`、`GET /api/agents/:aid/output`
 - `GET /api/compare`、`GET /api/compare/file`
+- 待ち合わせ: `GET /api/agents/:aid/wait?until=idle|exited&timeout=秒`（成立で状態、タイムアウトは `timedOut: true`）。変更通知は SSE の `GET /api/events`
+- diff: `GET /api/workspaces/:id/diff?base=<ブランチ>`（未コミットを含む。大きい差分は省略を明示）
+- stage/commit/merge: `POST /api/workspaces/:id/stage|unstage`（`{files}`）、`.../commit`（`{message}`、空は 400）、`.../merge`（`{mode: "ff"|"merge"}`、衝突は中止して 409 と `conflicts`）
+- push/PR: `GET /api/workspaces/:id/capabilities`、`POST .../push`、`POST .../pr`（どちらも `{confirm: true}` が必須）
+- 並列で試す: `POST /api/runs`、`GET /api/runs`、`GET /api/runs/:id`、`POST /api/runs/:id/adopt`（採用済みは 409）
+
+### curl 例
+状態を変える API は `Authorization: Bearer` と `X-Workbench: 1` が必要（Host は 127.0.0.1:<port>）。
+```sh
+B=http://127.0.0.1:4330
+AUTH="Authorization: Bearer $WORKBENCH_TOKEN"
+# 並列で試す（種別ごとに try/<短い名前>-<種別> の作業場ができ、指示が渡される）
+curl -s -X POST "$B/api/runs" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' \
+  -d '{"instruction":"READMEを直す","baseBranch":"main","shortName":"fix","kindIds":["claude","codex"]}'
+curl -s "$B/api/runs/<runId>" -H "$AUTH"
+# 採用（commit → 元ブランチへ merge。cleanup:true で残りを削除）
+curl -s -X POST "$B/api/runs/<runId>/adopt" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' \
+  -d '{"workspaceId":"<wsId>","cleanup":false}'
+# 待ち合わせ
+curl -s "$B/api/agents/<aid>/wait?until=idle&timeout=60" -H "$AUTH"
+# 差分・stage・commit・merge
+curl -s "$B/api/workspaces/<wsId>/diff?base=main" -H "$AUTH"
+curl -s -X POST "$B/api/workspaces/<wsId>/stage" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"files":["a.txt"]}'
+curl -s -X POST "$B/api/workspaces/<wsId>/commit" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"message":"fix a"}'
+curl -s -X POST "$B/api/workspaces/<wsId>/merge" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"mode":"ff"}'
+# push と PR（confirm:true 必須。remote と gh がある場合のみ）
+curl -s -X POST "$B/api/workspaces/<wsId>/push" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"confirm":true}'
+curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"confirm":true,"title":"fix a","body":"説明"}'
+```
+
+## MCP サーバー
+`npm run mcp`（stdio、`src/mcp/`）。稼働中のサーバーの HTTP API を呼ぶので、認証・Host/Origin の確認はサーバー側に一箇所で保たれる。環境変数 `WORKBENCH_TOKEN`（必須。無いと起動時にエラー）、`WORKBENCH_URL`（既定 http://127.0.0.1:4330）。
+ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`。
 - WebSocket: `/ws/terminal/:workspaceId`、`/ws/agent/:aid`。送信は `{type:"input",data}` / `{type:"resize",cols,rows}`、受信は出力テキスト
 
 ## 起動
@@ -44,5 +77,5 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - 本番は HTTP・WebSocket ともトークン必須。WebSocket は Origin も確認する
 - ファイル API は作業場のルート外を読み書きしない（`..`・絶対パス・シンボリックリンク経由を拒否）。迂回する実装をしない
 - git は必ず引数配列で実行する。ブランチ名・パスを文字列連結でシェルに渡さない
-- 未コミット変更のある作業場は削除しない。強制削除や commit/push/merge の操作は実装しない
+- 未コミット変更のある作業場は削除しない。強制削除は実装しない。push・PR は `confirm: true` と UI の確認ダイアログを必須とし、merge は衝突時に必ず中止する
 - API キーは環境変数から読むだけ。設定ファイル・ログ・API 応答・画面に出さない

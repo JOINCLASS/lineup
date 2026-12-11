@@ -1,5 +1,5 @@
-import type { CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
-import { ApiError, ConflictError, RunningError, errorMessage } from './errors';
+import type { AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, Workspace } from './types';
+import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
   async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -12,6 +12,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     if (!res.ok) {
       const b = body as { error?: string; detail?: string; content?: string; version?: string };
       if (res.status === 409 && typeof b.content === 'string' && typeof b.version === 'string') throw new ConflictError(b.error ?? '衝突', b.content, b.version);
+      const conflicts = (b as { conflicts?: unknown }).conflicts;
+      if (res.status === 409 && Array.isArray(conflicts)) throw new MergeConflictError(b.error ?? '衝突', conflicts as string[]);
       if (res.status === 409 && (b as { running?: unknown }).running) throw new RunningError(b.error ?? '稼働中', b.detail);
       throw new ApiError(b.error ?? `HTTP ${res.status}`, b.detail);
     }
@@ -31,6 +33,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       }),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
+    workspaceDiff: (id: string, base: string) =>
+      call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?base=${encodeURIComponent(base)}`),
     startAgent: (wid: string, kindId: string, prompt?: string) =>
       call<AgentSession>(`/api/workspaces/${wid}/agents`, { method: 'POST', body: JSON.stringify({ kindId, prompt }) }),
     agentInput: (aid: string, data: string) => call<{ ok: boolean }>(`/api/agents/${aid}/input`, { method: 'POST', body: JSON.stringify({ data }) }),
@@ -43,6 +47,20 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     terminals: (id: string) => call<TerminalInfo[]>(`/api/workspaces/${id}/terminals`),
     addTerminal: (id: string) => call<TerminalInfo>(`/api/workspaces/${id}/terminals`, { method: 'POST', body: '{}' }),
     closeTerminal: (id: string, tid: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/terminals/${tid}`, { method: 'DELETE' }),
+    stage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/stage`, { method: 'POST', body: JSON.stringify({ files }) }),
+    unstage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/unstage`, { method: 'POST', body: JSON.stringify({ files }) }),
+    commit: (id: string, message: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
+    merge: (id: string, mode: 'ff' | 'merge') => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode }) }),
+    capabilities: (id: string) => call<Capabilities>(`/api/workspaces/${id}/capabilities`),
+    push: (id: string) => call<{ output: string }>(`/api/workspaces/${id}/push`, { method: 'POST', body: JSON.stringify({ confirm: true }) }),
+    pr: (id: string, title: string, body?: string) =>
+      call<{ url: string }>(`/api/workspaces/${id}/pr`, { method: 'POST', body: JSON.stringify({ confirm: true, title, body }) }),
+    runs: () => call<RunGroup[]>('/api/runs'),
+    run: (id: string) => call<RunGroup>(`/api/runs/${encodeURIComponent(id)}`),
+    createRun: (input: { instruction: string; baseBranch: string; shortName: string; kindIds: string[] }) =>
+      call<{ run: RunGroup; failures: { kind: string; branch: string; reason: string }[] }>('/api/runs', { method: 'POST', body: JSON.stringify(input) }),
+    adoptRun: (id: string, workspaceId: string, cleanup: boolean) =>
+      call<AdoptResult>(`/api/runs/${encodeURIComponent(id)}/adopt`, { method: 'POST', body: JSON.stringify({ workspaceId, cleanup }) }),
     createWorkspace: (branch: string) => call<Workspace>('/api/workspaces', { method: 'POST', body: JSON.stringify({ branch }) }),
   };
 }

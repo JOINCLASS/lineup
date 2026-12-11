@@ -27,6 +27,7 @@
     "dev": "tsx src/server/main.ts --dev",
     "build": "vite build",
     "start": "tsx src/server/main.ts",
+    "mcp": "tsx src/mcp/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

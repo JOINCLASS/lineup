@@ -3,13 +3,15 @@ import type { createApi } from '../api';
 import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
-import type { AgentKind, AgentSession, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
+import type { AgentKind, AgentSession, Capabilities, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { ChangesList } from './ChangesList';
+import { GitPanel } from './GitPanel';
+import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { DiffPanel } from './DiffPanel';
 import { EditorTabs } from './EditorTabs';
 import { FileTree } from './FileTree';
@@ -42,7 +44,18 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [terminals, setTerminals] = useState<TerminalInfo[]>([]);
   const [termId, setTermId] = useState<string | null>(null);
 
+  const [commitMsg, setCommitMsg] = useState('');
+  const [mergeMode, setMergeMode] = useState<MergeMode>('ff');
+  const [conflicts, setConflicts] = useState<string[]>([]);
+  const [caps, setCaps] = useState<Capabilities | null>(null);
+
   const fail = (e: unknown) => setError((e as Error).message);
+  const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
+  useEffect(() => {
+    setConflicts([]);
+    setCommitMsg('');
+    api.capabilities(id).then(setCaps, () => setCaps(null));
+  }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
   const loadChanges = useCallback(() => api.changes(id).then(setChanges).catch(fail), [api, id]);
 
@@ -253,7 +266,41 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
           <DiffPanel diff={diff} Editor={MonacoDiff} />
         </Suspense>
       </div>
-      <ChangesList changes={changes} selected={selected} onSelect={select} />
+      <div className="changes-col">
+        <ChangesList changes={changes} selected={selected} onSelect={select} />
+        <GitPanel
+          changes={changes}
+          message={commitMsg}
+          mergeMode={mergeMode}
+          conflicts={conflicts}
+          caps={caps}
+          onToggle={(c) => void act(() => toggleStage(api, id, c))}
+          onMessage={setCommitMsg}
+          onCommit={() =>
+            void act(async () => {
+              await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
+              setCommitMsg('');
+            })
+          }
+          onMergeMode={setMergeMode}
+          onMerge={() =>
+            void act(async () => {
+              const r = await runMerge(api, id, mergeMode);
+              setConflicts(r.ok ? [] : r.conflicts);
+              if (!r.ok) setError(r.reason);
+            })
+          }
+          onPush={() => void act(() => confirmAndRun((m) => window.confirm(m), 'このブランチを push しますか？', () => api.push(id)))}
+          onPr={() =>
+            void act(async () => {
+              const title = window.prompt('PR のタイトル');
+              if (!title) return;
+              const body = window.prompt('PR の本文（任意）') ?? '';
+              await confirmAndRun((m) => window.confirm(m), 'PR を作成しますか？', async () => window.alert((await api.pr(id, title, body)).url));
+            })
+          }
+        />
+      </div>
       <div className="terminal-area">
         <AgentTabs
           agents={agents}

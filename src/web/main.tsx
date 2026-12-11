@@ -4,6 +4,10 @@ import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { ComparePage } from './components/ComparePage';
+import { RunNew, RunList, RunDetail, type RunForm } from './components/Runs';
+import { RunCompare } from './components/RunCompare';
+import { loadSide, switchTarget, type SideDiff } from './compareState';
+import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { Tabs } from './components/Tabs';
@@ -13,7 +17,7 @@ import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { useEvents } from './useEvents';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
-import type { CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
+import type { AdoptResult, RunGroup, CompareFile, CompareResult, AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = new URLSearchParams(location.search).get('token') ?? sessionStorage.getItem('wb_token') ?? undefined;
 if (token) sessionStorage.setItem('wb_token', token);
@@ -78,6 +82,102 @@ function CompareRoute({ workspaces, left, right }: { workspaces: Workspace[]; le
           Editor={MonacoDiff}
         />
       </Suspense>
+    </>
+  );
+}
+
+const go = (href: string) => {
+  history.pushState(null, '', href);
+  dispatchEvent(new PopStateEvent('popstate'));
+};
+
+function RunNewRoute({ kinds, workspaces, repo }: { kinds: AgentKind[]; workspaces: Workspace[]; repo: RepoInfo | null }) {
+  const branches = [...new Set([repo?.branch, ...workspaces.filter((w) => !w.detached).map((w) => w.branch)].filter((b): b is string => !!b))];
+  const [form, setForm] = useState<RunForm>({ instruction: '', baseBranch: '', shortName: '', selected: [] });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const baseBranch = form.baseBranch || branches[0] || '';
+  const start = () => {
+    setBusy(true);
+    setError('');
+    startRun(api, { instruction: form.instruction, baseBranch, shortName: form.shortName, kindIds: form.selected }, go)
+      .then((failures) => failures.length && alert(`一部の起動に失敗しました:\n${failures.join('\n')}`))
+      .catch((e: unknown) => setError(errorMessage(e)))
+      .finally(() => setBusy(false));
+  };
+  return <RunNew {...form} baseBranch={baseBranch} kinds={kinds} branches={branches} busy={busy} error={error} onChange={(p) => setForm({ ...form, ...p })} onStart={start} />;
+}
+
+function RunListRoute() {
+  const [runs, setRuns] = useState<RunGroup[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.runs().then(setRuns).catch((e: unknown) => setError(errorMessage(e)));
+  }, []);
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <RunList runs={runs} />
+    </>
+  );
+}
+
+function RunDetailRoute({ id, refreshKey }: { id: string; refreshKey: number }) {
+  const [run, setRun] = useState<RunGroup | null>(null);
+  const [cleanup, setCleanup] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<AdoptResult | null>(null);
+  const load = useCallback(() => api.run(id).then(setRun).catch((e: unknown) => setError(errorMessage(e))), [id]);
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+  const adopt = (wid: string) => {
+    const msg = cleanup ? '採用して、残りの作業場を削除します。よろしいですか？' : '採用します（残りの作業場は残ります）。よろしいですか？';
+    if (!confirm(msg)) return;
+    setBusy(true);
+    setError('');
+    adoptRun(api, id, wid, cleanup)
+      .then(setResult)
+      .then(load)
+      .catch((e: unknown) => setError(errorMessage(e)))
+      .finally(() => setBusy(false));
+  };
+  if (!run) return <p className="empty">{error || '読み込み中…'}</p>;
+  return <RunDetail run={run} cleanup={cleanup} busy={busy} error={error} result={result} onCleanup={setCleanup} onAdopt={adopt} />;
+}
+
+function RunCompareRoute({ id, left, right }: { id: string; left?: string; right?: string }) {
+  const [run, setRun] = useState<RunGroup | null>(null);
+  const [l, setL] = useState<SideDiff | null>(null);
+  const [r, setR] = useState<SideDiff | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api.run(id).then(setRun).catch((e: unknown) => setError(errorMessage(e)));
+  }, [id]);
+  useEffect(() => {
+    let live = true;
+    setL(null);
+    setR(null);
+    if (!run) return;
+    if (left) loadSide(api, run, left).then((d) => live && setL(d)).catch((e: unknown) => live && setError(errorMessage(e)));
+    if (right) loadSide(api, run, right).then((d) => live && setR(d)).catch((e: unknown) => live && setError(errorMessage(e)));
+    return () => {
+      live = false;
+    };
+  }, [run, left, right]);
+  if (!run) return <p className="empty">{error || '読み込み中…'}</p>;
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      <RunCompare
+        run={run}
+        left={left}
+        right={right}
+        leftDiff={left ? l : undefined}
+        rightDiff={right ? r : undefined}
+        onChange={(side, v) => switchTarget(go, id, { left, right }, side, v)}
+      />
     </>
   );
 }
@@ -178,6 +278,10 @@ function App() {
             <p className="empty">作業場が見つかりません</p>
           );
         })()}
+        {route.page === 'runNew' && <RunNewRoute kinds={kinds} workspaces={workspaces} repo={repo} />}
+        {route.page === 'runs' && <RunListRoute />}
+        {route.page === 'run' && <RunDetailRoute id={route.id} refreshKey={now} />}
+        {route.page === 'runCompare' && <RunCompareRoute id={route.id} left={route.left} right={route.right} />}
         {route.page === 'compare' && <CompareRoute workspaces={workspaces} left={route.left} right={route.right} />}
       </main>
     </div>

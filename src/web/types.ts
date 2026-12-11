@@ -38,9 +38,15 @@ export interface TreeEntry {
   type: 'dir' | 'file';
   ignored: boolean;
 }
+export interface Capabilities {
+  remote: boolean;
+  gh: boolean;
+}
 export interface Change {
   path: string;
   status: string;
+  /** index（stage 済み）に変更がある */
+  staged?: boolean;
 }
 export interface DiffResult {
   path: string;
@@ -61,4 +67,29 @@ export interface CompareFile {
 export interface RepoInfo {
   name: string;
   branch: string;
+}
+export interface RunItemStatus {
+  workspaceId: string;
+  kind: string;
+  branch: string;
+  startedAt: number;
+  state?: string;
+  elapsedMs?: number;
+  changedFiles?: number;
+  diffLines?: number;
+}
+export interface RunGroup {
+  id: string;
+  instruction: string;
+  baseBranch: string;
+  shortName: string;
+  createdAt: number;
+  items: RunItemStatus[];
+  adopted?: { workspaceId: string; at: number };
+}
+export interface AdoptResult {
+  mode: 'ff' | 'merge';
+  committed: boolean;
+  removed: string[];
+  kept: { workspaceId: string; reason: string }[];
 }
