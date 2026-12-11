@@ -3,6 +3,7 @@ import { basename } from 'node:path';
 import type { WebSocket } from 'ws';
 import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
+import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
@@ -22,6 +23,7 @@ export interface Services {
   repo: string;
   workspaces: Workspaces;
   agents: Agents;
+  events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
   kinds: AgentKind[];
@@ -89,11 +91,16 @@ export function defineRoutes(): Route[] {
     return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
   });
   get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
-  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, ({ svc, body }) =>
-    svc.workspaces.create(str(body.branch, 'branch')),
-  );
+  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, async ({ svc, body }) => {
+    const ws = await svc.workspaces.create(str(body.branch, 'branch'));
+    await svc.events.sync();
+    svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
+    return ws;
+  });
   del('/api/workspaces/:id', '作業場を削除する（未コミット変更・メインは拒否）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
     await svc.workspaces.remove(params.id);
+    await svc.events.sync();
+    svc.events.emit({ type: 'workspace-removed', data: { id: params.id } });
     return { ok: true };
   });
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
