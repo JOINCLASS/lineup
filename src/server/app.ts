@@ -1,5 +1,6 @@
 // Fastify アプリの組み立て。ルート定義（routes/）から HTTP / WS を登録し、認証を配線する。
-import Fastify, { type FastifyInstance } from 'fastify';
+import { join } from 'node:path';
+import Fastify,{ type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { Agents } from './agents';
 import { originAllowed, tokenValid } from './auth';
@@ -20,17 +21,34 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const svc: Services = {
     repo: opts.repo,
     workspaces: new Workspaces(opts.repo),
-    agents: new Agents(config.idleSeconds * 1000),
+    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs')),
     kinds: config.kinds,
     warnings: config.warnings,
   };
   const app = Fastify();
   await app.register(websocket);
 
-  const guarded = (url: string) => url === '/api' || url.startsWith('/api/') || url.startsWith('/api?') || url.startsWith('/ws/');
+  // Fastify はルート照合前に %61 などをデコードするため、生の URL とデコード後の両方で判定する（デコード不能なら保護対象）
+  const isGuarded = (p: string) => p === '/api' || p.startsWith('/api/') || p.startsWith('/ws/');
+  const guarded = (url: string) => {
+    const raw = url.split(/[?#]/)[0];
+    if (isGuarded(raw)) return true;
+    try {
+      return isGuarded(decodeURIComponent(raw));
+    } catch {
+      return true;
+    }
+  };
   app.addHook('onRequest', async (req, reply) => {
     if (!guarded(req.url)) return;
-    if (req.url.startsWith('/ws/') && !originAllowed(req.headers)) return reply.code(403).send({ error: 'Origin が不正' });
+    const isWs = (() => {
+      try {
+        return decodeURIComponent(req.url.split(/[?#]/)[0]).startsWith('/ws/');
+      } catch {
+        return true;
+      }
+    })();
+    if (isWs && !originAllowed(req.headers)) return reply.code(403).send({ error: 'Origin が不正' });
     if (!tokenValid(opts.token, req.headers, req.url)) return reply.code(401).send({ error: 'トークンが必要' });
   });
 

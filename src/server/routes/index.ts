@@ -120,7 +120,7 @@ export function defineRoutes(): Route[] {
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       const kind = svc.kinds.find((k) => k.id === body.kindId);
-      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined);
+      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch);
     },
   );
   get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
