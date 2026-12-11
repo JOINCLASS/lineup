@@ -9,6 +9,7 @@ import type { AgentKind } from '../config';
 import { git } from '../git';
 import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
+import type { Terminals } from '../terminals';
 
 export class HttpError extends Error {
   constructor(
@@ -28,6 +29,8 @@ export interface Services {
   events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
+  /** 作業場ごとの端末（出力バッファ付き） */
+  terminals: Terminals;
   kinds: AgentKind[];
   warnings: string[];
 }
@@ -121,6 +124,18 @@ export function defineRoutes(): Route[] {
     return { ok: true };
     },
   );
+  get('/api/workspaces/:id/terminals', '作業場の端末一覧', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    await svc.workspaces.get(params.id);
+    return svc.terminals.list(params.id);
+  });
+  post('/api/workspaces/:id/terminals', '端末を追加する', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+    const ws = await svc.workspaces.get(params.id);
+    return svc.terminals.create(ws.id, ws.path);
+  });
+  del('/api/workspaces/:id/terminals/:tid', '端末を個別に閉じる', { id: 'path: 作業場 ID', tid: 'path: 端末 ID' }, ({ svc, params }) => {
+    if (!svc.terminals.close(params.id, params.tid)) throw new HttpError('端末が見つからない', 404);
+    return { ok: true };
+  });
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
     withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
   );
@@ -189,22 +204,17 @@ export function defineRoutes(): Route[] {
   routes.push({
     method: 'WS',
     path: '/ws/terminal/:workspaceId',
-    description: '作業場のフォルダでシェルを起動し入出力を中継する。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
-    params: { workspaceId: 'path: 作業場 ID' },
-    handler: async (socket, { svc, params }) => {
+    description: '作業場の端末（サーバーで保持）へ接続し入出力を中継する。接続時にバッファを再送。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
+    params: { workspaceId: 'path: 作業場 ID', term: 'query: 端末 ID（省略で最初の端末。無ければ作る）' },
+    handler: async (socket, { svc, params, query }) => {
       const ws = await svc.workspaces.get(params.workspaceId);
-      const shell = process.env.SHELL || '/bin/sh';
-      const proc = svc.ptys.spawn(shell, [], ws.path, 100, 30, { workspaceId: ws.id, kind: 'terminal' });
-      svc.ptys.onData(proc, (d) => socket.readyState === socket.OPEN && socket.send(d));
-      svc.ptys.onExit(proc, () => socket.close());
-      relay(socket, (d) => proc.write(d), (c, r) => c > 0 && r > 0 && proc.resize(c, r));
-      socket.on('close', () => {
-        try {
-          proc.kill();
-        } catch {
-          /* 既に終わっている */
-        }
-      });
+      const tid = query.term ?? svc.terminals.list(ws.id)[0]?.id ?? svc.terminals.create(ws.id, ws.path).id;
+      const send = (d: string) => socket.readyState === socket.OPEN && socket.send(d);
+      const conn = svc.terminals.attach(ws.id, tid, send, () => socket.close());
+      if (!conn) throw new HttpError('端末が見つからない', 404);
+      if (conn.buffer) send(conn.buffer);
+      relay(socket, (d) => conn.write(d), (c, r) => c > 0 && r > 0 && conn.resize(c, r));
+      socket.on('close', conn.detach);
     },
   });
   routes.push({
