@@ -11,6 +11,8 @@ import { listTree, PathError, readFileVersioned, writeFile } from '../files';
 import { changes, type Workspaces } from '../workspaces';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
+import { compareRun, diffRun } from '../runCompare';
+import { runVerify } from '../verify';
 import { readBaseBranch } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
@@ -305,6 +307,39 @@ export function defineRoutes(): Route[] {
       return res;
     },
   );
+  get(
+    '/api/runs/:id/compare',
+    '比較: 候補ごとの変更ファイル数・追加/削除行数・検証結果（未実行/成功/失敗）と採用印',
+    { id: 'path: run group ID' },
+    ({ svc, params }) => compareRun(svc.runs, params.id),
+  );
+  get(
+    '/api/runs/:id/diff',
+    '比較: 2 候補の同一ファイルの内容（片側のみ可。.git・作業場外は拒否。大きなファイルは省略を明示）',
+    { id: 'path: run group ID', file: 'query: 作業場内の相対パス', a: 'query: 候補（作業場）ID', b: 'query: 候補（作業場）ID' },
+    ({ svc, params, query }) => diffRun(svc.runs, svc.workspaces, params.id, str(query.file, 'file'), str(query.a, 'a'), str(query.b, 'b')),
+  );
+  post(
+    '/api/runs/:id/verify',
+    '検証コマンドを各候補の作業場で実行し、結果（終了コード・出力末尾・所要時間）を保存する。command 省略時は保存済みを使い、無ければ未実行',
+    { id: 'path: run group ID', command: 'body: 検証コマンド（任意。例: npm test）' },
+    async ({ svc, params, body }) => {
+      const run = await svc.runs.get(params.id);
+      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || '';
+      if (!command) return { state: 'not-run', command: null, results: {} };
+      const entries = await Promise.all(
+        run.items.map(async (i) => {
+          const ws = await svc.workspaces.get(i.workspaceId).catch(() => null);
+          if (!ws) return null;
+          return [i.workspaceId, await runVerify(ws.path, command)] as const;
+        }),
+      );
+      const results = Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => e !== null));
+      // 新しいコマンドなら前の結果は捨てる（saveVerify が同一コマンドのときだけ併合する）
+      await svc.runs.saveVerify(params.id, command, results);
+      return { state: 'done', command, results };
+    },
+  );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
     svc.refreshKinds();
     return svc.kinds;
@@ -432,6 +467,8 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
+  'GET /api/runs/:id/diff': { query: d.object({ file: d.string(), a: d.string(), b: d.string() }) },
+  'POST /api/runs/:id/verify': { body: d.object({ command: d.optional(d.text()) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
