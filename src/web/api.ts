@@ -1,4 +1,5 @@
 import type { RunCompareData, RunFileDiff, AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
+import type { SearchResponse } from './searchState';
 import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
@@ -34,6 +35,9 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     createFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/create`, { method: 'POST', body: JSON.stringify({ path }) }),
     deleteFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
     renameFile: (id: string, from: string, to: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/rename`, { method: 'POST', body: JSON.stringify({ from, to }) }),
+    search: (id: string, q: string, caseSensitive: boolean) =>
+      call<SearchResponse>(`/api/workspaces/${id}/search?q=${encodeURIComponent(q)}&case=${caseSensitive}`),
+    files: (id: string) => call<{ files: string[] }>(`/api/workspaces/${id}/files`),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
     workspaceDiff: (id: string, base: string) =>

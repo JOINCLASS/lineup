@@ -16,6 +16,9 @@ import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from 
 import { DiffPanel } from './DiffPanel';
 import { EditorTabs } from './EditorTabs';
 import { FileTree } from './FileTree';
+import { SearchPanel } from './SearchPanel';
+import { FilePalette } from './FilePalette';
+import type { SearchResponse } from '../searchState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, renameFileAt } from '../fileTreeOps';
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
@@ -49,6 +52,12 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [commitMsg, setCommitMsg] = useState('');
   const [mergeMode, setMergeMode] = useState<MergeMode>('ff');
   const [conflicts, setConflicts] = useState<string[]>([]);
+  const [searchQ, setSearchQ] = useState('');
+  const [searchCase, setSearchCase] = useState(false);
+  const [searchRes, setSearchRes] = useState<SearchResponse | null>(null);
+  const [searchErr, setSearchErr] = useState('');
+  const [palette, setPalette] = useState<{ files: string[]; query: string; index: number } | null>(null);
+  const [revealLine, setRevealLine] = useState<{ path: string; n: number; seq: number } | undefined>();
   const [caps, setCaps] = useState<Capabilities | null>(null);
 
   const fail = (e: unknown) => setError((e as Error).message);
@@ -184,12 +193,40 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     if (!open && !entries[path]) loadDir(path); // 初めて開くときだけ取得（node_modules の遅延展開）
   };
 
-  const open = async (path: string) => {
+  const open = async (path: string, line?: number) => {
     if (!tabs.some((t) => t.path === path)) {
       const tab = await loadTab(api, id, path);
       setTabs((t) => openTab(t, tab));
     }
     setActive(path);
+    if (line) setRevealLine((r) => ({ path, n: line, seq: (r?.seq ?? 0) + 1 }));
+  };
+
+  const runSearch = async () => {
+    if (!searchQ) return;
+    try {
+      setSearchErr('');
+      setSearchRes(await api.search(id, searchQ, searchCase));
+    } catch (e) {
+      setSearchErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const openPalette = async () => {
+    try {
+      setPalette({ files: (await api.files(id)).files, query: '', index: 0 });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const onShortcut = (e: React.KeyboardEvent) => {
+    if (!(e.metaKey || e.ctrlKey)) return;
+    if (e.key.toLowerCase() === 'p' && !e.shiftKey) {
+      e.preventDefault();
+      void openPalette();
+    } else if (e.key.toLowerCase() === 'f' && e.shiftKey) {
+      e.preventDefault();
+      document.getElementById('search-input')?.focus();
+    }
   };
 
   const save = async () => {
@@ -280,7 +317,24 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
 
   const cur = tabs.find((t) => t.path === active);
   return (
-    <div className="workspace-view" onKeyDown={(e) => isSaveKey(e) && (e.preventDefault(), save())}>
+    <div className="workspace-view" onKeyDown={(e) => {
+        onShortcut(e);
+        if (isSaveKey(e)) {
+          e.preventDefault();
+          void save();
+        }
+      }}>
+      {palette && (
+        <FilePalette
+          files={palette.files}
+          query={palette.query}
+          index={palette.index}
+          onQuery={(query) => setPalette((p) => p && { ...p, query })}
+          onIndex={(index) => setPalette((p) => p && { ...p, index })}
+          onOpen={(p) => void open(p)}
+          onClose={() => setPalette(null)}
+        />
+      )}
       <ConfigTrustDialog api={api} />
       <TokenPersistSetting api={api} />
       <div className="ws-bar">
@@ -294,6 +348,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
+        <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
         {cur?.conflict && (
           <Suspense fallback={null}>
@@ -303,7 +358,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         <div className="editor-body">
           {cur && !cur.unsupported ? (
             <Suspense fallback={<p className="empty">読み込み中…</p>}>
-              <CodeEditor path={cur.path} value={cur.content} onChange={(v) => setTabs((t) => editTab(t, cur.path, v))} onSave={save} />
+              <CodeEditor path={cur.path} value={cur.content} onChange={(v) => setTabs((t) => editTab(t, cur.path, v))} onSave={save} line={revealLine} />
             </Suspense>
           ) : (
             !cur && <p className="empty">左の木からファイルを開いてください</p>
