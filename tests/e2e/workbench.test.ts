@@ -131,11 +131,14 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
   it('ファイルを開いて編集・保存できる', async () => {
     await page.locator('.tree-item', { hasText: 'README.md' }).click();
-    const editor = page.locator('.monaco-editor').first();
-    await editor.waitFor({ timeout: 40_000 });
-    await editor.click();
+    const lines = page.locator('.monaco-editor .view-lines').first();
+    await lines.waitFor({ timeout: 40_000 });
+    // 外枠ではなく本文をクリックし、入力欄にフォーカスが入ってから打つ（すぐ打つと入力が捨てられる）
+    await lines.click();
+    await page.waitForFunction(() => document.activeElement?.closest('.monaco-editor') != null);
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type('edited-by-e2e');
+    await seesText(lines, 'edited-by-e2e');
     await page.keyboard.press('ControlOrMeta+s');
     const file = join(await workspacePath('feature-e2e'), 'README.md');
     await expect.poll(() => readFileSync(file, 'utf8')).toContain('edited-by-e2e');
@@ -196,7 +199,10 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
     await page.locator('.workspace-view').waitFor();
     const row = page.locator('.git-changes li', { hasText: 'README.md' });
-    await row.getByRole('checkbox').check();
+    // チェックはサーバーで stage できてから付く（画面の状態は git の状態に従う）ので、押してから付くのを待つ
+    const box = row.getByRole('checkbox');
+    await box.click();
+    await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'commit', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
