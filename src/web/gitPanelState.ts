@@ -1,0 +1,39 @@
+// 変更一覧・commit・merge・push/PR の画面ロジック（UI から切り離してテストできるようにする）
+import type { createApi } from './api';
+import { MergeConflictError } from './errors';
+import type { Capabilities, Change } from './types';
+
+type Api = ReturnType<typeof createApi>;
+export type MergeMode = 'ff' | 'merge';
+export type MergeOutcome = { ok: true } | { ok: false; reason: string; conflicts: string[] };
+
+/** チェック状態を反転する: stage 済みなら unstage、未 stage なら stage */
+export const toggleStage = (api: Api, id: string, c: Change) => (c.staged ? api.unstage(id, [c.path]) : api.stage(id, [c.path]));
+
+export const canCommit = (message: string, stagedCount: number): boolean => message.trim() !== '' && stagedCount > 0;
+
+export async function runCommit(api: Api, id: string, message: string, stagedCount: number): Promise<void> {
+  if (!canCommit(message, stagedCount)) throw new Error('メッセージを入力し、commit するファイルを選んでください');
+  await api.commit(id, message.trim());
+}
+
+/** merge する。衝突は例外にせず衝突ファイル一覧つきで返す */
+export async function runMerge(api: Api, id: string, mode: MergeMode): Promise<MergeOutcome> {
+  try {
+    await api.merge(id, mode);
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof MergeConflictError) return { ok: false, reason: e.message, conflicts: e.conflicts };
+    throw e;
+  }
+}
+
+/** push・PR ボタンを出すか。remote と gh の両方がある場合のみ */
+export const showRemoteActions = (caps: Capabilities | null): boolean => !!caps && caps.remote && caps.gh;
+
+/** 確認ダイアログで OK のときだけ実行する。キャンセルなら何も呼ばず false */
+export async function confirmAndRun<T>(confirm: (message: string) => boolean, message: string, run: () => Promise<T>): Promise<boolean> {
+  if (!confirm(message)) return false;
+  await run();
+  return true;
+}

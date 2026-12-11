@@ -36,6 +36,8 @@ export interface Workspace {
 export interface Change {
   path: string;
   status: string;
+  /** index（stage 済み）に変更がある */
+  staged: boolean;
 }
 
 export const workspaceId = (path: string) => createHash('sha1').update(path).digest('hex').slice(0, 12);
@@ -53,7 +55,7 @@ export async function changes(path: string): Promise<Change[]> {
   const result: Change[] = [];
   const parts = out.split('\0').filter(Boolean);
   for (let i = 0; i < parts.length; i++) {
-    result.push({ path: parts[i].slice(3), status: parts[i].slice(0, 2).trim() || '?' });
+    result.push({ path: parts[i].slice(3), status: parts[i].slice(0, 2).trim() || '?', staged: parts[i][0] !== ' ' && parts[i][0] !== '?' });
     if (parts[i][0] === 'R' || parts[i][0] === 'C') i++;
   }
   return result;

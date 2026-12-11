@@ -38,9 +38,15 @@ export interface TreeEntry {
   type: 'dir' | 'file';
   ignored: boolean;
 }
+export interface Capabilities {
+  remote: boolean;
+  gh: boolean;
+}
 export interface Change {
   path: string;
   status: string;
+  /** index（stage 済み）に変更がある */
+  staged?: boolean;
 }
 export interface DiffResult {
   path: string;
