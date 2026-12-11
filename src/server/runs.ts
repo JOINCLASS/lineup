@@ -22,6 +22,8 @@ export interface RunGroup {
   shortName: string;
   createdAt: number;
   items: RunItem[];
+  /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
+  adopted?: { workspaceId: string; at: number };
 }
 export interface RunFailure {
   kind: string;
@@ -92,6 +94,17 @@ export class Runs {
     const r = (await this.load()).find((x) => x.id === id);
     if (!r) throw new WorkspaceError('run group が見つからない', 404);
     return r;
+  }
+
+  /** 採用済みを記録する。既に採用済みなら 409 */
+  async markAdopted(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409);
+      r.adopted = { workspaceId, at: Date.now() };
+      return all;
+    });
   }
 
   async create(input: {
