@@ -8,6 +8,7 @@ import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
 import { createFile, deleteFile, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
+import { listFiles, search as searchWorkspace } from '../search';
 import { changes, type Workspaces } from '../workspaces';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
@@ -196,6 +197,12 @@ export function defineRoutes(): Route[] {
     await renameFile((await svc.workspaces.get(params.id)).path, str(body.from, 'from'), str(body.to, 'to'));
     return { ok: true };
   });
+  get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: 作業場 ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
+    searchWorkspace((await svc.workspaces.get(params.id)).path, str(query.q, 'q'), query.case === 'true'),
+  );
+  get('/api/workspaces/:id/files', 'ファイル一覧（.git と git 管理外の無視対象を除く）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => ({
+    files: await listFiles((await svc.workspaces.get(params.id)).path),
+  }));
   get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),
   );
@@ -493,6 +500,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
+  'GET /api/workspaces/:id/search': { query: d.object({ q: d.string(), case: d.optional(d.text()) }) },
   'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
   'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
 };

@@ -11,6 +11,7 @@ import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
 import { classifyError } from './errors';
+import { ripgrepAvailable } from './search';
 import { defineRoutes, type Ctx, type Services } from './routes';
 import { Runs } from './runs';
 import { Workspaces } from './workspaces';
@@ -37,6 +38,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
   const config = loadConfig(opts.repo, trust ? trust.status().approved : true);
   const ptys = opts.ptys ?? new PtyGroup();
+  void ripgrepAvailable(); // 起動時に一度だけ ripgrep の有無を検出してキャッシュする
   const workspaces = new Workspaces(opts.repo);
   const events = new EventHub(workspaces, (id) => ptys.liveOf(id).length > 0);
   ptys.onLiveChange = () => void events.sync();
