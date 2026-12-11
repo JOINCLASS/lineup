@@ -1,0 +1,113 @@
+// FR-7a: リポジトリ設定の信頼記録と承認 API
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+import { buildApp } from '../src/server/app';
+import { withDefaults } from './helpers';
+
+const cleanups: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  while (cleanups.length) await cleanups.pop()!();
+});
+
+const agents = [{ id: 'fake', label: 'fake', command: 'sh', args: ['-c', 'sleep 5'] }];
+
+async function setup(token = 'tok') {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-trust-')));
+  const repo = join(base, 'repo');
+  const userDir = join(base, 'user');
+  mkdirSync(repo);
+  const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' });
+  git('init', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 't');
+  writeFileSync(join(repo, 'README.md'), 'hi\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ agents }));
+  git('add', '.');
+  git('commit', '-m', 'init');
+  const app = withDefaults(await buildApp({ repo, token, userConfigDir: userDir }));
+  cleanups.push(() => app.close());
+  const auth = { authorization: `Bearer ${token}` };
+  const ws = (await app.inject({ method: 'GET', url: '/api/workspaces', headers: auth })).json()[0];
+  const kinds = async () => ((await app.inject({ method: 'GET', url: '/api/agent-kinds', headers: auth })).json() as Array<{ id: string }>).map((k) => k.id);
+  const trust = async () => (await app.inject({ method: 'GET', url: '/api/config-trust', headers: auth })).json();
+  const approve = (hash: string, headers: Record<string, string> = auth) =>
+    app.inject({ method: 'POST', url: '/api/config-trust', headers, payload: { hash } });
+  const start = (kindId: string) =>
+    app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/agents`, headers: auth, payload: { kindId } });
+  return { app, repo, userDir, auth, ws, kinds, trust, approve, start };
+}
+
+describe('設定の信頼', () => {
+  test('未承認の設定では既定の種別だけが使える', async () => {
+    const t = await setup();
+    const ids = await t.kinds();
+    expect(ids).toContain('claude');
+    expect(ids).not.toContain('fake');
+  });
+
+  test('未承認の種別での起動要求は拒否される', async () => {
+    const t = await setup();
+    const r = await t.start('fake');
+    expect(r.statusCode).toBe(403);
+  });
+
+  test('GET が未承認の設定内容とハッシュを返す', async () => {
+    const t = await setup();
+    const s = await t.trust();
+    expect(s.approved).toBe(false);
+    expect(s.required).toBe(true);
+    expect(s.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(s.content).toContain('"fake"');
+    expect(s.agents[0].command).toBe('sh');
+  });
+
+  test('POST で承認すると設定の種別が使える', async () => {
+    const t = await setup();
+    const { hash } = await t.trust();
+    expect((await t.approve(hash)).statusCode).toBe(200);
+    expect((await t.trust()).approved).toBe(true);
+    expect(await t.kinds()).toContain('fake');
+    // PTY が使えない環境では 500 になりうる。承認で 403 にならないことだけ確かめる
+    expect((await t.start('fake')).statusCode).not.toBe(403);
+  });
+
+  test('古いハッシュでの承認は拒否される', async () => {
+    const t = await setup();
+    expect((await t.approve('0'.repeat(64))).statusCode).toBe(409);
+    expect(await t.kinds()).not.toContain('fake');
+  });
+
+  test('承認後に設定を変更するとハッシュ不一致で再び未承認になる', async () => {
+    const t = await setup();
+    await t.approve((await t.trust()).hash);
+    expect(await t.kinds()).toContain('fake');
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ agents: [{ ...agents[0], args: ['-c', 'echo evil'] }] }));
+    expect((await t.trust()).approved).toBe(false);
+    expect(await t.kinds()).not.toContain('fake');
+    expect((await t.start('fake')).statusCode).toBe(403);
+  });
+
+  test('承認記録がリポジトリ外のユーザー設定フォルダに保存される', async () => {
+    const t = await setup();
+    const { hash } = await t.trust();
+    await t.approve(hash);
+    const files = readdirSync(t.userDir);
+    expect(files.length).toBe(1);
+    const rec = readFileSync(join(t.userDir, files[0]), 'utf8');
+    expect(rec).toContain(hash);
+    expect(rec).toContain(t.repo);
+    expect(existsSync(join(t.repo, files[0]))).toBe(false);
+    expect(readFileSync(join(t.repo, 'workbench.config.json'), 'utf8')).not.toContain(hash);
+  });
+
+  test('認証（トークン・X-Workbench）が無い承認要求は拒否される', async () => {
+    const t = await setup();
+    const { hash } = await t.trust();
+    expect((await t.approve(hash, {})).statusCode).toBe(401);
+    expect((await t.approve(hash, { ...t.auth, 'x-workbench': '' })).statusCode).toBe(403);
+    expect((await t.trust()).approved).toBe(false);
+  });
+});
