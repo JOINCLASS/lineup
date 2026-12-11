@@ -17,6 +17,13 @@
   - アイコンは `assets/icon.svg` が元。直したら `npm run icon` で `assets/icon.png`・`assets/icon.icns` を作り直す（macOS の sips・iconutil と Chrome を使う）
   - 初めて開くときは Finder で右クリック > 開く（署名なしのため）
 
+## 使い方の追加点
+- 作業場の作成: 元ブランチを選び、準備コマンド（複数行）を指定できる。準備コマンドは設定の承認ダイアログで承認されるまで実行されず、失敗しても作業場は残る
+- 作業場の画面: ファイルの新規作成・削除・名前変更、全体検索（ripgrep、無ければ `git grep`。最大 500 件）、Cmd+P のファイル名検索、ペインのリサイズ。ショートカットは画面の「？」で確認する
+- 新しい API は `GET /api` と `AGENTS.md` を参照（`/api/repo/branches`、`/api/workspaces/:id/search`、`/files`、`/file/create|rename`、`/setup`、`/api/config-trust`）
+- 空・取得失敗の画面には「作業場を作成」「再読み込み」とサーバー状態の確認方法を表示する
+
 ## 検証
 - `npm run typecheck`
 - `npm test`
+- e2e: `npm test -- tests/e2e`（実 Chrome が必要。無い環境では skip される）
