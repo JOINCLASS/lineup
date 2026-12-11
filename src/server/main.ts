@@ -2,9 +2,10 @@
 // ポートは環境変数 PORT（既定 4317）。--repo <path> で開くリポジトリを指定（省略時はカレントディレクトリ）。
 import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 import { buildApp } from './app';
 import { resolveToken, tokenValid } from './auth';
+import { resolveInside } from './static';
 import { openRepo, Workspaces } from './workspaces';
 import { embedWorkspaces } from './workspacesPage';
 
@@ -26,9 +27,10 @@ const token = resolveToken({ dev, env: process.env });
 const MIME: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
 function serveStatic(req: IncomingMessage, res: ServerResponse) {
   const root = resolve('dist/web');
-  const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-  let file = join(root, normalize(pathname));
-  if (!file.startsWith(root) || !existsSync(file) || extname(file) === '') file = join(root, 'index.html');
+  const requested = resolveInside(root, new URL(req.url ?? '/', 'http://x').pathname);
+  // root の外・不正なパスは index.html に落とす（外のファイルは返さない）
+  let file = requested ?? join(root, 'index.html');
+  if (!existsSync(file) || extname(file) === '') file = join(root, 'index.html');
   if (!existsSync(file)) {
     res.writeHead(404).end('画面が未ビルド: npm run build を実行する');
     return;
@@ -41,7 +43,14 @@ let viteServer: import('vite').ViteDevServer | undefined;
 if (dev) {
   const { createServer } = await import('vite');
   const vite = (viteServer = await createServer({ server: { middlewareMode: true }, appType: 'spa' }));
-  fallback = (req, res) => vite.middlewares(req, res);
+  fallback = (req, res) => {
+    // dev でも同じ判定で、プロジェクトの外を指すパスは Vite に渡さず拒否する
+    if (resolveInside(process.cwd(), new URL(req.url ?? '/', 'http://x').pathname) === null) {
+      res.writeHead(403).end('forbidden');
+      return;
+    }
+    return vite.middlewares(req, res);
+  };
 }
 
 // /workspaces は作業場へのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）

@@ -136,6 +136,43 @@ describe('統合', () => {
     expect(JSON.stringify(file.json())).toContain('only-a.txt');
   });
 
+  test('比較: ブランチ名と同名のファイルがあっても ref として扱う', async () => {
+    const { app, post } = await start();
+    const a = (await post('/api/workspaces', { branch: 'same' })).json();
+    const b = (await post('/api/workspaces', { branch: 'other' })).json();
+    // 'same' というファイルと 'other' というファイルを両方に置く（ref と path が曖昧になる）
+    for (const ws of [a, b]) {
+      writeFileSync(join(ws.path, 'same'), `${ws.id}\n`);
+      writeFileSync(join(ws.path, 'other'), `${ws.id}\n`);
+      execFileSync('git', ['add', '.'], { cwd: ws.path });
+      execFileSync('git', ['commit', '-m', 'x'], { cwd: ws.path, stdio: 'ignore' });
+    }
+    const res = await app.inject(`/api/compare?left=${a.id}&right=${b.id}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().left.map((f: { path: string }) => f.path)).toEqual(['other', 'same']);
+    const file = await app.inject(`/api/compare/file?left=${a.id}&right=${b.id}&path=same`);
+    expect(file.statusCode).toBe(200);
+    expect(file.json().left).toBe(`${a.id}\n`);
+  });
+
+  test('比較: - で始まる名前の ref がオプションとして解釈されない', async () => {
+    const { app, post } = await start();
+    const a = (await post('/api/workspaces', { branch: 'dash-a' })).json();
+    const b = (await post('/api/workspaces', { branch: 'dash-b' })).json();
+    // git branch では作れない "-x" ブランチを a の作業場に向ける
+    execFileSync('git', ['update-ref', 'refs/heads/-x', 'HEAD'], { cwd: a.path });
+    execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/-x'], { cwd: a.path });
+    writeFileSync(join(a.path, 'dash.txt'), 'dash\n');
+    execFileSync('git', ['add', '.'], { cwd: a.path });
+    execFileSync('git', ['commit', '-m', 'dash'], { cwd: a.path, stdio: 'ignore' });
+    const res = await app.inject(`/api/compare?left=${a.id}&right=${b.id}`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().left.map((f: { path: string }) => f.path)).toEqual(['dash.txt']);
+    const file = await app.inject(`/api/compare/file?left=${a.id}&right=${b.id}&path=dash.txt`);
+    expect(file.statusCode).toBe(200);
+    expect(file.json().left).toBe('dash\n');
+  });
+
   test('本番モードでトークン無しは拒否される', async () => {
     const { app } = await start('tok');
     expect((await app.inject('/api/workspaces')).statusCode).toBe(401);
