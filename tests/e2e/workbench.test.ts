@@ -171,29 +171,81 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('link', { name: '＋ 並列で試す' }).click();
     await page.getByRole('heading', { name: '並列で試す' }).waitFor();
     await page.locator('textarea').fill('make a file');
-    await page.getByLabel('Fake A').check();
-    await page.getByLabel('Fake B').check();
+    await seesText(page.locator('.run-new'), '本数');
+    await page.getByLabel('Fake A 本数').fill('2');
+    await page.getByLabel('Fake B 本数').fill('1');
     await page.getByRole('button', { name: '開始' }).click();
-    const detail = page.locator('.run-detail');
-    await detail.waitFor();
-    // 各エージェントがファイルを書くまで（変更 1）待つ
-    await hasCount(detail.locator('li').filter({ hasText: '変更 1' }), 2, 40_000);
+    // 成功すると 3 候補の比較画面へ遷移する
+    const board = page.locator('.compare-page');
+    await board.waitFor();
+    expect(page.url()).toContain('/compare');
+    await hasCount(board.locator('.cand-col'), 3, 40_000);
+    await seesText(board, '検証: 未実行');
     expectNoErrors('並列で試す');
 
-    await detail.getByRole('link', { name: '比較' }).click();
-    await page.locator('.compare-page').waitFor();
-    await hasCount(page.locator('.diff-text'), 2);
-    await seesText(page.locator('.compare-lists'), 'made-by-a');
-    await seesText(page.locator('.compare-lists'), 'made-by-b');
+    // 各エージェントがファイルを書くまで待ってから検証する（片側にしか無いファイルも左右に出る）
+    await board.getByPlaceholder('検証コマンド（例: npm test）').fill('test -f README.md');
+    await board.getByRole('button', { name: '検証を実行' }).click();
+    await hasCount(board.locator('.verify-passed'), 3, 60_000);
+    await seesText(board, '検証: 成功');
+    expectNoErrors('検証');
+
+    // 比較画面の左右差分
+    await expect.poll(() => board.locator('.compare-files li').count(), { timeout: 40_000 }).toBeGreaterThan(0);
+    await board.locator('.compare-files li', { hasText: /agent-/ }).first().click();
+    await hasCount(board.locator('.diff-text'), 1, 20_000);
     expectNoErrors('比較');
 
-    await page.getByRole('link', { name: 'グループに戻る' }).click();
-    page.once('dialog', (d) => void d.accept());
-    await page.locator('.run-detail').getByRole('button', { name: 'これを採用' }).first().click();
-    await seesText(page.locator('.run-detail'), '採用しました', 30_000);
+    // 採用 → 印が付き、再読み込み後も残る
+    await board.locator('.cand-col').first().getByRole('button', { name: '採用' }).click();
+    await hasCount(board.locator('.adopted-badge'), 1, 30_000);
+    await page.reload();
+    await hasCount(page.locator('.compare-page .adopted-badge'), 1, 30_000);
     expect(await git(repo, 'log', '--format=%s', '-1')).toContain('採用');
     expectNoErrors('採用');
-  }, 120_000);
+  }, 180_000);
+
+  it('画面確認: ダッシュボード・並列で試す・比較に戻れる', async () => {
+    await page.goto(server.url);
+    await seesText(page.locator('.tabs, nav, body'), 'ダッシュボード');
+    await page.goto(`${server.url}runs/new`);
+    await seesText(page.locator('.run-new'), '本数');
+    expectNoErrors('画面確認');
+  }, STEP);
+
+  it('画面確認: 比較画面（採用後の再訪で 3 候補・採用の印・検証結果が出る）', async () => {
+    const res = await fetch(`${server.url}api/runs`, { headers: { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1' } });
+    const runs = (await res.json()) as Array<{ id: string }>;
+    expect(runs.length).toBeGreaterThan(0);
+    await page.goto(`${server.url}runs/${runs[runs.length - 1].id}/compare`);
+    const board = page.locator('.compare-page');
+    await board.waitFor();
+    await hasCount(board.locator('.cand-col'), 3);
+    await hasCount(board.locator('.adopted-badge'), 1);
+    await seesText(board, '検証: 成功');
+    expectNoErrors('比較画面');
+  }, STEP);
+
+  it('画面確認: 作業場と、設定の承認ダイアログ・トークン保存の切り替え', async () => {
+    const cfgFile = join(repo, 'workbench.config.json');
+    const original = readFileSync(cfgFile, 'utf8');
+    const cfg = JSON.parse(original) as { agents: Array<Record<string, unknown>> };
+    writeFileSync(cfgFile, JSON.stringify({ ...cfg, agents: [...cfg.agents, { id: 'fake-c', label: 'Fake C', command: 'sh', args: ['-c', 'true'] }] }));
+    try {
+      await page.goto(server.url);
+      await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+      await page.locator('.workspace-view').waitFor();
+      const dlg = page.getByRole('alertdialog', { name: '設定の承認' });
+      await dlg.waitFor();
+      await seesText(dlg, 'fake-c');
+      await dlg.getByRole('button', { name: '承認' }).click();
+      await dlg.waitFor({ state: 'hidden' });
+      await page.getByLabel('トークンを保存する').waitFor();
+      expectNoErrors('作業場・設定の承認ダイアログ');
+    } finally {
+      writeFileSync(cfgFile, original);
+    }
+  }, STEP);
 
   it('作業場で変更を選んで commit できる', async () => {
     await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
