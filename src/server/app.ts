@@ -8,6 +8,7 @@ import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid 
 import { loadConfig } from './config';
 import { EventHub } from './events';
 import { PtyGroup } from './pty';
+import { Terminals } from './terminals';
 import { classifyError } from './errors';
 import { defineRoutes, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
@@ -42,6 +43,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     events,
     agents: new Agents(config.idleSeconds * 1000, logRoot, ptys),
     ptys,
+    terminals: new Terminals(ptys),
     kinds: config.kinds,
     warnings: config.warnings,
   };
