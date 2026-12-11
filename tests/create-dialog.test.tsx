@@ -1,0 +1,63 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test, vi } from 'vitest';
+import { createApi } from '../src/web/api';
+import { CreateWorkspaceView } from '../src/web/components/CreateWorkspaceDialog';
+import { approveSetup, loadCreateOptions, submitCreate } from '../src/web/createDialogState';
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+const routes = () =>
+  vi.fn(async (u: string, _i?: RequestInit) => {
+    if (u === '/api/repo/branches') return json({ branches: ['develop', 'main'], current: 'main' });
+    if (u === '/api/repo') return json({ name: 'r', branch: 'main', path: '/r', warnings: [], setupCommands: 'npm ci\nnpm run build' });
+    if (u === '/api/workspaces') return json({ id: 'w1', branch: 'feat/x', setup: { state: 'pending', hash: 'h9', commands: 'echo hi', steps: [] } }, 201);
+    if (u === '/api/workspaces/w1/setup/approve') return json({ state: 'running', hash: 'h9', commands: 'echo hi', steps: [] });
+    return json({}, 404);
+  });
+const noop = () => {};
+
+describe('作成ダイアログ', () => {
+  test('ブランチ一覧が選択肢に表示され既定は現在ブランチ', async () => {
+    const opts = await loadCreateOptions(createApi(routes() as unknown as typeof fetch));
+    expect(opts.branches).toEqual(['develop', 'main']);
+    expect(opts.baseBranch).toBe('main');
+    const html = renderToStaticMarkup(
+      createElement(CreateWorkspaceView, { branches: opts.branches, form: { branch: '', baseBranch: opts.baseBranch, setupCommands: opts.setupCommands }, onChange: noop, onSubmit: noop }),
+    );
+    expect(html).toContain('<option value="develop">');
+    expect(html).toMatch(/<option value="main" selected=""/);
+  });
+
+  test('準備コマンド欄にリポジトリ設定の値が初期表示される', async () => {
+    const opts = await loadCreateOptions(createApi(routes() as unknown as typeof fetch));
+    expect(opts.setupCommands).toBe('npm ci\nnpm run build');
+    const html = renderToStaticMarkup(
+      createElement(CreateWorkspaceView, { branches: opts.branches, form: { branch: '', baseBranch: 'main', setupCommands: opts.setupCommands }, onChange: noop, onSubmit: noop }),
+    );
+    expect(html).toContain('準備コマンド');
+    expect(html).toContain('npm ci\nnpm run build');
+  });
+
+  test('送信時に baseBranch と setupCommands が API に渡る', async () => {
+    const f = routes();
+    await submitCreate(createApi(f as unknown as typeof fetch), { branch: 'feat/x', baseBranch: 'develop', setupCommands: 'echo hi' });
+    const call = f.mock.calls.find((c) => c[0] === '/api/workspaces')!;
+    expect(call[1]?.method).toBe('POST');
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ branch: 'feat/x', baseBranch: 'develop', setupCommands: 'echo hi' });
+  });
+
+  test('承認待ちが返ると設定の承認ダイアログが表示され、承認で承認 API が呼ばれる', async () => {
+    const f = routes();
+    const api = createApi(f as unknown as typeof fetch);
+    const r = await submitCreate(api, { branch: 'feat/x', baseBranch: 'main', setupCommands: 'echo hi' });
+    expect(r.pending).toEqual({ workspaceId: 'w1', hash: 'h9', commands: 'echo hi' });
+    const html = renderToStaticMarkup(
+      createElement(CreateWorkspaceView, { branches: ['main'], form: { branch: '', baseBranch: 'main', setupCommands: '' }, pending: r.pending, onChange: noop, onSubmit: noop, onApprove: noop, onReject: noop }),
+    );
+    expect(html).toContain('設定の承認');
+    expect(html).toContain('echo hi');
+    await approveSetup(api, r.pending!);
+    const call = f.mock.calls.find((c) => c[0] === '/api/workspaces/w1/setup/approve')!;
+    expect(JSON.parse(String(call[1]?.body))).toEqual({ hash: 'h9' });
+  });
+});
