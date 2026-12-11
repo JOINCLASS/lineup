@@ -5,6 +5,7 @@ import websocket from '@fastify/websocket';
 import { Agents } from './agents';
 import { hostAllowed, MUTATING, originAllowed, tokenValid, workbenchHeaderValid } from './auth';
 import { loadConfig } from './config';
+import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { classifyError } from './errors';
 import { defineRoutes, type Ctx, type Services } from './routes';
@@ -20,18 +21,29 @@ export interface AppOptions {
   fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
 }
 
+declare module 'fastify' {
+  interface FastifyInstance {
+    events: EventHub;
+  }
+}
+
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const config = loadConfig(opts.repo);
   const ptys = opts.ptys ?? new PtyGroup();
+  const workspaces = new Workspaces(opts.repo);
+  const events = new EventHub(workspaces);
   const svc: Services = {
     repo: opts.repo,
-    workspaces: new Workspaces(opts.repo),
+    workspaces,
+    events,
     agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs'), ptys),
     ptys,
     kinds: config.kinds,
     warnings: config.warnings,
   };
+  svc.agents.onState = (id, state) => events.emit({ type: 'agent-state', data: { id, state } });
   const app = Fastify();
+  app.decorate('events', events);
   await app.register(websocket);
 
   // Fastify はルート照合前に %61 などをデコードするため、生の URL とデコード後の両方で判定する（デコード不能なら保護対象）
@@ -99,6 +111,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
   }
 
+  app.get('/api/events', (_req, reply) => {
+    reply.hijack();
+    events.attach(reply.raw);
+  });
+
   app.setNotFoundHandler((req, reply) => {
     if (opts.fallback && !guarded(req.url)) {
       reply.hijack();
@@ -107,6 +124,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
     reply.code(404).send({ error: '見つからない' });
   });
-  app.addHook('onClose', async () => ptys.closeAll());
+  app.addHook('onClose', async () => {
+    events.close();
+    await ptys.closeAll();
+  });
+  await events.sync();
   return app;
 }

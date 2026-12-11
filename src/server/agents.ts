@@ -37,6 +37,8 @@ interface Internal {
 
 export class Agents {
   private sessions = new Map<string, Internal>();
+  /** 状態（running/idle/exited）が変わったときの通知先 */
+  onState?: (id: string, state: AgentSession['status']) => void;
   constructor(
     private idleMs: number,
     private logRoot?: string,
@@ -72,7 +74,7 @@ export class Agents {
     const arm = () => {
       clearTimeout(s.timer);
       s.timer = setTimeout(() => {
-        if (s.info.status === 'running') s.info.status = 'idle';
+        if (s.info.status === 'running') this.setState(s, 'idle');
       }, this.idleMs);
     };
     this.ptys.onData(proc, (d) => {
@@ -83,20 +85,26 @@ export class Agents {
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
       s.info.lastOutput = s.buffer.slice(-1000);
       if (s.info.status !== 'exited') {
-        s.info.status = 'running';
+        this.setState(s, 'running');
         arm();
       }
       for (const l of s.listeners) l(d);
     });
     this.ptys.onExit(proc, ({ exitCode }) => {
       clearTimeout(s.timer);
-      s.info.status = 'exited';
       s.info.exitCode = exitCode;
+      this.setState(s, 'exited');
     });
     arm();
     this.sessions.set(s.info.id, s);
     if (prompt) proc.write(prompt + '\r');
     return s.info;
+  }
+
+  private setState(s: Internal, state: AgentSession['status']) {
+    if (s.info.status === state) return;
+    s.info.status = state;
+    this.onState?.(s.info.id, state);
   }
 
   private get(id: string): Internal {
