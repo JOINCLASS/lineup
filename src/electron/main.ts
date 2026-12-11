@@ -5,6 +5,7 @@ import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } fro
 import { startServer, type Started } from '../server/start';
 import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
 import { pickFreePort } from './ports';
+import { defaultPickerDir, findRepoRoot, NOT_REPO_MESSAGE, PICK_PROMPT } from './repoPicker';
 import { resolveLoginPath } from './shellPath';
 
 let win: BrowserWindow | null = null;
@@ -18,10 +19,24 @@ async function stopServer(): Promise<void> {
   if (s) await s.close().catch((e) => console.error('AI Workbench: 停止に失敗', e));
 }
 
+/** git リポジトリのルートを選ばせる。リポジトリでないフォルダなら案内してもう一度。キャンセルなら undefined */
 async function chooseRepo(): Promise<string | undefined> {
-  const opts = { title: 'リポジトリを開く', properties: ['openDirectory' as const], buttonLabel: '開く' };
-  const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-  return r.canceled ? undefined : r.filePaths[0];
+  for (;;) {
+    const opts = {
+      title: PICK_PROMPT,
+      message: PICK_PROMPT,
+      buttonLabel: PICK_PROMPT,
+      defaultPath: defaultPickerDir({ lastRepo: loadLastRepo(settingsFile(app.getPath('userData'))) }),
+      properties: ['openDirectory' as const],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return undefined;
+    const root = await findRepoRoot(r.filePaths[0]);
+    if (root) return root;
+    const m = { type: 'warning' as const, message: NOT_REPO_MESSAGE, buttons: ['OK'] };
+    if (win) await dialog.showMessageBox(win, m);
+    else await dialog.showMessageBox(m);
+  }
 }
 
 /** repo でサーバーを起動し直してウィンドウに表示する。失敗したら false（元の状態は保つ） */

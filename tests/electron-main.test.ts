@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadLastRepo, saveLastRepo, settingsFile } from '../src/electron/lastRepo';
+import { defaultPickerDir, findRepoRoot } from '../src/electron/repoPicker';
 import { pickFreePort, RESERVED_PORTS } from '../src/electron/ports';
 import { mergePaths, parseShellPath, resolveLoginPath } from '../src/electron/shellPath';
 
@@ -72,6 +74,53 @@ describe('ログインシェルの PATH', () => {
   it('目印が無い出力は無視し、PATH は重複なしで連結する', () => {
     expect(parseShellPath('no markers')).toBeUndefined();
     expect(mergePaths('/a:/b', '/b:/c')).toBe(['/a', '/b', '/c'].join(delimiter));
+  });
+});
+
+describe('リポジトリのルート', () => {
+  it('git rev-parse --show-toplevel の結果（改行を除く）を返す', async () => {
+    expect(await findRepoRoot('/r/sub', async () => '/r\n')).toBe('/r');
+  });
+
+  it('git が失敗する（リポジトリでない）ときは undefined', async () => {
+    expect(
+      await findRepoRoot('/x', async () => {
+        throw new Error('not a git repository');
+      }),
+    ).toBeUndefined();
+  });
+
+  it('本物の git で、サブフォルダからルートを求め、リポジトリでないフォルダは undefined', async () => {
+    const base = realpathSync(tmp());
+    const repo = join(base, 'repo');
+    mkdirSync(join(repo, 'a', 'b'), { recursive: true });
+    execFileSync('git', ['init', '-q', repo]);
+    expect(await findRepoRoot(join(repo, 'a', 'b'))).toBe(repo);
+    const plain = join(base, 'plain');
+    mkdirSync(plain);
+    expect(await findRepoRoot(plain)).toBeUndefined();
+  });
+});
+
+describe('フォルダ選択の最初の場所', () => {
+  it('最後に開いたリポジトリの親フォルダ', () => {
+    const home = tmp();
+    const repo = join(home, 'proj', 'r');
+    mkdirSync(repo, { recursive: true });
+    mkdirSync(join(home, 'workspace'));
+    expect(defaultPickerDir({ lastRepo: repo, home })).toBe(join(home, 'proj'));
+  });
+
+  it('最後のリポジトリが無ければ ~/workspace', () => {
+    const home = tmp();
+    mkdirSync(join(home, 'workspace'));
+    expect(defaultPickerDir({ home })).toBe(join(home, 'workspace'));
+  });
+
+  it('~/workspace も無ければホーム（親が消えていても同じ）', () => {
+    const home = tmp();
+    expect(defaultPickerDir({ home })).toBe(home);
+    expect(defaultPickerDir({ lastRepo: join(home, 'gone', 'r'), home })).toBe(home);
   });
 });
 
