@@ -1,5 +1,6 @@
 // Fastify アプリの組み立て。ルート定義（routes/）から HTTP / WS を登録し、認証を配線する。
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { git } from './git';
 import Fastify,{ type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import { Agents } from './agents';
@@ -32,11 +33,14 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const ptys = opts.ptys ?? new PtyGroup();
   const workspaces = new Workspaces(opts.repo);
   const events = new EventHub(workspaces);
+  // FR-14: ログは <git-common-dir>/workbench/logs に置く（作業ツリーには作らない）
+  const common = (await git(opts.repo, ['rev-parse', '--git-common-dir']).catch(() => '')).trim();
+  const logRoot = common ? join(resolve(opts.repo, common), 'workbench', 'logs') : undefined;
   const svc: Services = {
     repo: opts.repo,
     workspaces,
     events,
-    agents: new Agents(config.idleSeconds * 1000, join(opts.repo, '.workbench', 'logs'), ptys),
+    agents: new Agents(config.idleSeconds * 1000, logRoot, ptys),
     ptys,
     kinds: config.kinds,
     warnings: config.warnings,

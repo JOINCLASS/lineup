@@ -143,8 +143,21 @@ export function defineRoutes(): Route[] {
     return { ok: true };
   });
   get('/api/agents/:aid/output', 'エージェントの出力の末尾', { aid: 'path: エージェント ID', tail: 'query: 文字数（既定 4000）' }, ({ svc, params, query }) => ({
-    output: svc.agents.output(params.aid, query.tail ? Number(query.tail) : undefined),
+    output: svc.agents.output(params.aid, query.tail ? Number(query.tail) : undefined, query.plain === '1'),
   }));
+  get(
+    '/api/agents/:aid/wait',
+    'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
+    { aid: 'path: エージェント ID', until: 'query: idle | exited', timeout: 'query: 秒（既定 30、最大 600）' },
+    async ({ svc, params, query }) => {
+      if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
+      if (query.until !== 'idle' && query.until !== 'exited') throw new HttpError('until は idle か exited');
+      const sec = query.timeout === undefined ? 30 : Number(query.timeout);
+      if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
+      const { timedOut, session } = await svc.agents.wait(params.aid, query.until, Math.min(sec, 600) * 1000);
+      return { timedOut, status: session.status, exitCode: session.exitCode, session };
+    },
+  );
   get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>
     svc.workspaces.compare(str(query.left, 'left'), str(query.right, 'right')),
   );

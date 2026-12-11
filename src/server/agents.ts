@@ -27,7 +27,27 @@ export interface AgentSession {
   lastOutput: string;
 }
 
+// ANSI 制御列（CSI・OSC・DCS 等・その他の ESC 列）と制御文字を除く
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[PX^_][^\x1b]*\x1b\\|\x1b[@-Z\\-_]/g;
+export function stripAnsi(text: string): string {
+  return text
+    .replace(ANSI, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
+}
+
+function compilePattern(src: string | undefined): RegExp | undefined {
+  if (!src) return undefined;
+  try {
+    return new RegExp(src);
+  } catch {
+    return undefined; // 不正な正規表現は秒数判定にフォールバック
+  }
+}
+
 interface Internal {
+  idle?: RegExp;
   info: AgentSession;
   proc: IPty;
   buffer: string;
@@ -37,6 +57,7 @@ interface Internal {
 
 export class Agents {
   private sessions = new Map<string, Internal>();
+  private waiters = new Set<(info: AgentSession) => void>();
   /** 状態（running/idle/exited）が変わったときの通知先 */
   onState?: (id: string, state: AgentSession['status']) => void;
   constructor(
@@ -51,6 +72,7 @@ export class Agents {
     const proc = this.ptys.spawn(kind.command, kind.args, cwd);
     const s: Internal = {
       proc,
+      idle: compilePattern(kind.idlePattern),
       buffer: '',
       listeners: new Set(),
       info: {
@@ -85,8 +107,13 @@ export class Agents {
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
       s.info.lastOutput = s.buffer.slice(-1000);
       if (s.info.status !== 'exited') {
-        this.setState(s, 'running');
-        arm();
+        if (s.idle?.test(stripAnsi(s.buffer.slice(-500)))) {
+          clearTimeout(s.timer);
+          this.setState(s, 'idle');
+        } else {
+          this.setState(s, 'running');
+          arm();
+        }
       }
       for (const l of s.listeners) l(d);
     });
@@ -104,6 +131,7 @@ export class Agents {
   private setState(s: Internal, state: AgentSession['status']) {
     if (s.info.status === state) return;
     s.info.status = state;
+    for (const w of [...this.waiters]) w(s.info);
     this.onState?.(s.info.id, state);
   }
 
@@ -132,8 +160,27 @@ export class Agents {
     const s = this.get(id);
     if (s.info.status !== 'exited') s.proc.kill();
   }
-  output(id: string, tail = 4000): string {
-    return this.get(id).buffer.slice(-tail);
+  output(id: string, tail = 4000, plain = false): string {
+    const buf = this.get(id).buffer;
+    return plain ? stripAnsi(buf).slice(-tail) : buf.slice(-tail);
+  }
+  /** until の状態になるまで待つ（idle は exited でも成立）。timeoutMs 内に成立しなければ timedOut: true */
+  wait(id: string, until: 'idle' | 'exited', timeoutMs: number): Promise<{ timedOut: boolean; session: AgentSession }> {
+    const s = this.get(id);
+    const ok = () => s.info.status === 'exited' || (until === 'idle' && s.info.status === 'idle');
+    if (ok()) return Promise.resolve({ timedOut: false, session: { ...s.info } });
+    return new Promise((resolve) => {
+      const done = (timedOut: boolean) => {
+        clearTimeout(timer);
+        this.waiters.delete(check);
+        resolve({ timedOut, session: { ...s.info } });
+      };
+      const check = (info: AgentSession) => {
+        if (info.id === id && ok()) done(false);
+      };
+      const timer = setTimeout(() => done(true), timeoutMs);
+      this.waiters.add(check);
+    });
   }
   subscribe(id: string, fn: (d: string) => void): () => void {
     const s = this.get(id);
