@@ -19,6 +19,8 @@ import { FileTree } from './FileTree';
 import { SearchPanel } from './SearchPanel';
 import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
+import { ShortcutHelp } from './ShortcutHelp';
+import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, renameFileAt } from '../fileTreeOps';
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
@@ -59,6 +61,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [palette, setPalette] = useState<{ files: string[]; query: string; index: number } | null>(null);
   const [revealLine, setRevealLine] = useState<{ path: string; n: number; seq: number } | undefined>();
   const [caps, setCaps] = useState<Capabilities | null>(null);
+  const [panes, setPanes] = useState<Panes>(() => loadPanes());
+  const [dragging, setDragging] = useState<PaneKey | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const fail = (e: unknown) => setError((e as Error).message);
   const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
@@ -219,14 +224,36 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
   const onShortcut = (e: React.KeyboardEvent) => {
-    if (!(e.metaKey || e.ctrlKey)) return;
-    if (e.key.toLowerCase() === 'p' && !e.shiftKey) {
-      e.preventDefault();
-      void openPalette();
-    } else if (e.key.toLowerCase() === 'f' && e.shiftKey) {
-      e.preventDefault();
-      document.getElementById('search-input')?.focus();
-    }
+    const t = e.target as HTMLElement | null;
+    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    const action = shortcutAction(e, typing, helpOpen);
+    if (!action) return;
+    e.preventDefault();
+    if (action === 'save') void save();
+    else if (action === 'palette') void openPalette();
+    else if (action === 'search') document.getElementById('search-input')?.focus();
+    else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
+    else setHelpOpen(action === 'help');
+  };
+  const startDrag = (key: PaneKey) => (e: React.PointerEvent) => {
+    e.preventDefault();
+    const start = panes;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let latest = start;
+    setDragging(key);
+    const move = (ev: PointerEvent) => {
+      latest = dragPane(start, key, key === 'terminal' ? ev.clientY - y0 : ev.clientX - x0);
+      setPanes(latest);
+    };
+    const up = () => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      setDragging(null);
+      savePanes(latest);
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
   };
 
   const save = async () => {
@@ -317,13 +344,15 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
 
   const cur = tabs.find((t) => t.path === active);
   return (
-    <div className="workspace-view" onKeyDown={(e) => {
-        onShortcut(e);
-        if (isSaveKey(e)) {
-          e.preventDefault();
-          void save();
-        }
-      }}>
+    <div
+      className="workspace-view"
+      style={{ gridTemplateColumns: `${panes.tree}px 1fr ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
+      onKeyDown={onShortcut}
+    >
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
+      <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
+      <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
       {palette && (
         <FilePalette
           files={palette.files}
@@ -340,6 +369,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       <div className="ws-bar">
         <span className="branch">{workspace.branch}</span>
         <span className="meta">{workspace.path}</span>
+        <button type="button" aria-label="ショートカット一覧" title="ショートカット一覧" onClick={() => setHelpOpen(true)}>
+          ？
+        </button>
         <a href={`/compare?left=${id}`}>比較</a>
         <button type="button" className="danger" disabled={workspace.isMain} onClick={remove}>
           削除
