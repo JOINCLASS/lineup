@@ -17,9 +17,10 @@
       "package.json",
       { "from": "build/electron-native/node_modules/node-pty", "to": "node_modules/node-pty", "filter": ["**/*", "!deps/**", "!src/**", "!build/Release/obj*/**", "!build/Release/.deps/**"] }
     ],
-    "mac": { "target": "dir", "identity": null, "category": "public.app-category.developer-tools" }
+    "mac": { "target": "dir", "identity": null, "icon": "assets/icon.icns", "category": "public.app-category.developer-tools" }
   },
   "scripts": {
+    "icon": "node scripts/build-icon.mjs",
     "build:electron": "node scripts/bundle-electron.mjs",
     "app": "npm run build && npm run build:electron && electron .",
     "dist:mac": "npm run build && npm run build:electron && node scripts/build-electron-pty.mjs && electron-builder --mac dir --publish never",

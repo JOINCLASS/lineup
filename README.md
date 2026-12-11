@@ -14,6 +14,7 @@
   - ウィンドウを閉じるとサーバーと、起動した端末・エージェントのプロセスはすべて終わる
 - ビルド: `npm run dist:mac`（`release/` に `AI Workbench.app`。署名なし。社内利用のみ）
   - node-pty は `build/electron-native/` に複製して Electron 向けにビルドし、アプリに同梱する。`node_modules` は書き換えないので `npm test` はそのまま通る
+  - アイコンは `assets/icon.svg` が元。直したら `npm run icon` で `assets/icon.png`・`assets/icon.icns` を作り直す（macOS の sips・iconutil と Chrome を使う）
   - 初めて開くときは Finder で右クリック > 開く（署名なしのため）
 
 ## 検証

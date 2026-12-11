@@ -75,6 +75,8 @@ app.whenReady().then(async () => {
   // GUI アプリは端末の PATH を引き継がないので、ログインシェルから取って子プロセス（端末・エージェント）へ渡す
   process.env.PATH = await resolveLoginPath();
   buildMenu();
+  // 開発中（npm run app）は Electron の既定アイコンになるので、Dock に自前のアイコンを出す。ビルドしたアプリは Info.plist の icon.icns を使う
+  if (!app.isPackaged) app.dock?.setIcon(join(app.getAppPath(), 'assets', 'icon.png'));
   // 最後に開いたリポジトリがあればそれを、無ければ（または開けなければ）フォルダ選択ダイアログで選ぶ
   const last = loadLastRepo(settingsFile(app.getPath('userData')));
   if (last && (await openRepo(last))) return;
