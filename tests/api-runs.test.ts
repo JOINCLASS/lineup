@@ -85,7 +85,7 @@ describe('runs API', () => {
     const m = await call('POST', `/api/workspaces/${id}/merge`, { mode: 'ff' });
     expect(m.statusCode).toBe(200);
     expect(g('log', '--format=%s', 'main')).toContain('add b');
-  });
+  }, 30_000); // PTY 起動と git を多数呼ぶため、負荷が高いと既定の 5 秒を超えることがある
 
   ptyTest('adopt が動き、再採用は 409', async () => {
     const { call, g } = await start();

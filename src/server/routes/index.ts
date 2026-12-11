@@ -125,9 +125,15 @@ export function defineRoutes(): Route[] {
     const main = all.find((w) => w.path === svc.repo) ?? all[0];
     return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings };
   });
+  get('/api/repo/branches', 'ローカルブランチの一覧と現在のブランチ', {}, async ({ svc }) => {
+    const out = await git(svc.repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']);
+    const current = (await git(svc.repo, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')).trim();
+    return { branches: out.split('\n').filter(Boolean), current };
+  });
   get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
-  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名' }, async ({ svc, body }) => {
-    const ws = await svc.workspaces.create(str(body.branch, 'branch'));
+  post('/api/workspaces', '作業場を作成する（新規または既存ブランチ）', { branch: 'body: ブランチ名', baseBranch: 'body: 元ブランチ（任意。既定はリポジトリの現在ブランチ）' }, async ({ svc, body }) => {
+    const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
+    const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
     await svc.events.sync();
     svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
     return ws;
