@@ -1,7 +1,6 @@
-// イベント SSE（GET /api/events）の配信と、作業場ごとのファイル監視。
-import { readdir, stat } from 'node:fs/promises';
+// イベント SSE（GET /api/events）の配信。ファイル監視は WatchManager の購読制（画面 SSE 接続 or プロセス稼働）。
 import type { ServerResponse } from 'node:http';
-import { join } from 'node:path';
+import { WatchManager } from './watch';
 import type { Workspaces } from './workspaces';
 
 export type WorkbenchEvent =
@@ -12,60 +11,27 @@ export type WorkbenchEvent =
 
 /** クライアント1つあたりの未送信バイト数の上限。超えたら切断する（遅い相手でメモリを使い切らない） */
 const MAX_QUEUE_BYTES = 1024 * 1024;
-/** 走査の間隔。1 回の走査で見つけた変更は 1 つのイベントにまとめる（debounce） */
-const POLL_MS = 250;
-const MAX_PATHS = 200;
-const IGNORED = new Set(['node_modules', '.git']);
-
-export const ignoredPath = (rel: string) => rel.split(/[\\/]/).some((s) => IGNORED.has(s));
-
-/**
- * 除外（node_modules・.git）以外を走査して「相対パス → mtime:size」を返す。
- * fs.watch は環境によって EMFILE で使えず、再帰監視は除外もできないため、依存なしの定期走査にしている。
- */
-async function snapshot(root: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  const walk = async (rel: string): Promise<void> => {
-    let entries;
-    try {
-      entries = await readdir(rel ? join(root, rel) : root, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries) {
-      if (IGNORED.has(e.name)) continue;
-      const p = rel ? rel + '/' + e.name : e.name;
-      try {
-        const s = await stat(join(root, p));
-        out.set(p, s.mtimeMs + ':' + s.size);
-        if (e.isDirectory()) await walk(p);
-      } catch {
-        /* 走査中に消えた */
-      }
-    }
-  };
-  await walk('');
-  return out;
-}
-
-interface Watch {
-  timer?: NodeJS.Timeout;
-  stopped: boolean;
-}
 
 export class EventHub {
   private clients = new Set<ServerResponse>();
-  private watches = new Map<string, Watch>();
+  private watcher: WatchManager;
+  /** 作業場ごとに保持中の購読（画面・プロセス） */
+  private held = new Map<string, { screen: boolean; proc: boolean }>();
   private closed = false;
   private syncing: Promise<void> = Promise.resolve();
 
-  constructor(private workspaces: Workspaces) {}
+  constructor(
+    private workspaces: Workspaces,
+    private hasProcess: (workspaceId: string) => boolean = () => false,
+  ) {
+    this.watcher = new WatchManager((workspaceId, paths) => this.emit({ type: 'files-changed', data: { workspaceId, paths } }));
+  }
 
   listenerCount(): number {
     return this.clients.size;
   }
   watchedCount(): number {
-    return this.watches.size;
+    return this.watcher.watchedCount();
   }
 
   emit(ev: WorkbenchEvent): void {
@@ -84,14 +50,16 @@ export class EventHub {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
     res.write(': connected\n\n');
     this.clients.add(res);
+    void this.sync();
     const ping = setInterval(() => res.write(': ping\n\n'), 25_000);
     res.on('close', () => {
       clearInterval(ping);
       this.clients.delete(res);
+      void this.sync();
     });
   }
 
-  /** 作業場の一覧に合わせて監視を増減する（直列化）。 */
+  /** 作業場の一覧・画面接続・プロセス稼働に合わせて購読を増減する（直列化）。 */
   sync(): Promise<void> {
     this.syncing = this.syncing.then(() => this.doSync()).catch(() => undefined);
     return this.syncing;
@@ -101,45 +69,35 @@ export class EventHub {
     if (this.closed) return;
     const list = await this.workspaces.list();
     if (this.closed) return;
-    const ids = new Set(list.map((w) => w.id));
-    for (const id of [...this.watches.keys()]) if (!ids.has(id)) this.unwatch(id);
-    await Promise.all(list.filter((w) => !this.watches.has(w.id)).map((w) => this.watchWorkspace(w.id, w.path)));
-  }
-
-  private async watchWorkspace(id: string, root: string): Promise<void> {
-    const w: Watch = { stopped: false };
-    this.watches.set(id, w);
-    let prev = await snapshot(root);
-    const tick = async () => {
-      if (w.stopped) return;
-      try {
-        const cur = await snapshot(root);
-        if (w.stopped) return;
-        const changed: string[] = [];
-        for (const [p, v] of cur) if (prev.get(p) !== v) changed.push(p);
-        for (const p of prev.keys()) if (!cur.has(p)) changed.push(p);
-        prev = cur;
-        if (changed.length) this.emit({ type: 'files-changed', data: { workspaceId: id, paths: changed.slice(0, MAX_PATHS) } });
-      } catch {
-        /* 次の周期でやり直す */
+    const screen = this.clients.size > 0;
+    const alive = new Set(list.map((w) => w.id));
+    for (const [id, h] of [...this.held]) {
+      if (alive.has(id)) continue;
+      if (h.screen) this.watcher.release(id);
+      if (h.proc) this.watcher.release(id);
+      this.held.delete(id);
+    }
+    for (const w of list) {
+      const h = this.held.get(w.id) ?? { screen: false, proc: false };
+      this.held.set(w.id, h);
+      const proc = this.hasProcess(w.id);
+      if (screen !== h.screen) {
+        h.screen = screen;
+        if (screen) await this.watcher.acquire(w.id, w.path);
+        else this.watcher.release(w.id);
       }
-      if (!w.stopped) w.timer = setTimeout(tick, POLL_MS).unref();
-    };
-    w.timer = setTimeout(tick, POLL_MS).unref();
-  }
-
-  private unwatch(id: string): void {
-    const w = this.watches.get(id);
-    if (!w) return;
-    w.stopped = true;
-    clearTimeout(w.timer);
-    this.watches.delete(id);
+      if (proc !== h.proc) {
+        h.proc = proc;
+        if (proc) await this.watcher.acquire(w.id, w.path);
+        else this.watcher.release(w.id);
+      }
+    }
   }
 
   /** アプリ終了: 監視と接続をすべて解放する */
   close(): void {
     this.closed = true;
-    for (const id of [...this.watches.keys()]) this.unwatch(id);
+    this.watcher.close();
     for (const res of this.clients) res.destroy();
     this.clients.clear();
   }
