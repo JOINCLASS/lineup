@@ -48,6 +48,30 @@ export function shortNameFrom(instruction: string): string {
   return slug(instruction).slice(0, 20).replace(/-$/, '') || 'run';
 }
 
+export interface AgentSpec {
+  kind: string;
+  count: number;
+}
+/** 合計本数の上限 */
+export const MAX_CANDIDATES = 6;
+
+/** agents（種別×本数）または旧形式 kindIds を検証して種別×本数の並びにする。不正は 400 */
+function normalizeAgents(input: { kindIds?: string[]; agents?: AgentSpec[] }): AgentSpec[] {
+  if (input.agents !== undefined) {
+    if (!Array.isArray(input.agents) || input.agents.length === 0) throw new WorkspaceError('agents は 1 件以上の配列が必要');
+    let total = 0;
+    for (const a of input.agents) {
+      if (!a || typeof a.kind !== 'string' || a.kind === '') throw new WorkspaceError('agents[].kind が必要');
+      if (!Number.isInteger(a.count) || a.count < 1) throw new WorkspaceError(`本数は 1 以上の整数が必要: ${a.kind}`);
+      total += a.count;
+    }
+    if (total > MAX_CANDIDATES) throw new WorkspaceError(`合計本数は ${MAX_CANDIDATES} 以下にしてください（指定: ${total}）`);
+    return input.agents.map((a) => ({ kind: a.kind, count: a.count }));
+  }
+  if (!Array.isArray(input.kindIds) || input.kindIds.length === 0) throw new WorkspaceError('エージェント種別を選んでください');
+  return [...new Set(input.kindIds)].map((kind) => ({ kind, count: 1 }));
+}
+
 export class Runs {
   private lock: Promise<unknown> = Promise.resolve();
 
@@ -107,27 +131,42 @@ export class Runs {
     });
   }
 
+  /** 既存ブランチ・同一リクエスト内の重複を避けて -2, -3 … の連番を付ける（既存ブランチには触れない） */
+  private async uniqueBranch(base: string, used: Set<string>): Promise<string> {
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? base : `${base}-${n}`;
+      if (used.has(name)) continue;
+      const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]).then(() => true, () => false);
+      if (exists) continue;
+      used.add(name);
+      return name;
+    }
+  }
+
   async create(input: {
     instruction: string;
     baseBranch: string;
     shortName?: string;
-    kindIds: string[];
+    /** 旧形式（種別のみ。各 1 本） */
+    kindIds?: string[];
+    /** 種別ごとの本数。指定があれば kindIds より優先する */
+    agents?: AgentSpec[];
   }): Promise<{ run: RunGroup; failures: RunFailure[] }> {
     const instruction = (input.instruction ?? '').trim();
     if (!instruction) throw new WorkspaceError('指示文が空です');
-    if (!Array.isArray(input.kindIds) || input.kindIds.length === 0) throw new WorkspaceError('エージェント種別を選んでください');
+    const specs = normalizeAgents(input);
     const shortName = slug(input.shortName?.trim() ?? '').slice(0, 20) || shortNameFrom(instruction);
     const run: RunGroup = { id: randomUUID().slice(0, 8), instruction, baseBranch: input.baseBranch, shortName, createdAt: Date.now(), items: [] };
     const failures: RunFailure[] = [];
 
-    for (const kindId of [...new Set(input.kindIds)]) {
-      const branch = `try/${shortName}-${slug(kindId) || 'agent'}`;
+    const usedBranches = new Set<string>();
+    const candidates = specs.flatMap((sp) => Array.from({ length: sp.count }, () => sp.kind));
+    for (const kindId of candidates) {
+      const branch = await this.uniqueBranch(`try/${shortName}-${slug(kindId) || 'agent'}`, usedBranches);
       try {
         const kind = this.kinds.find((k) => k.id === kindId);
         if (!kind) throw new WorkspaceError(`不明なエージェント種別: ${kindId}`);
         if (!kind.installed) throw new WorkspaceError(`未導入: ${kind.command}`);
-        const exists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]).then(() => true, () => false);
-        if (exists) throw new WorkspaceError(`同名のブランチが既にある: ${branch}`);
         const ws = await this.workspaces.create(branch, input.baseBranch);
         try {
           const session = this.agents.start(kind, ws.id, ws.path, instruction, branch);

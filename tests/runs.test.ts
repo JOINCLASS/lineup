@@ -79,13 +79,13 @@ describe('Runs', () => {
     expect(r.run.items[0].branch).toBe(`try/${r.run.shortName}-fake1`);
   });
 
-  ptyTest('同名ブランチがある種別だけ失敗し、成功分は残る', async () => {
+  ptyTest('同名ブランチがある種別は連番（-2）で作られ、既存ブランチは変更されない', async () => {
     g(repo, 'branch', 'try/dup-fake1');
+    const before = g(repo, 'rev-parse', 'try/dup-fake1');
     const r = await mk().create({ instruction: 'x', baseBranch: 'main', shortName: 'dup', kindIds: ['fake1', 'fake2'] });
-    expect(r.run.items.map((i) => i.kind)).toEqual(['fake2']);
-    expect(r.failures).toHaveLength(1);
-    expect(r.failures[0].kind).toBe('fake1');
-    expect(r.failures[0].reason).toBeTruthy();
+    expect(r.failures).toEqual([]);
+    expect(r.run.items.map((i) => i.branch)).toEqual(['try/dup-fake1-2', 'try/dup-fake2']);
+    expect(g(repo, 'rev-parse', 'try/dup-fake1')).toBe(before);
     expect((await wss.list()).some((w) => w.branch === 'try/dup-fake2')).toBe(true);
   });
 
