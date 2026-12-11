@@ -115,3 +115,5 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .config-trust-dialog button { margin-right: 8px; }
 .conflict-dialog { padding: 8px; }
 .conflict-actions { display: flex; gap: 8px; margin-top: 8px; }
+.tree-menu{display:flex;flex-direction:column;border:1px solid #888;background:#fff;margin:2px}
+.tree-new{width:100%}
