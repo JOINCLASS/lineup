@@ -103,3 +103,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .diff-text .add { background: #e6ffed; }
 .diff-text .del { background: #ffeef0; }
 .diff-text .meta { color: #6a737d; }
+.config-trust-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.config-trust-dialog { background: #1e1e1e; color: #ddd; padding: 16px 20px; border-radius: 6px; max-width: 560px; }
+.config-trust-commands { padding-left: 18px; }
+.config-trust-dialog button { margin-right: 8px; }

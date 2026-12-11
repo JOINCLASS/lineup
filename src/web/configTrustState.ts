@@ -1,0 +1,19 @@
+import type { createApi } from './api';
+import type { TrustStatus } from './types';
+
+type Api = ReturnType<typeof createApi>;
+
+/** 設定が承認を要し、まだ承認されていないときだけダイアログを出す */
+export function needsApproval(s: TrustStatus | null): s is TrustStatus {
+  return !!s && s.required && !s.approved && !!s.hash;
+}
+
+/** GET で見たハッシュを承認する（設定が変わっていれば API が 409 を返す） */
+export function approveTrust(api: Api, s: TrustStatus): Promise<TrustStatus> {
+  return api.approveConfigTrust(s.hash as string);
+}
+
+/** 拒否は API を呼ばず閉じるだけ（未承認のまま既定の種別のみ使える） */
+export function rejectTrust(close: () => void): void {
+  close();
+}
