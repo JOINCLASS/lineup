@@ -27,5 +27,6 @@
   "budget": {
     "maxCostUsd": 15,
     "maxPlanCostUsd": 80
-  }
+  },
+  "sandbox": false
 }
