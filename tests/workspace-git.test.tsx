@@ -58,7 +58,7 @@ describe('commit', () => {
     expect(canCommit('  ', 1)).toBe(false);
     expect(canCommit('msg', 0)).toBe(false);
     expect(canCommit('msg', 1)).toBe(true);
-    expect(render()).toMatch(/<button[^>]*disabled[^>]*>commit/);
+    expect(render()).toMatch(/<button[^>]*disabled[^>]*>コミット/);
     const { api, calls } = setup();
     await expect(runCommit(api, 'w1', '  ', 1)).rejects.toThrow();
     expect(calls).toEqual([]);
@@ -73,8 +73,8 @@ describe('commit', () => {
 describe('merge', () => {
   test('ff / merge commit を選べる', async () => {
     const html = render({ mergeMode: 'merge' });
-    expect(html).toContain('fast-forward');
-    expect(html).toContain('merge commit');
+    expect(html).toContain('早送り');
+    expect(html).toContain('マージコミットを作る');
     expect(html).toMatch(/value="merge"[^>]*checked=""|checked=""[^>]*value="merge"/);
     const { api, calls } = setup();
     await runMerge(api, 'w1', 'ff');

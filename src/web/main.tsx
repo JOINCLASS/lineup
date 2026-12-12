@@ -15,6 +15,7 @@ import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
+import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify, SUCCESS } from './toastState';
 import { useEvents } from './useEvents';
@@ -320,7 +321,7 @@ function App() {
               }}
             />
           ) : (
-            <p className="empty">作業場が見つかりません</p>
+            <NotFoundView />
           );
         })()}
         {route.page === 'runNew' && <RunNewRoute kinds={kinds} workspaces={workspaces} repo={repo} />}

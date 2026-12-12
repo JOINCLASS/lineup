@@ -35,20 +35,20 @@ export function GitPanel(p: Props) {
       </ul>
       <div className="git-commit">
         <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-        <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>commit</button>
+        <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>コミット</button>
       </div>
       <div className="git-merge">
         <label>
-          <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> fast-forward
+          <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
         </label>
         <label>
-          <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> merge commit
+          <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
         </label>
-        <button type="button" onClick={p.onMerge}>元ブランチへ merge</button>
+        <button type="button" onClick={p.onMerge}>元ブランチへマージ</button>
       </div>
       {p.conflicts.length > 0 && (
         <div className="error" role="alert">
-          merge が衝突したため中止しました:
+          マージが衝突したため中止しました:
           <ul>
             {p.conflicts.map((f) => (
               <li key={f}>{f}</li>
