@@ -31,9 +31,6 @@
   --state-failed: #e06c75;
   --state-success: #4caf50;
 }
-.error-banner { position: fixed; top: var(--space-3); left: 50%; transform: translateX(-50%); z-index: 1000; width: min(90vw, 720px); max-height: 40vh; overflow: auto; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); display: flex; gap: var(--space-3); align-items: flex-start; margin: 0; padding: var(--space-2) var(--space-3); background: #3a2326; border: 1px solid var(--state-failed); border-radius: 4px; color: #f3c4c8; }
-.error-banner .error-banner-close { flex: none; }
-.error-banner pre { flex: 1; margin: 0; font: var(--font-xs)/1.5 ui-monospace, monospace; white-space: pre-wrap; }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--font-md)/1.5 system-ui, sans-serif; }
 a { color: inherit; text-decoration: none; }
 .layout { display: grid; grid-template: auto 1fr / 260px minmax(0, 1fr); height: 100vh; }
