@@ -6,6 +6,22 @@ import { join } from 'node:path';
 
 export class McpConfigError extends Error {}
 
+/**
+ * MCP protocolVersion。仕様: https://modelcontextprotocol.io/specification/ （versioning ページ）。
+ * 確認結果: 現行版は 2025-11-25（2025-06-18 → 2025-11-25）。ただし実装時（2026-12-12）は
+ * 実行環境から Web 検索の権限が得られず、公式サイトを再確認できていない。知識に基づく値なので、
+ * 新しい版が出ていれば先頭に追加すること。
+ * 旧版 2024-11-05 は既存コードが返していた版。2025-03-26 / 2025-06-18 も、本サーバーが使う
+ * initialize / ping / tools/list / tools/call の範囲では互換のため対応済みとして扱う。
+ * ネゴシエーション: クライアントの版が対応済みならそれを、無い・未対応なら最新を返す。
+ */
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
+export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+function negotiateProtocolVersion(requested: unknown): string {
+  return typeof requested === 'string' && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : LATEST_PROTOCOL_VERSION;
+}
+
 export interface McpConfig {
   baseUrl: string;
   token: string;
@@ -241,7 +257,7 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
     if (msg.id === undefined) return null; // 通知には返さない
     switch (msg.method) {
       case 'initialize':
-        return reply({ protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
+        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
       case 'ping':
         return reply({});
       case 'tools/list':
