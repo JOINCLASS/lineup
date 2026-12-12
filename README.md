@@ -26,7 +26,7 @@
 ## 使い方の追加点
 - 作業場の作成: 元ブランチを選び、準備コマンド（複数行）を指定できる。準備コマンドは設定の承認ダイアログで承認されるまで実行されず、失敗しても作業場は残る
 - 作業場の画面: ファイルの新規作成・削除・名前変更、全体検索（ripgrep、無ければ `git grep`。最大 500 件）、Cmd+P のファイル名検索、ペインのリサイズ。ショートカットは画面の「？」で確認する
-- 新しい API は `GET /api` と `AGENTS.md` を参照（`/api/repo/branches`、`/api/workspaces/:id/search`、`/files`、`/file/create|rename`、`/setup`、`/api/config-trust`）
+- 新しい API は `GET /api` と `AGENTS.md` を参照（`/api/repo/branches`、`/api/workspaces/:id/search`、`/files`、`/file/create|rename`、`/setup`、`/api/config-trust`、一括置換 `POST /api/workspaces/:id/replace/preview|apply`：apply は版不一致ファイルを書かず 409 で個別に返す）
 - 空・取得失敗の画面には「作業場を作成」「再読み込み」とサーバー状態の確認方法を表示する
 
 ## 指示の渡し方（promptMode）
@@ -35,7 +35,7 @@
 - tests/fixtures/ の claude・gemini の出力は公式例から作成した物（認証・ネットワークが要り実機で録れなかったため）。詳細は tests/fixtures/README.md
 
 ## MCP ツール一覧
-`list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff` `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。引数の検査とエラーは HTTP と共通で、リポジトリ外・.git は拒否される。
+`list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff` `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `replace_preview` `replace_apply` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。引数の検査とエラーは HTTP と共通で、リポジトリ外・.git は拒否される。
 
 ## 検証
 - `npm run typecheck`
