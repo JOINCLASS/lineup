@@ -56,6 +56,11 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
   const visible = (dir: string): TreeNavItem[] =>
     (entries[dir] ?? []).flatMap((e) => [{ path: e.path, isDir: e.type === 'dir' }, ...(e.type === 'dir' && expanded.has(e.path) ? visible(e.path) : [])]);
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape' && menu) {
+      e.preventDefault();
+      setMenu(null);
+      return;
+    }
     const from = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
     if (from === undefined) return;
     const r = treeNav(visible(''), expanded, from, e.key);

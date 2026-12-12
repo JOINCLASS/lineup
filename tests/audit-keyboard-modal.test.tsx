@@ -95,7 +95,7 @@ describe('項番 8: ショートカットは window で受け、操作部品は 
     expect(term).toMatch(/<button[^>]*>端末 1<\/button>/);
     expect(term).not.toContain('<a');
     const ag = renderToStaticMarkup(createElement(AgentTabs, { agents: [agent()], active: 'a1', onSelect: noop, onStop: noop, onLaunch: noop }));
-    expect(ag).toMatch(/<button[^>]*>[^<]*入力待ち/);
+    expect(ag).toMatch(/<button[^>]*>[^]*入力待ち<\/button>/);
     expect(ag).not.toContain('<a');
   });
   test('onClick を持つ span/div/a/li が操作部品に残っていない', () => {

@@ -57,6 +57,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
   const [launching, setLaunching] = useState(false);
+  const [closedAgents, setClosedAgents] = useState<Set<string>>(new Set());
   const [terminals, setTerminals] = useState<TerminalInfo[]>([]);
   const [termId, setTermId] = useState<string | null>(null);
 
@@ -483,6 +484,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
     >
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
       <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
@@ -500,7 +502,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       <ConfigTrustDialog api={api} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={() => setSettingsOpen(true)} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
-      <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
+      {searchOpen ? (
+        <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
+      ) : (
+        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
+      )}
       <div className="editor-area">
         <SplitEditor
           split={split}
@@ -519,7 +525,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
           onTakeDisk={takeDiskAction}
           onOverwrite={(side) => void overwrite(side)}
         />
-        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
         <Suspense fallback={null}>
           <HunkPanel
             unstaged={hunks.unstaged}
@@ -575,14 +580,18 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <div className="terminal-area">
         <AgentTabs
-          agents={agents}
+          agents={agents.filter((a) => !closedAgents.has(a.id))}
+          kinds={kinds}
+          onClose={(aid) => {
+            setClosedAgents((c) => new Set(c).add(aid));
+            if (termTab === aid) setTermTab(null);
+          }}
           active={termTab}
           onSelect={setTermTab}
           onStop={stop}
           onLaunch={() => setLaunching(true)}
           terminalTabs={<TerminalTabs terminals={terminals} active={termTab === null ? termId : null} onSelect={selectTerm} onAdd={addTerm} onClose={closeTerm} />}
         />
-        {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
         {termTab ? (
           <XTerm key={termTab} path={`/ws/agent/${termTab}`} token={token} />
         ) : termId ? (
