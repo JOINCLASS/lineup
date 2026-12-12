@@ -48,6 +48,7 @@ export async function compareRun(runs: Runs, id: string) {
       kind: i.kind,
       branch: i.branch,
       state: i.state,
+      elapsedMs: i.elapsedMs,
       changedFiles: i.changedFiles,
       additions: i.additions,
       deletions: i.deletions,

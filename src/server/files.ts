@@ -116,18 +116,49 @@ export async function deleteFile(root: string, rel: string): Promise<void> {
   await fs.unlink(p);
 }
 
-/** 名前変更。移動先が存在すれば上書きせず FileExistsError */
+/** 名前変更（ファイル・フォルダ）。事前に移動元の存在と移動先の非存在を確認し fs.rename で行う */
 export async function renameFile(root: string, from: string, to: string): Promise<void> {
   const src = await safePath(root, from);
   const dst = await safePath(root, to);
   if (src === (await fs.realpath(root))) throw new PathError('作業場のルートは変更できない');
-  if ((await fs.lstat(src)).isDirectory()) throw new PathError('フォルダの名前変更は未対応');
-  await fs.mkdir(dirname(dst), { recursive: true });
-  try {
-    await fs.link(src, dst); // 既存なら EEXIST（上書きしない）
-  } catch (e) {
-    if ((e as { code?: string }).code === 'EEXIST') throw new FileExistsError('同名が既に存在する');
+  const srcStat = await fs.lstat(src); // 無ければ ENOENT（404）
+  const dstStat = await fs.lstat(dst).catch((e) => {
+    if ((e as { code?: string }).code === 'ENOENT') return null;
     throw e;
+  });
+  if (dstStat) {
+    // 大小文字を区別しない FS では、大小文字だけが違う名前は同一ファイル扱いとして許可する
+    const sameFile = dstStat.ino === srcStat.ino && dstStat.dev === srcStat.dev;
+    if (!(sameFile && src !== dst && src.toLowerCase() === dst.toLowerCase())) throw new FileExistsError('同名が既に存在する');
   }
-  await fs.unlink(src);
+  await fs.mkdir(dirname(dst), { recursive: true });
+  await fs.rename(src, dst);
+}
+
+async function resolveFolder(root: string, rel: string): Promise<string> {
+  const p = await safePath(root, rel);
+  if (p === (await fs.realpath(root))) throw new PathError('作業場のルートは対象外');
+  if (!(await fs.lstat(p)).isDirectory()) throw new PathError('フォルダではない');
+  return p;
+}
+
+/** フォルダの中身の数（再帰的なファイル数とフォルダ数。シンボリックリンクは辿らずファイル扱い） */
+export async function folderSummary(root: string, rel: string): Promise<{ files: number; folders: number }> {
+  const walk = async (dir: string): Promise<{ files: number; folders: number }> => {
+    const out = { files: 0, folders: 0 };
+    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) {
+        const r = await walk(join(dir, e.name));
+        out.folders += 1 + r.folders;
+        out.files += r.files;
+      } else out.files += 1;
+    }
+    return out;
+  };
+  return walk(await resolveFolder(root, rel));
+}
+
+/** フォルダを中身ごと削除する */
+export async function deleteFolder(root: string, rel: string): Promise<void> {
+  await fs.rm(await resolveFolder(root, rel), { recursive: true });
 }

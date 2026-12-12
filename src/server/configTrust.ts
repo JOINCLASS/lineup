@@ -73,8 +73,10 @@ export class ConfigTrust {
     const hash = createHash('sha256').update(content).digest('hex');
     let agents: TrustStatus['agents'] = [];
     let setupCommands: string | null = null;
+    let otherSettings = false;
     try {
       const parsed = JSON.parse(content);
+      otherSettings = typeof parsed.verify === 'string' || typeof parsed.baseBranch === 'string';
       setupCommands = normalizeSetupCommands(parsed.setupCommands) || null;
       const a = parsed.agents;
       if (Array.isArray(a)) {
@@ -85,7 +87,7 @@ export class ConfigTrust {
     } catch {
       /* 不正な JSON はコマンドを定義しない */
     }
-    const required = agents.length > 0 || setupCommands !== null;
+    const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
     return { required, approved, hash, content, agents, setupCommands };
   }

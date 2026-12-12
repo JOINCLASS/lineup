@@ -24,6 +24,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
     <section className="create-dialog">
       <h2>作業場を作成</h2>
       <form
+        className="stack-form"
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit();

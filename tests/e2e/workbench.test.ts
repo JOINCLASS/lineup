@@ -172,6 +172,15 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     expectNoErrors('エディタ');
   }, STEP);
 
+  it('エディタの1行目がエディタ領域の上端近く（タブ行の直下）にある', async () => {
+    const area = await page.locator('.editor-area').boundingBox();
+    const tabs = await page.locator('.editor-tabs').boundingBox();
+    const line = await page.locator('.monaco-editor .view-line').first().boundingBox();
+    expect(area && tabs && line).toBeTruthy();
+    expect(line!.y - area!.y).toBeLessThan(tabs!.height + 40);
+    expectNoErrors('エディタ配置');
+  }, STEP);
+
   it('端末で echo を打つと出力が画面に出る', async () => {
     const term = page.locator('.xterm-host .xterm');
     await term.waitFor();
@@ -209,14 +218,14 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await board.waitFor();
     expect(page.url()).toContain('/compare');
     await hasCount(board.locator('.cand-col'), 3, 40_000);
-    await seesText(board, '検証: 未実行');
+    await seesText(board, '未実行');
     expectNoErrors('並列で試す');
 
     // 各エージェントがファイルを書くまで待ってから検証する（片側にしか無いファイルも左右に出る）
     await board.getByPlaceholder('検証コマンド（例: npm test）').fill('test -f README.md');
     await board.getByRole('button', { name: '検証を実行' }).click();
     await hasCount(board.locator('.verify-passed'), 3, 60_000);
-    await seesText(board, '検証: 成功');
+    await seesText(board, '成功');
     expectNoErrors('検証');
 
     // 比較画面の左右差分
@@ -269,7 +278,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await board.waitFor();
     await hasCount(board.locator('.cand-col'), 3);
     await hasCount(board.locator('.adopted-badge'), 1);
-    await seesText(board, '検証: 成功');
+    await seesText(board, '成功');
     expectNoErrors('比較画面');
   }, STEP);
 
@@ -287,7 +296,9 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await seesText(dlg, 'fake-c');
       await dlg.getByRole('button', { name: '承認' }).click();
       await dlg.waitFor({ state: 'hidden' });
-      await page.getByLabel('トークンを保存する').waitFor();
+      await page.getByRole('button', { name: '設定' }).click();
+      await page.getByRole('dialog', { name: '設定' }).getByLabel('トークンを保存する').waitFor();
+      await page.getByRole('button', { name: '閉じる', exact: true }).click();
       expectNoErrors('作業場・設定の承認ダイアログ');
     } finally {
       writeFileSync(cfgFile, original);

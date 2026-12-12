@@ -109,7 +109,7 @@ describe('比較ボード（3候補以上）', () => {
   test('3候補の変更ファイル数・行数・検証結果が列で表示される', () => {
     const html = board();
     expect(html.match(/class="cand-col/g)?.length).toBe(3);
-    expect(html).toContain('変更ファイル 4');
+    expect(html).toContain('変更ファイル数');
     expect(html).toContain('+21');
     expect(html).toContain('−5');
     expect(html).toContain('成功');
@@ -157,14 +157,28 @@ describe('比較ボード（3候補以上）', () => {
     expect(board({ data: next })).not.toContain('未実行');
   });
 
-  test('採用すると該当候補に印が付き、再採用で置き換わる', () => {
+  test('採用すると採用候補に印が付き、他候補に「採用済み: <名前>」が出る', () => {
     const one = board({ data: data({ adopted: { workspaceId: 'w2', at: 1 } }) });
-    expect(one.match(/採用済み/g)?.length).toBe(1);
-    expect(one.indexOf('採用済み')).toBeGreaterThan(one.indexOf('try/fix-codex'));
-    expect(one.indexOf('採用済み')).toBeLessThan(one.indexOf('try/fix-gemini'));
+    expect(one.match(/adopted-badge/g)?.length).toBe(1);
+    expect(one).toContain('採用済み: try/fix-codex');
+    expect(one.match(/<button[^>]*disabled=""[^>]*>採用/g)?.length).toBe(3);
     const two = board({ data: data({ adopted: { workspaceId: 'w3', at: 2 } }) });
-    expect(two.match(/採用済み/g)?.length).toBe(1);
-    expect(two.indexOf('採用済み')).toBeGreaterThan(two.indexOf('try/fix-gemini'));
+    expect(two.match(/adopted-badge/g)?.length).toBe(1);
+    expect(two).toContain('採用済み: try/fix-gemini');
+  });
+
+  test('比較表に所要時間・検証結果・ファイル数・行数が横並びで出る', () => {
+    const html = board({ data: data({ candidates: [cand('w1', 'claude', { changedFiles: 4, additions: 21, deletions: 5, elapsedMs: 65000, verify: vr('passed') }), cand('w2', 'codex', { verify: vr('failed') })] }) });
+    const table = html.slice(html.indexOf('<table'), html.indexOf('</table>'));
+    expect(table).toContain('所要時間');
+    expect(table).toContain('検証結果');
+    expect(table).toContain('変更ファイル数');
+    expect(table).toContain('行数');
+    expect(table).toContain('1分5秒');
+    expect(table).toContain('+21');
+    expect(table).toContain('成功');
+    expect(table).toContain('失敗');
+    expect(table.match(/<th[^>]*scope="col"/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
   test('採用の印は再読み込み後（サーバー保存）も残る', async () => {
@@ -174,6 +188,6 @@ describe('比較ボード（3候補以上）', () => {
     };
     const d = await compareRun(runs as never, 'r1');
     expect(d.adopted).toEqual({ workspaceId: 'w1', at: 5 });
-    expect(board({ data: d })).toContain('採用済み');
+    expect(board({ data: d })).toContain('adopted-badge');
   });
 });

@@ -5,11 +5,14 @@ import { dirname, join, sep } from 'node:path';
 import { readBaseBranch } from './config';
 import { readFile } from './files';
 import { git } from './git';
+import { repoKey, withRepoLock } from './repoMutex';
 
 export class WorkspaceError extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** 409 の理由（機械可読な短い説明） */
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -61,11 +64,44 @@ export async function changes(path: string): Promise<Change[]> {
   return result;
 }
 
+const baseKey = (branch: string) => `branch.${branch}.workbenchBase`;
+
+/** 作業場の作成時に記録した元ブランチ。記録が無ければ undefined */
+export async function readRecordedBase(repo: string, branch: string): Promise<string | undefined> {
+  const v = (await git(repo, ['config', '--local', '--get', baseKey(branch)]).catch(() => '')).trim();
+  return v && !v.startsWith('-') ? v : undefined;
+}
+
+/** 記録済みの元ブランチを 1 回の git 呼び出しでまとめて読む（一覧用） */
+async function readAllRecordedBases(repo: string): Promise<Map<string, string>> {
+  const out = await git(repo, ['config', '--local', '--get-regexp', String.raw`^branch\..*\.workbenchbase$`]).catch(() => '');
+  const map = new Map<string, string>();
+  for (const line of out.split('\n')) {
+    const m = /^branch\.(.+)\.workbenchbase (\S.*)$/.exec(line);
+    if (m && !m[2].startsWith('-')) map.set(m[1], m[2].trim());
+  }
+  return map;
+}
+
+/** merge 先・PR base の解決: 記録された元ブランチ → 承認済み設定の baseBranch → main */
+export async function resolveBaseBranch(repo: string, branch: string, trusted: boolean): Promise<string> {
+  return (await readRecordedBase(repo, branch)) ?? readBaseBranch(repo, trusted);
+}
+
 export class Workspaces {
-  constructor(readonly repo: string) {}
+  constructor(
+    readonly repo: string,
+    /** 設定（baseBranch など）を使ってよいか。未承認なら false */
+    private trusted: () => boolean = () => true,
+  ) {}
+
+  /** 設定（baseBranch など）を使ってよいか */
+  isTrusted(): boolean {
+    return this.trusted();
+  }
 
   async list(): Promise<Workspace[]> {
-    const out = await git(this.repo, ['worktree', 'list', '--porcelain']);
+    const [out, recorded] = await Promise.all([git(this.repo, ['worktree', 'list', '--porcelain']), readAllRecordedBases(this.repo)]);
     const blocks = out.trim().split('\n\n').filter(Boolean);
     const alive = blocks
       .map((b, i) => ({ b, i }))
@@ -84,7 +120,7 @@ export class Workspaces {
         const sha = (lines.find((l) => l.startsWith('HEAD ')) ?? '').slice('HEAD '.length);
         const detached = !ref;
         const branch = ref ? ref.slice('branch refs/heads/'.length) : sha.slice(0, 7);
-        const baseBranch = readBaseBranch(this.repo);
+        const baseBranch = recorded.get(branch) ?? readBaseBranch(this.repo, this.trusted());
         let ahead: number | null = null;
         let behind: number | null = null;
         let baseReason: string | undefined;
@@ -122,6 +158,10 @@ export class Workspaces {
   }
 
   async create(branch: string, base?: string): Promise<Workspace> {
+    return withRepoLock(await repoKey(this.repo), () => this.createUnlocked(branch, base));
+  }
+
+  private async createUnlocked(branch: string, base?: string): Promise<Workspace> {
     if (base !== undefined && (base === '' || base.startsWith('-'))) throw new WorkspaceError(`不正な元ブランチ: ${base}`);
     if (!branch || branch.startsWith('-')) throw new WorkspaceError(`不正なブランチ名: ${branch}`);
     try {
@@ -148,10 +188,16 @@ export class Workspaces {
     } catch (e) {
       throw new WorkspaceError((e as Error).message);
     }
+    // 明示された元ブランチだけを記録する（無指定なら承認済み設定 → main の順で解決する）
+    if (!exists && base) await git(this.repo, ['config', '--local', baseKey(branch), base]);
     return this.get(workspaceId(realpathSync(path)));
   }
 
   async remove(id: string): Promise<void> {
+    return withRepoLock(await repoKey(this.repo), () => this.removeUnlocked(id));
+  }
+
+  private async removeUnlocked(id: string): Promise<void> {
     const ws = await this.get(id);
     if (ws.isMain) throw new WorkspaceError('メインの作業場は削除できない');
     if (ws.changedCount > 0) throw new WorkspaceError('未コミットの変更があるため削除できない');

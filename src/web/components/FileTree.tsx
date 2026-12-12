@@ -9,7 +9,7 @@ interface Props {
   onOpen: (path: string) => void;
   /** 指定フォルダ（ルートは ''）に新規ファイルを作る */
   onCreate?: (dir: string) => void;
-  onDelete?: (path: string) => void;
+  onDelete?: (path: string, isDir: boolean) => void;
   onRename?: (path: string) => void;
 }
 
@@ -19,7 +19,7 @@ function FileTreeMenu({ path, isDir, onCreate, onRename, onDelete, onClose }: {
   isDir: boolean;
   onCreate?: (dir: string) => void;
   onRename?: (path: string) => void;
-  onDelete?: (path: string) => void;
+  onDelete?: (path: string, isDir: boolean) => void;
   onClose: () => void;
 }) {
   const item = (label: string, fn?: () => void) => (
@@ -39,7 +39,7 @@ function FileTreeMenu({ path, isDir, onCreate, onRename, onDelete, onClose }: {
     <div className="tree-menu" role="menu">
       {item('新規ファイル', () => onCreate?.(dir))}
       {item('名前変更', () => onRename?.(path))}
-      {item('削除', () => onDelete?.(path))}
+      {item('削除', () => onDelete?.(path, isDir))}
     </div>
   );
 }

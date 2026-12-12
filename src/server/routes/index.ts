@@ -7,14 +7,15 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { createFile, deleteFile, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
+import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
 import { listFiles, search as searchWorkspace } from '../search';
-import { changes, type Workspaces } from '../workspaces';
+import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
+import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
 import { runVerify } from '../verify';
-import { readBaseBranch, readSetupCommands } from '../config';
+import { readBaseBranch, readSetupCommands, readVerifyCommand } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
@@ -54,6 +55,8 @@ export interface Services {
   settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
+  /** リポジトリ設定（verify・baseBranch・setup）を使ってよいか。未承認なら false */
+  trusted: () => boolean;
 }
 
 export interface Ctx {
@@ -146,7 +149,7 @@ export function defineRoutes(): Route[] {
     async ({ svc, body }) => {
       const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
       if (body.setupCommands !== undefined && typeof body.setupCommands !== 'string') throw new HttpError('setupCommands は文字列');
-      const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo);
+      const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo); // 未承認でも内容は承認画面に出す。実行は SetupRunner が承認を確認する
       const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
       const setup = svc.setup.submit(ws.id, ws.path, commands);
       await svc.events.sync();
@@ -227,6 +230,13 @@ export function defineRoutes(): Route[] {
     await renameFile((await svc.workspaces.get(params.id)).path, str(body.from, 'from'), str(body.to, 'to'));
     return { ok: true };
   });
+  get('/api/workspaces/:id/folder', 'フォルダの中身の数（再帰的なファイル数・フォルダ数。削除前の確認用）', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) =>
+    folderSummary((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
+  );
+  del('/api/workspaces/:id/folder', 'フォルダを中身ごと削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
+    await deleteFolder((await svc.workspaces.get(params.id)).path, str(query.path, 'path'));
+    return { ok: true };
+  });
   get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: 作業場 ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
     searchWorkspace((await svc.workspaces.get(params.id)).path, str(query.q, 'q'), query.case === 'true'),
   );
@@ -303,12 +313,15 @@ export function defineRoutes(): Route[] {
     { id: 'path: 作業場 ID', confirm: 'body: true（必須）', title: 'body: タイトル', body: 'body: 本文（任意）', base: 'body: base ブランチ（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
-      const url = await createPr(ws.path, {
-        confirm: body.confirm === true,
-        title: typeof body.title === 'string' ? body.title : '',
-        body: typeof body.body === 'string' ? body.body : undefined,
-        base: typeof body.base === 'string' ? body.base : readBaseBranch(svc.repo),
-      });
+      const base = typeof body.base === 'string' ? body.base : await resolveBaseBranch(svc.repo, ws.branch, svc.trusted());
+      const url = await withRepo(ws.path, () =>
+        createPr(ws.path, {
+          confirm: body.confirm === true,
+          title: typeof body.title === 'string' ? body.title : '',
+          body: typeof body.body === 'string' ? body.body : undefined,
+          base,
+        }),
+      );
       return { url };
     },
   );
@@ -326,7 +339,7 @@ export function defineRoutes(): Route[] {
       svc.refreshKinds();
       const out = await svc.runs.create({
         instruction: typeof body.instruction === 'string' ? body.instruction : '',
-        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
+        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo, svc.trusted()),
         shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
         kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
         agents: body.agents as AgentSpec[] | undefined,
@@ -380,7 +393,7 @@ export function defineRoutes(): Route[] {
     { id: 'path: run group ID', command: 'body: 検証コマンド（任意。例: npm test）' },
     async ({ svc, params, body }) => {
       const run = await svc.runs.get(params.id);
-      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || '';
+      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || readVerifyCommand(svc.repo, svc.trusted());
       if (!command) return { state: 'not-run', command: null, results: {} };
       const entries = await Promise.all(
         run.items.map(async (i) => {
@@ -433,8 +446,8 @@ export function defineRoutes(): Route[] {
   );
   get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
   post('/api/agents/:aid/input', 'エージェントへ入力を送る', { aid: 'path: エージェント ID', data: 'body: 送る文字列' }, ({ svc, params, body }) => {
-    svc.agents.input(params.aid, str(body.data, 'data'));
-    return { ok: true };
+    const position = svc.agents.input(params.aid, str(body.data, 'data'));
+    return { ok: true, position };
   });
   post('/api/agents/:aid/stop', 'エージェントを停止する', { aid: 'path: エージェント ID' }, ({ svc, params }) => {
     svc.agents.stop(params.aid);
@@ -446,7 +459,7 @@ export function defineRoutes(): Route[] {
   get(
     '/api/agents/:aid/wait',
     'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
-    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）' },
+    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）', since: 'query: now（呼出し以降の出力のみ）| 出力の位置（input 応答の position）。指定時は output・position・truncated を返す' },
     async ({ svc, params, query }) => {
       if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
       if (query.until !== 'idle' && query.until !== 'exited' && query.until !== 'pattern') throw new HttpError('until は idle か exited か pattern');
@@ -462,9 +475,20 @@ export function defineRoutes(): Route[] {
       const sec = query.timeout === undefined ? 30 : Number(query.timeout);
       if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
       const ms = Math.min(sec, 600) * 1000;
+      let since: number | undefined;
+      if (query.since !== undefined) {
+        since = query.since === 'now' ? svc.agents.position(params.aid) : /^\d+$/.test(query.since) ? Number(query.since) : NaN;
+        if (!Number.isSafeInteger(since)) throw new HttpError('since は now か 0 以上の整数');
+      }
       const { timedOut, session } =
-        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms) : await svc.agents.wait(params.aid, query.until, ms);
-      return { timedOut, status: session.status, exitCode: session.exitCode, session };
+        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms, since) : await svc.agents.wait(params.aid, query.until, ms);
+      return {
+        timedOut,
+        status: session.status,
+        exitCode: session.exitCode,
+        session,
+        ...(since === undefined ? {} : svc.agents.outputSince(params.aid, since)),
+      };
     },
   );
   get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>

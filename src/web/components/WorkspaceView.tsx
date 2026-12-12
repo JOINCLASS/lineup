@@ -3,14 +3,14 @@ import type { createApi } from '../api';
 import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
-import { ConfigTrustDialog, TokenPersistSetting } from './ConfigTrustDialog';
+import { ConfigTrustDialog } from './ConfigTrustDialog';
+import { SettingsDialog } from './SettingsDialog';
 import type { AgentKind, AgentSession, Capabilities, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
-import { ChangesList } from './ChangesList';
 import { GitPanel } from './GitPanel';
 import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { DiffPanel } from './DiffPanel';
@@ -21,7 +21,7 @@ import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
-import { applyDelete, applyRename, createFileAt, deleteFileAt, renameFileAt } from '../fileTreeOps';
+import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
@@ -64,6 +64,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [panes, setPanes] = useState<Panes>(() => loadPanes());
   const [dragging, setDragging] = useState<PaneKey | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const fail = (e: unknown) => setError((e as Error).message);
   const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
@@ -231,7 +233,10 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     e.preventDefault();
     if (action === 'save') void save();
     else if (action === 'palette') void openPalette();
-    else if (action === 'search') document.getElementById('search-input')?.focus();
+    else if (action === 'search') {
+      setSearchOpen(true);
+      setTimeout(() => document.getElementById('search-input')?.focus(), 0);
+    }
     else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
     else setHelpOpen(action === 'help');
   };
@@ -312,9 +317,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       fail(e);
     }
   };
-  const deleteFile = async (path: string) => {
+  const deleteFile = async (path: string, isDir = false) => {
     try {
-      if (!(await deleteFileAt(api, id, path, (m) => window.confirm(m)))) return;
+      const confirmFn = (m: string) => window.confirm(m);
+      const done = isDir ? await deleteFolderAt(api, id, path, confirmFn) : await deleteFileAt(api, id, path, confirmFn);
+      if (!done) return;
       setError('');
       const r = applyDelete(tabs, path, active);
       setTabs(r.tabs);
@@ -365,10 +372,16 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         />
       )}
       <ConfigTrustDialog api={api} />
-      <TokenPersistSetting api={api} />
+      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <div className="ws-bar">
         <span className="branch">{workspace.branch}</span>
         <span className="meta">{workspace.path}</span>
+        <button type="button" aria-label="検索" title="全体検索" onClick={() => setSearchOpen((o) => !o)}>
+          検索
+        </button>
+        <button type="button" aria-label="設定" title="設定" onClick={() => setSettingsOpen(true)}>
+          設定
+        </button>
         <button type="button" aria-label="ショートカット一覧" title="ショートカット一覧" onClick={() => setHelpOpen(true)}>
           ？
         </button>
@@ -380,7 +393,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
-        <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
         <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
         {cur?.conflict && (
           <Suspense fallback={null}>
@@ -396,13 +408,15 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
             !cur && <p className="empty">左の木からファイルを開いてください</p>
           )}
         </div>
+        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
         <Suspense fallback={null}>
           <DiffPanel diff={diff} Editor={MonacoDiff} />
         </Suspense>
       </div>
       <div className="changes-col">
-        <ChangesList changes={changes} selected={selected} onSelect={select} />
         <GitPanel
+          selected={selected}
+          onSelect={select}
           changes={changes}
           message={commitMsg}
           mergeMode={mergeMode}

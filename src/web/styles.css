@@ -59,7 +59,19 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .tree-item { padding: 1px 6px; cursor: pointer; white-space: nowrap; }
 .tree-item:hover { background: #32343a; }
 .tree-item.ignored { opacity: .45; }
-.editor-area { display: grid; grid-template-rows: auto 1fr 40%; min-width: 0; min-height: 0; }
+.editor-area { display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-auto-rows: auto; min-width: 0; min-height: 0; }
+.editor-area > .editor-tabs { grid-row: 1; }
+.editor-area > .editor-body { grid-row: 3; }
+.editor-area > .search-panel { grid-row: 4; max-height: 30vh; overflow: auto; }
+.editor-area > .diff-panel { grid-row: 5; height: 40vh; }
+.stack-form, .stack-form form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.stack-form label, .stack-form form > label { display: flex; flex-direction: column; gap: 2px; }
+.stack-form fieldset label { flex-direction: row; align-items: center; }
+.settings-dialog { background: #2b2d30; padding: 12px; border-radius: 6px; display: flex; flex-direction: column; gap: 8px; min-width: 280px; }
+.git-changes li { display: flex; gap: 4px; align-items: center; }
+.git-changes li.active { background: #32343a; }
+.git-changes-head { font-weight: bold; }
+.change-name { cursor: pointer; flex: 1; }
 .editor-tabs .tab { cursor: pointer; }
 .editor-tabs .dirty { color: #e5c07b; }
 .editor-tabs .close { color: #8b8f98; }
@@ -84,6 +96,8 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .xterm-host { flex: 1; min-height: 0; padding: 4px; }
 .compare-page select { background: #2b2d30; color: inherit; border: 1px solid #393b40; padding: 4px; }
 .compare-select { display: flex; gap: 8px; align-items: center; }
+.compare-table { border-collapse: collapse; margin: 12px 0; }
+.compare-table th, .compare-table td { border: 1px solid #3a3d44; padding: 4px 10px; text-align: left; }
 .cand-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; margin: 12px 0; }
 .cand-col { border: 1px solid #3a3d44; padding: 8px; border-radius: 4px; }
 .cand-col.adopted { border-color: #4caf50; }

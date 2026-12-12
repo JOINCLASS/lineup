@@ -1,9 +1,10 @@
 // 採用: 選んだ作業場の変更を commit し、元ブランチへ merge して、指定に応じて残りの作業場を削除する。
 import type { Agents } from './agents';
 import { git } from './git';
-import { commit, merge, stage } from './gitOps';
+import { commitUnlocked, mergeUnlocked, stageUnlocked } from './gitOps';
+import { withRepo } from './repoMutex';
 import type { Runs } from './runs';
-import { changes, WorkspaceError, type Workspaces } from './workspaces';
+import { changes, resolveBaseBranch, WorkspaceError, type Workspaces } from './workspaces';
 
 export interface AdoptResult {
   mode: 'ff' | 'merge';
@@ -23,33 +24,53 @@ export async function adopt(
 ): Promise<AdoptResult> {
   const { runs, workspaces, agents } = deps;
   const run = await runs.get(runId);
-  if (run.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409);
   const item = run.items.find((i) => i.workspaceId === input.workspaceId);
   if (!item) throw new WorkspaceError('この run group の作業場ではない', 400);
-  const ws = await workspaces.get(item.workspaceId);
 
-  // 元ブランチはメイン作業場にチェックアウトされている必要がある
-  const head = (await git(workspaces.repo, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
-  if (head !== run.baseBranch) throw new WorkspaceError(`メイン作業場が元ブランチ ${run.baseBranch} ではない（現在 ${head}）`, 409);
+  // 1. 予約（二重採用は 409）。ロック待ちの前に取るので、負けた側はすぐ断られる
+  await runs.reserve(runId, item.workspaceId);
+  let mode: 'ff' | 'merge';
+  let committed: boolean;
+  try {
+    // 2. 確認・commit・merge はリポジトリのロック内で行う
+    ({ mode, committed } = await withRepo(workspaces.repo, async () => {
+      const ws = await workspaces.get(item.workspaceId);
+      // merge 先: 記録された元ブランチ → 承認済み設定 → main
+      const target = await resolveBaseBranch(workspaces.repo, item.branch, workspaces.isTrusted());
+      const head = (await git(workspaces.repo, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+      if (head !== target) {
+        throw new WorkspaceError(`メイン作業場が元ブランチ ${target} ではない（現在 ${head}）`, 409, `メイン作業場のブランチが ${target} ではない`);
+      }
+      // 未追跡を含めて汚れていれば拒否
+      if ((await git(workspaces.repo, ['status', '--porcelain', '--untracked-files=all'])).trim() !== '') {
+        throw new WorkspaceError('メイン作業場に未コミットの変更がある', 409, 'メイン作業場が汚れている（未追跡ファイルを含む）');
+      }
 
-  // 未コミット変更を commit する
-  const pending = await changes(ws.path);
-  if (pending.length > 0) {
-    await stage(ws.path, pending.map((c) => c.path));
-    await commit(ws.path, input.message?.trim() || `採用: ${run.shortName} (${item.kind})`);
+      const pending = await changes(ws.path);
+      if (pending.length > 0) {
+        await stageUnlocked(ws.path, pending.map((c) => c.path));
+        await commitUnlocked(ws.path, input.message?.trim() || `採用: ${run.shortName} (${item.kind})`);
+      }
+
+      // 既定: ff 可能なら ff、不可なら merge commit
+      const m = (await isAncestor(workspaces.repo, 'HEAD', item.branch)) ? 'ff' : 'merge';
+      const res = await mergeUnlocked(workspaces.repo, item.branch, m);
+      if (!res.ok) throw new WorkspaceError(res.reason, 409, res.reason); // merge 側で中止済み。片付けはしない
+      return { mode: m, committed: pending.length > 0 };
+    }));
+    // 3. 確定（失敗しても予約を残さない。merge 済みなら再採用は ff の空振りで通る）
+    await runs.markAdopted(runId, item.workspaceId);
+  } catch (e) {
+    await runs.release(runId).catch(() => undefined);
+    throw e;
   }
-
-  // 既定: ff 可能なら ff、不可なら merge commit
-  const mode = (await isAncestor(workspaces.repo, 'HEAD', item.branch)) ? 'ff' : 'merge';
-  const res = await merge(workspaces.repo, item.branch, mode);
-  if (!res.ok) throw new WorkspaceError(res.reason, 409); // merge 側で中止済み。片付けはしない
-
-  await runs.markAdopted(runId, item.workspaceId);
+  // 片付け対象は予約後の最新の run から取る
+  const latest = await runs.get(runId).catch(() => run);
 
   const removed: string[] = [];
   const kept: AdoptResult['kept'] = [];
   if (input.cleanup) {
-    for (const other of run.items) {
+    for (const other of latest.items) {
       if (other.workspaceId === item.workspaceId) continue;
       try {
         const sessions = agents.list(other.workspaceId);
@@ -66,5 +87,5 @@ export async function adopt(
       }
     }
   }
-  return { mode, committed: pending.length > 0, removed, kept };
+  return { mode, committed, removed, kept };
 }

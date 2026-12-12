@@ -55,6 +55,79 @@ async function start(agents: unknown[], idleSeconds = 60) {
 const wait = (app: Awaited<ReturnType<typeof start>>['app'], id: string, q: string) =>
   app.inject({ method: 'GET', url: `/api/agents/${id}/wait?${q}` });
 
+describe('FR-14 wait since / input position', () => {
+  const cat = () => start([sh('cat', 'exec cat')], 0.3);
+  const input = (app: Awaited<ReturnType<typeof start>>['app'], id: string, data: string) =>
+    app.inject({ method: 'POST', url: `/api/agents/${id}/input`, payload: { data } });
+
+  ptyTest('since なしは従来どおり、input 応答に位置が含まれる', async () => {
+    const { app, run } = await cat();
+    const id = await run('cat');
+    const r = await input(app, id, 'one\r');
+    expect(r.statusCode).toBe(200);
+    expect(r.json().ok).toBe(true);
+    expect(Number.isInteger(r.json().position)).toBe(true);
+    const w = (await wait(app, id, `until=pattern&re=one&timeout=10`)).json();
+    expect(w.timedOut).toBe(false);
+    expect(w.output).toBeUndefined();
+  });
+
+  ptyTest('since=now は呼出し前の出力を返さない', async () => {
+    const { app, run } = await cat();
+    const id = await run('cat');
+    await input(app, id, 'before\r');
+    await wait(app, id, 'until=pattern&re=before&timeout=10');
+    await new Promise((r) => setTimeout(r, 400)); // echo の後続出力が落ち着くのを待つ
+    const p = wait(app, id, 'until=pattern&re=after&since=now&timeout=10');
+    await new Promise((r) => setTimeout(r, 200));
+    await input(app, id, 'after\r');
+    const w = (await p).json();
+    expect(w.timedOut).toBe(false);
+    expect(w.output).toContain('after');
+    expect(w.output).not.toContain('before');
+    expect(w.truncated).toBe(false);
+  });
+
+  ptyTest('input 応答の位置を since に渡すと入力後の出力のみ得られる', async () => {
+    const { app, run } = await cat();
+    const id = await run('cat');
+    await input(app, id, 'first\r');
+    await wait(app, id, 'until=pattern&re=first&timeout=10');
+    await new Promise((r) => setTimeout(r, 800)); // first の echo と cat 出力が出切るのを待つ
+    const { position } = (await input(app, id, 'second\r')).json();
+    const w = (await wait(app, id, `until=pattern&re=second&since=${position}&timeout=10`)).json();
+    expect(w.output).toContain('second');
+    expect(w.output).not.toContain('first');
+    expect(w.position).toBeGreaterThan(position);
+  });
+
+  ptyTest('since=<位置> はその位置以降のみ返し、不正値は 400', async () => {
+    const { app, run } = await cat();
+    const id = await run('cat');
+    const { position: p0 } = (await input(app, id, 'aaa\r')).json();
+    await wait(app, id, 'until=pattern&re=aaa&timeout=10');
+    await new Promise((r) => setTimeout(r, 400));
+    const { position } = (await input(app, id, 'bbb\r')).json();
+    await wait(app, id, 'until=pattern&re=bbb&timeout=10');
+    const w = (await wait(app, id, `until=idle&since=${position}&timeout=10`)).json();
+    expect(w.output).not.toContain('aaa');
+    expect(p0).toBeLessThanOrEqual(position);
+    expect((await wait(app, id, 'until=idle&since=abc')).statusCode).toBe(400);
+  });
+
+  test('位置が古すぎる場合は最古から返し truncated になる', async () => {
+    const { Agents } = await import('../src/server/agents');
+    const a = new Agents(60_000) as any;
+    const s = { buffer: 'x'.repeat(10), total: 300_000 + 10, listeners: new Set(), info: { id: 'i', status: 'running', exitCode: null } };
+    a.sessions.set('i', s);
+    const r = a.outputSince('i', 0);
+    expect(r.truncated).toBe(true);
+    expect(r.output).toBe('x'.repeat(10));
+    expect(r.position).toBe(300_010);
+    expect(a.outputSince('i', 300_005)).toMatchObject({ output: 'xxxxx', truncated: false });
+  });
+});
+
 describe('idlePattern / wait / plain / logs', () => {
   ptyTest('idlePattern に一致する出力で idle になる', async () => {
     const { app, run } = await start([sh('fake', 'echo busy; sleep 0.3; printf "READY> "; sleep 30', 'READY> $')]);

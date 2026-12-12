@@ -89,6 +89,41 @@ test('/workspaces の HTML に作業場へのリンクが埋め込まれる', as
   expect(html).toContain('__WORKSPACES__');
 });
 
+describe('エディタ領域の整理（T7）', () => {
+  const noop = () => {};
+  const view = async () => {
+    const { WorkspaceView } = await import('../src/web/components/WorkspaceView');
+    const api = createApi((async () => json([])) as unknown as typeof fetch);
+    return renderToStaticMarkup(createElement(WorkspaceView, { api, workspace: { id: 'w1', branch: 'b', path: '/p', isMain: false } as never, onDeleted: noop }));
+  };
+  test('差分が閉じているとき何も描画しない（高さ0）', () => {
+    const Stub = () => null;
+    expect(renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }))).toBe('');
+  });
+  test('検索が閉じているとき何も描画しない（高さ0）', async () => {
+    const { SearchPanel } = await import('../src/web/components/SearchPanel');
+    const html = renderToStaticMarkup(createElement(SearchPanel, { open: false, query: '', caseSensitive: false, result: null, onQuery: noop, onCase: noop, onSearch: noop, onOpen: noop }));
+    expect(html).toBe('');
+  });
+  test('変更一覧は1か所だけ（ChangesList を別に出さない）', async () => {
+    const html = await view();
+    expect(html.match(/class="git-panel"/g)).toHaveLength(1);
+    expect(html).not.toContain('class="changes"');
+    expect(html).not.toContain('class="changes-head"');
+  });
+  test('トークン設定は作業場画面に直置きせず設定ダイアログから操作する', async () => {
+    const html = await view();
+    expect(html).not.toContain('トークンを保存する');
+    expect(html).toContain('aria-label="設定"');
+    const { SettingsDialog } = await import('../src/web/components/SettingsDialog');
+    const api = createApi((async () => json({ persistToken: true })) as unknown as typeof fetch);
+    expect(renderToStaticMarkup(createElement(SettingsDialog, { api, open: false, onClose: noop }))).toBe('');
+    const open = renderToStaticMarkup(createElement(SettingsDialog, { api, open: true, onClose: noop }));
+    expect(open).toContain('トークンを保存する');
+    expect(open).toContain('role="dialog"');
+  });
+});
+
 test('/workspaces は作業場一覧ページ（各作業場へのリンク元）', () => {
   expect(parseRoute('/workspaces', '')).toEqual({ page: 'workspaces' });
 });

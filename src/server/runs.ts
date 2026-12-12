@@ -25,6 +25,8 @@ export interface RunGroup {
   items: RunItem[];
   /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
   adopted?: { workspaceId: string; at: number };
+  /** 採用の予約中（merge の前後）。成功で adopted に確定し、失敗で取り消す。永続化する */
+  adopting?: { workspaceId: string; at: number };
   /** 検証コマンドと作業場ごとの結果（無ければ未実行） */
   verify?: { command: string; results: Record<string, VerifyResult> };
 }
@@ -125,12 +127,35 @@ export class Runs {
     return r;
   }
 
-  /** 採用済みを記録する。既に採用済みなら 409 */
+  /** 採用を予約する。既に予約中・採用済みなら 409（理由つき） */
+  async reserve(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409, `採用済み: ${r.adopted.workspaceId}`);
+      if (r.adopting) throw new WorkspaceError('別の採用が進行中', 409, `採用の予約中: ${r.adopting.workspaceId}`);
+      if (!r.items.some((i) => i.workspaceId === workspaceId)) throw new WorkspaceError('この run group の作業場ではない', 400);
+      r.adopting = { workspaceId, at: Date.now() };
+      return all;
+    });
+  }
+
+  /** 予約を取り消す（失敗時の原状回復） */
+  async release(id: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (r) delete r.adopting;
+      return all;
+    });
+  }
+
+  /** 採用済みを記録する（予約を確定）。既に採用済みなら 409 */
   async markAdopted(id: string, workspaceId: string): Promise<void> {
     await this.update((all) => {
       const r = all.find((x) => x.id === id);
       if (!r) throw new WorkspaceError('run group が見つからない', 404);
       if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409);
+      delete r.adopting;
       r.adopted = { workspaceId, at: Date.now() };
       return all;
     });
@@ -220,8 +245,9 @@ export class Runs {
         if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
-        const changedFiles = await changes(ws.path).then((c) => c.length, () => 0);
-        const text = await diff(ws.path, { base: run.baseBranch }).then((d) => d.text, () => '');
+        // 元ブランチ（記録 → 承認済み設定 → main の解決済み）との差分。未コミットを含む
+        const text = await diff(ws.path, { base: ws.baseBranch || run.baseBranch, maxLines: Number.MAX_SAFE_INTEGER, maxBytes: Number.MAX_SAFE_INTEGER }).then((d) => d.text, () => '');
+        const changedFiles = (text.match(/^diff --git /gm) ?? []).length;
         const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
         const additions = lines.filter((l) => l[0] === '+').length;
         return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };

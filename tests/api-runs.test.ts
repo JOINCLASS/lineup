@@ -99,6 +99,19 @@ describe('runs API', () => {
     expect((await call('POST', `/api/runs/${run.id}/adopt`, { workspaceId: id })).statusCode).toBe(409);
   });
 
+  ptyTest('採用の 409 は {error, reason}、汚れたメインでは予約が残らない', async () => {
+    const { call, repo } = await start();
+    const { run } = (await call('POST', '/api/runs', { instruction: 'x', baseBranch: 'main', shortName: 't9', kindIds: ['fake1'] })).json();
+    const id = run.items[0].workspaceId;
+    writeFileSync(join(repo, 'dirty.txt'), 'd\n');
+    const r = await call('POST', `/api/runs/${run.id}/adopt`, { workspaceId: id });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ error: expect.any(String), reason: expect.any(String) });
+    const st = (await call('GET', `/api/runs/${run.id}`)).json();
+    expect(st.adopting).toBeUndefined();
+    expect(st.adopted).toBeUndefined();
+  });
+
   test('push と pr は confirm: true が無いと拒否される', async () => {
     const { call } = await start();
     const id = (await call('GET', '/api/workspaces')).json()[0].id;
@@ -256,6 +269,18 @@ describe('compare / diff / verify API', () => {
     expect(c[0]).toMatchObject({ id: ids[0], changedFiles: 1, additions: 2, deletions: 0, verify: { state: 'not-run' } });
     expect(c[1]).toMatchObject({ changedFiles: 0, additions: 0, deletions: 0, verify: { state: 'not-run' } });
     expect((await h.call('GET', '/api/runs/nope/compare')).statusCode).toBe(404);
+  });
+
+  ptyTest('compare の統計は元ブランチとの差分（コミット済み＋未コミット）と一致する', async () => {
+    const h = await start();
+    const { runId, ids, ws } = await three(h);
+    const p = await ws(ids[0]);
+    writeFileSync(join(p, 'c.txt'), 'a\nb\nc\n');
+    execFileSync('git', ['add', 'c.txt'], { cwd: p });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'c'], { cwd: p });
+    writeFileSync(join(p, 'u.txt'), '1\n');
+    const c = (await h.call('GET', `/api/runs/${runId}/compare`)).json().candidates;
+    expect(c[0]).toMatchObject({ changedFiles: 2, additions: 4, deletions: 0 });
   });
 
   ptyTest('diff が2候補の同一ファイルを返し、片側のみのファイルも扱う', async () => {
