@@ -15,7 +15,7 @@ import { GitPanel } from './GitPanel';
 import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { DiffPanel } from './DiffPanel';
 import { HunkPanel } from './HunkPanel';
-import { loadHunks, runHunk } from '../hunkState';
+import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
 import { SplitEditor, type Side } from './SplitEditor';
 import { FileTree } from './FileTree';
@@ -105,13 +105,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     };
   }, [api, id, changes]);
   const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage') =>
-    runHunk(api, id, file, hunk, op).then(
-      () => {
-        setHunkError('');
-        return loadChanges();
-      },
-      (e: unknown) => setHunkError((e as Error).message),
-    );
+    applyHunkAndReload(api, id, file, hunk, op).then((r) => {
+      setHunkError(r.error);
+      if (r.hunks) setHunks(r.hunks);
+      return loadChanges();
+    });
 
   useEffect(() => {
     setEntries({});
