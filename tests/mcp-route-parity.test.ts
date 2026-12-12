@@ -1,0 +1,76 @@
+// T8: HTTP ルート一覧と MCP ツール一覧の対応表。未対応は理由つき除外リストにあるものだけ許す
+import { describe, expect, test } from 'vitest';
+import { mcpToolRequests } from '../src/mcp/server';
+import { defineRoutes } from '../src/server/routes';
+
+/** 'GET /api/workspaces/:id/file' 形式。:param は ':' に正規化する */
+const norm = (method: string, path: string) => `${method} ${path.replace(/:[A-Za-z]+|~/g, ':')}`;
+
+/** MCP ツールに対応しない HTTP ルートと、その理由（理由は必須） */
+const EXCLUDED: Record<string, string> = {
+  'GET /api': 'ルート一覧の自己記述。MCP は tools/list が同じ役割を持つ',
+  'GET /api/events': 'SSE の常時接続。JSON-RPC の 1 往復に載らない（変化の監視は wait ツールで行う）',
+  'GET /ws/terminal/:': 'WebSocket の人間向け端末。MCP は send_input / get_agent_output で代替する',
+  'GET /ws/agent/:': 'WebSocket のストリーム。MCP は get_agent_output / wait_agent で代替する',
+  'GET /api/repo': 'リポジトリ情報は list_workspaces の結果で足りる。画面の初期表示用（今回の MCP 範囲外）',
+  'GET /api/repo/branches': 'ブランチ一覧は画面の作成ダイアログ用。create_run の baseBranch で指定できる（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/setup': '準備コマンドは人間が内容を確認して承認する操作（今回の MCP 範囲外）',
+  'POST /api/workspaces/:/setup/approve': '準備コマンドの承認は人間の画面でのみ行う（安全の決まり）',
+  'DELETE /api/workspaces/:': '作業場の削除は破壊的操作のため人間の画面に限る（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/terminals': '人間向け端末（WebSocket）の管理。エージェント操作は send_input で代替する',
+  'POST /api/workspaces/:/terminals': '人間向け端末の追加。MCP には不要（今回の MCP 範囲外）',
+  'DELETE /api/workspaces/:/terminals/:': '人間向け端末を閉じる操作。MCP には不要（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/tree': 'ファイルツリー表示用。MCP は read_file / search で足りる（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/files': 'ファイル一覧は画面の検索・補完用。search で代替できる（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/changes': '変更一覧は画面の表示用。get_diff / get_run で代替できる（今回の MCP 範囲外）',
+  'POST /api/workspaces/:/unstage': 'stage の取り消しは画面の操作。stage_commit が stage と commit をまとめて行う（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/capabilities': 'push・PR の可否表示用。push・PR 自体を MCP に出さないため不要',
+  'POST /api/workspaces/:/push': '外部への送信は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
+  'POST /api/workspaces/:/pr': '外部への PR 作成は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
+  'GET /api/runs': 'run 一覧は画面の履歴表示用。MCP は create_run が返す ID で get_run を呼ぶ（今回の MCP 範囲外）',
+  'GET /api/agent-kinds': 'エージェント種別の一覧。画面の選択肢用で、create_run / start_agent は kindId を直接受ける（今回の MCP 範囲外）',
+  'POST /api/config-trust': '設定の承認は人間の画面でのみ行う（安全の決まり）。状態の取得は get_config_trust',
+  'GET /api/settings': '画面の設定値の取得。MCP から扱う必要が無い（今回の MCP 範囲外）',
+  'PUT /api/settings': '画面の設定値の更新。MCP から変更させない（今回の MCP 範囲外）',
+  'GET /api/workspaces/:/agents': '作業場ごとのエージェント一覧。画面の表示用（今回の MCP 範囲外）',
+  'GET /api/agents': 'エージェント全体の一覧。画面の表示用で、MCP は start_agent が返す ID を使う（今回の MCP 範囲外）',
+  'GET /api/compare': '作業場間の比較は画面用。MCP は compare_run / diff_candidates で代替する',
+  'GET /api/compare/file': '作業場間のファイル比較は画面用。MCP は diff_candidates で代替する',
+};
+
+/** HTTP 側の全ルート（app.ts が個別に足す SSE の /api/events を含む） */
+const httpKeys = () => defineRoutes().map((r) => norm(r.method === 'WS' ? 'GET' : r.method, r.path)).concat('GET /api/events');
+const mcpKeys = () => mcpToolRequests().map((r) => norm(r.method, r.path));
+
+describe('HTTP ルートと MCP ツールの対応表', () => {
+  test('全 HTTP ルートが MCP ツールに対応するか除外リストに載っている', () => {
+    const covered = new Set(mcpKeys());
+    const missing = [...new Set(httpKeys())].filter((k) => !covered.has(k) && !(k in EXCLUDED));
+    expect(missing, `MCP 未対応で除外リストにも無いルート: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  test('除外リストの各項目に理由がある', () => {
+    for (const [k, why] of Object.entries(EXCLUDED)) expect(why.trim().length, k).toBeGreaterThan(5);
+  });
+
+  test('除外リストに無い未対応ルートがあると検出される', () => {
+    const covered = new Set(mcpKeys());
+    const fake = [...httpKeys(), 'POST /api/new-route'];
+    expect(fake.filter((k) => !covered.has(k) && !(k in EXCLUDED))).toEqual(['POST /api/new-route']);
+  });
+
+  test('除外リストに実在しないルートが残っていない', () => {
+    const real = new Set(httpKeys());
+    expect(Object.keys(EXCLUDED).filter((k) => !real.has(k))).toEqual([]);
+  });
+
+  test('除外リストのルートが MCP に対応済みなら外す', () => {
+    const covered = new Set(mcpKeys());
+    expect(Object.keys(EXCLUDED).filter((k) => covered.has(k))).toEqual([]);
+  });
+
+  test('MCP ツールの呼び先が実在する HTTP ルートである', () => {
+    const real = new Set(httpKeys());
+    expect(mcpKeys().filter((k) => !real.has(k))).toEqual([]);
+  });
+});
