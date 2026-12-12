@@ -84,7 +84,19 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, trust.status().approved).kinds);
     },
   };
-  svc.agents.onState = (id, state) => events.emit({ type: 'agent-state', data: { id, state } });
+  svc.agents.onState = (id, state) => {
+    events.emit({ type: 'agent-state', data: { id, state } });
+    if (state !== 'exited') return;
+    const session = svc.agents.list().find((a) => a.id === id);
+    if (!session) return;
+    const output = svc.agents.output(id, 20000, true);
+    void svc.runs.handleExit(session, output).catch(() => undefined);
+  };
+  svc.runs.onCompleted = (done) => {
+    events.emit({ type: 'run-completed', data: done });
+    // 採点は完了通知の後に非同期で行う（通知を遅らせない）
+    setImmediate(() => void svc.runs.status(done.runId).catch(() => undefined));
+  };
   svc.agents.onWarning = (id, message) => events.emit({ type: 'agent-warning', data: { id, message } });
   const app = Fastify();
   app.decorate('events', events);

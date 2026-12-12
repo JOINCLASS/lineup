@@ -26,6 +26,8 @@ export interface AgentSession {
   status: 'running' | 'idle' | 'exited';
   exitCode: number | null;
   startedAt: number;
+  /** 終了時刻（exited のとき） */
+  endedAt?: number;
   lastOutput: string;
 }
 
@@ -180,6 +182,7 @@ export class Agents {
       clearTimeout(s.readyTimer);
       s.deliver = undefined;
       s.info.exitCode = exitCode;
+      s.info.endedAt = Date.now();
       this.setState(s, 'exited');
     });
     if (!s.idle) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
