@@ -1,5 +1,10 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { withRepoLock } from '../src/server/repoMutex';
+import { repoKey, withRepoLock } from '../src/server/repoMutex';
+import { Workspaces } from '../src/server/workspaces';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -81,5 +86,46 @@ describe('リポジトリ単位のミューテックス', () => {
     await expect(t3).rejects.toThrow(/タイムアウト/);
     await Promise.all([first, t4]);
     expect(log).toEqual(['end 1', 'run 4']);
+  });
+});
+
+describe('同名作業場の同時作成（採番）', () => {
+  function mkRepo() {
+    const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-mutex-')));
+    const repo = join(base, 'repo');
+    mkdirSync(repo);
+    const git = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' });
+    git('init', '-b', 'main');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 't');
+    writeFileSync(join(repo, 'a.txt'), 'x\n');
+    git('add', '.');
+    git('commit', '-m', 'init');
+    return new Workspaces(repo);
+  }
+
+  test('同じ短い名前で N 件を並行作成すると全件成功し、ブランチ名・パスがすべて異なる', async () => {
+    const wss = mkRepo();
+    const N = 6;
+    const results = await Promise.all(Array.from({ length: N }, () => wss.createNumbered('feat')));
+    expect(results).toHaveLength(N);
+    expect(new Set(results.map((w) => w.branch)).size).toBe(N);
+    expect(new Set(results.map((w) => w.path)).size).toBe(N);
+    expect(results.every((w) => w.branch === 'feat' || w.branch.startsWith('feat-'))).toBe(true);
+  });
+
+  test('異なるリポジトリの作成は互いに待たない', async () => {
+    const a = mkRepo();
+    const b = mkRepo();
+    const slow = withRepoLock(await repoKey(a.repo), () => sleep(500));
+    const t0 = Date.now();
+    await b.createNumbered('feat');
+    expect(Date.now() - t0).toBeLessThan(450);
+    await slow;
+  });
+
+  test('ロック内で clone やインストールなど長い処理をしない', () => {
+    const src = readFileSync(join(__dirname, '../src/server/workspaces.ts'), 'utf8');
+    expect(src).not.toMatch(/\b(clone|npm|install)\b/);
   });
 });
