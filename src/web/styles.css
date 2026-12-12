@@ -72,6 +72,12 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .editor-pane.focused > .editor-tabs { box-shadow: inset 0 -2px 0 #61afef; }
 .editor-area > .search-panel { grid-row: 4; max-height: 30vh; overflow: auto; }
 .editor-area > .diff-panel { grid-row: 5; height: 40vh; }
+.editor-area > .hunk-panel { grid-row: 6; max-height: 30vh; overflow: auto; border-top: 1px solid #393b40; padding: 4px 8px; }
+.hunk-section-title { font-weight: 600; margin: 4px 0; }
+.hunk-file-name { color: #9da5b4; }
+.hunk-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.hunk-note { color: #9da5b4; font-size: 12px; }
+.hunk-body { margin: 0 0 6px; font-size: 12px; overflow: auto; }
 .stack-form, .stack-form form { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
 .stack-form label, .stack-form form > label { display: flex; flex-direction: column; gap: 2px; }
 .stack-form fieldset label { flex-direction: row; align-items: center; }
