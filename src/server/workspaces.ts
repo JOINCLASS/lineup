@@ -161,6 +161,27 @@ export class Workspaces {
     return withRepoLock(await repoKey(this.repo), () => this.createUnlocked(branch, base));
   }
 
+  /**
+   * 短い名前から空いているブランチ名を採番して作成する。
+   * 採番（空き確認）と作成を同じリポジトリロック内で行い、同名の同時作成でも重複させない。
+   * ロック内は git の作成だけ。準備コマンドなど長い処理は呼び出し側がロックの外で行う。
+   */
+  async createNumbered(shortName: string, base?: string): Promise<Workspace> {
+    return withRepoLock(await repoKey(this.repo), async () => {
+      const taken = new Set((await this.list()).map((w) => w.branch));
+      for (let n = 1; ; n++) {
+        const candidate = n === 1 ? shortName : `${shortName}-${n}`;
+        if (taken.has(candidate)) continue;
+        const refExists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]).then(
+          () => true,
+          () => false,
+        );
+        if (refExists || existsSync(join(`${this.repo}.worktrees`, candidate))) continue;
+        return this.createUnlocked(candidate, base);
+      }
+    });
+  }
+
   private async createUnlocked(branch: string, base?: string): Promise<Workspace> {
     if (base !== undefined && (base === '' || base.startsWith('-'))) throw new WorkspaceError(`不正な元ブランチ: ${base}`);
     if (!branch || branch.startsWith('-')) throw new WorkspaceError(`不正なブランチ名: ${branch}`);
