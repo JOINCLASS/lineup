@@ -53,4 +53,33 @@ describe('リポジトリ単位のミューテックス', () => {
     expect(ran).toBe(false);
     await expect(withRepoLock('/repo/d', async () => 'next')).resolves.toBe('next');
   });
+
+  test('タイムアウトした操作の後ろの操作は、実行中の先行操作の完了を待つ', async () => {
+    const log: string[] = [];
+    const first = withRepoLock('/repo/e', async () => {
+      log.push('start 1');
+      await sleep(100);
+      log.push('end 1');
+    });
+    const second = withRepoLock('/repo/e', async () => void log.push('run 2'), { timeoutMs: 20 });
+    const third = withRepoLock('/repo/e', async () => void log.push('run 3'), { timeoutMs: 1000 });
+    await expect(second).rejects.toThrow(/タイムアウト/);
+    await Promise.all([first, third]);
+    expect(log).toEqual(['start 1', 'end 1', 'run 3']);
+  });
+
+  test('タイムアウトが連続しても、後続は先行操作の完了後にだけ走る', async () => {
+    const log: string[] = [];
+    const first = withRepoLock('/repo/f', async () => {
+      await sleep(120);
+      log.push('end 1');
+    });
+    const t2 = withRepoLock('/repo/f', async () => void log.push('run 2'), { timeoutMs: 20 });
+    const t3 = withRepoLock('/repo/f', async () => void log.push('run 3'), { timeoutMs: 40 });
+    const t4 = withRepoLock('/repo/f', async () => void log.push('run 4'), { timeoutMs: 1000 });
+    await expect(t2).rejects.toThrow(/タイムアウト/);
+    await expect(t3).rejects.toThrow(/タイムアウト/);
+    await Promise.all([first, t4]);
+    expect(log).toEqual(['end 1', 'run 4']);
+  });
 });

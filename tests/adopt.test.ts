@@ -192,4 +192,21 @@ describe('adopt', () => {
     const got = await new Runs(repo, wss, agents, kinds).get(run.id);
     expect(got.verify).toEqual({ command: 'npm test', results: { [a.id]: res } });
   });
+
+  ptyTest('merge 後に markAdopted が失敗しても予約は残り、別候補の2つ目の merge は起きない', async () => {
+    const { run, a, b } = await setup();
+    writeFileSync(join(a.path, 'a-new.txt'), 'a\n');
+    writeFileSync(join(b.path, 'b-new.txt'), 'b\n');
+    const orig = runs.markAdopted.bind(runs);
+    runs.markAdopted = async () => {
+      throw new Error('disk full');
+    };
+    await expect(adopt(deps(), run.id, { workspaceId: a.id })).rejects.toThrow(/disk full/);
+    runs.markAdopted = orig;
+    const head = g(repo, 'rev-parse', 'main').trim();
+    await expect(adopt(deps(), run.id, { workspaceId: b.id })).rejects.toMatchObject({ status: 409 });
+    expect(g(repo, 'rev-parse', 'main').trim()).toBe(head);
+    expect(readFileSync(join(repo, 'a-new.txt'), 'utf8')).toBe('a\n');
+    expect(() => readFileSync(join(repo, 'b-new.txt'))).toThrow();
+  });
 });

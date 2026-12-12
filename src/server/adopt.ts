@@ -32,7 +32,7 @@ export async function adopt(
   let mode: 'ff' | 'merge';
   let committed: boolean;
   try {
-    // 2. 確認・commit・merge はリポジトリのロック内で行う
+    // 2. 確認・commit・merge はリポジトリのロック内で行う（ここまでの失敗は merge 前なので予約を戻す）
     ({ mode, committed } = await withRepo(workspaces.repo, async () => {
       const ws = await workspaces.get(item.workspaceId);
       // merge 先: 記録された元ブランチ → 承認済み設定 → main
@@ -58,11 +58,26 @@ export async function adopt(
       if (!res.ok) throw new WorkspaceError(res.reason, 409, res.reason); // merge 側で中止済み。片付けはしない
       return { mode: m, committed: pending.length > 0 };
     }));
-    // 3. 確定（失敗しても予約を残さない。merge 済みなら再採用は ff の空振りで通る）
-    await runs.markAdopted(runId, item.workspaceId);
   } catch (e) {
     await runs.release(runId).catch(() => undefined);
     throw e;
+  }
+  // 3. 確定。merge は済んでいるので予約は解除しない（解除すると別候補が同じ元ブランチへ2つ目を merge できてしまう）。
+  //    記録に失敗したら数回再試行し、それでも駄目なら予約を残したままエラーで知らせる。
+  let recordError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await runs.markAdopted(runId, item.workspaceId);
+      recordError = undefined;
+      break;
+    } catch (e) {
+      recordError = e;
+      await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+    }
+  }
+  if (recordError) {
+    const msg = recordError instanceof Error ? recordError.message : String(recordError);
+    throw new WorkspaceError(`merge は完了したが採用の記録に失敗した（予約は残してある）: ${msg}`, 500, msg);
   }
   // 片付け対象は予約後の最新の run から取る
   const latest = await runs.get(runId).catch(() => run);
