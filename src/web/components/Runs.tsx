@@ -20,7 +20,7 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
 }) {
   const countError = validateCounts(counts);
   return (
-    <div className="run-new">
+    <div className="run-new stack-form">
       <h2>並列で試す</h2>
       <label>
         指示文

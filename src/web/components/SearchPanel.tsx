@@ -1,6 +1,7 @@
 import { openHit, type SearchResponse } from '../searchState';
 
-export function SearchPanel({ query, caseSensitive, result, error, onQuery, onCase, onSearch, onOpen }: {
+export function SearchPanel({ open = true, query, caseSensitive, result, error, onQuery, onCase, onSearch, onOpen }: {
+  open?: boolean;
   query: string;
   caseSensitive: boolean;
   result: SearchResponse | null;
@@ -10,6 +11,7 @@ export function SearchPanel({ query, caseSensitive, result, error, onQuery, onCa
   onSearch: () => void;
   onOpen: (path: string, line: number) => void;
 }) {
+  if (!open) return null;
   return (
     <section className="search-panel" aria-label="全体検索">
       <form
