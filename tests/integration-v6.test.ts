@@ -72,66 +72,8 @@ async function boot(extraConfig: Record<string, unknown> = {}) {
     expect((await call('POST', '/api/config-trust', { hash: t.json.hash })).status).toBe(200);
   };
   await approve();
-  const startRun = async (baseBranch: string, agents: Array<{ kind: string; count: number }>) => {
-    const r = await call('POST', '/api/runs', { instruction: 'do it', baseBranch, shortName: 'it', agents });
-    expect(r.status).toBe(200);
-    const cands = r.json.candidates as Array<{ id: string; kind: string; branch: string }>;
-    const all = (await call('GET', '/api/workspaces')).json as Array<{ id: string; path: string }>;
-    const paths = cands.map((c) => all.find((w) => w.id === c.id)!.path);
-    for (let i = 0; i < 100 && !paths.every((p, k) => existsSync(join(p, `${cands[k].kind}.txt`))); i++) await sleep(100);
-    return { runId: r.json.runId as string, cands, paths };
-  };
-  return { repo, g, s, call, raw, approve, startRun };
+  return { repo, g, s, call, raw, approve };
 }
-
-describe('統合 v6: 採用', () => {
-  ptyTest('3候補の同時採用は1件成功・2件409で、メイン作業場がきれい', async () => {
-    const { g, call, startRun } = await boot();
-    const { runId, cands } = await startRun('main', [
-      { kind: 'claude', count: 2 },
-      { kind: 'gemini', count: 1 },
-    ]);
-    const results = await Promise.all(cands.map((c) => call('POST', `/api/runs/${runId}/adopt`, { workspaceId: c.id })));
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409, 409]);
-    for (const r of results.filter((r) => r.status === 409)) expect(String(r.json.reason ?? '')).not.toBe('');
-    expect(g('status', '--porcelain').trim()).toBe('');
-  }, 60_000);
-
-  ptyTest('dev から作った作業場は dev に採用され、main には入らない', async () => {
-    const { g, call, startRun } = await boot();
-    g('checkout', '-q', 'dev'); // 採用はメイン作業場で行うので、元ブランチを開いておく
-    const { runId, cands } = await startRun('dev', [{ kind: 'claude', count: 1 }]);
-    expect((await call('POST', `/api/runs/${runId}/adopt`, { workspaceId: cands[0].id })).status).toBe(200);
-    expect(g('show', 'dev:claude.txt')).toContain('made-by-claude');
-    expect(() => g('show', 'main:claude.txt')).toThrow();
-    expect(g('status', '--porcelain').trim()).toBe('');
-  }, 60_000);
-
-  ptyTest('採用後の比較の数字が元ブランチとの差分と一致する', async () => {
-    const { call, startRun } = await boot();
-    const { runId, cands, paths } = await startRun('main', [
-      { kind: 'claude', count: 1 },
-      { kind: 'gemini', count: 1 },
-    ]);
-    // 未コミットの変更を足す（比較は未コミットを含む）
-    writeFileSync(join(paths[1], 'a.txt'), 'base\nextra1\nextra2\n');
-    expect((await call('POST', `/api/runs/${runId}/adopt`, { workspaceId: cands[0].id })).status).toBe(200);
-    const cmp = (await call('GET', `/api/runs/${runId}/compare`)).json;
-    const other = cmp.candidates.find((c: { id: string }) => c.id === cands[1].id);
-    // 元ブランチ（採用後の main）との差分を git で直接数える（untracked は intent-to-add で含める）
-    execFileSync('git', ['add', '-N', '.'], { cwd: paths[1] });
-    const mb = execFileSync('git', ['merge-base', 'main', 'HEAD'], { cwd: paths[1], encoding: 'utf8' }).trim();
-    const num = execFileSync('git', ['diff', '--numstat', mb], { cwd: paths[1], encoding: 'utf8' })
-      .trim()
-      .split('\n')
-      .filter(Boolean)
-      .map((l) => l.split('\t'));
-    expect(other.changedFiles).toBe(num.length);
-    expect(other.additions).toBe(num.reduce((n, r) => n + Number(r[0]), 0));
-    expect(other.deletions).toBe(num.reduce((n, r) => n + Number(r[1]), 0));
-    expect(cmp.adopted?.workspaceId).toBe(cands[0].id);
-  }, 60_000);
-});
 
 describe('統合 v6: rename・フォルダ', () => {
   test('setup.txt を Setup.txt に変更でき、フォルダを確認つきで削除できる', async () => {
@@ -209,16 +151,12 @@ describe('統合 v6: 安全', () => {
     }
   });
 
-  ptyTest('未承認の設定では verify が使われず、承認後に使われる', async () => {
-    const { repo, call, approve, startRun } = await boot({ verify: 'test -f a.txt' });
-    const { runId } = await startRun('main', [{ kind: 'claude', count: 1 }]);
-    // 承認後に内容を変える → 未承認に戻る
-    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ verify: 'test -f a.txt', agents: [], note: 'changed' }));
+  test('承認後に設定の内容を変えると未承認に戻り、承認し直すと戻る', async () => {
+    const { repo, call, approve } = await boot({ baseBranch: 'main' });
+    expect((await call('GET', '/api/config-trust')).json.approved).toBe(true);
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ baseBranch: 'dev', agents: [] }));
     expect((await call('GET', '/api/config-trust')).json.approved).toBe(false);
-    expect((await call('POST', `/api/runs/${runId}/verify`, {})).json.state).toBe('not-run');
     await approve();
-    const after = (await call('POST', `/api/runs/${runId}/verify`, {})).json;
-    expect(after.state).toBe('done');
-    expect(after.command).toBe('test -f a.txt');
-  }, 60_000);
+    expect((await call('GET', '/api/config-trust')).json.approved).toBe(true);
+  });
 });

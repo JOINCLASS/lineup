@@ -212,85 +212,10 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     expectNoErrors('エージェント・入力待ち');
   }, STEP);
 
-  it('並列で試す→比較→採用が通る', async () => {
-    await ensureTrusted();
-    await ensureApp();
-    await page.getByRole('link', { name: '＋ 並列で試す' }).click();
-    await page.getByRole('heading', { name: '並列で試す' }).waitFor();
-    await page.locator('textarea').fill('make a file');
-    await seesText(page.locator('.run-new'), '本数');
-    await page.getByLabel('Fake A を増やす').click();
-    await page.getByLabel('Fake A を増やす').click();
-    await page.getByLabel('Fake B を増やす').click();
-    await page.getByRole('button', { name: '3本で開始' }).click();
-    // 成功すると 3 候補の比較画面へ遷移する
-    const board = page.locator('.compare-page');
-    await board.waitFor();
-    expect(page.url()).toContain('/compare');
-    await hasCount(board.locator('.cand-col'), 3, 40_000);
-    await seesText(board, '未実行');
-    expectNoErrors('並列で試す');
-
-    // 各エージェントがファイルを書くまで待ってから検証する（片側にしか無いファイルも左右に出る）
-    await board.getByPlaceholder('検証コマンド（例: npm test）').fill('test -f README.md');
-    await board.getByRole('button', { name: '検証を実行' }).click();
-    await hasCount(board.locator('.verify-passed'), 3, 60_000);
-    await seesText(board, '成功');
-    expectNoErrors('検証');
-
-    // 比較画面の左右差分
-    // 左を Fake A、右を Fake B の候補にする（agent-a.txt は左にだけある）
-    await board.locator('.cand-col').first().getByRole('button', { name: '左に表示' }).click();
-    await board.locator('.cand-col').nth(2).getByRole('button', { name: '右に表示' }).click();
-    await expect.poll(() => page.url(), { timeout: 20_000 }).toContain('left=');
-    await expect.poll(() => board.locator('.compare-files li', { hasText: 'agent-a.txt' }).count(), { timeout: 40_000 }).toBeGreaterThan(0);
-    await board.locator('.compare-files li', { hasText: 'agent-a.txt' }).first().click();
-    await hasCount(board.locator('.compare-diff .diff-body'), 1, 20_000);
-    expectNoErrors('比較');
-
-    // 採用 → 印が付き、再読み込み後も残る
-    page.once('dialog', (d) => void d.accept()); // 採用の確認
-    await board.locator('.cand-col').first().getByRole('button', { name: '採用' }).click();
-    await hasCount(board.locator('.adopted-badge'), 1, 30_000);
-    await page.reload();
-    await hasCount(page.locator('.compare-page .adopted-badge'), 1, 30_000);
-    expect(await git(repo, 'log', '--format=%s', '-1')).toContain('採用');
-    expectNoErrors('採用');
-  }, 180_000);
-
-  it('画面確認: ダッシュボード・並列で試す・比較に戻れる', async () => {
+  it('画面確認: ダッシュボードが開ける', async () => {
     await page.goto(server.url);
     await seesText(page.locator('.tabs, nav, body'), 'ダッシュボード');
-    await page.goto(`${server.url}runs/new`);
-    await seesText(page.locator('.run-new'), '本数');
     expectNoErrors('画面確認');
-  }, STEP);
-
-  it('画面確認: 比較画面（採用後の再訪で 3 候補・採用の印・検証結果が出る）', async () => {
-    await ensureTrusted();
-    await ensureApp();
-    // 採用済みの run が無ければ（単体実行）API で 3 候補の run を作り、検証して採用しておく
-    let runs = await apiJson<Array<{ id: string; adopted?: unknown }>>('GET', '/api/runs');
-    let target = runs.find((r) => r.adopted);
-    if (!target) {
-      const { run } = await apiJson<{ run: { id: string; items: Array<{ workspaceId: string }> } }>('POST', '/api/runs', {
-        instruction: 'make a file', baseBranch: 'main', shortName: 'rev',
-        agents: [{ kind: 'fake-a', count: 2 }, { kind: 'fake-b', count: 1 }],
-      });
-      expect(run.items.length).toBe(3);
-      await apiJson('POST', `/api/runs/${run.id}/verify`, { command: 'test -f README.md' });
-      await apiJson('POST', `/api/runs/${run.id}/adopt`, { workspaceId: run.items[0].workspaceId });
-      runs = await apiJson('GET', '/api/runs');
-      target = runs.find((r) => r.id === run.id);
-    }
-    expect(target, '採用済みの run').toBeTruthy();
-    await page.goto(`${server.url}runs/${target!.id}/compare`);
-    const board = page.locator('.compare-page');
-    await board.waitFor();
-    await hasCount(board.locator('.cand-col'), 3);
-    await hasCount(board.locator('.adopted-badge'), 1);
-    await seesText(board, '成功');
-    expectNoErrors('比較画面');
   }, STEP);
 
   it('画面確認: 作業場と、設定の承認ダイアログ・トークン保存の切り替え', async () => {

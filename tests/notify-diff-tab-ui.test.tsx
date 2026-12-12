@@ -74,7 +74,7 @@ describe('項番 5: 通知部品', () => {
 
   test('失敗の詳細は <details> の中だけに入り、閉じた状態で出る', () => {
     const html = renderToStaticMarkup(
-      createElement(ToastStack, { toasts: [], notices: [{ id: 1, kind: 'error', message: '取り込みで衝突しました', detail: 'hint: Resolve all conflicts manually' }], onDismiss() {} }),
+      createElement(ToastStack, { notices: [{ id: 1, kind: 'error', message: '取り込みで衝突しました', detail: 'hint: Resolve all conflicts manually' }], onDismiss() {} }),
     );
     expect(html).toContain('取り込みで衝突しました');
     expect(html).toMatch(/<details>\s*<summary>詳細を表示<\/summary>[^]*hint: Resolve[^]*<\/details>/);
@@ -83,7 +83,7 @@ describe('項番 5: 通知部品', () => {
   });
 
   test('成功は status、閉じるボタンは失敗だけに付く', () => {
-    const html = renderToStaticMarkup(createElement(ToastStack, { toasts: [], notices: [{ id: 1, kind: 'success', message: '保存しました' }], onDismiss() {} }));
+    const html = renderToStaticMarkup(createElement(ToastStack, { notices: [{ id: 1, kind: 'success', message: '保存しました' }], onDismiss() {} }));
     expect(html).toContain('保存しました');
     expect(html).toContain('role="status"');
     expect(html).not.toContain('閉じる');

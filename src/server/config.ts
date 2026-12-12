@@ -68,21 +68,6 @@ export function readSetupCommands(repo: string, trusted = true): string {
   }
 }
 
-/** 検証コマンドの既定値（未設定・未承認のときは空＝未実行） */
-export const DEFAULT_VERIFY = '';
-
-/** リポジトリ設定の検証コマンド（verify）。未承認なら既定値 */
-export function readVerifyCommand(repo: string, trusted = true): string {
-  if (!trusted) return DEFAULT_VERIFY;
-  try {
-    const v = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).verify;
-    if (typeof v === 'string' && v.trim()) return v.trim();
-  } catch {
-    /* 無い・不正なら既定値 */
-  }
-  return DEFAULT_VERIFY;
-}
-
 /** trusted=false のときはリポジトリ設定のエージェント定義を無視し、組み込み種別だけにする */
 export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
   const warnings: string[] = [];

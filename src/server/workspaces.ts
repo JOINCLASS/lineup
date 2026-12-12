@@ -219,31 +219,4 @@ export class Workspaces {
     const working = await readFile(ws.path, path).catch(() => '');
     return { path, head, working };
   }
-
-  private async base(left: string, right: string) {
-    const l = await this.get(left);
-    const r = await this.get(right);
-    const base = (await git(this.repo, ['merge-base', '--end-of-options', l.branch, r.branch])).trim();
-    return { l, r, base };
-  }
-
-  /** merge-base 基準の比較（各ブランチで何が変わったか）。 */
-  async compare(left: string, right: string) {
-    const { l, r, base } = await this.base(left, right);
-    const names = async (b: string) =>
-      (await git(this.repo, ['diff', '--name-status', '--end-of-options', base, b, '--']))
-        .split('\n')
-        .filter(Boolean)
-        .map((x) => {
-          const [status, ...p] = x.split('\t');
-          return { status, path: p[p.length - 1] };
-        });
-    return { base, left: await names(l.branch), right: await names(r.branch) };
-  }
-
-  async compareFile(left: string, right: string, path: string) {
-    const { l, r, base } = await this.base(left, right);
-    const show = (ref: string) => git(this.repo, ['show', '--end-of-options', `${ref}:${path}`, '--']).catch(() => '');
-    return { path, base: await show(base), left: await show(l.branch), right: await show(r.branch) };
-  }
 }

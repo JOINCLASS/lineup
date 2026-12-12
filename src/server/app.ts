@@ -28,7 +28,6 @@ export const CSP = [
 ].join('; ');
 import { ripgrepAvailable } from './search';
 import { defineRoutes, type Ctx, type Services } from './routes';
-import { Runs } from './runs';
 import { Workspaces } from './workspaces';
 
 export interface AppOptions {
@@ -69,7 +68,6 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     workspaces,
     events,
     agents,
-    runs: new Runs(opts.repo, workspaces, agents, config.kinds),
     ptys,
     terminals: new Terminals(ptys),
     kinds: config.kinds,
@@ -79,23 +77,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     settingsDir: opts.userConfigDir,
     trusted,
     refreshKinds: () => {
-      // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える
+      // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は共有しているので中身を入れ替える
       if (!trust) return;
       svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, trust.status().approved).kinds);
     },
   };
   svc.agents.onState = (id, state) => {
     events.emit({ type: 'agent-state', data: { id, state } });
-    if (state !== 'exited') return;
-    const session = svc.agents.list().find((a) => a.id === id);
-    if (!session) return;
-    const output = svc.agents.output(id, 20000, true);
-    void svc.runs.handleExit(session, output).catch(() => undefined);
-  };
-  svc.runs.onCompleted = (done) => {
-    events.emit({ type: 'run-completed', data: done });
-    // 採点は完了通知の後に非同期で行う（通知を遅らせない）
-    setImmediate(() => void svc.runs.status(done.runId).catch(() => undefined));
   };
   svc.agents.onWarning = (id, message) => events.emit({ type: 'agent-warning', data: { id, message } });
   const app = Fastify();

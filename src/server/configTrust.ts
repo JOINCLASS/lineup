@@ -76,7 +76,7 @@ export class ConfigTrust {
     let otherSettings = false;
     try {
       const parsed = JSON.parse(content);
-      otherSettings = typeof parsed.verify === 'string' || typeof parsed.baseBranch === 'string';
+      otherSettings = typeof parsed.baseBranch === 'string';
       setupCommands = normalizeSetupCommands(parsed.setupCommands) || null;
       const a = parsed.agents;
       if (Array.isArray(a)) {

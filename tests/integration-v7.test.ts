@@ -120,20 +120,6 @@ describe('MCP 経由の操作（実配線）', () => {
     expect(await search()).not.toContain('n.txt');
   });
 
-  ptyTest('verify・compare が HTTP と同じ結果になる', async () => {
-    const h = await boot([{ id: 'fake1', label: 'f1', command: 'sh', args: ['-c', 'exec cat'], promptMode: 'immediate' }]);
-    const created = (await h.call('POST', '/api/runs', { instruction: 'x', baseBranch: 'main', shortName: 'm1', kindIds: ['fake1'] })).json;
-    const runId = created.run.id as string;
-    const strip = (t: string) => JSON.parse(t, (k, v) => (k === 'durationMs' || k === 'elapsedMs' ? 0 : v));
-    const mv = await h.tool('verify_run', { runId, command: 'echo hi' });
-    const hv = await h.call('POST', `/api/runs/${runId}/verify`, { command: 'echo hi' });
-    expect(mv.isError).toBe(false);
-    expect(strip(mv.text)).toEqual(strip(hv.text));
-    const mc = await h.tool('compare_run', { runId });
-    const hc = await h.call('GET', `/api/runs/${runId}/compare`);
-    expect(strip(mc.text)).toEqual(strip(hc.text));
-  });
-
   test('リポジトリ外・.git を指す MCP 呼び出しが拒否される', async () => {
     const h = await boot([]);
     for (const p of ['../x.txt', '.git/config']) {

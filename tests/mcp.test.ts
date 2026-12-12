@@ -64,8 +64,11 @@ describe('MCP', () => {
     expect(init.result.capabilities.tools).toBeDefined();
     const res = (await rpc('tools/list')) as { result: { tools: Array<{ name: string; inputSchema: object }> } };
     const names = res.result.tools.map((t) => t.name);
-    for (const n of ['list_workspaces', 'create_workspace', 'start_agent', 'wait_agent', 'get_agent_output', 'create_run', 'get_diff']) {
+    for (const n of ['list_workspaces', 'create_workspace', 'start_agent', 'wait_agent', 'get_agent_output', 'get_diff']) {
       expect(names).toContain(n);
+    }
+    for (const gone of ['create_run', 'get_run', 'adopt_run', 'verify_run', 'compare_run', 'diff_candidates']) {
+      expect(names).not.toContain(gone);
     }
     expect(res.result.tools.every((t) => t.inputSchema)).toBe(true);
   });
@@ -79,11 +82,8 @@ describe('MCP', () => {
     expect(list.data.map((w: { branch: string }) => w.branch)).toContain('feat/mcp');
   });
 
-  ptyTest('並列で試すツールが runs を作り、エージェント起動・待ち合わせ・出力取得ができる', async () => {
+  ptyTest('エージェント起動・待ち合わせ・出力取得ができる', async () => {
     const { tool } = await start();
-    const r = await tool('create_run', { instruction: 'hello', baseBranch: 'main', shortName: 'm1', kindIds: ['fake1'] });
-    expect(r.isError).toBe(false);
-    expect(r.data.run.items[0].branch).toBe('try/m1-fake1');
     const ws = await tool('create_workspace', { branch: 'feat/agent' });
     const a = await tool('start_agent', { workspaceId: ws.data.id, kindId: 'fake1', prompt: 'ping' });
     expect(a.isError).toBe(false);
@@ -114,7 +114,7 @@ describe('MCP', () => {
     expect(r.isError).toBe(true);
   });
 
-  const NINE = ['send_input', 'stop_agent', 'get_run', 'adopt_run', 'read_file', 'write_file', 'stage_commit', 'merge', 'wait'];
+  const NINE = ['send_input', 'stop_agent', 'read_file', 'write_file', 'stage_commit', 'merge', 'wait'];
 
   test('ツール一覧に9ツールすべてが出る', async () => {
     const { rpc } = await start();
@@ -134,8 +134,6 @@ describe('MCP', () => {
     const call = (name: string, args: Record<string, unknown>) => mcp.handle({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } });
     await call('send_input', { agentId: 'a1', data: 'hi' });
     await call('stop_agent', { agentId: 'a1' });
-    await call('get_run', { runId: 'r1' });
-    await call('adopt_run', { runId: 'r1', workspaceId: 'w1', cleanup: true });
     await call('read_file', { workspaceId: 'w1', path: 'a.txt' });
     await call('write_file', { workspaceId: 'w1', path: 'a.txt', content: 'z' });
     await call('stage_commit', { workspaceId: 'w1', files: ['a.txt'], message: 'm' });
@@ -144,8 +142,6 @@ describe('MCP', () => {
     expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual([
       'POST /api/agents/a1/input',
       'POST /api/agents/a1/stop',
-      'GET /api/runs/r1',
-      'POST /api/runs/r1/adopt',
       'GET /api/workspaces/w1/file',
       'PUT /api/workspaces/w1/file',
       'POST /api/workspaces/w1/stage',
@@ -154,9 +150,9 @@ describe('MCP', () => {
       'GET /api/agents/a1/wait',
     ]);
     expect(calls[0].body).toEqual({ data: 'hi' });
-    expect(calls[4].query).toBe('?path=a.txt');
-    expect(calls[6].body).toEqual({ files: ['a.txt'] });
-    expect(calls[7].body).toEqual({ message: 'm' });
+    expect(calls[2].query).toBe('?path=a.txt');
+    expect(calls[4].body).toEqual({ files: ['a.txt'] });
+    expect(calls[5].body).toEqual({ message: 'm' });
   });
 
   test('read_file / write_file / stage_commit が実サーバーで動き、範囲外パスの write_file はエラーになる', async () => {
@@ -304,7 +300,8 @@ describe('MCP', () => {
 
   test('AGENTS.md に新 API の curl 例が含まれる', () => {
     const md = readFileSync(join(__dirname, '..', 'AGENTS.md'), 'utf8');
-    for (const p of ['api/runs', 'stage', 'commit', 'merge', 'push', '/pr', 'wait', 'npm run mcp']) expect(md).toContain(p);
-    expect(md).toMatch(/curl[^\n]*api\/runs/);
+    for (const p of ['api/workspaces', 'stage', 'commit', 'merge', 'push', '/pr', 'wait', 'npm run mcp']) expect(md).toContain(p);
+    expect(md).toMatch(/curl[^\n]*api\/workspaces/);
+    expect(md).not.toMatch(/api\/runs|api\/compare|run-completed/);
   });
 });

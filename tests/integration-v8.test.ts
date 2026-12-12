@@ -1,8 +1,7 @@
 // T10: 本物の配線（startServer・実 git・擬似エージェント）と画面ロジック（createApi・描画）で、
 // 分割エディタ・hunk stage・一括置換・採点表示を一気通貫で通す
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import http from 'node:http';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createElement } from 'react';
@@ -10,20 +9,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, test } from 'vitest';
 import { spawnPty } from '../src/server/pty';
 import { startServer } from '../src/server/start';
-import { withLlmReview } from '../src/server/runLlmReview';
-import { scoreCandidate } from '../src/server/runScore';
-import type { AgentKind } from '../src/server/config';
-import type { RunCompletedData } from '../src/shared/runCompletion';
 import { createApi } from '../src/web/api';
-import { CompareBoard } from '../src/web/components/CompareBoard';
 import { HunkPanel } from '../src/web/components/HunkPanel';
 import { SearchPanel } from '../src/web/components/SearchPanel';
 import { SplitEditor } from '../src/web/components/SplitEditor';
-import { ToastStack } from '../src/web/components/Toasts';
 import { editTab, isDirty, loadTab, openTab, saveTab, syncSaved } from '../src/web/editorState';
 import { loadHunks, runHunk } from '../src/web/hunkState';
 import { allKeys, buildTargets, matchKey, toggleKey } from '../src/web/replaceState';
-import { toastOf } from '../src/web/toastState';
 
 const ptyAvailable = (() => {
   try {
@@ -163,79 +155,3 @@ describe('分割エディタ', () => {
   });
 });
 
-describe('並列実行の完了・採点・使用量', () => {
-  ptyTest('完了イベント・トースト・点数・所要時間が出て、不明は null と「不明」になる', async () => {
-    const h = await boot([{ id: 'nousage', label: 'N', command: 'sh', args: ['-c', 'echo hello; sleep 0.2'] }]);
-    const events: Array<{ event: string; data: any }> = [];
-    await new Promise<void>((resolve) => {
-      const port = Number(new URL(h.base).port);
-      const req = http.get({ host: '127.0.0.1', port, path: '/api/events', headers: { 'x-workbench': '1', authorization: 'Bearer ' + h.token } }, (res) => {
-        let buf = '';
-        res.setEncoding('utf8');
-        res.on('data', (c: string) => {
-          buf += c;
-          let i;
-          while ((i = buf.indexOf('\n\n')) >= 0) {
-            const b = buf.slice(0, i);
-            buf = buf.slice(i + 2);
-            const ev = /^event: (.*)$/m.exec(b)?.[1];
-            const data = /^data: (.*)$/m.exec(b)?.[1];
-            if (ev) events.push({ event: ev, data: data ? JSON.parse(data) : null });
-          }
-        });
-        resolve();
-      });
-      req.on('error', () => undefined);
-      cleanups.push(() => void req.destroy());
-    });
-    const res = await h.call('POST', '/api/runs', { instruction: 'hi', baseBranch: 'main', shortName: 'it8', kindIds: ['nousage'] });
-    expect(res.status).toBe(200);
-    const runId = res.json.run.id as string;
-    await until(() => events.some((e) => e.event === 'run-completed'));
-    const done = events.find((e) => e.event === 'run-completed')!.data as RunCompletedData;
-    expect(done.runId).toBe(runId);
-    expect(done.durationMs).toBeGreaterThan(0);
-    const toast = renderToStaticMarkup(createElement(ToastStack, { toasts: [toastOf(done, 1)] }));
-    expect(toast).toContain('nousage');
-
-    const st = (await h.call('GET', `/api/runs/${runId}/compare`)).json;
-    const item = st.candidates[0];
-    expect(item.score.reasons.length).toBeGreaterThan(0);
-    expect(item.score.llm).toBeNull(); // 既定で LLM 審査なし
-    expect(item.durationMs).toBeGreaterThan(0);
-    expect(item.tokens).toBeNull();
-    expect(item.costUsd).toBeNull();
-    const html = renderToStaticMarkup(
-      createElement(CompareBoard, {
-        data: st,
-        files: [], onPick() {}, onFile() {}, onVerify() {}, onAdopt() {},
-      } as never),
-    );
-    expect(html).toContain('総合点');
-    expect(html).toContain(item.score.reasons[0]);
-    expect(html).toMatch(/トークン<\/dt><dd>不明<\/dd>/);
-    expect(html).toMatch(/費用<\/dt><dd>不明<\/dd>/);
-  }, 30000);
-});
-
-describe('LLM 審査の既定オフ', () => {
-  const fake = join(__dirname, 'fixtures', 'fake-reviewer.mjs');
-  const approved: AgentKind = { id: 'fake', label: 'Fake', command: process.execPath, args: [fake], promptMode: 'immediate', installed: true };
-  test('既定オフ・未承認種別は「審査なし」、承認済みは別項目で付く', async () => {
-    const mark = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-it8m-'))), 'mark');
-    process.env.REVIEW_MARK = mark;
-    try {
-      const ctx = { cwd: process.cwd(), prompt: 'p', approvedKinds: [approved] };
-      const off = await withLlmReview(scoreCandidate({ diffLines: 5 }), { ...ctx, kindId: 'fake' });
-      expect(off.llm).toBeNull();
-      const un = await withLlmReview(scoreCandidate({ diffLines: 5 }), { ...ctx, enabled: true, kindId: 'other' });
-      expect(un.llm).toBeNull();
-      expect(un.reasons.some((r) => r.includes('審査なし'))).toBe(true);
-      expect(existsSync(mark)).toBe(false);
-      const on = await withLlmReview(scoreCandidate({ diffLines: 5 }), { ...ctx, enabled: true, kindId: 'fake' });
-      expect(on.llm).toEqual({ kind: 'fake', score: 85 });
-    } finally {
-      delete process.env.REVIEW_MARK;
-    }
-  });
-});

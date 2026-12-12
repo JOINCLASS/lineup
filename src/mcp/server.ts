@@ -110,18 +110,6 @@ const TOOLS: Tool[] = [
     request: (a) => ({ method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/output`, query: { tail: a.tail, plain: '1' } }),
   },
   {
-    name: 'create_run',
-    description: '並列で試す: 同じ指示を複数の種別に配り、種別ごとに作業場 try/<短い名前>-<種別> を作る',
-    properties: {
-      instruction: s('指示文'),
-      baseBranch: s('元ブランチ（任意）'),
-      shortName: s('短い名前（任意）'),
-      kindIds: { type: 'array', items: { type: 'string' }, description: 'エージェント種別 ID の配列' },
-    },
-    required: ['instruction', 'kindIds'],
-    request: (a) => ({ method: 'POST', path: '/api/runs', body: { instruction: a.instruction, baseBranch: a.baseBranch, shortName: a.shortName, kindIds: a.kindIds } }),
-  },
-  {
     name: 'get_diff',
     description: '作業場の差分（未コミットを含む）を取得する',
     properties: { workspaceId: s('作業場 ID'), base: s('比較元ブランチ（任意）') },
@@ -141,20 +129,6 @@ const TOOLS: Tool[] = [
     properties: { agentId: s('エージェント ID') },
     required: ['agentId'],
     request: (a) => ({ method: 'POST', path: `/api/agents/${seg(a.agentId, 'agentId')}/stop` }),
-  },
-  {
-    name: 'get_run',
-    description: '並列実行（run）の詳細と各作業場の状態',
-    properties: { runId: s('run ID') },
-    required: ['runId'],
-    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}` }),
-  },
-  {
-    name: 'adopt_run',
-    description: '候補を採用する（commit して元ブランチへ merge）',
-    properties: { runId: s('run ID'), workspaceId: s('採用する作業場 ID'), cleanup: { type: 'boolean', description: '残りの作業場を削除する' }, message: s('commit メッセージ（任意）') },
-    required: ['runId', 'workspaceId'],
-    request: (a) => ({ method: 'POST', path: `/api/runs/${seg(a.runId, 'runId')}/adopt`, body: { workspaceId: a.workspaceId, cleanup: a.cleanup, message: a.message } }),
   },
   {
     name: 'read_file',
@@ -267,27 +241,6 @@ const TOOLS: Tool[] = [
     properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
     required: ['workspaceId', 'path'],
     request: (a) => ({ method: 'DELETE', path: `${ws(a)}/folder`, query: { path: a.path } }),
-  },
-  {
-    name: 'verify_run',
-    description: '検証コマンドを run の各候補の作業場で実行し結果を保存する（command 省略時は保存済み／設定の verify を使い、無ければ not-run）',
-    properties: { runId: s('run ID'), command: s('検証コマンド（任意。例: npm test）') },
-    required: ['runId'],
-    request: (a) => ({ method: 'POST', path: `/api/runs/${seg(a.runId, 'runId')}/verify`, body: { command: a.command } }),
-  },
-  {
-    name: 'compare_run',
-    description: '候補ごとの変更ファイル数・追加/削除行数・検証結果と採用印（GET /api/runs/:id/compare）',
-    properties: { runId: s('run ID') },
-    required: ['runId'],
-    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/compare` }),
-  },
-  {
-    name: 'diff_candidates',
-    description: '2 候補（作業場）の同一ファイルの内容を比べる（GET /api/runs/:id/diff。.git・作業場外はサーバーが拒否する）',
-    properties: { runId: s('run ID'), file: s('作業場内の相対パス'), a: s('候補（作業場）ID'), b: s('候補（作業場）ID') },
-    required: ['runId', 'file', 'a', 'b'],
-    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/diff`, query: { file: a.file, a: a.a, b: a.b } }),
   },
   {
     name: 'get_config_trust',

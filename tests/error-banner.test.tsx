@@ -30,7 +30,7 @@ function findButton(node: ReactNode): ReactElement<{ onClick?: () => void }> | n
 
 describe('エラーのトースト表示', () => {
   const notice = (id: number, message: string, detail?: string): Notice => ({ id, kind: 'error', message, detail });
-  const render = (notices: Notice[]) => renderToStaticMarkup(createElement(ToastStack, { toasts: [], notices }));
+  const render = (notices: Notice[]) => renderToStaticMarkup(createElement(ToastStack, { notices }));
 
   test('失敗すると日本語の要約を含むトーストが出る', () => {
     const n = createNotifier();
@@ -69,7 +69,7 @@ describe('エラーのトースト表示', () => {
     vi.advanceTimersByTime(60000);
     vi.useRealTimers();
     expect(n.list()).toHaveLength(1);
-    const root = ToastStack({ toasts: [], notices: n.list(), onDismiss: n.dismiss });
+    const root = ToastStack({ notices: n.list(), onDismiss: n.dismiss });
     findButton(root)!.props.onClick!();
     expect(n.list()).toHaveLength(0);
   });

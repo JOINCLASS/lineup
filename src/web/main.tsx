@@ -288,7 +288,7 @@ function App() {
   return (
     <div className="layout">
       <Header repo={repo} />
-      <CompletionToasts token={token} />
+      <CompletionToasts />
       <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} route={route} agents={agents} />
       {creating && (
         <CreateWorkspaceDialog
