@@ -1,6 +1,6 @@
 // 変更一覧・commit・merge・push/PR の画面ロジック（UI から切り離してテストできるようにする）
 import type { createApi } from './api';
-import { MergeConflictError } from './errors';
+import { BaseBranchMismatchError, MergeConflictError } from './errors';
 import type { Capabilities, Change } from './types';
 
 type Api = ReturnType<typeof createApi>;
@@ -24,6 +24,7 @@ export async function runMerge(api: Api, id: string, mode: MergeMode): Promise<M
     return { ok: true };
   } catch (e) {
     if (e instanceof MergeConflictError) return { ok: false, reason: e.message, conflicts: e.conflicts };
+    if (e instanceof BaseBranchMismatchError) return { ok: false, reason: e.message, conflicts: [] };
     throw e;
   }
 }

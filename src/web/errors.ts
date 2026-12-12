@@ -23,6 +23,14 @@ export class MergeConflictError extends ApiError {
   }
 }
 
+/** merge 先（メイン作業場の現在ブランチ）が作業場の元ブランチと違う（409）。メッセージに両方のブランチ名を含む */
+export class BaseBranchMismatchError extends ApiError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'BaseBranchMismatchError';
+  }
+}
+
 /** 削除などで 409（稼働中のエージェント・端末がある） */
 export class RunningError extends ApiError {
   constructor(message: string, detail?: string) {

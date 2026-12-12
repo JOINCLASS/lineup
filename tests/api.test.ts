@@ -317,3 +317,51 @@ describe('エージェント状態の attentionReason', () => {
     for (const x of [a, b]) await app.inject({ method: 'POST', url: `/api/agents/${x.id}/stop` });
   }, 60_000);
 });
+
+describe('merge 先の検証（作業場の元ブランチ）', () => {
+  const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' }).trim();
+  const commitAll = (cwd: string) => sh(cwd, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-m', 'work');
+  async function withCommit() {
+    const { app, repo } = await start();
+    const ws = (await app.inject({ method: 'POST', url: '/api/workspaces', payload: { branch: 'feat/m' } })).json();
+    writeFileSync(join(ws.path, 'new.txt'), 'n\n');
+    sh(ws.path, 'add', '.');
+    commitAll(ws.path);
+    return { app, repo, ws };
+  }
+  test('メイン作業場が元ブランチと違うと 409 で現在ブランチ名と元ブランチ名を返し何も変えない', async () => {
+    const { app, repo, ws } = await withCommit();
+    sh(repo, 'checkout', '-b', 'other');
+    const before = sh(repo, 'rev-parse', 'HEAD');
+    const res = await app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/merge`, payload: { mode: 'ff' } });
+    expect(res.statusCode).toBe(409);
+    const b = res.json();
+    expect(b.error).toContain('other');
+    expect(b.error).toContain('main');
+    expect(b.currentBranch).toBe('other');
+    expect(b.baseBranch).toBe('main');
+    expect(sh(repo, 'rev-parse', 'HEAD')).toBe(before);
+    expect(sh(repo, 'branch', '--show-current')).toBe('other');
+    expect(existsSync(join(repo, 'new.txt'))).toBe(false);
+  });
+  test('元ブランチと一致する場合は従来どおり merge できる', async () => {
+    const { app, repo, ws } = await withCommit();
+    const res = await app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/merge`, payload: { mode: 'ff' } });
+    expect(res.statusCode).toBe(200);
+    expect(existsSync(join(repo, 'new.txt'))).toBe(true);
+  });
+  test('元ブランチ未記録の既存作業場は既定ブランチで代替して検証する', async () => {
+    const { app, repo } = await start();
+    const path = join(repo, '..', 'legacy-wt');
+    sh(repo, 'worktree', 'add', '-b', 'legacy', path);
+    writeFileSync(join(path, 'l.txt'), 'l\n');
+    sh(path, 'add', '.');
+    commitAll(path);
+    const ws = (await app.inject('/api/workspaces')).json().find((w: { branch: string }) => w.branch === 'legacy');
+    sh(repo, 'checkout', '-b', 'other');
+    const res = await app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/merge`, payload: { mode: 'ff' } });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().baseBranch).toBe('main');
+    expect(res.json().currentBranch).toBe('other');
+  });
+});
