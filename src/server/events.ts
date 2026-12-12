@@ -5,6 +5,7 @@ import type { Workspaces } from './workspaces';
 
 export type WorkbenchEvent =
   | { type: 'agent-state'; data: { id: string; state: string } }
+  | { type: 'agent-warning'; data: { id: string; message: string } }
   | { type: 'files-changed'; data: { workspaceId: string; paths?: string[] } }
   | { type: 'workspace-added'; data: { id: string } }
   | { type: 'workspace-removed'; data: { id: string } };
