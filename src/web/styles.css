@@ -140,8 +140,11 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .xterm-host { flex: 1; min-height: 0; padding: var(--space-1); }
 .compare-page select { background: var(--bg-raised); color: inherit; border: 1px solid var(--line); padding: var(--space-1); }
 .compare-select { display: flex; gap: var(--space-2); align-items: center; }
-.compare-table { border-collapse: collapse; margin: var(--space-3) 0; }
-.compare-table th, .compare-table td { border: 1px solid var(--line); padding: var(--space-1) var(--space-3); text-align: left; }
+.cand-metrics { margin: var(--space-2) 0; }
+.cand-metric { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--line); }
+.cand-metric dt { color: var(--text-sub); } .cand-metric dd { margin: 0; text-align: right; }
+.cand-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.cand-actions button[aria-pressed="true"] { background: var(--bg-select); }
 .cand-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: var(--space-3); margin: var(--space-3) 0; }
 .cand-col { border: 1px solid var(--line); padding: var(--space-2); border-radius: 4px; }
 .cand-col.adopted { border-color: var(--state-success); }

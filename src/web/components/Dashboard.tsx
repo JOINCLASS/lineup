@@ -30,7 +30,6 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
     );
   return (
     <>
-    {runsLink}
     <div className="grid">
       {cells.map(({ w, a }) => {
         const label = kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId;
@@ -51,6 +50,7 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
         );
       })}
     </div>
+    {runsLink}
     </>
   );
 }

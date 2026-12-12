@@ -1,5 +1,5 @@
 import { elapsed } from '../format';
-import { stateLabel, summarize, canStartRun, validateCounts, type Counts } from '../runsState';
+import { adoptSummary, stateLabel, summarize, canStartRun, validateCounts, type Counts } from '../runsState';
 import type { AdoptResult, AgentKind, RunGroup } from '../types';
 
 export interface RunForm {
@@ -123,7 +123,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
               {other && n === 0 && (
                 <a href={`/runs/${encodeURIComponent(run.id)}/compare?left=${encodeURIComponent(i.workspaceId)}&right=${encodeURIComponent(other.workspaceId)}`}>比較</a>
               )}{' '}
-              <button disabled={busy || !!run.adopted} onClick={() => onAdopt(i.workspaceId)}>これを採用</button>
+              {!run.adopted && <button disabled={busy} onClick={() => onAdopt(i.workspaceId)}>これを採用</button>}
             </li>
           );
         })}
@@ -133,7 +133,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
       </label>
       {error && <p className="error">{error}</p>}
       {result && (
-        <p>採用しました（{result.mode}）。削除 {result.removed.length} 件{result.kept.length > 0 && `、残し ${result.kept.map((k) => `${k.workspaceId}: ${k.reason}`).join(', ')}`}</p>
+        <p>{adoptSummary(result, (id) => run.items.find((x) => x.workspaceId === id)?.branch ?? id)}</p>
       )}
     </div>
   );

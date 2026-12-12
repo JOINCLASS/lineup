@@ -213,8 +213,8 @@ describe('並列実行の完了・採点・使用量', () => {
     );
     expect(html).toContain('総合点');
     expect(html).toContain(item.score.reasons[0]);
-    expect(html).toMatch(/トークン<\/th><td>不明<\/td>/);
-    expect(html).toMatch(/費用<\/th><td>不明<\/td>/);
+    expect(html).toMatch(/トークン<\/dt><dd>不明<\/dd>/);
+    expect(html).toMatch(/費用<\/dt><dd>不明<\/dd>/);
   }, 30000);
 });
 
