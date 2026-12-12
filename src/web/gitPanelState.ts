@@ -8,6 +8,17 @@ export type MergeMode = 'ff' | 'merge';
 export type MergeOutcome = { ok: true } | { ok: false; reason: string; conflicts: string[] };
 
 /** チェック状態を反転する: stage 済みなら unstage、未 stage なら stage */
+/** 重なって走る取得のうち、最後に始めたものの結果だけを反映する（古い応答による上書きを防ぐ） */
+export function latestOnly<T>(apply: (v: T) => void): (p: Promise<T>) => Promise<void> {
+  let seq = 0;
+  return (p) => {
+    const mine = ++seq;
+    return p.then((v) => {
+      if (mine === seq) apply(v);
+    });
+  };
+}
+
 export const toggleStage = (api: Api, id: string, c: Change) => (c.staged ? api.unstage(id, [c.path]) : api.stage(id, [c.path]));
 
 export const canCommit = (message: string, stagedCount: number): boolean => message.trim() !== '' && stagedCount > 0;
