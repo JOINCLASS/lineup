@@ -8,6 +8,8 @@ interface CodeProps {
   value: string;
   onChange: (v: string) => void;
   onSave: () => void;
+  /** Monaco のモデル識別子。分割時にペインごとに別モデルにする */
+  modelKey?: string;
   line?: { path: string; n: number; seq: number };
 }
 
@@ -17,7 +19,7 @@ interface RevealTarget {
   focus: () => void;
 }
 
-export function CodeEditor({ path, value, onChange, onSave, line }: CodeProps) {
+export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: CodeProps) {
   const edRef = useRef<RevealTarget | null>(null);
   // 検索ヒットの要求は、対象ファイルが表示中で、まだ適用していないときだけ一度だけ適用する
   const appliedSeq = useRef(0);
@@ -40,7 +42,7 @@ export function CodeEditor({ path, value, onChange, onSave, line }: CodeProps) {
     <Editor
       height="100%"
       theme="vs-dark"
-      path={path}
+      path={modelKey ?? path}
       value={value}
       onChange={(v) => onChange(v ?? '')}
       onMount={(ed, monaco) => {
