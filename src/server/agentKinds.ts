@@ -73,10 +73,10 @@ function badRegex(v: string): string | null {
 }
 
 /** 設定の上書き値を検証する。不正な項目ごとに理由を返す */
-export function validateKindSettings(s: { promptMode?: unknown; readyPattern?: unknown; idlePattern?: unknown; busyPattern?: unknown }): { ok: boolean; errors: string[] } {
+export function validateKindSettings(s: { promptMode?: unknown; readyPattern?: unknown; idlePattern?: unknown; busyPattern?: unknown; attentionPattern?: unknown }): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
   if (s.promptMode !== undefined && !isPromptMode(s.promptMode)) errors.push(`promptMode が不正: ${String(s.promptMode)}（${PROMPT_MODES.join(' / ')} のいずれか）`);
-  for (const key of ['readyPattern', 'idlePattern', 'busyPattern'] as const) {
+  for (const key of ['readyPattern', 'idlePattern', 'busyPattern', 'attentionPattern'] as const) {
     const v = s[key];
     if (v === undefined) continue;
     if (typeof v !== 'string') errors.push(`${key} は文字列で指定する`);
