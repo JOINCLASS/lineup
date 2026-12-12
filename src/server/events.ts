@@ -1,5 +1,6 @@
 // イベント SSE（GET /api/events）の配信。ファイル監視は WatchManager の購読制（画面 SSE 接続 or プロセス稼働）。
 import type { ServerResponse } from 'node:http';
+import type { RunCompletedData } from '../shared/runCompletion';
 import { WatchManager } from './watch';
 import type { Workspaces } from './workspaces';
 
@@ -7,6 +8,7 @@ export type WorkbenchEvent =
   | { type: 'agent-state'; data: { id: string; state: string } }
   | { type: 'agent-warning'; data: { id: string; message: string } }
   | { type: 'files-changed'; data: { workspaceId: string; paths?: string[] } }
+  | { type: 'run-completed'; data: RunCompletedData }
   | { type: 'workspace-added'; data: { id: string } }
   | { type: 'workspace-removed'; data: { id: string } };
 
