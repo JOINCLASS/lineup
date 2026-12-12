@@ -1,6 +1,6 @@
 // T4: ファイル操作 API（作成・削除・名前変更）
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,7 +42,10 @@ async function start(token?: string) {
     app.inject({ method: 'POST', url: url + '/create', headers: h, payload: { path, ...(content === undefined ? {} : { content }) } });
   const remove = (path: string, h = headers) => app.inject({ method: 'DELETE', url: url + '?path=' + encodeURIComponent(path), headers: h });
   const rename = (from: string, to: string, h = headers) => app.inject({ method: 'POST', url: url + '/rename', headers: h, payload: { from, to } });
-  return { repo, base, port, create, remove, rename };
+  const folderUrl = url.replace('/file', '/folder');
+  const folderInfo = (path: string) => app.inject({ url: folderUrl + '?path=' + encodeURIComponent(path), headers });
+  const removeFolder = (path: string) => app.inject({ method: 'DELETE', url: folderUrl + '?path=' + encodeURIComponent(path), headers });
+  return { repo, base, port, create, remove, rename, folderInfo, removeFolder };
 }
 
 describe('ファイル操作 API', () => {
@@ -93,6 +96,51 @@ describe('ファイル操作 API', () => {
     expect((await rename('a.txt', 'link/a.txt')).statusCode).toBe(400);
     expect(existsSync(join(base, 'outside', 'a.txt'))).toBe(false);
     expect(existsSync(join(repo, 'got.txt'))).toBe(false);
+  });
+
+  test('setup.txt → Setup.txt の大小文字のみの変更が成功する', async () => {
+    const { repo, create, rename } = await start();
+    await create('setup.txt', 's');
+    expect((await rename('setup.txt', 'Setup.txt')).statusCode).toBe(200);
+    expect(readdirSync(repo)).toContain('Setup.txt');
+    expect(readdirSync(repo)).not.toContain('setup.txt');
+    expect(readFileSync(join(repo, 'Setup.txt'), 'utf8')).toBe('s');
+  });
+
+  test('移動元が無い名前変更はエラー、移動先が既にあればエラー', async () => {
+    const { repo, rename } = await start();
+    expect((await rename('nope.txt', 'x.txt')).statusCode).toBe(404);
+    expect(existsSync(join(repo, 'x.txt'))).toBe(false);
+    expect((await rename('a.txt', 'b.txt')).statusCode).toBe(409);
+    expect(readFileSync(join(repo, 'b.txt'), 'utf8')).toBe('b\n');
+  });
+
+  test('フォルダの名前変更ができる', async () => {
+    const { repo, create, rename } = await start();
+    await create('d1/x.txt', 'x');
+    expect((await rename('d1', 'd2')).statusCode).toBe(200);
+    expect(existsSync(join(repo, 'd1'))).toBe(false);
+    expect(readFileSync(join(repo, 'd2/x.txt'), 'utf8')).toBe('x');
+  });
+
+  test('フォルダ削除前の取得で再帰的なファイル数とフォルダ数が返る', async () => {
+    const { create, folderInfo } = await start();
+    await create('d/a.txt', '1');
+    await create('d/s/b.txt', '2');
+    await create('d/s/t/c.txt', '3');
+    const r = await folderInfo('d');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ files: 3, folders: 2 });
+  });
+
+  test('フォルダ削除でフォルダが消える（ルート・.git は拒否）', async () => {
+    const { repo, create, removeFolder } = await start();
+    await create('d/s/b.txt', '2');
+    expect((await removeFolder('d')).statusCode).toBe(200);
+    expect(existsSync(join(repo, 'd'))).toBe(false);
+    expect((await removeFolder('.git')).statusCode).toBe(400);
+    expect((await removeFolder('.')).statusCode).toBe(400);
+    expect(existsSync(join(repo, '.git'))).toBe(true);
   });
 
   test('トークン・Origin・X-Workbench 無しの変更系は拒否される', async () => {
