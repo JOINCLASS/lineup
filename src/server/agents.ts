@@ -7,6 +7,8 @@ import type { AgentKind } from './config';
 import { PtyGroup } from './pty';
 
 const MAX_BUFFER = 256 * 1024;
+/** ready モードで readyPattern を待つ上限（ミリ秒）。Agents.readyTimeoutMs で変更できる */
+export const READY_TIMEOUT_MS = 15_000;
 
 export class AgentError extends Error {
   constructor(
@@ -98,6 +100,9 @@ interface Internal {
   total: number;
   listeners: Set<(data: string) => void>;
   timer?: NodeJS.Timeout;
+  /** ready 待ちの指示文を書き込む関数（書き込み済みなら undefined） */
+  deliver?: (timedOut: boolean) => void;
+  readyTimer?: NodeJS.Timeout;
 }
 
 export class Agents {
@@ -105,6 +110,10 @@ export class Agents {
   private waiters = new Set<(info: AgentSession) => void>();
   /** 状態（running/idle/exited）が変わったときの通知先 */
   onState?: (id: string, state: AgentSession['status']) => void;
+  /** 警告（ready 待ちのタイムアウト等）の通知先 */
+  onWarning?: (id: string, message: string) => void;
+  /** ready モードの待機上限（ミリ秒） */
+  readyTimeoutMs = READY_TIMEOUT_MS;
   constructor(
     private idleMs: number,
     private logRoot?: string,
@@ -163,16 +172,35 @@ export class Agents {
           if (!s.idle) arm();
         }
       }
+      s.deliver?.(false);
       for (const l of s.listeners) l(d);
     });
     this.ptys.onExit(proc, ({ exitCode }) => {
       clearTimeout(s.timer);
+      clearTimeout(s.readyTimer);
+      s.deliver = undefined;
       s.info.exitCode = exitCode;
       this.setState(s, 'exited');
     });
     if (!s.idle) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
     this.sessions.set(s.info.id, s);
-    if (prompt && !(launch.mode === 'arg')) proc.write(prompt + '\r');
+    if (prompt && launch.mode !== 'arg') {
+      const ready = launch.mode === 'ready' ? compilePattern(kind.readyPattern) : undefined;
+      if (!ready) {
+        proc.write(prompt + '\r'); // immediate（readyPattern が無い／不正な ready も同様）
+      } else {
+        // 待機はタイマーと出力イベントで行うので、他の処理をブロックしない
+        s.deliver = (timedOut) => {
+          if (!timedOut && !ready.test(stripAnsi(s.buffer.slice(-2000)))) return;
+          s.deliver = undefined;
+          clearTimeout(s.readyTimer);
+          if (s.info.status === 'exited') return;
+          proc.write(prompt + '\r');
+          if (timedOut) this.onWarning?.(s.info.id, `readyPattern に一致する出力が ${this.readyTimeoutMs}ms 以内に出なかったため、指示文を書き込みました（${kind.id}）`);
+        };
+        s.readyTimer = setTimeout(() => s.deliver?.(true), this.readyTimeoutMs);
+      }
+    }
     return s.info;
   }
 
