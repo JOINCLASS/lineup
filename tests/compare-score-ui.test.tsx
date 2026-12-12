@@ -47,8 +47,8 @@ describe('比較画面の採点表示', () => {
 
   test('tokens・costUsd が null は「不明」で 0 にならない', () => {
     const html = render([cand({ id: 'a' })]);
-    expect(html).toMatch(/トークン<\/th><td>不明<\/td>/);
-    expect(html).toMatch(/費用<\/th><td>不明<\/td>/);
+    expect(html).toMatch(/トークン<\/dt><dd>不明<\/dd>/);
+    expect(html).toMatch(/費用<\/dt><dd>不明<\/dd>/);
   });
 
   test('数値がある候補は数値を表示する', () => {
@@ -60,7 +60,7 @@ describe('比較画面の採点表示', () => {
 
   test('実測の 0 は 0 と表示する', () => {
     const html = render([cand({ id: 'a', tokens: 0, costUsd: 0 })]);
-    expect(html).toMatch(/トークン<\/th><td>0<\/td>/);
+    expect(html).toMatch(/トークン<\/dt><dd>0<\/dd>/);
   });
 });
 

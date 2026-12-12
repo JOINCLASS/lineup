@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
-import { approveSetup, loadCreateOptions, submitCreate, type CreateForm, type PendingSetup } from '../createDialogState';
+import { loadCreateOptions, submitCreate, type CreateForm, type PendingSetup } from '../createDialogState';
 import type { TrustStatus } from '../types';
 import { notify, SUCCESS } from '../toastState';
+import { Modal } from './Modal';
 import { ConfigTrustView } from './ConfigTrustDialog';
 
 type Api = ReturnType<typeof createApi>;
@@ -23,7 +24,6 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
     : null;
   return (
     <section className="create-dialog">
-      <h2>作業場を作成</h2>
       <form
         className="stack-form"
         onSubmit={(e) => {
@@ -55,10 +55,10 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
   );
 }
 
-export function CreateWorkspaceDialog({ api, onCreated }: { api: Api; onCreated: () => void }) {
+/** 作業場の作成モーダル。作成できたら onCreated に作業場の id を渡す */
+export function CreateWorkspaceDialog({ api, onCreated, onCancel }: { api: Api; onCreated: (workspaceId: string) => void; onCancel: () => void }) {
   const [branches, setBranches] = useState<string[]>([]);
   const [form, setForm] = useState<CreateForm>({ branch: '', baseBranch: '', setupCommands: '' });
-  const [pending, setPending] = useState<PendingSetup>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -73,29 +73,25 @@ export function CreateWorkspaceDialog({ api, onCreated }: { api: Api; onCreated:
   // フォーム内に出したエラーは、右下の通知には重ねて出さない
   const fail = (e: unknown) => setError((e as Error).message);
   return (
-    <CreateWorkspaceView
-      branches={branches}
-      form={form}
-      pending={pending}
-      busy={busy}
-      error={error}
-      onChange={(p) => setForm((f) => ({ ...f, ...p }))}
-      onSubmit={() => {
-        setBusy(true);
-        setError('');
-        submitCreate(api, form)
-          .then((r) => {
-            setForm((f) => ({ ...f, branch: '' }));
-            setPending(r.pending);
-            notify.success(SUCCESS.create);
-            onCreated();
-          }, fail)
-          .finally(() => setBusy(false));
-      }}
-      onApprove={() => {
-        if (pending) approveSetup(api, pending).then(() => { setPending(undefined); onCreated(); }, fail);
-      }}
-      onReject={() => setPending(undefined)}
-    />
+    <Modal title="作業場を作成" onClose={onCancel}>
+      <CreateWorkspaceView
+        branches={branches}
+        form={form}
+        busy={busy}
+        error={error}
+        onChange={(p) => setForm((f) => ({ ...f, ...p }))}
+        onSubmit={() => {
+          setBusy(true);
+          setError('');
+          // 準備コマンドの承認は、移った先の作業場の画面で聞く
+          submitCreate(api, form)
+            .then((r) => {
+              notify.success(SUCCESS.create);
+              onCreated(r.workspace.id);
+            }, fail)
+            .finally(() => setBusy(false));
+        }}
+      />
+    </Modal>
   );
 }

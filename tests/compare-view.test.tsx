@@ -161,15 +161,15 @@ describe('比較ボード（3候補以上）', () => {
     const one = board({ data: data({ adopted: { workspaceId: 'w2', at: 1 } }) });
     expect(one.match(/adopted-badge/g)?.length).toBe(1);
     expect(one).toContain('採用済み: try/fix-codex');
-    expect(one.match(/<button[^>]*disabled=""[^>]*>採用/g)?.length).toBe(3);
+    expect(one).not.toMatch(/<button[^>]*>採用<\/button>/); // 採用後はボタンを隠す（項番 16）
     const two = board({ data: data({ adopted: { workspaceId: 'w3', at: 2 } }) });
     expect(two.match(/adopted-badge/g)?.length).toBe(1);
     expect(two).toContain('採用済み: try/fix-gemini');
   });
 
-  test('比較表に所要時間・検証結果・ファイル数・行数が横並びで出る', () => {
+  test('候補のカードに所要時間・検証結果・ファイル数・行数が出る', () => {
     const html = board({ data: data({ candidates: [cand('w1', 'claude', { changedFiles: 4, additions: 21, deletions: 5, elapsedMs: 65000, verify: vr('passed') }), cand('w2', 'codex', { verify: vr('failed') })] }) });
-    const table = html.slice(html.indexOf('<table'), html.indexOf('</table>'));
+    const table = html.slice(html.indexOf('class="cand-row"'));
     expect(table).toContain('所要時間');
     expect(table).toContain('検証結果');
     expect(table).toContain('変更ファイル数');
@@ -178,7 +178,7 @@ describe('比較ボード（3候補以上）', () => {
     expect(table).toContain('+21');
     expect(table).toContain('成功');
     expect(table).toContain('失敗');
-    expect(table.match(/<th[^>]*scope="col"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(table.match(/class="cand-col/g)?.length).toBe(2);
   });
 
   test('採用の印は再読み込み後（サーバー保存）も残る', async () => {

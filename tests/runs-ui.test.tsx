@@ -123,9 +123,9 @@ describe('/runs/:id 採用後', () => {
   const adopted = { ...run, adopted: { workspaceId: 'w1', at: 1 } };
   const props = { cleanup: false, busy: false, error: '', result: null, onCleanup: noop, onAdopt: noop };
   const html = renderToStaticMarkup(createElement(RunDetail, { run: adopted, ...props }));
-  test('採用済み run で採用ボタンが disabled になる', () => {
-    expect(html.match(/<button[^>]*disabled=""[^>]*>これを採用/g)?.length).toBe(2);
-    expect(renderToStaticMarkup(createElement(RunDetail, { run, ...props }))).not.toMatch(/<button[^>]*disabled=""[^>]*>これを採用/);
+  test('採用済み run では採用ボタンを隠す', () => {
+    expect(html).not.toContain('これを採用');
+    expect(renderToStaticMarkup(createElement(RunDetail, { run, ...props }))).toContain('これを採用');
   });
   test('採用候補に印が付く', () => {
     expect(html.match(/adopted-badge/g)?.length).toBe(1);

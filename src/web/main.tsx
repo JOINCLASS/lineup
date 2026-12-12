@@ -193,7 +193,9 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
   }, [id, a, b, file]);
   if (!data) return <p className="empty">{error || '読み込み中…'}</p>;
   return (
+    <Suspense fallback={null}>
     <CompareBoard
+      Editor={MonacoDiff}
       data={data}
       a={a}
       b={b}
@@ -210,10 +212,12 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
         runVerifyAndReload(api, id, command || undefined).then(setData).catch(fail).finally(() => setVerifying(false));
       }}
       onAdopt={(wid) => {
+        if (!confirm(`${cands.find((c) => c.id === wid)?.branch ?? '選んだ候補'} を採用します（残りの作業場は残ります）。よろしいですか？`)) return;
         setError('');
         api.adoptRun(id, wid, false).then(() => notify.success(SUCCESS.adopt)).then(() => api.runCompare(id)).then(setData).catch(fail);
       }}
     />
+    </Suspense>
   );
 }
 
@@ -269,21 +273,27 @@ function App() {
     setRoute(parseRoute(a.pathname, a.search));
   };
 
-  const add = () => {
-    if (route.page !== 'dashboard') {
-      history.pushState(null, '', '/');
-      setRoute(parseRoute('/', ''));
-    }
-  };
+  const [creating, setCreating] = useState(false);
 
   return (
     <div className="layout" onClick={navigate}>
       <Header repo={repo} />
       <CompletionToasts token={token} />
-      <Sidebar workspaces={workspaces} onAdd={add} route={route} agents={agents} />
+      <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} route={route} agents={agents} />
+      {creating && (
+        <CreateWorkspaceDialog
+          api={api}
+          onCancel={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false);
+            history.pushState(null, '', workspaceHref(id));
+            setRoute(parseRoute(workspaceHref(id), ''));
+            refresh();
+          }}
+        />
+      )}
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">
