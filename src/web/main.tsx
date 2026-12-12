@@ -14,8 +14,9 @@ import { Header } from './components/Header';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
-import { ErrorBoundary, ErrorView, LoadErrorGuide } from './components/ErrorBoundary';
+import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
+import { notify, SUCCESS } from './toastState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { agentTransitions, notifyTransitions } from './dashboardState';
@@ -140,7 +141,10 @@ function RunDetailRoute({ id, refreshKey }: { id: string; refreshKey: number }) 
     setBusy(true);
     setError('');
     adoptRun(api, id, wid, cleanup)
-      .then(setResult)
+      .then((r) => {
+        setResult(r);
+        notify.success(SUCCESS.adopt);
+      })
       .then(load)
       .catch((e: unknown) => setError(errorMessage(e)))
       .finally(() => setBusy(false));
@@ -207,7 +211,7 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
       }}
       onAdopt={(wid) => {
         setError('');
-        api.adoptRun(id, wid, false).then(() => api.runCompare(id)).then(setData).catch(fail);
+        api.adoptRun(id, wid, false).then(() => notify.success(SUCCESS.adopt)).then(() => api.runCompare(id)).then(setData).catch(fail);
       }}
     />
   );
@@ -220,8 +224,7 @@ function App() {
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
-  // 操作・未捕捉の失敗は利用者が閉じるまで残す。定期更新の失敗は成功すれば消える
-  const [error, setError] = useState('');
+  // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
   const [loadError, setLoadError] = useState('');
 
   const prevStates = useRef(new Map<string, string>());
@@ -237,12 +240,12 @@ function App() {
   }, []);
 
   // 未捕捉の Promise 拒否・error も画面に出す
-  useEffect(() => installGlobalErrorHandlers(window, setError), []);
+  useEffect(() => installGlobalErrorHandlers(window, (m) => notify.error(m)), []);
   // 作業場・エージェントの変化は SSE で即時に反映する（定期更新は保険として残す）
   useEvents(() => refresh(), token);
 
   useEffect(() => {
-    api.repo().then(setRepo).catch((e: Error) => setError(e.message));
+    api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
     api.agentKinds().then(setKinds).catch(() => {});
     refresh();
     const t = setInterval(refresh, 3000);
@@ -279,9 +282,8 @@ function App() {
       <CompletionToasts token={token} />
       <Sidebar workspaces={workspaces} onAdd={add} route={route} agents={agents} />
       <main>
-        {error && <ErrorView message={error} onClose={() => setError('')} />}
-        {loadError && loadError !== error && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} onError={setError} />}
+        {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">

@@ -1,5 +1,5 @@
 import { Suspense, type ComponentType } from 'react';
-import type { Tab } from '../editorState';
+import { DIFF_PREFIX, type Tab } from '../editorState';
 import { ConflictDialog, type ConflictEditor } from './ConflictDialog';
 import { EditorTabs } from './EditorTabs';
 
@@ -58,7 +58,11 @@ export function SplitEditor(p: Props) {
                 </Suspense>
               )}
               <div className="editor-body">
-                {cur && !cur.unsupported ? (
+                {cur?.diff ? (
+                  <Suspense fallback={<p className="empty">読み込み中…</p>}>
+                    <p.DiffEditor original={cur.diff.head} modified={cur.diff.working} path={cur.path.slice(DIFF_PREFIX.length)} />
+                  </Suspense>
+                ) : cur && !cur.unsupported ? (
                   <Suspense fallback={<p className="empty">読み込み中…</p>}>
                     <p.Editor
                       path={cur.path}
