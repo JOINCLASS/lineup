@@ -1,6 +1,11 @@
 // T8: HTTP ルート一覧と MCP ツール一覧の対応表。未対応は理由つき除外リストにあるものだけ許す
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { mcpToolRequests } from '../src/mcp/server';
+import { buildApp } from '../src/server/app';
+import { createMcp, mcpToolRequests } from '../src/mcp/server';
 import { defineRoutes } from '../src/server/routes';
 
 /** 'GET /api/workspaces/:id/file' 形式。:param は ':' に正規化する */
@@ -76,4 +81,41 @@ describe('HTTP ルートと MCP ツールの対応表', () => {
     const real = new Set(httpKeys());
     expect(mcpKeys().filter((k) => !real.has(k))).toEqual([]);
   });
+});
+
+describe('MCP の merge は HTTP と同じ理由を返す', () => {
+  test('メイン作業場が元ブランチと違うと isError で現在ブランチ名と元ブランチ名を含む', async () => {
+    const repo = join(realpathSync(mkdtempSync(join(tmpdir(), 'wb-par-'))), 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) => execFileSync('git', a, { cwd: repo, encoding: 'utf8' }).trim();
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 't@example.com');
+    g('config', 'user.name', 't');
+    g('config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'a.txt'), 'a\n');
+    g('add', '.');
+    g('commit', '-qm', 'init');
+    const token = 'tok-par';
+    const app = await buildApp({ repo, token });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const port = (app.server.address() as { port: number }).port;
+      const mcp = createMcp({ baseUrl: `http://127.0.0.1:${port}`, token });
+      let n = 0;
+      const tool = async (name: string, args: Record<string, unknown>) => {
+        const res = (await mcp.handle({ jsonrpc: '2.0', id: ++n, method: 'tools/call', params: { name, arguments: args } })) as {
+          result: { isError?: boolean; content: Array<{ text: string }> };
+        };
+        return { isError: !!res.result.isError, text: res.result.content[0].text };
+      };
+      const ws = JSON.parse((await tool('create_workspace', { branch: 'feat/p' })).text);
+      g('checkout', '-q', '-b', 'other');
+      const r = await tool('merge', { workspaceId: ws.id, mode: 'ff' });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain('other');
+      expect(r.text).toContain('main');
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
 });

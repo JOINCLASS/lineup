@@ -315,6 +315,16 @@ export function defineRoutes(): Route[] {
       if (!main) throw new HttpError('メイン作業場が見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
       if (mode !== 'ff' && mode !== 'merge') throw new HttpError('mode は ff か merge');
+      // merge 先（メイン作業場の現在ブランチ）が作業場の元ブランチと違うと、意図しないブランチへ取り込んでしまう。
+      // baseBranch は記録された元ブランチ。未記録の既存作業場は既定ブランチ（設定 → main）で代替されている
+      const current = main.detached ? '(detached HEAD)' : main.branch;
+      if (main.detached || main.branch !== ws.baseBranch) {
+        throw new HttpError(
+          `メイン作業場の現在ブランチ ${current} が、この作業場の元ブランチ ${ws.baseBranch} と違うため merge できない`,
+          409,
+          { currentBranch: current, baseBranch: ws.baseBranch },
+        );
+      }
       const res = await merge(main.path, ws.branch, mode);
       if (!res.ok) throw new HttpError(res.reason, 409, { conflicts: res.conflicts });
       return res;

@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { GitPanel } from '../src/web/components/GitPanel';
 import { toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
-import { MergeConflictError } from '../src/web/errors';
+import { BaseBranchMismatchError, MergeConflictError } from '../src/web/errors';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const setup = (respond: (u: string, init?: RequestInit) => Response = () => json({ ok: true })) => {
@@ -94,6 +94,16 @@ describe('merge', () => {
     expect(html).toContain('x.ts');
     expect(html).toContain('y.ts');
     expect(html).toContain('衝突');
+  });
+});
+
+describe('merge 先の不一致（409）', () => {
+  test('現在ブランチ名と元ブランチ名を含む理由が結果に入り、衝突一覧は空', async () => {
+    const reason = 'メイン作業場が other のため merge できない（元ブランチは main）';
+    const { api } = setup(() => json({ error: reason, currentBranch: 'other', baseBranch: 'main' }, 409));
+    const e = await api.merge('w1', 'ff').catch((x) => x);
+    expect(e).toBeInstanceOf(BaseBranchMismatchError);
+    expect(await runMerge(api, 'w1', 'ff')).toEqual({ ok: false, reason, conflicts: [] });
   });
 });
 
