@@ -57,7 +57,7 @@ curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 
 
 ## MCP サーバー
 `npm run mcp`（stdio、`src/mcp/`）。稼働中のサーバーの HTTP API を呼ぶので、認証・Host/Origin の確認はサーバー側に一箇所で保たれる。環境変数 `WORKBENCH_TOKEN`（必須。無いと起動時にエラー）、`WORKBENCH_URL`（既定 http://127.0.0.1:4330）。
-ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`（ほか `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait`）。検索・ファイル作成/削除/名前変更の MCP ツールは未追加。必要な間は上記の HTTP API（search など）を直接使う。
+ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`（ほか `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait`）。追加ツール: `search` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。HTTP と同じ検査・エラーを共有し、HTTP ルートとの対応は `tests/mcp-route-parity.test.ts` で検知する。protocolVersion は initialize でクライアントの版が対応済みならそれを、無ければ最新を返す。
 - WebSocket: `/ws/terminal/:workspaceId`、`/ws/agent/:aid`。送信は `{type:"input",data}` / `{type:"resize",cols,rows}`、受信は出力テキスト
 
 ## 起動
