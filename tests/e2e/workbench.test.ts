@@ -131,9 +131,10 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('作業場を作成し、未承認設定の承認ダイアログで承認できる', async () => {
+    await page.getByRole('button', { name: '＋作業場' }).click();
     await page.getByLabel('ブランチ名（新規または既存）').fill('feature-e2e');
     await page.getByRole('button', { name: '作成', exact: true }).click();
-    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    // 作成後はその作業場へ移る
     await page.locator('.workspace-view').waitFor();
     const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
     await dlg.waitFor();
@@ -192,11 +193,11 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('擬似エージェント（sh）起動で入力待ちになる', async () => {
-    await page.getByRole('button', { name: '＋エージェント' }).click();
+    await page.getByRole('button', { name: /^(＋エージェント|エージェントを起動)$/ }).click();
     const form = page.locator('.launch-dialog');
     await form.locator('select').selectOption('fake-a');
     await form.getByRole('button', { name: '起動' }).click();
-    await seesText(page.locator('.agent-tabs'), 'fake-a · 入力待ち', 30_000);
+    await seesText(page.locator('.agent-tabs'), 'Fake A ● 入力待ち', 30_000);
     // ダッシュボードにも入力待ちが出る
     await page.goto(server.url);
     await seesText(page.locator('.cell.idle'), '入力待ち', 30_000);
@@ -210,9 +211,10 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('heading', { name: '並列で試す' }).waitFor();
     await page.locator('textarea').fill('make a file');
     await seesText(page.locator('.run-new'), '本数');
-    await page.getByLabel('Fake A 本数').fill('2');
-    await page.getByLabel('Fake B 本数').fill('1');
-    await page.getByRole('button', { name: '開始' }).click();
+    await page.getByLabel('Fake A を増やす').click();
+    await page.getByLabel('Fake A を増やす').click();
+    await page.getByLabel('Fake B を増やす').click();
+    await page.getByRole('button', { name: '3本で開始' }).click();
     // 成功すると 3 候補の比較画面へ遷移する
     const board = page.locator('.compare-page');
     await board.waitFor();
@@ -230,15 +232,16 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
     // 比較画面の左右差分
     // 左を Fake A、右を Fake B の候補にする（agent-a.txt は左にだけある）
-    await board.locator('.cand-col').first().getByLabel('左').check();
-    await board.locator('.cand-col').nth(2).getByLabel('右').check();
+    await board.locator('.cand-col').first().getByRole('button', { name: '左に表示' }).click();
+    await board.locator('.cand-col').nth(2).getByRole('button', { name: '右に表示' }).click();
     await expect.poll(() => page.url(), { timeout: 20_000 }).toContain('left=');
     await expect.poll(() => board.locator('.compare-files li', { hasText: 'agent-a.txt' }).count(), { timeout: 40_000 }).toBeGreaterThan(0);
     await board.locator('.compare-files li', { hasText: 'agent-a.txt' }).first().click();
-    await hasCount(board.locator('.diff-text'), 1, 20_000);
+    await hasCount(board.locator('.compare-diff .diff-body'), 1, 20_000);
     expectNoErrors('比較');
 
     // 採用 → 印が付き、再読み込み後も残る
+    page.once('dialog', (d) => void d.accept()); // 採用の確認
     await board.locator('.cand-col').first().getByRole('button', { name: '採用' }).click();
     await hasCount(board.locator('.adopted-badge'), 1, 30_000);
     await page.reload();
@@ -314,7 +317,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await box.click();
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
-    await page.getByRole('button', { name: 'commit', exact: true }).click();
+    await page.getByRole('button', { name: 'コミット', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
     await expect.poll(() => git(wt, 'log', '--format=%s', '-1'), { timeout: 20_000 }).toBe('e2e commit');
     expectNoErrors('commit');

@@ -15,6 +15,7 @@ import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
+import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify, SUCCESS } from './toastState';
 import { useEvents } from './useEvents';
@@ -193,7 +194,9 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
   }, [id, a, b, file]);
   if (!data) return <p className="empty">{error || '読み込み中…'}</p>;
   return (
+    <Suspense fallback={null}>
     <CompareBoard
+      Editor={MonacoDiff}
       data={data}
       a={a}
       b={b}
@@ -210,10 +213,12 @@ function RunCompareRoute({ id, left, right }: { id: string; left?: string; right
         runVerifyAndReload(api, id, command || undefined).then(setData).catch(fail).finally(() => setVerifying(false));
       }}
       onAdopt={(wid) => {
+        if (!confirm(`${cands.find((c) => c.id === wid)?.branch ?? '選んだ候補'} を採用します（残りの作業場は残ります）。よろしいですか？`)) return;
         setError('');
         api.adoptRun(id, wid, false).then(() => notify.success(SUCCESS.adopt)).then(() => api.runCompare(id)).then(setData).catch(fail);
       }}
     />
+    </Suspense>
   );
 }
 
@@ -261,7 +266,7 @@ function App() {
 
   const navigate = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a');
-    if (!a || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+    if (!a || !a.closest('.layout') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
     if (w.__wbHasUnsaved?.() && a.pathname !== location.pathname && !confirm('未保存の変更があります。破棄して離れますか？')) return;
@@ -269,21 +274,36 @@ function App() {
     setRoute(parseRoute(a.pathname, a.search));
   };
 
-  const add = () => {
-    if (route.page !== 'dashboard') {
-      history.pushState(null, '', '/');
-      setRoute(parseRoute('/', ''));
-    }
-  };
+  // リンクのクリックは文書全体で受ける（div に onClick を付けない）
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  useEffect(() => {
+    const h = (e: globalThis.MouseEvent) => navigateRef.current(e as unknown as MouseEvent);
+    document.addEventListener('click', h);
+    return () => document.removeEventListener('click', h);
+  }, []);
+
+  const [creating, setCreating] = useState(false);
 
   return (
-    <div className="layout" onClick={navigate}>
+    <div className="layout">
       <Header repo={repo} />
       <CompletionToasts token={token} />
-      <Sidebar workspaces={workspaces} onAdd={add} route={route} agents={agents} />
+      <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} route={route} agents={agents} />
+      {creating && (
+        <CreateWorkspaceDialog
+          api={api}
+          onCancel={() => setCreating(false)}
+          onCreated={(id) => {
+            setCreating(false);
+            history.pushState(null, '', workspaceHref(id));
+            setRoute(parseRoute(workspaceHref(id), ''));
+            refresh();
+          }}
+        />
+      )}
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <CreateWorkspaceDialog api={api} onCreated={refresh} />}
         {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
         {route.page === 'workspaces' && (
           <ul className="ws-list">
@@ -310,7 +330,7 @@ function App() {
               }}
             />
           ) : (
-            <p className="empty">作業場が見つかりません</p>
+            <NotFoundView />
           );
         })()}
         {route.page === 'runNew' && <RunNewRoute kinds={kinds} workspaces={workspaces} repo={repo} />}

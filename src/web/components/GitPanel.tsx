@@ -33,22 +33,32 @@ export function GitPanel(p: Props) {
           </li>
         ))}
       </ul>
-      <div className="git-commit">
-        <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-        <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>commit</button>
-      </div>
+      {p.changes.length === 0 ? (
+        <p className="empty">変更はありません。ファイルを編集するとここに表示されます</p>
+      ) : (
+        <>
+          <div className="git-commit">
+            <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
+            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>コミット</button>
+          </div>
+          <p className="meta">ステージ済み {stagedCount} / {p.changes.length}</p>
+        </>
+      )}
       <div className="git-merge">
-        <label>
-          <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> fast-forward
-        </label>
-        <label>
-          <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> merge commit
-        </label>
-        <button type="button" onClick={p.onMerge}>元ブランチへ merge</button>
+        <button type="button" onClick={p.onMerge}>元ブランチへマージ</button>
+        <details className="git-merge-detail">
+          <summary>取り込みの方式</summary>
+          <label>
+            <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
+          </label>
+          <label>
+            <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
+          </label>
+        </details>
       </div>
       {p.conflicts.length > 0 && (
         <div className="error" role="alert">
-          merge が衝突したため中止しました:
+          マージが衝突したため中止しました:
           <ul>
             {p.conflicts.map((f) => (
               <li key={f}>{f}</li>

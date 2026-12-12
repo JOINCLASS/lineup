@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createToastStore, notify, type Notice, type Toast } from '../toastState';
 import { useEvents } from '../useEvents';
 
+/** 同時に出す通知の上限（古いものから外れる） */
+export const MAX_VISIBLE = 3;
+
 export function ToastStack({ toasts, notices = [], onDismiss }: { toasts: Toast[]; notices?: Notice[]; onDismiss?: (id: number) => void }) {
   if (!toasts.length && !notices.length) return null;
   return (
@@ -12,7 +15,7 @@ export function ToastStack({ toasts, notices = [], onDismiss }: { toasts: Toast[
           <small> {t.branch}</small>
         </div>
       ))}
-      {notices.map((n) => (
+      {notices.slice(-MAX_VISIBLE).map((n) => (
         <div key={`n${n.id}`} className={`toast ${n.kind}`} role={n.kind === 'error' ? 'alert' : 'status'}>
           <span>{n.message}</span>
           {n.detail && (

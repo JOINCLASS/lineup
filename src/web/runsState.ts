@@ -40,6 +40,15 @@ export async function startRun(
 export const adoptRun = (api: Api, runId: string, workspaceId: string, cleanup: boolean): Promise<AdoptResult> =>
   api.adoptRun(runId, workspaceId, cleanup);
 
+const KEPT_REASON: [RegExp, string][] = [[/uncommitted|dirty|changes/i, '未コミットの変更があるため残しました']];
+const MODE_LABEL: Record<AdoptResult['mode'], string> = { ff: '早送り', merge: '統合コミット' };
+
+/** 採用結果の文。ID でなくブランチ名で、理由は日本語で出す（生の英語メッセージは出さない） */
+export function adoptSummary(r: AdoptResult, nameOf: (workspaceId: string) => string): string {
+  const kept = r.kept.map((k) => `${nameOf(k.workspaceId)}（${KEPT_REASON.find(([re]) => re.test(k.reason))?.[1] ?? '削除できなかったため残しました'}）`);
+  return `採用しました（${MODE_LABEL[r.mode] ?? r.mode}）。削除 ${r.removed.length} 件${kept.length ? `、残し ${kept.join('、')}` : ''}`;
+}
+
 const LABEL: Record<string, string> = { running: '動作中', idle: '入力待ち', exited: '終了', none: '未起動', missing: '作業場なし' };
 export const stateLabel = (s: string) => LABEL[s] ?? s;
 

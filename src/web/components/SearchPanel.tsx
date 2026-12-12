@@ -1,8 +1,34 @@
+import type { ReactNode } from 'react';
 import { buildTargets, matchKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { openHit, type SearchResponse } from '../searchState';
 
-export function SearchPanel({ open = true, query, caseSensitive, result, error, onQuery, onCase, onSearch, onOpen, replaceTo, onReplaceTo, onPreview, onApply, onToggle, preview, selected, applyResults }: {
+/** ヒットをファイルごとにまとめる（出現順） */
+function groupHits<T extends { file: string }>(hits: T[]): Array<[string, T[]]> {
+  const m = new Map<string, T[]>();
+  for (const h of hits) m.set(h.file, [...(m.get(h.file) ?? []), h]);
+  return [...m];
+}
+
+/** 該当語を <mark> で包む */
+function highlight(text: string, q: string, caseSensitive: boolean): ReactNode {
+  if (!q) return text;
+  const hay = caseSensitive ? text : text.toLowerCase();
+  const needle = caseSensitive ? q : q.toLowerCase();
+  const out: ReactNode[] = [];
+  let from = 0;
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, from)) {
+    if (at > from) out.push(text.slice(from, at));
+    out.push(<mark key={at}>{text.slice(at, at + q.length)}</mark>);
+    from = at + q.length;
+  }
+  if (from < text.length) out.push(text.slice(from));
+  return out;
+}
+
+export function SearchPanel({ open = true, onClose, query, caseSensitive, result, error, onQuery, onCase, onSearch, onOpen, replaceTo, onReplaceTo, onPreview, onApply, onToggle, preview, selected, applyResults }: {
   open?: boolean;
+  /** 検索表示を閉じてファイルの木に戻る */
+  onClose?: () => void;
   query: string;
   caseSensitive: boolean;
   result: SearchResponse | null;
@@ -24,6 +50,14 @@ export function SearchPanel({ open = true, query, caseSensitive, result, error, 
   if (!open) return null;
   return (
     <section className="search-panel" aria-label="全体検索">
+      <div className="search-head">
+        <strong>検索</strong>
+        {onClose && (
+          <button type="button" className="ghost" onClick={onClose}>
+            ファイルの木に戻る
+          </button>
+        )}
+      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -51,11 +85,18 @@ export function SearchPanel({ open = true, query, caseSensitive, result, error, 
           <p className="meta">{result.results.length} 件</p>
           {result.truncated && <p className="error">結果が上限を超えたため、一部のみ表示しています。</p>}
           <ul className="search-results">
-            {result.results.map((h, i) => (
-              <li key={`${h.file}:${h.line}:${i}`}>
-                <button type="button" onClick={() => openHit(h, onOpen)}>
-                  <span className="hit-file">{h.file}</span>:<span className="hit-line">{h.line}</span> <span className="hit-text">{h.text}</span>
-                </button>
+            {groupHits(result.results).map(([file, hits]) => (
+              <li key={file} className="hit-group">
+                <p className="hit-file">{file}</p>
+                <ul>
+                  {hits.map((h, i) => (
+                    <li key={`${h.line}:${i}`}>
+                      <button type="button" className="ghost hit" onClick={() => openHit(h, onOpen)}>
+                        <span className="hit-line">{h.line}</span> <span className="hit-text">{highlight(h.text, query, caseSensitive)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </li>
             ))}
           </ul>

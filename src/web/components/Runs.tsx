@@ -1,5 +1,5 @@
 import { elapsed } from '../format';
-import { stateLabel, summarize, canStartRun, validateCounts, type Counts } from '../runsState';
+import { adoptSummary, stateLabel, summarize, canStartRun, validateCounts, type Counts } from '../runsState';
 import type { AdoptResult, AgentKind, RunGroup } from '../types';
 
 export interface RunForm {
@@ -19,6 +19,9 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
   onStart: () => void;
 }) {
   const countError = validateCounts(counts);
+  const notInstalled = kinds.filter((k) => !k.installed);
+  const setCount = (id: string, n: number) => onChange({ counts: { ...counts, [id]: Math.min(6, Math.max(0, n)) } });
+  const total = Object.values(counts).reduce((a, n) => a + (Number.isInteger(n) && n > 0 ? n : 0), 0);
   return (
     <div className="run-new stack-form">
       <h2>並列で試す</h2>
@@ -42,27 +45,26 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
       </label>
       <fieldset>
         <legend>エージェント種別と本数</legend>
-        {kinds.map((k) => (
-          <label key={k.id}>
-            {k.label}
-            {!k.installed && '（未導入）'}{' '}
-            <input
-              type="number"
-              aria-label={`${k.label} 本数`}
-              min={0}
-              max={6}
-              value={counts[k.id] ?? 0}
-              disabled={!k.installed}
-              onChange={(e) => onChange({ counts: { ...counts, [k.id]: Math.trunc(Number(e.target.value)) || 0 } })}
-            />
-            本
-          </label>
+        {kinds.filter((k) => k.installed).map((k) => (
+          <div key={k.id} className="count-row">
+            <span className="count-label">{k.label}</span>
+            <button type="button" aria-label={`${k.label} を減らす`} disabled={(counts[k.id] ?? 0) <= 0} onClick={() => setCount(k.id, (counts[k.id] ?? 0) - 1)}>−</button>
+            <output aria-label={`${k.label} 本数`}>{counts[k.id] ?? 0}</output>
+            <button type="button" aria-label={`${k.label} を増やす`} disabled={(counts[k.id] ?? 0) >= 6} onClick={() => setCount(k.id, (counts[k.id] ?? 0) + 1)}>＋</button>
+            <span>本</span>
+          </div>
         ))}
+        {notInstalled.length > 0 && (
+          <details className="not-installed">
+            <summary>未導入のエージェント（{notInstalled.length}）</summary>
+            <ul>{notInstalled.map((k) => <li key={k.id}>{k.label}（未導入）</li>)}</ul>
+          </details>
+        )}
         <small>本数（合計 6 まで）</small>
       </fieldset>
       {countError && <p className="error">{countError}</p>}
       {error && <p className="error">{error}</p>}
-      <button type="button" className="primary" disabled={busy || !canStartRun(instruction, counts)} onClick={onStart}>開始</button>
+      <button type="button" className="primary" disabled={busy || !canStartRun(instruction, counts)} onClick={onStart}>{total}本で開始</button>
     </div>
   );
 }
@@ -70,11 +72,11 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
 export function RunList({ runs }: { runs: RunGroup[] }) {
   return (
     <div className="run-list">
-      <h2>run group</h2>
+      <h2>並列で試した記録</h2>
       <p><a href="/runs/new">並列で試す</a></p>
       {runs.length === 0 && (
         <div className="empty-guide">
-          <p className="empty">run group はまだありません</p>
+          <p className="empty">並列で試した記録はまだありません</p>
           <p>次の行動: <a href="/runs/new">並列で試す</a> で複数のエージェントに同じ指示を実行させ、結果を比べます。</p>
         </div>
       )}
@@ -123,7 +125,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
               {other && n === 0 && (
                 <a href={`/runs/${encodeURIComponent(run.id)}/compare?left=${encodeURIComponent(i.workspaceId)}&right=${encodeURIComponent(other.workspaceId)}`}>比較</a>
               )}{' '}
-              <button disabled={busy || !!run.adopted} onClick={() => onAdopt(i.workspaceId)}>これを採用</button>
+              {!run.adopted && <button disabled={busy} onClick={() => onAdopt(i.workspaceId)}>これを採用</button>}
             </li>
           );
         })}
@@ -133,7 +135,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
       </label>
       {error && <p className="error">{error}</p>}
       {result && (
-        <p>採用しました（{result.mode}）。削除 {result.removed.length} 件{result.kept.length > 0 && `、残し ${result.kept.map((k) => `${k.workspaceId}: ${k.reason}`).join(', ')}`}</p>
+        <p>{adoptSummary(result, (id) => run.items.find((x) => x.workspaceId === id)?.branch ?? id)}</p>
       )}
     </div>
   );

@@ -1,9 +1,12 @@
-import { useState } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { elapsed } from '../format';
 import type { CompareCandidate, DiffSideData, RunCompareData, RunFileDiff, VerifyView } from '../types';
 
+type DiffEditorLike = ComponentType<{ original: string; modified: string; path?: string }>;
+
 const UNKNOWN = '不明';
 const VERIFY_LABEL: Record<VerifyView['state'], string> = { 'not-run': '未実行', running: '実行中', passed: '成功', failed: '失敗' };
+const sideText = (s: DiffSideData) => (s.exists && !s.omitted ? s.content : '');
 
 function DiffSide({ title, side }: { title: string; side: DiffSideData }) {
   return (
@@ -20,7 +23,7 @@ function DiffSide({ title, side }: { title: string; side: DiffSideData }) {
   );
 }
 
-export function CompareBoard({ data, a, b, files, file, diff, verifying, error, onPick, onFile, onVerify, onAdopt }: {
+export function CompareBoard({ data, a, b, files, file, diff, verifying, error, Editor, onPick, onFile, onVerify, onAdopt }: {
   data: RunCompareData;
   a?: string;
   b?: string;
@@ -29,6 +32,8 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
   diff?: RunFileDiff | null;
   verifying?: boolean;
   error?: string;
+  /** 渡すと左右差分を Monaco で出す（無ければ本文をそのまま並べる） */
+  Editor?: DiffEditorLike;
   onPick: (side: 'a' | 'b', id: string) => void;
   onFile: (path: string) => void;
   onVerify: (command: string) => void;
@@ -41,16 +46,36 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
   const verifyOf = (c: CompareCandidate) => (verifying ? ({ state: 'running' } as VerifyView) : c.verify);
   const col = (c: CompareCandidate) => {
     const adopted = data.adopted?.workspaceId === c.id;
+    const v = verifyOf(c);
+    const row = (label: string, value: ReactNode, cls?: string) => (
+      <div className="cand-metric">
+        <dt>{label}</dt>
+        <dd className={cls}>{value}</dd>
+      </div>
+    );
     return (
       <div key={c.id} className={`cand-col${adopted ? ' adopted' : ''}`}>
         <h4>{c.branch} <small>({c.kind})</small></h4>
         {adopted && <span className="badge adopted-badge">採用</span>}
         {data.adopted && !adopted && <p className="meta">採用済み: {adoptedName}</p>}
-        <div>
-          <label><input type="radio" name="cmp-a" checked={a === c.id} onChange={() => onPick('a', c.id)} /> 左</label>{' '}
-          <label><input type="radio" name="cmp-b" checked={b === c.id} onChange={() => onPick('b', c.id)} /> 右</label>
+        <dl className="cand-metrics">
+          {row('総合点', c.score ? c.score.total : UNKNOWN, 'score-total')}
+          {row('検証点', c.score ? (c.score.breakdown.verify ?? '検証なし') : UNKNOWN)}
+          {row('差分点', c.score ? c.score.breakdown.diff : UNKNOWN)}
+          {row('LLM 点（別項目）', c.score?.llm ? `${c.score.llm.score}（${c.score.llm.kind}）` : '審査なし')}
+          {row('理由', c.score ? <ul className="score-reasons">{c.score.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul> : UNKNOWN)}
+          {row('所要時間', c.durationMs == null ? elapsed(0, c.elapsedMs ?? 0) : elapsed(0, c.durationMs))}
+          {row('トークン', c.tokens == null ? UNKNOWN : c.tokens.toLocaleString('en-US'))}
+          {row('費用', c.costUsd == null ? UNKNOWN : `$${c.costUsd}`)}
+          {row('検証結果', VERIFY_LABEL[v.state], `verify verify-${v.state}`)}
+          {row('変更ファイル数', c.changedFiles)}
+          {row('行数', <><span className="add">+{c.additions}</span> / <span className="del">−{c.deletions}</span></>)}
+        </dl>
+        <div className="cand-actions">
+          <button type="button" aria-pressed={a === c.id} onClick={() => onPick('a', c.id)}>左に表示</button>
+          <button type="button" aria-pressed={b === c.id} onClick={() => onPick('b', c.id)}>右に表示</button>
+          {!data.adopted && <button type="button" onClick={() => onAdopt(c.id)}>採用</button>}
         </div>
-        <button type="button" disabled={!!data.adopted} onClick={() => onAdopt(c.id)}>採用</button>
       </div>
     );
   };
@@ -62,27 +87,6 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
         <input value={command} placeholder="検証コマンド（例: npm test）" onChange={(e) => setCommand(e.target.value)} />
         <button type="button" disabled={verifying} onClick={() => onVerify(command)}>検証を実行</button>
       </div>
-      <table className="compare-table">
-        <thead>
-          <tr>
-            <th scope="row">候補</th>
-            {data.candidates.map((c) => <th key={c.id} scope="col">{c.branch}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          <tr><th scope="row">総合点</th>{data.candidates.map((c) => <td key={c.id} className="score-total">{c.score ? c.score.total : UNKNOWN}</td>)}</tr>
-          <tr><th scope="row">検証点</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? (c.score.breakdown.verify ?? '検証なし') : UNKNOWN}</td>)}</tr>
-          <tr><th scope="row">差分点</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? c.score.breakdown.diff : UNKNOWN}</td>)}</tr>
-          <tr><th scope="row">LLM 点（別項目）</th>{data.candidates.map((c) => <td key={c.id}>{c.score?.llm ? `${c.score.llm.score}（${c.score.llm.kind}）` : '審査なし'}</td>)}</tr>
-          <tr><th scope="row">理由</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? <ul className="score-reasons">{c.score.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul> : UNKNOWN}</td>)}</tr>
-          <tr><th scope="row">所要時間</th>{data.candidates.map((c) => <td key={c.id}>{c.durationMs == null ? elapsed(0, c.elapsedMs ?? 0) : elapsed(0, c.durationMs)}</td>)}</tr>
-          <tr><th scope="row">トークン</th>{data.candidates.map((c) => <td key={c.id}>{c.tokens == null ? '不明' : c.tokens.toLocaleString('en-US')}</td>)}</tr>
-          <tr><th scope="row">費用</th>{data.candidates.map((c) => <td key={c.id}>{c.costUsd == null ? '不明' : `$${c.costUsd}`}</td>)}</tr>
-          <tr><th scope="row">検証結果</th>{data.candidates.map((c) => { const v = verifyOf(c); return <td key={c.id} className={`verify verify-${v.state}`}>{VERIFY_LABEL[v.state]}</td>; })}</tr>
-          <tr><th scope="row">変更ファイル数</th>{data.candidates.map((c) => <td key={c.id}>{c.changedFiles}</td>)}</tr>
-          <tr><th scope="row">行数</th>{data.candidates.map((c) => <td key={c.id}><span className="add">+{c.additions}</span> / <span className="del">−{c.deletions}</span></td>)}</tr>
-        </tbody>
-      </table>
       <div className="cand-row">{data.candidates.map(col)}</div>
       {a && b && (
         <>
@@ -93,7 +97,13 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
             ))}
             {!files.length && <li className="empty">変更ファイルなし</li>}
           </ul>
-          {diff && (
+          {diff && Editor && (
+            <div className="compare-diff">
+              <div className="diff-title">{name(a)} ⇄ {name(b)}</div>
+              <div className="diff-body"><Editor original={sideText(diff.a)} modified={sideText(diff.b)} path={`run:${file}`} /></div>
+            </div>
+          )}
+          {diff && !Editor && (
             <div className="compare-lists">
               <DiffSide title={name(a)} side={diff.a} />
               <DiffSide title={name(b)} side={diff.b} />

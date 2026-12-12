@@ -40,14 +40,14 @@ export function ComparePage({ workspaces, left, right, result, file, selected, o
         {sel(left, (v) => onSelectWorkspaces(v, right ?? ''))}
         <span>⇄</span>
         {sel(right, (v) => onSelectWorkspaces(left ?? '', v))}
-        {result && <span className="meta">merge-base: {result.base.slice(0, 8)}</span>}
+        {result && <span className="meta">共通の元: {result.base.slice(0, 8)}</span>}
       </div>
       {workspaces.length < 2 && (
         <p className="empty-guide">
           比較には作業場が 2 つ必要です。<a href="/">ダッシュボード</a>で<strong>作業場を作成</strong>するか、<a href="/runs/new">並列で試す</a>で作ってください。
         </p>
       )}
-      <h3>変更ファイル（merge-base から）</h3>
+      <h3>変更ファイル（共通の元から）</h3>
       {result ? (
         <div className="compare-lists">{list('左', result.left)}{list('右', result.right)}</div>
       ) : (
