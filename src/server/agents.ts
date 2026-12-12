@@ -51,6 +51,8 @@ interface Internal {
   info: AgentSession;
   proc: IPty;
   buffer: string;
+  /** これまでに受け取った出力の総量（文字数）。単調増加で、出力の位置として使う */
+  total: number;
   listeners: Set<(data: string) => void>;
   timer?: NodeJS.Timeout;
 }
@@ -74,6 +76,7 @@ export class Agents {
       proc,
       idle: compilePattern(kind.idlePattern),
       buffer: '',
+      total: 0,
       listeners: new Set(),
       info: {
         id: randomUUID(),
@@ -105,6 +108,7 @@ export class Agents {
         logQueue = logQueue.then(() => appendFile(f, d)).catch(() => undefined);
       }
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
+      s.total += d.length;
       s.info.lastOutput = s.buffer.slice(-1000);
       if (s.info.status !== 'exited') {
         if (s.idle?.test(stripAnsi(s.buffer.slice(-500)))) {
@@ -147,10 +151,24 @@ export class Agents {
   has(id: string): boolean {
     return this.sessions.has(id);
   }
-  input(id: string, data: string) {
+  /** 入力を送り、送った時点の出力の位置を返す（wait の since に渡すと入力後の出力のみ得られる） */
+  input(id: string, data: string): number {
     const s = this.get(id);
     if (s.info.status === 'exited') throw new AgentError('終了済み');
+    const position = s.total;
     s.proc.write(data);
+    return position;
+  }
+  /** 現在の出力の位置 */
+  position(id: string): number {
+    return this.get(id).total;
+  }
+  /** 位置 since 以降の出力（ANSI 除去後）。バッファから失われた分は最古から返し truncated: true */
+  outputSince(id: string, since: number): { output: string; position: number; truncated: boolean } {
+    const s = this.get(id);
+    const oldest = s.total - s.buffer.length;
+    const from = Math.min(Math.max(since, oldest), s.total);
+    return { output: stripAnsi(s.buffer.slice(from - oldest)), position: s.total, truncated: since < oldest };
   }
   resize(id: string, cols: number, rows: number) {
     const s = this.get(id);
@@ -183,9 +201,9 @@ export class Agents {
     });
   }
   /** 出力（ANSI 除去後・末尾 MAX_BUFFER 文字）が re に一致するまで待つ。exited なら即返る */
-  waitPattern(id: string, re: RegExp, timeoutMs: number): Promise<{ timedOut: boolean; session: AgentSession }> {
+  waitPattern(id: string, re: RegExp, timeoutMs: number, since?: number): Promise<{ timedOut: boolean; session: AgentSession }> {
     const s = this.get(id);
-    const ok = () => s.info.status === 'exited' || re.test(stripAnsi(s.buffer));
+    const ok = () => s.info.status === 'exited' || re.test(since === undefined ? stripAnsi(s.buffer) : this.outputSince(id, since).output);
     if (ok()) return Promise.resolve({ timedOut: false, session: { ...s.info } });
     return new Promise((resolve) => {
       const done = (timedOut: boolean) => {

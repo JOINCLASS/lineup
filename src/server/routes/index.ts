@@ -435,8 +435,8 @@ export function defineRoutes(): Route[] {
   );
   get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
   post('/api/agents/:aid/input', 'エージェントへ入力を送る', { aid: 'path: エージェント ID', data: 'body: 送る文字列' }, ({ svc, params, body }) => {
-    svc.agents.input(params.aid, str(body.data, 'data'));
-    return { ok: true };
+    const position = svc.agents.input(params.aid, str(body.data, 'data'));
+    return { ok: true, position };
   });
   post('/api/agents/:aid/stop', 'エージェントを停止する', { aid: 'path: エージェント ID' }, ({ svc, params }) => {
     svc.agents.stop(params.aid);
@@ -448,7 +448,7 @@ export function defineRoutes(): Route[] {
   get(
     '/api/agents/:aid/wait',
     'エージェントが idle / exited になるまで待つ。成立で状態を返し、タイムアウトは timedOut: true',
-    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）' },
+    { aid: 'path: エージェント ID', until: 'query: idle | exited | pattern', re: 'query: until=pattern のときの正規表現', timeout: 'query: 秒（既定 30、最大 600）', since: 'query: now（呼出し以降の出力のみ）| 出力の位置（input 応答の position）。指定時は output・position・truncated を返す' },
     async ({ svc, params, query }) => {
       if (!svc.agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
       if (query.until !== 'idle' && query.until !== 'exited' && query.until !== 'pattern') throw new HttpError('until は idle か exited か pattern');
@@ -464,9 +464,20 @@ export function defineRoutes(): Route[] {
       const sec = query.timeout === undefined ? 30 : Number(query.timeout);
       if (!Number.isFinite(sec) || sec < 0) throw new HttpError('timeout が不正');
       const ms = Math.min(sec, 600) * 1000;
+      let since: number | undefined;
+      if (query.since !== undefined) {
+        since = query.since === 'now' ? svc.agents.position(params.aid) : /^\d+$/.test(query.since) ? Number(query.since) : NaN;
+        if (!Number.isSafeInteger(since)) throw new HttpError('since は now か 0 以上の整数');
+      }
       const { timedOut, session } =
-        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms) : await svc.agents.wait(params.aid, query.until, ms);
-      return { timedOut, status: session.status, exitCode: session.exitCode, session };
+        query.until === 'pattern' ? await svc.agents.waitPattern(params.aid, re!, ms, since) : await svc.agents.wait(params.aid, query.until, ms);
+      return {
+        timedOut,
+        status: session.status,
+        exitCode: session.exitCode,
+        session,
+        ...(since === undefined ? {} : svc.agents.outputSince(params.aid, since)),
+      };
     },
   );
   get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>

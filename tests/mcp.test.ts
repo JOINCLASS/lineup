@@ -184,6 +184,39 @@ describe('MCP', () => {
     expect(new URLSearchParams(query).get('until')).toBe('idle');
   });
 
+  test('wait: since が API クエリに渡る（now / 整数）', async () => {
+    const queries: string[] = [];
+    const fake = (async (url: URL) => {
+      queries.push(url.search);
+      return new Response('{}');
+    }) as unknown as typeof fetch;
+    const mcp = createMcp({ baseUrl: 'http://x', token: 't' }, fake);
+    const call = (args: Record<string, unknown>) => mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'wait', arguments: args } });
+    await call({ agentId: 'a', since: 'now' });
+    await call({ agentId: 'a', since: 42 });
+    await call({ agentId: 'a' });
+    expect(new URLSearchParams(queries[0]).get('since')).toBe('now');
+    expect(new URLSearchParams(queries[1]).get('since')).toBe('42');
+    expect(new URLSearchParams(queries[2]).has('since')).toBe(false);
+  });
+
+  ptyTest('wait の since が実サーバーで動く（send_input の位置を渡す）', async () => {
+    const { tool } = await start();
+    const ws = await tool('create_workspace', { branch: 'feat/since' });
+    const a = await tool('start_agent', { workspaceId: ws.data.id, kindId: 'fake1' });
+    await tool('wait', { agentId: a.data.id, until: 'idle', timeout: 20 });
+    const i1 = await tool('send_input', { agentId: a.data.id, data: 'old\r' });
+    expect(Number.isInteger(i1.data.position)).toBe(true);
+    await new Promise((r) => setTimeout(r, 1000)); // old の echo と cat 出力が出切るのを待つ
+    const i2 = await tool('send_input', { agentId: a.data.id, data: 'new\r' });
+    const w = await tool('wait', { agentId: a.data.id, until: 'idle', since: i2.data.position, timeout: 20 });
+    expect(w.isError).toBe(false);
+    expect(w.data.output ?? '').not.toContain('old');
+    await new Promise((r) => setTimeout(r, 1000));
+    const w2 =await tool('wait', { agentId: a.data.id, until: 'idle', since: 'now', timeout: 5 });
+    expect(w2.data.output ?? '').not.toContain('new');
+  }, 60_000);
+
   ptyTest('wait がタイムアウト・入力待ち・完了で返る', async () => {
     const { tool } = await start();
     const ws = await tool('create_workspace', { branch: 'feat/wait' });

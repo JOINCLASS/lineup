@@ -49,7 +49,7 @@ type Args = Record<string, unknown>;
 interface Tool {
   name: string;
   description: string;
-  properties: Record<string, { type: string; description: string; items?: { type: string } }>;
+  properties: Record<string, { type: string | string[]; description: string; items?: { type: string } }>;
   required: string[];
   /** HTTP 呼び出しへの変換 */
   request(a: Args): Req | Req[];
@@ -175,12 +175,17 @@ const TOOLS: Tool[] = [
   {
     name: 'wait',
     description: `エージェントが完了（exited）または入力待ち（idle）になるまで待つ。タイムアウトは timedOut: true。上限 ${WAIT_MAX} 秒`,
-    properties: { agentId: s('エージェント ID'), until: s('idle | exited（既定 idle）'), timeout: { type: 'number', description: `秒（既定 30、最大 ${WAIT_MAX}）` } },
+    properties: {
+      agentId: s('エージェント ID'),
+      until: s('idle | exited（既定 idle）'),
+      timeout: { type: 'number', description: `秒（既定 30、最大 ${WAIT_MAX}）` },
+      since: { type: ['string', 'number'], description: 'now（呼出し以降の出力のみ）または出力の位置（send_input の position）。指定すると output・position・truncated を返す' },
+    },
     required: ['agentId'],
     request: (a) => {
       const t = a.timeout === undefined ? 30 : Number(a.timeout);
       if (!Number.isFinite(t) || t < 0) throw new Error('timeout が不正です');
-      return { method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/wait`, query: { until: a.until ?? 'idle', timeout: Math.min(t, WAIT_MAX) } };
+      return { method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/wait`, query: { until: a.until ?? 'idle', timeout: Math.min(t, WAIT_MAX), since: a.since } };
     },
   },
 ];
