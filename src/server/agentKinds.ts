@@ -29,6 +29,46 @@ export interface AttentionPattern {
 
 export const DEFAULT_QUIET_SECONDS = 2;
 
+// モデル指定の引数の形（FR-2）。確認日: 2026-12-13
+// この無人セッションでは各 CLI を実行して --help を確認できなかったため、全種別とも版は「未確認」。
+// 下記は各公式ドキュメントの記載に基づく。
+// - claude: `--model <model>`（Claude Code CLI reference: 別名 sonnet/opus か完全なモデル名）。版: 未確認
+// - aider: `--model <model>`（aider.chat/docs/config/options.html の --model MODEL）。版: 未確認
+// - gemini: `-m, --model <model>`（Gemini CLI の commands/configuration ドキュメント）。版: 未確認
+// - codex: `-m, --model <model>`（Codex CLI の README / config ドキュメント）。版: 未確認
+// - ollama: `ollama run MODEL [PROMPT]`（`ollama run --help` の usage）。モデル必須。版: 未確認
+
+/** モデル名に許す文字: 英数字で始まり、英数字と . _ : / @ + - のみ（シェル特殊文字・空白・先頭 - を拒否） */
+const MODEL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+
+export function isValidModelName(m: unknown): m is string {
+  return typeof m === 'string' && MODEL_NAME_RE.test(m) && !m.includes('..');
+}
+
+/**
+ * モデル指定を起動引数にする。引数配列で渡し、シェルは通さない。
+ * ollama はモデル必須（未指定は拒否）。buildLaunch は model 未指定なら従来の kind.args を使い、この関数を通らない。
+ */
+export function modelArgs(kind: Pick<KindDefaults, 'id' | 'args'>, model?: string): string[] {
+  if (model === undefined) {
+    if (kind.id === 'ollama') throw new Error('ollama はモデルの指定が必要です');
+    return [...kind.args];
+  }
+  if (!isValidModelName(model)) throw new Error(`モデル名が不正です: ${JSON.stringify(model)}（英数字と . _ : / @ + - のみ）`);
+  switch (kind.id) {
+    case 'claude':
+    case 'aider':
+      return [...kind.args, '--model', model];
+    case 'gemini':
+    case 'codex':
+      return [...kind.args, '-m', model];
+    case 'ollama':
+      return ['run', model];
+    default:
+      throw new Error(`この種別はモデル指定に対応していません: ${kind.id}`);
+  }
+}
+
 // claude・gemini のパターンは tests/fixtures/ の出力（README 参照: 公式例から作成）で検証済み。
 // 処理中の画面には入力欄の案内（"? for shortcuts" / "Type your message"）の代わりに
 // "esc to interrupt" / "esc to cancel" が出るため、案内文の有無で入力待ちを判定する。
