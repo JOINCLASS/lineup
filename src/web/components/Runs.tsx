@@ -70,11 +70,11 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
 export function RunList({ runs }: { runs: RunGroup[] }) {
   return (
     <div className="run-list">
-      <h2>run group</h2>
+      <h2>並列で試した記録</h2>
       <p><a href="/runs/new">並列で試す</a></p>
       {runs.length === 0 && (
         <div className="empty-guide">
-          <p className="empty">run group はまだありません</p>
+          <p className="empty">並列で試した記録はまだありません</p>
           <p>次の行動: <a href="/runs/new">並列で試す</a> で複数のエージェントに同じ指示を実行させ、結果を比べます。</p>
         </div>
       )}

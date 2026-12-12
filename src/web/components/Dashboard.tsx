@@ -9,7 +9,7 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
   const runsLink = (
     <p className="runs-link">
-      <a className="runs-cta" href="/runs/new">＋ 並列で試す</a> <a href="/runs">run 一覧</a>
+      <a className="runs-cta" href="/runs/new">＋ 並列で試す</a> <a href="/runs">試行の一覧</a>
     </p>
   );
   if (cells.length === 0)

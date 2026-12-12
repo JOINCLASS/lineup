@@ -217,8 +217,11 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .workspace-view > .changes-col { grid-row: 2; grid-column: 3; }
 .workspace-view > .terminal-area { grid-row: 3; grid-column: 1 / 4; }
 
-.error-guide { margin: var(--space-2) 0; padding: var(--space-3); border: 1px solid var(--state-failed); border-radius: 6px; }
-.error-guide pre { white-space: pre-wrap; margin: 0 0 var(--space-2); }
+/* 接続断の帯: 画面上端に重ねる（グリッドの外なのでレイアウトは動かない）。帯の外は押せる */
+.conn-band { position: fixed; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-3); background: var(--bg-raised); border-bottom: 1px solid var(--state-failed); font-size: var(--font-sm); pointer-events: none; }
+.conn-band > *, .conn-band details { pointer-events: auto; }
+.conn-band details { flex: 1; }
+.conn-band pre { white-space: pre-wrap; margin: var(--space-1) 0; }
 .empty-guide { margin: var(--space-2) 0; }
 
 /* 一括置換（検索パネル内） */

@@ -20,7 +20,7 @@ describe('空・エラー状態の案内', () => {
   });
   test('/runs の空状態に次の行動の案内が出る', () => {
     const html = renderToStaticMarkup(createElement(RunList, { runs: [] }));
-    expect(html).toContain('run group はまだありません');
+    expect(html).toContain('並列で試した記録はまだありません');
     expect(html).toContain('href="/runs/new"');
     expect(html).toContain('次の行動');
   });

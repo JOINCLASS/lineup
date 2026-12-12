@@ -316,7 +316,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await box.click();
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
-    await page.getByRole('button', { name: 'commit', exact: true }).click();
+    await page.getByRole('button', { name: 'コミット', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
     await expect.poll(() => git(wt, 'log', '--format=%s', '-1'), { timeout: 20_000 }).toBe('e2e commit');
     expectNoErrors('commit');
