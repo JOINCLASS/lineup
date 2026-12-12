@@ -105,6 +105,7 @@ export interface CompareCandidate {
   kind: string;
   branch: string;
   state: string;
+  elapsedMs?: number;
   changedFiles: number;
   additions: number;
   deletions: number;

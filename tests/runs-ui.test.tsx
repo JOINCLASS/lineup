@@ -119,6 +119,29 @@ describe('/runs/:id', () => {
   });
 });
 
+describe('/runs/:id 採用後', () => {
+  const adopted = { ...run, adopted: { workspaceId: 'w1', at: 1 } };
+  const props = { cleanup: false, busy: false, error: '', result: null, onCleanup: noop, onAdopt: noop };
+  const html = renderToStaticMarkup(createElement(RunDetail, { run: adopted, ...props }));
+  test('採用済み run で採用ボタンが disabled になる', () => {
+    expect(html.match(/<button[^>]*disabled=""[^>]*>これを採用/g)?.length).toBe(2);
+    expect(renderToStaticMarkup(createElement(RunDetail, { run, ...props }))).not.toMatch(/<button[^>]*disabled=""[^>]*>これを採用/);
+  });
+  test('採用候補に印が付く', () => {
+    expect(html.match(/adopted-badge/g)?.length).toBe(1);
+    expect(html.indexOf('adopted-badge')).toBeGreaterThan(html.indexOf('try/fix-claude'));
+    expect(html.indexOf('adopted-badge')).toBeLessThan(html.indexOf('try/fix-codex'));
+  });
+  test('他候補に「採用済み: <名前>」が表示される', () => {
+    expect(html).toContain('採用済み: try/fix-claude');
+  });
+  test('並列で試すフォームが縦並びでラベル付き', () => {
+    const f = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: {} }));
+    expect(f).toContain('stack-form');
+    expect(f.match(/<label/g)?.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
 describe('導線', () => {
   test('ダッシュボードに /runs/new への導線がある', () => {
     const empty = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds, now: 0 }));
