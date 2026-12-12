@@ -182,6 +182,8 @@ export function defineRoutes(): Route[] {
       if (query.force !== 'stop') {
         throw new HttpError(`稼働中のエージェント ${agents.length} 件・端末 ${terminals.length} 件がある`, 409, { running: { agents, terminals } });
       }
+      // 先に削除可否を確かめる。不可なら端末を止めずにエラーを返す
+      await svc.workspaces.checkRemovable(ws.id);
       await svc.ptys.killWorkspace(ws.id);
     }
     await svc.workspaces.remove(params.id);

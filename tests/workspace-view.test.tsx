@@ -124,6 +124,27 @@ describe('エディタ領域の整理（T7）', () => {
   });
 });
 
+describe('強制削除の失敗理由（T4）', () => {
+  test('force=stop が拒否されたら理由を含むエラーが画面の表示用文字列になる', async () => {
+    const { deleteWorkspaceSafely } = await import('../src/web/terminalState');
+    const { errorMessage } = await import('../src/web/errors');
+    const f = vi.fn(async (_u: string, i?: RequestInit) => {
+      void i;
+      return _u.includes('force=stop')
+        ? json({ error: '未コミットの変更があるため削除できない' }, 409)
+        : json({ error: '稼働中のエージェント 1 件・端末 0 件がある', running: { agents: [{}], terminals: [] } }, 409);
+    });
+    const api = createApi(f as unknown as typeof fetch);
+    const err = await deleteWorkspaceSafely(api, 'w1', () => true).catch((e: unknown) => e);
+    expect(errorMessage(err)).toContain('未コミットの変更があるため削除できない');
+    expect(errorMessage(err)).toContain('端末は止めていない');
+  });
+  test('WorkspaceView は削除失敗を fail で表示する', async () => {
+    const src = (await import('node:fs')).readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');
+    expect(src).toMatch(/deleteWorkspaceSafely[\s\S]*catch \(e\) \{\s*fail\(e\)/);
+  });
+});
+
 test('/workspaces は作業場一覧ページ（各作業場へのリンク元）', () => {
   expect(parseRoute('/workspaces', '')).toEqual({ page: 'workspaces' });
 });

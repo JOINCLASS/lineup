@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { PtyGroup, spawnPty } from '../src/server/pty';
 import { withDefaults } from './helpers';
@@ -85,6 +85,49 @@ describe('作業場の削除 (FR-10)', () => {
     expect(pids.length).toBe(1);
     expect(isAlive(pids[0])).toBe(false);
     expect(ptys.liveOf(ws.id)).toEqual([]);
+  });
+
+  ptyTest('未コミット変更のある作業場を force=stop で削除するとエラーで端末は動いたまま', async () => {
+    const { app, ptys } = await start();
+    const ws = await create(app, 'feat/dirty');
+    await startAgent(app, ws.id);
+    writeFileSync(join(ws.path, 'dirty.txt'), 'x');
+    const res = await app.inject({ method: 'DELETE', url: '/api/workspaces/' + ws.id + '?force=stop' });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.json().error).toMatch(/未コミット/);
+    expect(ptys.liveOf(ws.id).length).toBe(1);
+    expect(await find(app, ws.id)).toBeTruthy();
+  });
+
+  ptyTest('ロックされた作業場も端末を止めず理由つきエラーになる', async () => {
+    const { app, repo, ptys } = await start();
+    const ws = await create(app, 'feat/locked');
+    await startAgent(app, ws.id);
+    gitIn(repo, 'worktree', 'lock', ws.path, '--reason', 'testing');
+    const res = await app.inject({ method: 'DELETE', url: '/api/workspaces/' + ws.id + '?force=stop' });
+    expect(res.statusCode).toBeGreaterThanOrEqual(400);
+    expect(res.json().error).toMatch(/ロック/);
+    expect(ptys.liveOf(ws.id).length).toBe(1);
+    expect(await find(app, ws.id)).toBeTruthy();
+  });
+
+  ptyTest('確認と実行の間に変更が入ると実行時エラーで返る', async () => {
+    const { app } = await start();
+    const ws = await create(app, 'feat/race');
+    await startAgent(app, ws.id);
+    const { Workspaces } = await import('../src/server/workspaces');
+    const orig = Workspaces.prototype.checkRemovable;
+    const spy = vi.spyOn(Workspaces.prototype, 'checkRemovable').mockImplementation(async function (this: InstanceType<typeof Workspaces>, id: string) {
+      await orig.call(this, id);
+      writeFileSync(join(ws.path, 'late.txt'), 'x');
+    });
+    try {
+      const res = await app.inject({ method: 'DELETE', url: '/api/workspaces/' + ws.id + '?force=stop' });
+      expect(res.statusCode).toBeGreaterThanOrEqual(400);
+      expect(res.json().error).toMatch(/未コミット/);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   ptyTest('停止中の作業場は従来どおり削除できる', async () => {
