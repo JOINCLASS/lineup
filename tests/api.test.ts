@@ -38,7 +38,7 @@ function makeRepo(): string {
   writeFileSync(join(repo, 'README.md'), 'hello\n');
   writeFileSync(
     join(repo, 'workbench.config.json'),
-    JSON.stringify({ agents: [{ id: 'cat', label: 'Cat', command: 'cat', args: [] }] }),
+    JSON.stringify({ agents: [{ id: 'cat', label: 'Cat', command: 'cat', args: [] }, { id: 'attn', label: 'Attn', command: 'sh', args: ['-c', 'echo NEED-HUMAN; exec cat'], attentionPattern: 'NEED-HUMAN', attentionReason: '確認画面です。端末で判断してください' }] }),
   );
   git('add', '.');
   git('commit', '-m', 'init');
@@ -270,4 +270,24 @@ describe('bind', () => {
     const { app } = await start();
     expect((app.server.address() as AddressInfo).address).toBe('127.0.0.1');
   });
+});
+
+describe('エージェント状態の attentionReason', () => {
+  ptyTest('一覧と wait が needs-attention と理由を返し、それ以外では含まない', async () => {
+    const { app } = await start();
+    const ws = (await app.inject({ method: 'POST', url: '/api/workspaces', payload: { branch: 'feat/attn' } })).json();
+    const mk = async (kindId: string) => (await app.inject({ method: 'POST', url: `/api/workspaces/${ws.id}/agents`, payload: { kindId } })).json();
+    const a = await mk('attn');
+    const w = (await app.inject(`/api/agents/${a.id}/wait?until=idle&timeout=20`)).json();
+    expect(w.status).toBe('needs-attention');
+    expect(w.attentionReason).toBe('確認画面です。端末で判断してください');
+    const listed = (await app.inject(`/api/workspaces/${ws.id}/agents`)).json().find((x: { id: string }) => x.id === a.id);
+    expect(listed.status).toBe('needs-attention');
+    expect(listed.attentionReason).toBe('確認画面です。端末で判断してください');
+    const b = await mk('cat');
+    const w2 = (await app.inject(`/api/agents/${b.id}/wait?until=idle&timeout=20`)).json();
+    expect('attentionReason' in w2).toBe(false);
+    expect('attentionReason' in w2.session).toBe(false);
+    for (const x of [a, b]) await app.inject({ method: 'POST', url: `/api/agents/${x.id}/stop` });
+  }, 60_000);
 });
