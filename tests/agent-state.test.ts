@@ -1,9 +1,9 @@
 // FR-5〜7, FR-14: idlePattern・wait API・plain 出力・ログ置き場
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
 import { withDefaults } from './helpers';
@@ -237,5 +237,83 @@ describe('idlePattern / wait / plain / logs', () => {
     const dir = join(common, 'workbench', 'logs');
     expect(existsSync(dir)).toBe(true);
     expect(readdirSync(dir, { recursive: true }).some((f) => String(f).endsWith('.log'))).toBe(true);
+  });
+});
+
+// T3: 判定関数による状態遷移（偽の PTY とフェイクタイマー）
+describe('T3 状態遷移（needs-attention・静穏判定）', () => {
+  const fixture = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
+  async function setup(kindId: 'claude' | 'gemini', prompt?: string, over: Record<string, unknown> = {}) {
+    vi.useFakeTimers();
+    const { Agents } = await import('../src/server/agents');
+    const { AGENT_KIND_DEFAULTS } = await import('../src/server/agentKinds');
+    let emit: (d: string) => void = () => undefined;
+    const writes: string[] = [];
+    const proc = { write: (d: string) => void writes.push(d), kill() {}, resize() {} };
+    const ptys = { spawn: () => proc, onData: (_p: unknown, f: (d: string) => void) => void (emit = f), onExit() {}, closeAll: async () => undefined };
+    const agents = new Agents(60_000, undefined, ptys as never);
+    const base = AGENT_KIND_DEFAULTS.find((k) => k.id === kindId)!;
+    const kind = { ...base, promptMode: prompt ? 'ready' : base.promptMode, installed: true, ...over } as never;
+    const s = agents.start(kind, 'w', '/tmp', prompt);
+    return { agents, s, emit: (d: string) => emit(d), writes };
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  test('確認画面で needs-attention になり attentionReason が付き、PTY には何も書かれない', async () => {
+    const { s, emit, writes } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    expect(s.status).toBe('needs-attention');
+    expect(s.attentionReason).toBeTruthy();
+    vi.advanceTimersByTime(10_000);
+    expect(s.status).toBe('needs-attention');
+    expect(writes).toEqual([]);
+  });
+
+  test('ready モードの初期指示は needs-attention の間は書き込まれない', async () => {
+    const { s, emit, writes } = await setup('claude', '指示', { readyPattern: 'Quick|trust' });
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    expect(s.status).toBe('needs-attention');
+    expect(writes).toEqual([]);
+  });
+
+  test('確認画面が消え通常画面が続くと静穏秒数の後に idle へ戻る', async () => {
+    const { s, emit } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    expect(s.status).toBe('needs-attention');
+    emit('\x1b[2J' + 'x'.repeat(2500) + '\n> ');
+    expect(s.status).toBe('running');
+    expect(s.attentionReason).toBeUndefined();
+    vi.advanceTimersByTime(2100);
+    expect(s.status).toBe('idle');
+    expect(s.attentionReason).toBeUndefined();
+  });
+
+  test('claude は ? for shortcuts が無くても静穏秒数で idle になる', async () => {
+    const { s, emit } = await setup('claude');
+    emit(fixture('real-claude-arg-idle.ansi'));
+    vi.advanceTimersByTime(2100);
+    expect(s.status).toBe('idle');
+  });
+
+  test('busyPattern が末尾にある間は静穏秒数が経っても idle にならない', async () => {
+    const { s, emit } = await setup('claude');
+    emit('working... esc to interrupt');
+    vi.advanceTimersByTime(30_000);
+    expect(s.status).toBe('running');
+    emit('\n' + 'done '.repeat(40) + '\n> ');
+    vi.advanceTimersByTime(2100);
+    expect(s.status).toBe('idle');
+  });
+
+  test('wait は needs-attention で即返り理由を含む', async () => {
+    const { agents, s, emit } = await setup('claude');
+    const p = agents.wait(s.id, 'idle', 60_000);
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    const r = await p;
+    expect(r.timedOut).toBe(false);
+    expect(r.session.status).toBe('needs-attention');
+    expect(r.session.attentionReason).toBeTruthy();
   });
 });

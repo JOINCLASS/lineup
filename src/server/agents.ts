@@ -4,6 +4,9 @@ import { appendFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { IPty } from 'node-pty';
 import type { AgentKind } from './config';
+import type { AgentStatus } from '../shared/agentStatus';
+import { judgeOutput } from './agentJudge';
+import { DEFAULT_QUIET_SECONDS } from './agentKinds';
 import { PtyGroup } from './pty';
 
 const MAX_BUFFER = 256 * 1024;
@@ -23,7 +26,9 @@ export interface AgentSession {
   id: string;
   workspaceId: string;
   kindId: string;
-  status: 'running' | 'idle' | 'exited';
+  status: AgentStatus;
+  /** needs-attention のときだけ設定する固定の日本語文言 */
+  attentionReason?: string;
   exitCode: number | null;
   startedAt: number;
   /** 終了時刻（exited のとき） */
@@ -95,6 +100,8 @@ export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'p
 
 interface Internal {
   idle?: RegExp;
+  /** busyPattern・attentionPattern による判定を使う種別（claude・gemini 等） */
+  judge?: Pick<AgentKind, 'busyPattern' | 'attentionPatterns' | 'quietSeconds'>;
   info: AgentSession;
   proc: IPty;
   buffer: string;
@@ -111,7 +118,7 @@ export class Agents {
   private sessions = new Map<string, Internal>();
   private waiters = new Set<(info: AgentSession) => void>();
   /** 状態（running/idle/exited）が変わったときの通知先 */
-  onState?: (id: string, state: AgentSession['status']) => void;
+  onState?: (id: string, state: AgentStatus) => void;
   /** 警告（ready 待ちのタイムアウト等）の通知先 */
   onWarning?: (id: string, message: string) => void;
   /** ready モードの待機上限（ミリ秒） */
@@ -126,10 +133,12 @@ export class Agents {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
     const launch = buildLaunch(kind, prompt);
+    const judge = !!(kind.busyPattern || kind.attentionPatterns?.length);
     const proc = this.ptys.spawn(launch.command, launch.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {
       proc,
-      idle: compilePattern(kind.idlePattern),
+      idle: judge ? undefined : compilePattern(kind.idlePattern),
+      judge: judge ? kind : undefined,
       buffer: '',
       total: 0,
       listeners: new Set(),
@@ -165,7 +174,14 @@ export class Agents {
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
       s.total += d.length;
       s.info.lastOutput = s.buffer.slice(-1000);
-      if (s.info.status !== 'exited') {
+      if (s.info.status !== 'exited' && s.judge) {
+        this.evaluate(s, 0);
+        clearTimeout(s.timer);
+        if (s.info.status !== 'needs-attention') {
+          const ms = (s.judge.quietSeconds ?? DEFAULT_QUIET_SECONDS) * 1000;
+          s.timer = setTimeout(() => this.evaluate(s, ms), ms);
+        }
+      } else if (s.info.status !== 'exited') {
         if (s.idle?.test(stripAnsi(s.buffer.slice(-500)))) {
           clearTimeout(s.timer);
           this.setState(s, 'idle');
@@ -185,7 +201,7 @@ export class Agents {
       s.info.endedAt = Date.now();
       this.setState(s, 'exited');
     });
-    if (!s.idle) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
+    if (!s.idle && !s.judge) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
     this.sessions.set(s.info.id, s);
     if (prompt && launch.mode !== 'arg') {
       const ready = launch.mode === 'ready' ? compilePattern(kind.readyPattern) : undefined;
@@ -194,6 +210,11 @@ export class Agents {
       } else {
         // 待機はタイマーと出力イベントで行うので、他の処理をブロックしない
         s.deliver = (timedOut) => {
+          // FR-4: 確認画面の間は書き込まない。解消後の出力で再判定する
+          if (s.info.status === 'needs-attention') {
+            if (timedOut) s.readyTimer = setTimeout(() => s.deliver?.(true), this.readyTimeoutMs);
+            return;
+          }
           if (!timedOut && !ready.test(stripAnsi(s.buffer.slice(-2000)))) return;
           s.deliver = undefined;
           clearTimeout(s.readyTimer);
@@ -207,7 +228,15 @@ export class Agents {
     return s.info;
   }
 
-  private setState(s: Internal, state: AgentSession['status']) {
+  /** 判定関数で状態を更新する（quietMs は最後の出力からの経過） */
+  private evaluate(s: Internal, quietMs: number) {
+    if (!s.judge || s.info.status === 'exited') return;
+    const r = judgeOutput(s.judge, s.buffer, { quietMs });
+    this.setState(s, r.status, r.attentionReason);
+  }
+
+  private setState(s: Internal, state: AgentStatus, reason?: string) {
+    s.info.attentionReason = state === 'needs-attention' ? reason : undefined;
     if (s.info.status === state) return;
     s.info.status = state;
     for (const w of [...this.waiters]) w(s.info);
@@ -260,7 +289,7 @@ export class Agents {
   /** until の状態になるまで待つ（idle は exited でも成立）。timeoutMs 内に成立しなければ timedOut: true */
   wait(id: string, until: 'idle' | 'exited', timeoutMs: number): Promise<{ timedOut: boolean; session: AgentSession }> {
     const s = this.get(id);
-    const ok = () => s.info.status === 'exited' || (until === 'idle' && s.info.status === 'idle');
+    const ok = () => s.info.status === 'exited' || (until === 'idle' && (s.info.status === 'idle' || s.info.status === 'needs-attention'));
     if (ok()) return Promise.resolve({ timedOut: false, session: { ...s.info } });
     return new Promise((resolve) => {
       const done = (timedOut: boolean) => {
