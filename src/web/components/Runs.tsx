@@ -62,7 +62,7 @@ export function RunNew({ kinds, branches, instruction, baseBranch, shortName, co
       </fieldset>
       {countError && <p className="error">{countError}</p>}
       {error && <p className="error">{error}</p>}
-      <button disabled={busy || !canStartRun(instruction, counts)} onClick={onStart}>開始</button>
+      <button type="button" className="primary" disabled={busy || !canStartRun(instruction, counts)} onClick={onStart}>開始</button>
     </div>
   );
 }

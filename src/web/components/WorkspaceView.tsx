@@ -24,6 +24,8 @@ import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
 import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
+import { WorkspaceBar } from './WorkspaceBar';
+import { ErrorView } from './ErrorBoundary';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
@@ -480,24 +482,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       )}
       <ConfigTrustDialog api={api} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <div className="ws-bar">
-        <span className="branch">{workspace.branch}</span>
-        <span className="meta">{workspace.path}</span>
-        <button type="button" aria-label="検索" title="全体検索" onClick={() => setSearchOpen((o) => !o)}>
-          検索
-        </button>
-        <button type="button" aria-label="設定" title="設定" onClick={() => setSettingsOpen(true)}>
-          設定
-        </button>
-        <button type="button" aria-label="ショートカット一覧" title="ショートカット一覧" onClick={() => setHelpOpen(true)}>
-          ？
-        </button>
-        <a href={`/compare?left=${id}`}>比較</a>
-        <button type="button" className="danger" disabled={workspace.isMain} onClick={remove}>
-          削除
-        </button>
-        {error && <span className="error">{error}</span>}
-      </div>
+      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={() => setSettingsOpen(true)} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
+      {error && <ErrorView message={error} onClose={() => setError('')} />}
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
         <SplitEditor

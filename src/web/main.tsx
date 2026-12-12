@@ -13,7 +13,6 @@ import { startRun, adoptRun } from './runsState';
 import { Header } from './components/Header';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { Sidebar } from './components/Sidebar';
-import { Tabs } from './components/Tabs';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, ErrorView, LoadErrorGuide } from './components/ErrorBoundary';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
@@ -278,8 +277,7 @@ function App() {
     <div className="layout" onClick={navigate}>
       <Header repo={repo} />
       <CompletionToasts token={token} />
-      <Sidebar workspaces={workspaces} onAdd={add} />
-      <Tabs route={route} workspaces={workspaces} />
+      <Sidebar workspaces={workspaces} onAdd={add} route={route} agents={agents} />
       <main>
         {error && <ErrorView message={error} onClose={() => setError('')} />}
         {loadError && loadError !== error && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}

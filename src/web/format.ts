@@ -10,6 +10,11 @@ export function elapsed(startedAt: number, now: number): string {
   return `${sec}秒`;
 }
 
+/** パスの末尾 2 段だけ（長い絶対パスで作業場バーが膨らまないように） */
+export function pathTail(path: string, n = 2): string {
+  return path.split('/').filter(Boolean).slice(-n).join('/');
+}
+
 export function lastLines(text: string, n = 4): string[] {
   return stripAnsi(text).split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-n);
 }

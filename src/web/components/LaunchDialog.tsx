@@ -28,7 +28,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
         <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3} />
       </label>
       <div>
-        <button type="submit" disabled={!kindId}>起動</button>{' '}
+        <button type="submit" className="primary" disabled={!kindId}>起動</button>{' '}
         <button type="button" onClick={onCancel}>キャンセル</button>
       </div>
     </form>

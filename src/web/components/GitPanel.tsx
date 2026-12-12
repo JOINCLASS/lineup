@@ -35,7 +35,7 @@ export function GitPanel(p: Props) {
       </ul>
       <div className="git-commit">
         <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-        <button type="button" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>commit</button>
+        <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>commit</button>
       </div>
       <div className="git-merge">
         <label>
