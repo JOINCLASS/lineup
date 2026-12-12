@@ -350,3 +350,9 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
 
   return { handle };
 }
+
+/** 対応表テスト用: 各ツールが呼ぶ HTTP のメソッドとパス（引数はダミー値） */
+export function mcpToolRequests(): Array<{ tool: string; method: string; path: string }> {
+  const dummy = new Proxy({}, { get: (_t, k) => (k === 'timeout' || k === 'since' ? undefined : '~') }) as Args;
+  return TOOLS.flatMap((t) => [t.request(dummy)].flat().map((r) => ({ tool: t.name, method: r.method, path: r.path.split('?')[0] })));
+}
