@@ -39,6 +39,7 @@ export const AGENT_KIND_DEFAULTS: KindDefaults[] = [
     busyPattern: 'esc\\s*to\\s*interrupt',
     attentionPatterns: [
       { pattern: "Quick\\s*safety\\s*check|Yes,\\s*I\\s*trust\\s*this\\s*folder|folder\\s*isn't\\s*trusted", reason: 'このフォルダを claude が信頼していません。端末で Yes を選んでください' },
+      { pattern: 'Do\\s*you\\s*want\\s*to\\s*proceed\\?', reason: 'ツール実行の許可待ちです。端末で許可するか選んでください' },
     ],
   },
   {
@@ -47,10 +48,12 @@ export const AGENT_KIND_DEFAULTS: KindDefaults[] = [
     attentionPatterns: [
       { pattern: 'How\\s*would\\s*you\\s*like\\s*to\\s*authenticate|Failed\\s*to\\s*login', reason: 'gemini の認証が必要です。端末でログイン方法を選んで認証してください' },
       { pattern: 'Do\\s*you\\s*trust\\s*this\\s*folder', reason: 'このフォルダを gemini が信頼していません。端末で信頼する項目を選んでください' },
+      { pattern: 'Allow\\s*execution\\s*of', reason: 'ツール実行の許可待ちです。端末で許可するか選んでください' },
     ],
   },
   { id: 'aider', label: 'Aider', command: 'aider', args: [], promptMode: 'ready', readyPattern: '(^|\\n)(aider )?>\\s*$', idlePattern: '(^|\\n)(aider )?>\\s*$' },
-  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], promptMode: 'ready', readyPattern: '(›|>)\\s*$', idlePattern: '(›|>)\\s*$' },
+  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], promptMode: 'ready', readyPattern: '(›|>)\\s*$', idlePattern: '(›|>)\\s*$',
+    attentionPatterns: [{ pattern: 'Would\\s*you\\s*like\\s*to\\s*run\\s*the\\s*following\\s*command', reason: 'ツール実行の許可待ちです。端末で許可するか選んでください' }] },
   { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], promptMode: 'ready', readyPattern: '>>>\\s*$', idlePattern: '>>>\\s*$' },
 ];
 

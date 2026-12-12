@@ -10,6 +10,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createMcp } from '../../src/mcp/server';
 import { startServer, type Started } from '../../src/server/start';
+import { buildWeb } from './buildWeb';
 
 const sh = promisify(execFile);
 const TOKEN = 'attn-token-0123456789';
@@ -60,7 +61,7 @@ describe.skipIf(!browser)('e2e: 確認画面の検知から idle 復帰まで', 
     await git(repo, 'add', '-A');
     await git(repo, 'commit', '-q', '-m', 'init');
     const webRoot = join(tmp, 'web');
-    await sh(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', webRoot, '--emptyOutDir'], { cwd: resolve('.'), maxBuffer: 64 * 1024 * 1024 });
+    await buildWeb(webRoot);
     server = await startServer({ repo, port: 0, token: TOKEN, webRoot });
     ctx = await browser!.newContext({ viewport: { width: 1400, height: 900 } });
     page = await ctx.newPage();

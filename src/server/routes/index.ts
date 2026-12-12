@@ -140,13 +140,14 @@ export function defineRoutes(): Route[] {
     {
       branch: 'body: ブランチ名',
       baseBranch: 'body: 元ブランチ（任意。既定はリポジトリの現在ブランチ）',
+      autoNumber: 'body: true なら branch を短い名前として、空いている名前（name, name-2, ...）をロック内で採番して作成する（任意）',
       setupCommands: 'body: 準備コマンド（任意。複数行。省略時はリポジトリ設定の値。未承認なら実行しない）',
     },
     async ({ svc, body }) => {
       const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
       if (body.setupCommands !== undefined && typeof body.setupCommands !== 'string') throw new HttpError('setupCommands は文字列');
       const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo); // 未承認でも内容は承認画面に出す。実行は SetupRunner が承認を確認する
-      const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
+      const ws = body.autoNumber === true ? await svc.workspaces.createNumbered(str(body.branch, 'branch'), base) : await svc.workspaces.create(str(body.branch, 'branch'), base);
       const setup = svc.setup.submit(ws.id, ws.path, commands);
       await svc.events.sync();
       svc.events.emit({ type: 'workspace-added', data: { id: ws.id } });
@@ -182,6 +183,8 @@ export function defineRoutes(): Route[] {
       if (query.force !== 'stop') {
         throw new HttpError(`稼働中のエージェント ${agents.length} 件・端末 ${terminals.length} 件がある`, 409, { running: { agents, terminals } });
       }
+      // 先に削除可否を確かめる。不可なら端末を止めずにエラーを返す
+      await svc.workspaces.checkRemovable(ws.id);
       await svc.ptys.killWorkspace(ws.id);
     }
     await svc.workspaces.remove(params.id);
@@ -315,6 +318,16 @@ export function defineRoutes(): Route[] {
       if (!main) throw new HttpError('メイン作業場が見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
       if (mode !== 'ff' && mode !== 'merge') throw new HttpError('mode は ff か merge');
+      // merge 先（メイン作業場の現在ブランチ）が作業場の元ブランチと違うと、意図しないブランチへ取り込んでしまう。
+      // baseBranch は記録された元ブランチ。未記録の既存作業場は既定ブランチ（設定 → main）で代替されている
+      const current = main.detached ? '(detached HEAD)' : main.branch;
+      if (main.detached || main.branch !== ws.baseBranch) {
+        throw new HttpError(
+          `メイン作業場の現在ブランチ ${current} が、この作業場の元ブランチ ${ws.baseBranch} と違うため merge できない`,
+          409,
+          { currentBranch: current, baseBranch: ws.baseBranch },
+        );
+      }
       const res = await merge(main.path, ws.branch, mode);
       if (!res.ok) throw new HttpError(res.reason, 409, { conflicts: res.conflicts });
       return res;

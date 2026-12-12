@@ -2,11 +2,12 @@
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, type Started } from '../../src/server/start';
+import { buildWeb } from './buildWeb';
 
 const sh = promisify(execFile);
 const TOKEN = 'toast-token-0123456789';
@@ -42,7 +43,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
     await git(repo, 'add', '-A');
     await git(repo, 'commit', '-q', '-m', 'init');
     const webRoot = join(tmp, 'web');
-    await sh(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', webRoot, '--emptyOutDir'], { cwd: resolve('.'), maxBuffer: 64 * 1024 * 1024 });
+    await buildWeb(webRoot);
     server = await startServer({ repo, port: 0, token: TOKEN, webRoot });
     const res = await fetch(`${server.url}api/workspaces`, { method: 'POST', headers, body: JSON.stringify({ branch: 'feature-toast' }) });
     wsId = ((await res.json()) as { id: string }).id;

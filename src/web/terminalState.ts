@@ -1,5 +1,5 @@
 import type { createApi } from './api';
-import { RunningError } from './errors';
+import { ApiError, RunningError } from './errors';
 import type { TerminalInfo } from './types';
 
 type Api = ReturnType<typeof createApi>;
@@ -22,7 +22,12 @@ export async function deleteWorkspaceSafely(api: Pick<Api, 'deleteWorkspace'>, i
   } catch (e) {
     if (!(e instanceof RunningError)) throw e;
     if (!ask(`${e.message}\n${STOP_DELETE_MESSAGE}`)) return false;
-    await api.deleteWorkspace(id, 'stop');
+    try {
+      await api.deleteWorkspace(id, 'stop');
+    } catch (err) {
+      if (err instanceof ApiError) throw new ApiError(`${err.message}（端末は止めていない）`, err.detail);
+      throw err;
+    }
     return true;
   }
 }

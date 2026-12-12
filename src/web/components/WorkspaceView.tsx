@@ -13,7 +13,7 @@ import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../termina
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
-import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
+import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -91,7 +91,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     api.capabilities(id).then(setCaps, () => setCaps(null));
   }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
-  const loadChanges = useCallback(() => api.changes(id).then(setChanges).catch(fail), [api, id]);
+  // 変更一覧の取得は重なりうる（監視イベントと stage 後の取り直し）。古い応答が新しい状態を上書きしないよう、最後に始めた取得だけを反映する
+  const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
+  const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
     let live = true;

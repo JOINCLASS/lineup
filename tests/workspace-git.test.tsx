@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { GitPanel } from '../src/web/components/GitPanel';
-import { toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
-import { MergeConflictError } from '../src/web/errors';
+import { latestOnly, toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
+import { BaseBranchMismatchError, MergeConflictError } from '../src/web/errors';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const setup = (respond: (u: string, init?: RequestInit) => Response = () => json({ ok: true })) => {
@@ -97,6 +97,16 @@ describe('merge', () => {
   });
 });
 
+describe('merge 先の不一致（409）', () => {
+  test('現在ブランチ名と元ブランチ名を含む理由が結果に入り、衝突一覧は空', async () => {
+    const reason = 'メイン作業場が other のため merge できない（元ブランチは main）';
+    const { api } = setup(() => json({ error: reason, currentBranch: 'other', baseBranch: 'main' }, 409));
+    const e = await api.merge('w1', 'ff').catch((x) => x);
+    expect(e).toBeInstanceOf(BaseBranchMismatchError);
+    expect(await runMerge(api, 'w1', 'ff')).toEqual({ ok: false, reason, conflicts: [] });
+  });
+});
+
 describe('push / PR', () => {
   test('remote と gh が無いとボタンが DOM に無い', () => {
     for (const caps of [{ remote: false, gh: false }, { remote: true, gh: false }, { remote: false, gh: true }]) {
@@ -128,5 +138,18 @@ describe('push / PR', () => {
       'POST /api/workspaces/w1/push {"confirm":true}',
       'POST /api/workspaces/w1/pr {"confirm":true,"title":"t","body":"b"}',
     ]);
+  });
+});
+
+describe('変更一覧の取得が重なったとき', () => {
+  test('古い取得が後から返っても、新しい状態を上書きしない', async () => {
+    const seen: string[] = [];
+    const take = latestOnly<string>((v) => seen.push(v));
+    let slow!: (v: string) => void;
+    const first = take(new Promise<string>((r) => { slow = r; }));
+    await take(Promise.resolve('staged'));
+    slow('stale');
+    await first;
+    expect(seen).toEqual(['staged']);
   });
 });

@@ -3,11 +3,12 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, type Started } from '../../src/server/start';
+import { buildWeb } from './buildWeb';
 
 const sh = promisify(execFile);
 const TOKEN = 'e2e-token-0123456789';
@@ -71,7 +72,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
     // 画面は一時フォルダへビルドする（dist を汚さない）
     const webRoot = join(tmp, 'web');
-    await sh(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', webRoot, '--emptyOutDir'], { cwd: resolve('.'), maxBuffer: 64 * 1024 * 1024 });
+    await buildWeb(webRoot);
     expect(existsSync(join(webRoot, 'index.html'))).toBe(true);
 
     server = await startServer({ repo, port: 0, token: TOKEN, webRoot });
@@ -249,6 +250,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     const box = row.getByRole('checkbox');
     await box.click();
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
+    // 件数表示も stage 済みを示すまで待つ（コミットボタンはこの件数で有効になる）
+    await page.getByText(/ステージ済み [1-9]/).waitFor();
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'コミット', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
