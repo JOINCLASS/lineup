@@ -3,7 +3,7 @@ import { baseLabel } from '../dashboardState';
 import { agentHref } from '../route';
 import type { AgentKind, AgentSession, Workspace } from '../types';
 
-const STATUS = { running: '動作中', idle: '入力待ち' } as const;
+const STATUS = { running: '動作中', idle: '入力待ち', 'needs-attention': '要対応' } as const;
 
 export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number }) {
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
@@ -45,6 +45,7 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
             <div className="meta">
               {w.branch} · {elapsed(a.startedAt, now)} · 変更 {w.changedCount} · {baseLabel(w)}
             </div>
+            {a.status === 'needs-attention' && a.attentionReason && <p className="attention-reason">{a.attentionReason}</p>}
             <pre>{lastLines(a.lastOutput).join('\n')}</pre>
           </a>
         );

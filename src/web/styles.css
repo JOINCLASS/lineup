@@ -82,6 +82,9 @@ main { padding: var(--space-4); overflow: auto; min-width: 0; }
 .empty-guide ul { color: #c9ccd3; line-height: 1.8; }
 .mark.idle { color: var(--state-idle); }
 .mark.exited { color: var(--state-exited); }
+.mark.needs-attention, .tab-dot.needs-attention, .cell.needs-attention .status, .attention-reason { color: var(--state-idle); }
+.attention-reason { margin: var(--space-2) 0 0; font-size: var(--font-xs); }
+.tab .attention-reason { margin: 0; }
 .terminal-tabs { display: inline-flex; gap: var(--space-1); align-items: center; }
 main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .workspace-view { display: grid; grid-template: auto 1fr / 240px minmax(0, 1fr) 260px; height: 100%; }

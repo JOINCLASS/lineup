@@ -13,14 +13,42 @@ export interface KindDefaults {
   readyPattern?: string;
   /** 入力待ちを示す出力の正規表現（出力末尾 500 文字・ANSI 除去後に対して判定） */
   idlePattern?: string;
+  /** 処理中を示す出力の正規表現。出力の末尾から消えたら入力待ちの候補になる */
+  busyPattern?: string;
+  /** 人の判断が要る確認画面の正規表現と理由文（busyPattern より優先） */
+  attentionPatterns?: AttentionPattern[];
+  /** 出力が無い状態がこの秒数続いたら入力待ちとする（既定 2） */
+  quietSeconds?: number;
 }
+
+export interface AttentionPattern {
+  pattern: string;
+  /** 固定の日本語文言（PTY 出力は流し込まない） */
+  reason: string;
+}
+
+export const DEFAULT_QUIET_SECONDS = 2;
 
 // claude・gemini のパターンは tests/fixtures/ の出力（README 参照: 公式例から作成）で検証済み。
 // 処理中の画面には入力欄の案内（"? for shortcuts" / "Type your message"）の代わりに
 // "esc to interrupt" / "esc to cancel" が出るため、案内文の有無で入力待ちを判定する。
 export const AGENT_KIND_DEFAULTS: KindDefaults[] = [
-  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], promptMode: 'arg', readyPattern: '\\? for shortcuts', idlePattern: '(\\? for shortcuts|\\(y/n\\))' },
-  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], promptMode: 'arg', readyPattern: 'Type your message', idlePattern: 'Type your message' },
+  {
+    id: 'claude', label: 'Claude Code', command: 'claude', args: [], promptMode: 'arg', readyPattern: '\\? for shortcuts', idlePattern: '(\\? for shortcuts|\\(y/n\\))',
+    // 実機の出力は ANSI 除去後に語間の空白が消えるため \s* でつなぐ
+    busyPattern: 'esc\\s*to\\s*interrupt',
+    attentionPatterns: [
+      { pattern: "Quick\\s*safety\\s*check|Yes,\\s*I\\s*trust\\s*this\\s*folder|folder\\s*isn't\\s*trusted", reason: 'このフォルダを claude が信頼していません。端末で Yes を選んでください' },
+    ],
+  },
+  {
+    id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], promptMode: 'arg', readyPattern: 'Type your message', idlePattern: 'Type your message',
+    busyPattern: 'esc\\s*to\\s*cancel',
+    attentionPatterns: [
+      { pattern: 'How\\s*would\\s*you\\s*like\\s*to\\s*authenticate|Failed\\s*to\\s*login', reason: 'gemini の認証が必要です。端末でログイン方法を選んで認証してください' },
+      { pattern: 'Do\\s*you\\s*trust\\s*this\\s*folder', reason: 'このフォルダを gemini が信頼していません。端末で信頼する項目を選んでください' },
+    ],
+  },
   { id: 'aider', label: 'Aider', command: 'aider', args: [], promptMode: 'ready', readyPattern: '(^|\\n)(aider )?>\\s*$', idlePattern: '(^|\\n)(aider )?>\\s*$' },
   { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], promptMode: 'ready', readyPattern: '(›|>)\\s*$', idlePattern: '(›|>)\\s*$' },
   { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], promptMode: 'ready', readyPattern: '>>>\\s*$', idlePattern: '>>>\\s*$' },
@@ -45,10 +73,10 @@ function badRegex(v: string): string | null {
 }
 
 /** 設定の上書き値を検証する。不正な項目ごとに理由を返す */
-export function validateKindSettings(s: { promptMode?: unknown; readyPattern?: unknown; idlePattern?: unknown }): { ok: boolean; errors: string[] } {
+export function validateKindSettings(s: { promptMode?: unknown; readyPattern?: unknown; idlePattern?: unknown; busyPattern?: unknown; attentionPattern?: unknown }): { ok: boolean; errors: string[] } {
   const errors: string[] = [];
   if (s.promptMode !== undefined && !isPromptMode(s.promptMode)) errors.push(`promptMode が不正: ${String(s.promptMode)}（${PROMPT_MODES.join(' / ')} のいずれか）`);
-  for (const key of ['readyPattern', 'idlePattern'] as const) {
+  for (const key of ['readyPattern', 'idlePattern', 'busyPattern', 'attentionPattern'] as const) {
     const v = s[key];
     if (v === undefined) continue;
     if (typeof v !== 'string') errors.push(`${key} は文字列で指定する`);

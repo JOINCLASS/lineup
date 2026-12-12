@@ -517,6 +517,7 @@ export function defineRoutes(): Route[] {
       return {
         timedOut,
         status: session.status,
+        ...(session.status === 'needs-attention' && session.attentionReason ? { attentionReason: session.attentionReason } : {}),
         exitCode: session.exitCode,
         session,
         ...(since === undefined ? {} : svc.agents.outputSince(params.aid, since)),

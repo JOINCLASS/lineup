@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { AgentKind, AgentSession } from '../types';
 
-const label = (a: AgentSession) => (a.status === 'running' ? '動作中' : a.status === 'idle' ? '入力待ち' : `終了(${a.exitCode ?? '?'})`);
+const label = (a: AgentSession) => (a.status === 'running' ? '動作中' : a.status === 'idle' ? '入力待ち' : a.status === 'needs-attention' ? '要対応' : `終了(${a.exitCode ?? '?'})`);
 
 /** 下部の端末タブ。active が null のものはシェル端末。 */
 export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClose, onLaunch, terminalTabs }: {
@@ -24,6 +24,7 @@ export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClos
         <span key={a.id} className={a.id === active ? 'tab active' : 'tab'}>
           <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>
             {kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId} <span className={`tab-dot ${a.status}`}>●</span> {label(a)}
+            {a.status === 'needs-attention' && a.attentionReason && <span className="attention-reason"> {a.attentionReason}</span>}
           </button>
           {a.status === 'exited' ? (
             <button type="button" className="ghost tab-x" aria-label="閉じる" onClick={() => onClose?.(a.id)}>×</button>

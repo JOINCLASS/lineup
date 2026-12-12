@@ -23,7 +23,9 @@ export interface AgentSession {
   id: string;
   workspaceId: string;
   kindId: string;
-  status: 'running' | 'idle' | 'exited';
+  status: 'running' | 'idle' | 'needs-attention' | 'exited';
+  /** needs-attention のときの固定の理由文 */
+  attentionReason?: string;
   exitCode: number | null;
   startedAt: number;
   lastOutput: string;

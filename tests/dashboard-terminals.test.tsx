@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { Dashboard } from '../src/web/components/Dashboard';
+import { AgentTabs } from '../src/web/components/AgentTabs';
 import { Sidebar } from '../src/web/components/Sidebar';
 import { TerminalTabs } from '../src/web/components/TerminalTabs';
 import { ensureTerminals, terminalPath, deleteWorkspaceSafely } from '../src/web/terminalState';
@@ -169,5 +170,37 @@ describe('空画面の案内', () => {
     const html = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds: [], now: 0 }));
     expect(html).toContain('並列で試す');
     expect(html).toContain('＋作業場');
+  });
+});
+
+describe('要対応（needs-attention）の表示', () => {
+  const na = (reason = 'このフォルダを claude が信頼していません。端末で Yes を選んでください') =>
+    agent({ status: 'needs-attention', attentionReason: reason });
+  const tabs = (a: AgentSession) =>
+    renderToStaticMarkup(createElement(AgentTabs, { agents: [a], active: null, onSelect: () => {}, onStop: () => {}, onLaunch: () => {} }));
+  const dash = (a: AgentSession) => renderToStaticMarkup(createElement(Dashboard, { workspaces: [ws()], agents: [a], kinds: [], now: 0 }));
+  test('ダッシュボードに要対応の点と文字が出る', () => {
+    const html = dash(na());
+    expect(html).toMatch(/class="mark needs-attention"/);
+    expect(html).toContain('要対応');
+  });
+  test('ダッシュボードに理由文が出る', () => {
+    expect(dash(na())).toContain('端末で Yes を選んでください');
+  });
+  test('下のタブに要対応の点と文字が出る', () => {
+    const html = tabs(na());
+    expect(html).toMatch(/class="tab-dot needs-attention"/);
+    expect(html).toContain('要対応');
+    expect(html).toContain('端末で Yes を選んでください');
+  });
+  test('理由文は HTML として解釈されない', () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    for (const html of [dash(na(evil)), tabs(na(evil))]) {
+      expect(html).not.toContain('<img');
+      expect(html).toContain('&lt;img');
+    }
+  });
+  test('色だけに頼らず文字を併記する', () => {
+    expect(dash(na())).toMatch(/●<\/span>[^<]*(<!-- -->)?[^<]*要対応/);
   });
 });
