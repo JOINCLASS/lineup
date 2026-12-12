@@ -39,7 +39,7 @@ export function resolveMcpConfig(env: Record<string, string | undefined>): McpCo
 }
 
 interface Req {
-  method: 'GET' | 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -60,6 +60,8 @@ const seg = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || !v) throw new Error(`${name} は必須です`);
   return encodeURIComponent(v);
 };
+
+const ws = (a: Args) => `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}`;
 
 const TOOLS: Tool[] = [
   { name: 'list_workspaces', description: '作業場（worktree）の一覧', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/workspaces' }) },
@@ -187,6 +189,48 @@ const TOOLS: Tool[] = [
       if (!Number.isFinite(t) || t < 0) throw new Error('timeout が不正です');
       return { method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/wait`, query: { until: a.until ?? 'idle', timeout: Math.min(t, WAIT_MAX), since: a.since } };
     },
+  },
+  {
+    name: 'search',
+    description: '作業場の全体検索（固定文字列。最大 500 件）',
+    properties: { workspaceId: s('作業場 ID'), q: s('検索語'), case: { type: 'boolean', description: '大文字小文字を区別する（既定 false）' } },
+    required: ['workspaceId', 'q'],
+    request: (a) => ({ method: 'GET', path: `${ws(a)}/search`, query: { q: a.q, case: a.case } }),
+  },
+  {
+    name: 'create_file',
+    description: 'ファイルを新規作成する（既存パスは 409。親フォルダも作られるので、フォルダは dir/.gitkeep のように作る）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス'), content: s('内容（任意）') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/file/create`, body: { path: a.path, content: a.content } }),
+  },
+  {
+    name: 'delete_file',
+    description: 'ファイルを削除する',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'DELETE', path: `${ws(a)}/file`, query: { path: a.path } }),
+  },
+  {
+    name: 'rename_file',
+    description: 'ファイルまたはフォルダの名前を変える（同名が在れば 409）',
+    properties: { workspaceId: s('作業場 ID'), from: s('元の相対パス'), to: s('新しい相対パス') },
+    required: ['workspaceId', 'from', 'to'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/file/rename`, body: { from: a.from, to: a.to } }),
+  },
+  {
+    name: 'folder_info',
+    description: 'フォルダの中身の数（再帰的なファイル数・フォルダ数）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'GET', path: `${ws(a)}/folder`, query: { path: a.path } }),
+  },
+  {
+    name: 'delete_folder',
+    description: 'フォルダを中身ごと削除する（元に戻せない）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'DELETE', path: `${ws(a)}/folder`, query: { path: a.path } }),
   },
 ];
 
