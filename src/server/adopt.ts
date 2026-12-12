@@ -58,18 +58,19 @@ export async function adopt(
       if (!res.ok) throw new WorkspaceError(res.reason, 409, res.reason); // merge 側で中止済み。片付けはしない
       return { mode: m, committed: pending.length > 0 };
     }));
+    // 3. 確定（失敗しても予約を残さない。merge 済みなら再採用は ff の空振りで通る）
+    await runs.markAdopted(runId, item.workspaceId);
   } catch (e) {
     await runs.release(runId).catch(() => undefined);
     throw e;
   }
-
-  // 3. 確定
-  await runs.markAdopted(runId, item.workspaceId);
+  // 片付け対象は予約後の最新の run から取る
+  const latest = await runs.get(runId).catch(() => run);
 
   const removed: string[] = [];
   const kept: AdoptResult['kept'] = [];
   if (input.cleanup) {
-    for (const other of run.items) {
+    for (const other of latest.items) {
       if (other.workspaceId === item.workspaceId) continue;
       try {
         const sessions = agents.list(other.workspaceId);
