@@ -20,7 +20,8 @@ describe('全体検索パネル', () => {
     );
     expect(html).toContain('src/a.ts');
     expect(html).toContain('12');
-    expect(html).toContain('const foo = 1;');
+    // 該当語は <mark> で強調されるので、タグを除いた文字で確かめる
+    expect(html.replace(/<[^>]*>/g, '')).toContain('const foo = 1;');
     expect(html).not.toContain('上限');
   });
 

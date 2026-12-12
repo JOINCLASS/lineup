@@ -1,16 +1,20 @@
 import type { ReactNode } from 'react';
-import type { AgentSession } from '../types';
+import type { AgentKind, AgentSession } from '../types';
 
 const label = (a: AgentSession) => (a.status === 'running' ? '動作中' : a.status === 'idle' ? '入力待ち' : `終了(${a.exitCode ?? '?'})`);
 
 /** 下部の端末タブ。active が null のものはシェル端末。 */
-export function AgentTabs({ agents, active, onSelect, onStop, onLaunch, terminalTabs }: {
+export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClose, onLaunch, terminalTabs }: {
   /** 渡すと既定の「端末」タブの代わりに表示する（複数端末タブ） */
   terminalTabs?: ReactNode;
   agents: AgentSession[];
+  /** 種別の表示名の引き当て（無ければ種別 ID） */
+  kinds?: AgentKind[];
   active: string | null;
   onSelect: (id: string | null) => void;
   onStop: (id: string) => void;
+  /** 終了したエージェントのタブを閉じる */
+  onClose?: (id: string) => void;
   onLaunch: () => void;
 }) {
   return (
@@ -18,8 +22,14 @@ export function AgentTabs({ agents, active, onSelect, onStop, onLaunch, terminal
       {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>端末</button>}
       {agents.map((a) => (
         <span key={a.id} className={a.id === active ? 'tab active' : 'tab'}>
-          <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>{`${a.kindId} · ${label(a)}`}</button>{' '}
-          <button type="button" className="danger" disabled={a.status === 'exited'} onClick={() => onStop(a.id)}>停止</button>
+          <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>
+            {kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId} <span className={`tab-dot ${a.status}`}>●</span> {label(a)}
+          </button>
+          {a.status === 'exited' ? (
+            <button type="button" className="ghost tab-x" aria-label="閉じる" onClick={() => onClose?.(a.id)}>×</button>
+          ) : (
+            <button type="button" className="ghost tab-x" aria-label="停止" onClick={() => onStop(a.id)}>■</button>
+          )}
         </span>
       ))}
       <button type="button" onClick={onLaunch}>＋エージェント</button>

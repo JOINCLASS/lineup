@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { AgentKind } from '../types';
 import { Modal } from './Modal';
+import { lastKind, orderKinds, saveKind } from '../launchState';
 
 export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]; onLaunch: (kindId: string, prompt: string) => void; onCancel: () => void }) {
-  const [kindId, setKindId] = useState(kinds.find((k) => k.installed)?.id ?? '');
+  const [kindId, setKindId] = useState(() => lastKind(kinds));
   const [prompt, setPrompt] = useState('');
   return (
     <Modal title="エージェントを起動" onClose={onCancel}>
@@ -11,13 +12,15 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
         className="launch-dialog"
         onSubmit={(e) => {
           e.preventDefault();
-          if (kindId) onLaunch(kindId, prompt);
+          if (!kindId) return;
+          saveKind(kindId);
+          onLaunch(kindId, prompt);
         }}
       >
         <label>
           種別
           <select value={kindId} onChange={(e) => setKindId(e.target.value)}>
-            {kinds.map((k) => (
+            {orderKinds(kinds).map((k) => (
               <option key={k.id} value={k.id} disabled={!k.installed}>
                 {k.label}
                 {k.installed ? '' : '（未導入）'}
