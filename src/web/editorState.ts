@@ -13,7 +13,18 @@ export interface Tab {
   conflict?: { content: string; version: string };
   /** 開けない理由（バイナリ・大きいファイルなど） */
   unsupported?: string;
+  /** 差分タブ（HEAD と作業ツリーの左右比較）。読み取り専用で、保存・自動更新の対象外 */
+  diff?: { head: string; working: string };
 }
+
+export const DIFF_PREFIX = 'diff:';
+export const diffTabTitle = (path: string) => `${path.split('/').pop()}（差分）`;
+
+/** 差分をエディタのタブとして開く（同じファイルの差分タブは内容だけ更新する） */
+export const openDiffTab = (tabs: Tab[], d: { path: string; head: string; working: string }): Tab[] => {
+  const tab: Tab = { path: DIFF_PREFIX + d.path, content: '', saved: '', diff: { head: d.head, working: d.working } };
+  return tabs.some((t) => t.path === tab.path) ? tabs.map((t) => (t.path === tab.path ? tab : t)) : [...tabs, tab];
+};
 
 export const isDirty = (t: Tab) => !t.unsupported && t.content !== t.saved;
 export const hasUnsaved = (tabs: Tab[]) => tabs.some(isDirty);
@@ -45,7 +56,7 @@ export async function loadTab(api: Api, id: string, path: string): Promise<Tab> 
 /** 保存。ディスクの版が違えば（409）タブを衝突状態にして返す。他の失敗は投げる */
 export async function saveTab(api: Api, id: string, tabs: Tab[], path: string): Promise<Tab[]> {
   const tab = tabs.find((t) => t.path === path);
-  if (!tab || tab.unsupported) return tabs;
+  if (!tab || tab.unsupported || tab.diff) return tabs;
   try {
     const r = await api.writeFile(id, path, tab.content, tab.version);
     // 保存中に編集が進んでいても、保存した内容を基準にする
@@ -82,7 +93,7 @@ export const syncSaved = (tabs: Tab[], src: Tab): Tab[] =>
 export async function refreshTabs(api: Api, id: string, tabs: Tab[]): Promise<Tab[]> {
   return Promise.all(
     tabs.map(async (t) => {
-      if (t.unsupported) return t;
+      if (t.unsupported || t.diff) return t;
       try {
         const cur = await api.file(id, t.path);
         if (!cur.version || cur.version === t.version) return t;

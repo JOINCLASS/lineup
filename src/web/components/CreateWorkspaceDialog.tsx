@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { approveSetup, loadCreateOptions, submitCreate, type CreateForm, type PendingSetup } from '../createDialogState';
 import type { TrustStatus } from '../types';
+import { notify, SUCCESS } from '../toastState';
 import { ConfigTrustView } from './ConfigTrustDialog';
 
 type Api = ReturnType<typeof createApi>;
@@ -54,7 +55,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
   );
 }
 
-export function CreateWorkspaceDialog({ api, onCreated, onError }: { api: Api; onCreated: () => void; onError?: (m: string) => void }) {
+export function CreateWorkspaceDialog({ api, onCreated }: { api: Api; onCreated: () => void }) {
   const [branches, setBranches] = useState<string[]>([]);
   const [form, setForm] = useState<CreateForm>({ branch: '', baseBranch: '', setupCommands: '' });
   const [pending, setPending] = useState<PendingSetup>();
@@ -69,10 +70,8 @@ export function CreateWorkspaceDialog({ api, onCreated, onError }: { api: Api; o
       (e) => setError((e as Error).message),
     );
   }, [api]);
-  const fail = (e: unknown) => {
-    setError((e as Error).message);
-    onError?.((e as Error).message);
-  };
+  // フォーム内に出したエラーは、右下の通知には重ねて出さない
+  const fail = (e: unknown) => setError((e as Error).message);
   return (
     <CreateWorkspaceView
       branches={branches}
@@ -88,6 +87,7 @@ export function CreateWorkspaceDialog({ api, onCreated, onError }: { api: Api; o
           .then((r) => {
             setForm((f) => ({ ...f, branch: '' }));
             setPending(r.pending);
+            notify.success(SUCCESS.create);
             onCreated();
           }, fail)
           .finally(() => setBusy(false));
