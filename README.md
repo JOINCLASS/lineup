@@ -29,6 +29,14 @@
 - 新しい API は `GET /api` と `AGENTS.md` を参照（`/api/repo/branches`、`/api/workspaces/:id/search`、`/files`、`/file/create|rename`、`/setup`、`/api/config-trust`）
 - 空・取得失敗の画面には「作業場を作成」「再読み込み」とサーバー状態の確認方法を表示する
 
+## 指示の渡し方（promptMode）
+- 種別ごとの `promptMode`: `arg`（指示を起動引数の配列で渡す。シェル非経由。claude は `claude "<指示>"`、gemini は `gemini -i "<指示>"`）、`ready`（readyPattern の出力を待ってから書き込む。タイムアウト 15 秒で書き込み、警告を出す）、`immediate`（起動直後に書き込む）。対話が終わる形（aider の `--message` 等）は採用せず `ready` にする
+- 承認済みの設定ファイルで種別ごとに `promptMode`・`readyPattern` を上書きできる。不正な値は拒否して既定値に戻し、理由を示す
+- tests/fixtures/ の claude・gemini の出力は公式例から作成した物（認証・ネットワークが要り実機で録れなかったため）。詳細は tests/fixtures/README.md
+
+## MCP ツール一覧
+`list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff` `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。引数の検査とエラーは HTTP と共通で、リポジトリ外・.git は拒否される。
+
 ## 検証
 - `npm run typecheck`
 - `npm test`
