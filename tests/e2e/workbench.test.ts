@@ -211,9 +211,10 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('heading', { name: '並列で試す' }).waitFor();
     await page.locator('textarea').fill('make a file');
     await seesText(page.locator('.run-new'), '本数');
-    await page.getByLabel('Fake A 本数').fill('2');
-    await page.getByLabel('Fake B 本数').fill('1');
-    await page.getByRole('button', { name: '開始' }).click();
+    await page.getByLabel('Fake A を増やす').click();
+    await page.getByLabel('Fake A を増やす').click();
+    await page.getByLabel('Fake B を増やす').click();
+    await page.getByRole('button', { name: '3本で開始' }).click();
     // 成功すると 3 候補の比較画面へ遷移する
     const board = page.locator('.compare-page');
     await board.waitFor();

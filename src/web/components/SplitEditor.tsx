@@ -74,7 +74,16 @@ export function SplitEditor(p: Props) {
                     />
                   </Suspense>
                 ) : (
-                  !cur && <p className="empty">左の木からファイルを開いてください</p>
+                  !cur && (
+                    <div className="editor-empty">
+                      <p className="empty">左の木からファイルを開いてください</p>
+                      <ul>
+                        <li>⌘P でファイルを開く</li>
+                        <li>下の端末からエージェントを起動する</li>
+                        <li>最近の変更は右の Git の欄で確認する</li>
+                      </ul>
+                    </div>
+                  )
                 )}
               </div>
             </div>
