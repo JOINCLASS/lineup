@@ -103,12 +103,57 @@ describe('hunk 単位の stage / unstage', () => {
     const t = await start();
     writeFileSync(join(t.repo, 'new.txt'), 'n\n');
     const np = 'diff --git a/new.txt b/new.txt\nnew file mode 100644\n--- /dev/null\n+++ b/new.txt\n@@ -0,0 +1 @@\n+n\n';
-    expect((await t.post({ path: 'new.txt', patch: np, op: 'stage' })).statusCode).toBe(400);
+    expect((await t.post({ path: 'new.txt', patch: np, op: 'stage' })).statusCode).toBe(409);
     writeFileSync(join(t.repo, 'bin.dat'), Buffer.from([0, 9, 9, 9]));
     const bp = 'diff --git a/bin.dat b/bin.dat\nindex 1..2 100644\nBinary files a/bin.dat and b/bin.dat differ\n';
     expect((await t.post({ path: 'bin.dat', patch: bp, op: 'stage' })).statusCode).toBe(400);
     expect(t.g('diff', '--cached')).toBe('');
   });
+
+  test('作業ツリーに無い内容の hunk を stage に送ると 409 で index は変わらない', async () => {
+    const t = await start();
+    writeFileSync(join(t.repo, 'a.txt'), lines(40, { 2: 'X2' }));
+    const [hunk] = await t.hunks('a.txt');
+    const forged = hunk.replace('+X2', '+FORGED');
+    const r = await t.post({ path: 'a.txt', patch: forged, op: 'stage' });
+    expect(r.statusCode).toBe(409);
+    expect(typeof (r.json().reason ?? r.json().error)).toBe('string');
+    expect(t.g('diff', '--cached')).toBe('');
+  });
+
+  test('index に無い内容の hunk を unstage に送ると 409', async () => {
+    const t = await start();
+    writeFileSync(join(t.repo, 'a.txt'), lines(40, { 2: 'X2' }));
+    const [hunk] = await t.hunks('a.txt');
+    // 未 stage の hunk を unstage に送る
+    const r = await t.post({ path: 'a.txt', patch: hunk, op: 'unstage' });
+    expect(r.statusCode).toBe(409);
+    expect(t.g('diff', '--cached')).toBe('');
+  });
+
+  test('old mode / new mode を含むパッチは 409 で拒否されモードは変わらない', async () => {
+    const t = await start();
+    writeFileSync(join(t.repo, 'a.txt'), lines(40, { 2: 'X2' }));
+    const [hunk] = await t.hunks('a.txt');
+    const p = hunk.replace('index ', 'old mode 100644\nnew mode 100755\nindex ');
+    expect(p).toContain('new mode 100755');
+    const r = await t.post({ path: 'a.txt', patch: p, op: 'stage' });
+    expect(r.statusCode).toBe(409);
+    expect(t.g('diff', '--cached')).toBe('');
+    expect(t.g('ls-files', '-s', 'a.txt')).toContain('100644');
+  });
+
+  test.each(['new file mode 100644', 'deleted file mode 100644', 'rename from a.txt', 'rename to c.txt', 'copy from a.txt', 'similarity index 90%', 'GIT binary patch'])(
+    '同種のヘッダ「%s」も 409 で拒否される',
+    async (header) => {
+      const t = await start();
+      writeFileSync(join(t.repo, 'a.txt'), lines(40, { 2: 'X2' }));
+      const [hunk] = await t.hunks('a.txt');
+      const p = hunk.replace('index ', header + '\nindex ');
+      expect((await t.post({ path: 'a.txt', patch: p, op: 'stage' })).statusCode).toBe(409);
+      expect(t.g('diff', '--cached')).toBe('');
+    },
+  );
 
   test('リポジトリ単位のミューテックスを通る', async () => {
     const t = await start();
