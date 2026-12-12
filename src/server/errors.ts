@@ -14,6 +14,8 @@ export interface ErrorBody {
   version?: string;
   /** 409（稼働中あり）のときの稼働一覧 */
   running?: unknown;
+  /** 409（採用の拒否など）の理由 */
+  reason?: string;
 }
 
 export interface Classified {
@@ -62,6 +64,7 @@ export function sanitizePaths(text: string, repo?: string): string {
 function sanitizeBody(body: ErrorBody, repo?: string): ErrorBody {
   const out = { ...body, error: sanitizePaths(body.error, repo) };
   if (body.detail !== undefined) out.detail = sanitizePaths(body.detail, repo);
+  if (body.reason !== undefined) out.reason = sanitizePaths(body.reason, repo);
   return out;
 }
 
@@ -83,6 +86,9 @@ function classifyRaw(e: unknown): Classified {
   if (e instanceof FileExistsError) return { status: 409, body: { error: e.message } };
   if (e instanceof PathError) return { status: 400, body: { error: e.message } };
   const http = typeof err?.status === 'number' ? err.status : err?.statusCode;
+  if (typeof http === 'number' && http >= 400 && http < 500 && typeof (e as { reason?: unknown }).reason === 'string') {
+    return { status: http, body: { error: message, reason: (e as { reason: string }).reason } };
+  }
   if (typeof http === 'number' && http >= 400 && http < 500) return { status: http, body: { error: message } };
   return { status: 500, body: { error: '内部エラー', detail: message } };
 }

@@ -99,6 +99,19 @@ describe('runs API', () => {
     expect((await call('POST', `/api/runs/${run.id}/adopt`, { workspaceId: id })).statusCode).toBe(409);
   });
 
+  ptyTest('採用の 409 は {error, reason}、汚れたメインでは予約が残らない', async () => {
+    const { call, repo } = await start();
+    const { run } = (await call('POST', '/api/runs', { instruction: 'x', baseBranch: 'main', shortName: 't9', kindIds: ['fake1'] })).json();
+    const id = run.items[0].workspaceId;
+    writeFileSync(join(repo, 'dirty.txt'), 'd\n');
+    const r = await call('POST', `/api/runs/${run.id}/adopt`, { workspaceId: id });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ error: expect.any(String), reason: expect.any(String) });
+    const st = (await call('GET', `/api/runs/${run.id}`)).json();
+    expect(st.adopting).toBeUndefined();
+    expect(st.adopted).toBeUndefined();
+  });
+
   test('push と pr は confirm: true が無いと拒否される', async () => {
     const { call } = await start();
     const id = (await call('GET', '/api/workspaces')).json()[0].id;

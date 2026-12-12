@@ -27,7 +27,7 @@ async function checkedPaths(cwd: string, files: string[]): Promise<string[]> {
 }
 
 export const stage = (cwd: string, files: string[]): Promise<void> => withRepo(cwd, () => stageUnlocked(cwd, files));
-async function stageUnlocked(cwd: string, files: string[]): Promise<void> {
+export async function stageUnlocked(cwd: string, files: string[]): Promise<void> {
   await git(cwd, ['--literal-pathspecs', 'add', '--', ...(await checkedPaths(cwd, files))]);
 }
 
@@ -45,7 +45,7 @@ export async function stagedFiles(cwd: string): Promise<string[]> {
 }
 
 export const commit = (cwd: string, message: string): Promise<void> => withRepo(cwd, () => commitUnlocked(cwd, message));
-async function commitUnlocked(cwd: string, message: string): Promise<void> {
+export async function commitUnlocked(cwd: string, message: string): Promise<void> {
   if (typeof message !== 'string' || message.trim() === '') throw new GitError('コミットメッセージが空です');
   if ((await stagedFiles(cwd)).length === 0) throw new GitError('stage された変更がありません');
   await git(cwd, ['commit', '-q', '-m', message]);
@@ -102,7 +102,7 @@ function gitEnv(cwd: string, env: Record<string, string>, args: string[]): Promi
 
 /** cwd の現在ブランチへ source を merge する。失敗時は必ず中止して作業ツリーを元に戻す */
 export const merge = (cwd: string, source: string, mode: 'ff' | 'merge'): Promise<MergeResult> => withRepo(cwd, () => mergeUnlocked(cwd, source, mode));
-async function mergeUnlocked(cwd: string, source: string, mode: 'ff' | 'merge'): Promise<MergeResult> {
+export async function mergeUnlocked(cwd: string, source: string, mode: 'ff' | 'merge'): Promise<MergeResult> {
   if (source === '' || source.startsWith('-')) throw new GitError('不正なブランチ名');
   if (mode !== 'ff' && mode !== 'merge') throw new GitError('mode は ff か merge');
   const args = mode === 'ff' ? ['merge', '--ff-only', source] : ['merge', '--no-ff', '--no-edit', source];
