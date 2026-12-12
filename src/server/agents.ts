@@ -7,6 +7,8 @@ import type { AgentKind } from './config';
 import { PtyGroup } from './pty';
 
 const MAX_BUFFER = 256 * 1024;
+/** ready モードで readyPattern を待つ上限（ミリ秒）。Agents.readyTimeoutMs で変更できる */
+export const READY_TIMEOUT_MS = 15_000;
 
 export class AgentError extends Error {
   constructor(
@@ -46,6 +48,49 @@ function compilePattern(src: string | undefined): RegExp | undefined {
   }
 }
 
+export interface Launch {
+  command: string;
+  args: string[];
+  /** 実際に使うモード。arg が使えない種別は ready に落とす */
+  mode: 'arg' | 'ready' | 'immediate';
+}
+
+/**
+ * 起動コマンド・引数配列・モードを決める純粋関数。シェルは通さず、指示文は引数配列の 1 要素になる。
+ *
+ * 各 CLI の引数の確認結果（確認日: 2026-12-12）
+ * - この無人セッションでは各 CLI の --help を実行できなかったため、公式ドキュメントの記載に基づく。
+ *   版は未確認（実機の版は README の fixture 記述に追記すること）。
+ * - claude: `claude [options] [prompt]`。prompt を位置引数で渡すと対話セッションが開始する
+ *   （非対話は -p/--print なので使わない）。先頭が - の指示は commander の `--` 以降が位置引数になる性質を使う。
+ * - gemini: `-i, --prompt-interactive` は指示を実行した後も対話を続ける（-p は非対話なので使わない）。
+ *   yargs は `-i <値>` の値が - で始まると別オプションと解釈し得るため、その場合は `--prompt-interactive=<値>` で渡す。
+ * - codex: `codex [PROMPT]` で対話が始まるが、既定は ready（agentKinds の既定値）。arg に上書きされた場合のみ位置引数。
+ *   先頭が - の場合は claude と同じく `--` を挿入する。`codex exec` は非対話なので使わない。
+ * - aider: `--message` は処理後に終了する非対話の形なので採用しない。対話継続の形が無いため arg は ready に落とす。
+ * - その他（ollama 等）: 対話継続の引数が確認できないので arg は ready に落とす。
+ */
+export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'promptMode'>, prompt?: string): Launch {
+  const base = [...kind.args];
+  const mode = kind.promptMode;
+  if (mode !== 'arg') return { command: kind.command, args: base, mode };
+  if (!prompt) return { command: kind.command, args: base, mode };
+  const dash = prompt.startsWith('-');
+  switch (kind.id) {
+    case 'claude':
+    case 'codex':
+      return { command: kind.command, args: dash ? [...base, '--', prompt] : [...base, prompt], mode };
+    case 'gemini':
+      return {
+        command: kind.command,
+        args: dash ? [...base, `--prompt-interactive=${prompt}`] : [...base, '-i', prompt],
+        mode,
+      };
+    default:
+      return { command: kind.command, args: base, mode: 'ready' };
+  }
+}
+
 interface Internal {
   idle?: RegExp;
   info: AgentSession;
@@ -55,6 +100,9 @@ interface Internal {
   total: number;
   listeners: Set<(data: string) => void>;
   timer?: NodeJS.Timeout;
+  /** ready 待ちの指示文を書き込む関数（書き込み済みなら undefined） */
+  deliver?: (timedOut: boolean) => void;
+  readyTimer?: NodeJS.Timeout;
 }
 
 export class Agents {
@@ -62,6 +110,10 @@ export class Agents {
   private waiters = new Set<(info: AgentSession) => void>();
   /** 状態（running/idle/exited）が変わったときの通知先 */
   onState?: (id: string, state: AgentSession['status']) => void;
+  /** 警告（ready 待ちのタイムアウト等）の通知先 */
+  onWarning?: (id: string, message: string) => void;
+  /** ready モードの待機上限（ミリ秒） */
+  readyTimeoutMs = READY_TIMEOUT_MS;
   constructor(
     private idleMs: number,
     private logRoot?: string,
@@ -71,7 +123,8 @@ export class Agents {
   start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const proc = this.ptys.spawn(kind.command, kind.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
+    const launch = buildLaunch(kind, prompt);
+    const proc = this.ptys.spawn(launch.command, launch.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {
       proc,
       idle: compilePattern(kind.idlePattern),
@@ -119,16 +172,35 @@ export class Agents {
           if (!s.idle) arm();
         }
       }
+      s.deliver?.(false);
       for (const l of s.listeners) l(d);
     });
     this.ptys.onExit(proc, ({ exitCode }) => {
       clearTimeout(s.timer);
+      clearTimeout(s.readyTimer);
+      s.deliver = undefined;
       s.info.exitCode = exitCode;
       this.setState(s, 'exited');
     });
     if (!s.idle) arm(); // idlePattern を持つ種別は無出力秒数では idle にしない
     this.sessions.set(s.info.id, s);
-    if (prompt) proc.write(prompt + '\r');
+    if (prompt && launch.mode !== 'arg') {
+      const ready = launch.mode === 'ready' ? compilePattern(kind.readyPattern) : undefined;
+      if (!ready) {
+        proc.write(prompt + '\r'); // immediate（readyPattern が無い／不正な ready も同様）
+      } else {
+        // 待機はタイマーと出力イベントで行うので、他の処理をブロックしない
+        s.deliver = (timedOut) => {
+          if (!timedOut && !ready.test(stripAnsi(s.buffer.slice(-2000)))) return;
+          s.deliver = undefined;
+          clearTimeout(s.readyTimer);
+          if (s.info.status === 'exited') return;
+          proc.write(prompt + '\r');
+          if (timedOut) this.onWarning?.(s.info.id, `readyPattern に一致する出力が ${this.readyTimeoutMs}ms 以内に出なかったため、指示文を書き込みました（${kind.id}）`);
+        };
+        s.readyTimer = setTimeout(() => s.deliver?.(true), this.readyTimeoutMs);
+      }
+    }
     return s.info;
   }
 

@@ -20,7 +20,7 @@ const ptyAvailable = (() => {
 })();
 const ptyTest = test.skipIf(!ptyAvailable);
 
-const kind = (id: string): AgentKind => ({ id, label: id, command: 'sh', args: ['-c', 'exec cat'], installed: true });
+const kind = (id: string): AgentKind => ({ id, label: id, command: 'sh', args: ['-c', 'exec cat'], promptMode: 'immediate', installed: true });
 const kinds = [kind('fake1'), kind('fake2')];
 const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

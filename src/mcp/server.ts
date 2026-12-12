@@ -6,6 +6,22 @@ import { join } from 'node:path';
 
 export class McpConfigError extends Error {}
 
+/**
+ * MCP protocolVersion。仕様: https://modelcontextprotocol.io/specification/ （versioning ページ）。
+ * 確認結果: 現行版は 2025-11-25（2025-06-18 → 2025-11-25）。ただし実装時（2026-12-12）は
+ * 実行環境から Web 検索の権限が得られず、公式サイトを再確認できていない。知識に基づく値なので、
+ * 新しい版が出ていれば先頭に追加すること。
+ * 旧版 2024-11-05 は既存コードが返していた版。2025-03-26 / 2025-06-18 も、本サーバーが使う
+ * initialize / ping / tools/list / tools/call の範囲では互換のため対応済みとして扱う。
+ * ネゴシエーション: クライアントの版が対応済みならそれを、無い・未対応なら最新を返す。
+ */
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'] as const;
+export const LATEST_PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+
+function negotiateProtocolVersion(requested: unknown): string {
+  return typeof requested === 'string' && (SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(requested) ? requested : LATEST_PROTOCOL_VERSION;
+}
+
 export interface McpConfig {
   baseUrl: string;
   token: string;
@@ -39,7 +55,7 @@ export function resolveMcpConfig(env: Record<string, string | undefined>): McpCo
 }
 
 interface Req {
-  method: 'GET' | 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   path: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -60,6 +76,8 @@ const seg = (v: unknown, name: string): string => {
   if (typeof v !== 'string' || !v) throw new Error(`${name} は必須です`);
   return encodeURIComponent(v);
 };
+
+const ws = (a: Args) => `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}`;
 
 const TOOLS: Tool[] = [
   { name: 'list_workspaces', description: '作業場（worktree）の一覧', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/workspaces' }) },
@@ -188,6 +206,76 @@ const TOOLS: Tool[] = [
       return { method: 'GET', path: `/api/agents/${seg(a.agentId, 'agentId')}/wait`, query: { until: a.until ?? 'idle', timeout: Math.min(t, WAIT_MAX), since: a.since } };
     },
   },
+  {
+    name: 'search',
+    description: '作業場の全体検索（固定文字列。最大 500 件）',
+    properties: { workspaceId: s('作業場 ID'), q: s('検索語'), case: { type: 'boolean', description: '大文字小文字を区別する（既定 false）' } },
+    required: ['workspaceId', 'q'],
+    request: (a) => ({ method: 'GET', path: `${ws(a)}/search`, query: { q: a.q, case: a.case } }),
+  },
+  {
+    name: 'create_file',
+    description: 'ファイルを新規作成する（既存パスは 409。親フォルダも作られるので、フォルダは dir/.gitkeep のように作る）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス'), content: s('内容（任意）') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/file/create`, body: { path: a.path, content: a.content } }),
+  },
+  {
+    name: 'delete_file',
+    description: 'ファイルを削除する',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'DELETE', path: `${ws(a)}/file`, query: { path: a.path } }),
+  },
+  {
+    name: 'rename_file',
+    description: 'ファイルまたはフォルダの名前を変える（同名が在れば 409）',
+    properties: { workspaceId: s('作業場 ID'), from: s('元の相対パス'), to: s('新しい相対パス') },
+    required: ['workspaceId', 'from', 'to'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/file/rename`, body: { from: a.from, to: a.to } }),
+  },
+  {
+    name: 'folder_info',
+    description: 'フォルダの中身の数（再帰的なファイル数・フォルダ数）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'GET', path: `${ws(a)}/folder`, query: { path: a.path } }),
+  },
+  {
+    name: 'delete_folder',
+    description: 'フォルダを中身ごと削除する（元に戻せない）',
+    properties: { workspaceId: s('作業場 ID'), path: s('相対パス') },
+    required: ['workspaceId', 'path'],
+    request: (a) => ({ method: 'DELETE', path: `${ws(a)}/folder`, query: { path: a.path } }),
+  },
+  {
+    name: 'verify_run',
+    description: '検証コマンドを run の各候補の作業場で実行し結果を保存する（command 省略時は保存済み／設定の verify を使い、無ければ not-run）',
+    properties: { runId: s('run ID'), command: s('検証コマンド（任意。例: npm test）') },
+    required: ['runId'],
+    request: (a) => ({ method: 'POST', path: `/api/runs/${seg(a.runId, 'runId')}/verify`, body: { command: a.command } }),
+  },
+  {
+    name: 'compare_run',
+    description: '候補ごとの変更ファイル数・追加/削除行数・検証結果と採用印（GET /api/runs/:id/compare）',
+    properties: { runId: s('run ID') },
+    required: ['runId'],
+    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/compare` }),
+  },
+  {
+    name: 'diff_candidates',
+    description: '2 候補（作業場）の同一ファイルの内容を比べる（GET /api/runs/:id/diff。.git・作業場外はサーバーが拒否する）',
+    properties: { runId: s('run ID'), file: s('作業場内の相対パス'), a: s('候補（作業場）ID'), b: s('候補（作業場）ID') },
+    required: ['runId', 'file', 'a', 'b'],
+    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/diff`, query: { file: a.file, a: a.a, b: a.b } }),
+  },
+  {
+    name: 'get_config_trust',
+    description: 'workbench.config.json の承認状態・内容・SHA-256（GET /api/config-trust。承認操作は人間の画面で行う）',
+    properties: {},
+    required: [],
+    request: () => ({ method: 'GET', path: '/api/config-trust' }),
+  },
 ];
 
 interface Rpc {
@@ -241,7 +329,7 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
     if (msg.id === undefined) return null; // 通知には返さない
     switch (msg.method) {
       case 'initialize':
-        return reply({ protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
+        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
       case 'ping':
         return reply({});
       case 'tools/list':
@@ -261,4 +349,10 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
   }
 
   return { handle };
+}
+
+/** 対応表テスト用: 各ツールが呼ぶ HTTP のメソッドとパス（引数はダミー値） */
+export function mcpToolRequests(): Array<{ tool: string; method: string; path: string }> {
+  const dummy = new Proxy({}, { get: (_t, k) => (k === 'timeout' || k === 'since' ? undefined : '~') }) as Args;
+  return TOOLS.flatMap((t) => [t.request(dummy)].flat().map((r) => ({ tool: t.name, method: r.method, path: r.path.split('?')[0] })));
 }

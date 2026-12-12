@@ -1,6 +1,7 @@
 // workbench.config.json からエージェント種別を読む。不正なら既定値と警告。
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
+import { AGENT_KIND_DEFAULTS, defaultPromptMode, isPromptMode, validateKindSettings, type PromptMode } from './agentKinds';
 import { normalizeSetupCommands } from './configTrust';
 
 export interface AgentKindDef {
@@ -10,19 +11,17 @@ export interface AgentKindDef {
   args: string[];
   /** 入力待ちを示す出力の正規表現（出力末尾に対して判定）。無い・不正なら無出力秒数で判定 */
   idlePattern?: string;
+  /** 指示の渡し方。省略時は種別の既定（未知の種別は immediate） */
+  promptMode?: PromptMode;
+  /** 準備完了を示す出力の正規表現（ready モード用） */
+  readyPattern?: string;
 }
 export interface AgentKind extends AgentKindDef {
+  promptMode: PromptMode;
   installed: boolean;
 }
 
-const DEFAULTS: AgentKindDef[] = [
-  // idlePattern の既定値は仮（実機のプロンプトでの確認が必要）。出力末尾 500 文字（ANSI 除去後）に対して判定する
-  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], idlePattern: '(\\? for shortcuts|\\(y/n\\)|>\\s*$)' },
-  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], idlePattern: '(Type your message|>\\s*$)' },
-  { id: 'aider', label: 'Aider', command: 'aider', args: [], idlePattern: '(^|\\n)(aider )?>\\s*$' },
-  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], idlePattern: '(›|>)\\s*$' },
-  { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], idlePattern: '>>>\\s*$' },
-];
+const DEFAULTS: AgentKindDef[] = AGENT_KIND_DEFAULTS; // 既定値表は agentKinds.ts に集約
 
 export function onPath(command: string): boolean {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
@@ -92,12 +91,26 @@ export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; 
         throw new Error('agents の形式が不正');
       }
       const map = new Map(DEFAULTS.map((d) => [d.id, d]));
-      for (const a of extra) map.set(a.id, { id: a.id, label: a.label ?? a.id, command: a.command, args: a.args ?? [], idlePattern: typeof a.idlePattern === 'string' ? a.idlePattern : map.get(a.id)?.idlePattern });
+      for (const a of extra) {
+        const base = map.get(a.id);
+        const check = validateKindSettings(a);
+        if (!check.ok) warnings.push(`${a.id}: ${check.errors.join(' / ')}。該当項目は既定値を使う`);
+        const okField = (k: 'readyPattern' | 'idlePattern') => (typeof a[k] === 'string' && validateKindSettings({ [k]: a[k] }).ok ? a[k] : base?.[k]);
+        map.set(a.id, {
+          id: a.id,
+          label: a.label ?? a.id,
+          command: a.command,
+          args: a.args ?? [],
+          idlePattern: okField('idlePattern'),
+          readyPattern: okField('readyPattern'),
+          promptMode: isPromptMode(a.promptMode) ? a.promptMode : base?.promptMode ?? defaultPromptMode(a.id),
+        });
+      }
       defs = [...map.values()];
       if (typeof j.idleSeconds === 'number') idleSeconds = j.idleSeconds;
     } catch (e) {
       warnings.push(`workbench.config.json が不正のため既定値を使う: ${(e as Error).message}`);
     }
   }
-  return { kinds: defs.map((d) => ({ ...d, installed: onPath(d.command) })), idleSeconds, warnings };
+  return { kinds: defs.map((d) => ({ ...d, promptMode: d.promptMode ?? defaultPromptMode(d.id), installed: onPath(d.command) })), idleSeconds, warnings };
 }
