@@ -219,22 +219,31 @@ export function defineRoutes(): Route[] {
     return { ok: true, version };
   });
   post('/api/workspaces/:id/file/create', 'ファイルを新規作成する（既存パスは 409）', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容（任意）' }, async ({ svc, params, body }) => {
-    await createFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''));
+    const root = (await svc.workspaces.get(params.id)).path;
+    const path = str(body.path, 'path');
+    await withRepo(root, () => createFile(root, path, String(body.content ?? '')));
     return { ok: true };
   });
   del('/api/workspaces/:id/file', 'ファイルを削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
-    await deleteFile((await svc.workspaces.get(params.id)).path, str(query.path, 'path'));
+    const root = (await svc.workspaces.get(params.id)).path;
+    const path = str(query.path, 'path');
+    await withRepo(root, () => deleteFile(root, path));
     return { ok: true };
   });
   post('/api/workspaces/:id/file/rename', 'ファイルの名前を変える（同名が在れば 409）', { id: 'path: 作業場 ID', from: 'body: 元の相対パス', to: 'body: 新しい相対パス' }, async ({ svc, params, body }) => {
-    await renameFile((await svc.workspaces.get(params.id)).path, str(body.from, 'from'), str(body.to, 'to'));
+    const root = (await svc.workspaces.get(params.id)).path;
+    const from = str(body.from, 'from');
+    const to = str(body.to, 'to');
+    await withRepo(root, () => renameFile(root, from, to));
     return { ok: true };
   });
   get('/api/workspaces/:id/folder', 'フォルダの中身の数（再帰的なファイル数・フォルダ数。削除前の確認用）', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) =>
     folderSummary((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
   );
   del('/api/workspaces/:id/folder', 'フォルダを中身ごと削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
-    await deleteFolder((await svc.workspaces.get(params.id)).path, str(query.path, 'path'));
+    const root = (await svc.workspaces.get(params.id)).path;
+    const path = str(query.path, 'path');
+    await withRepo(root, () => deleteFolder(root, path));
     return { ok: true };
   });
   get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: 作業場 ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
