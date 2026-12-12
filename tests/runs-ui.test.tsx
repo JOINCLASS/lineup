@@ -30,9 +30,9 @@ describe('/runs/new', () => {
     expect(canStartRun('  ', { claude: 1 })).toBe(false);
     const off = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: {} }));
     expect(off).toContain('並列で試す');
-    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>開始/);
+    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>0本で開始/);
     const on = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 1 } }));
-    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>開始/);
+    expect(on).not.toMatch(/<button[^>]*disabled=""[^>]*>1本で開始/);
   });
   test('開始で POST /api/runs が呼ばれ /runs/:id へ遷移する', async () => {
     const { api, calls } = setup(() => json({ run: { id: 'r1' }, failures: [] }));
@@ -46,7 +46,7 @@ describe('/runs/new', () => {
     expect(html).toContain('本数');
     expect(html).toContain('ブランチ接頭辞');
     expect(html).toContain('検証コマンド');
-    expect(html).toContain('value="2"');
+    expect(html).toContain('>2</output>');
   });
   test('countsToAgents は 0 を除く', () => {
     expect(countsToAgents({ claude: 2, codex: 0 })).toEqual([{ kind: 'claude', count: 2 }]);
@@ -57,7 +57,7 @@ describe('/runs/new', () => {
     expect(canStartRun('x', { claude: 4, codex: 3 })).toBe(false);
     const html = renderToStaticMarkup(createElement(RunNew, { ...newProps, counts: { claude: 4, codex: 3 } }));
     expect(html).toContain('合計本数は 6 以下');
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>開始/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>7本で開始/);
   });
   test('起動成功で比較画面へ遷移する', async () => {
     const { api } = setup(() => json({ run: { id: 'r1', items: [{ workspaceId: 'a' }, { workspaceId: 'b' }] }, failures: [] }));
