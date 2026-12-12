@@ -1,7 +1,7 @@
 // workbench.config.json からエージェント種別を読む。不正なら既定値と警告。
 import { accessSync, constants, readFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
-import { AGENT_KIND_DEFAULTS, defaultPromptMode, isPromptMode, validateKindSettings, type PromptMode } from './agentKinds';
+import { AGENT_KIND_DEFAULTS, defaultPromptMode, type AttentionPattern, isPromptMode, validateKindSettings, type PromptMode } from './agentKinds';
 import { normalizeSetupCommands } from './configTrust';
 
 export interface AgentKindDef {
@@ -15,6 +15,17 @@ export interface AgentKindDef {
   promptMode?: PromptMode;
   /** 準備完了を示す出力の正規表現（ready モード用） */
   readyPattern?: string;
+  /** 処理中を示す出力の正規表現（承認済み設定で上書き可） */
+  busyPattern?: string;
+  /** 要対応（確認画面）の正規表現と理由文（承認済み設定で上書き可） */
+  attentionPatterns?: AttentionPattern[];
+  /** 出力が無い状態がこの秒数続いたら入力待ち */
+  quietSeconds?: number;
+}
+/** 設定ファイル上の書式: attentionPattern（文字列）と attentionReason（任意） */
+interface AgentKindEntry extends AgentKindDef {
+  attentionPattern?: unknown;
+  attentionReason?: unknown;
 }
 export interface AgentKind extends AgentKindDef {
   promptMode: PromptMode;
@@ -86,7 +97,7 @@ export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; 
   if (raw !== undefined) {
     try {
       const j = JSON.parse(raw);
-      const extra = (trusted ? (j.agents ?? []) : []) as AgentKindDef[];
+      const extra = (trusted ? (j.agents ?? []) : []) as AgentKindEntry[];
       if (!Array.isArray(extra) || extra.some((a) => !a || typeof a.id !== 'string' || typeof a.command !== 'string')) {
         throw new Error('agents の形式が不正');
       }
@@ -95,14 +106,25 @@ export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; 
         const base = map.get(a.id);
         const check = validateKindSettings(a);
         if (!check.ok) warnings.push(`${a.id}: ${check.errors.join(' / ')}。該当項目は既定値を使う`);
-        const okField = (k: 'readyPattern' | 'idlePattern') => (typeof a[k] === 'string' && validateKindSettings({ [k]: a[k] }).ok ? a[k] : base?.[k]);
+        const okField = (k: 'readyPattern' | 'idlePattern' | 'busyPattern') => (typeof a[k] === 'string' && validateKindSettings({ [k]: a[k] }).ok ? a[k] : base?.[k]);
+        const ap = a.attentionPattern;
+        const apOk = typeof ap === 'string' && validateKindSettings({ attentionPattern: ap }).ok;
+        const q = a.quietSeconds;
+        const qOk = typeof q === 'number' && Number.isFinite(q) && q >= 0;
+        if (q !== undefined && !qOk) warnings.push(`${a.id}: quietSeconds は 0 以上の数値で指定する。該当項目は既定値を使う`);
         map.set(a.id, {
+          ...base,
           id: a.id,
           label: a.label ?? a.id,
           command: a.command,
           args: a.args ?? [],
           idlePattern: okField('idlePattern'),
           readyPattern: okField('readyPattern'),
+          busyPattern: okField('busyPattern'),
+          attentionPatterns: apOk
+            ? [{ pattern: ap, reason: typeof a.attentionReason === 'string' && a.attentionReason.trim() ? a.attentionReason : '確認画面が出ています。端末で判断してください' }]
+            : base?.attentionPatterns,
+          quietSeconds: qOk ? q : base?.quietSeconds,
           promptMode: isPromptMode(a.promptMode) ? a.promptMode : base?.promptMode ?? defaultPromptMode(a.id),
         });
       }
