@@ -1,0 +1,60 @@
+// エージェント種別の既定値表（一箇所に集約）と、promptMode / パターンの検証。
+// promptMode: arg=起動引数で指示を渡す / ready=readyPattern 出力後に書き込む / immediate=起動直後に書き込む
+export const PROMPT_MODES = ['arg', 'ready', 'immediate'] as const;
+export type PromptMode = (typeof PROMPT_MODES)[number];
+
+export interface KindDefaults {
+  id: string;
+  label: string;
+  command: string;
+  args: string[];
+  promptMode: PromptMode;
+  /** 準備完了（指示を受け付けられる）を示す出力の正規表現 */
+  readyPattern?: string;
+  /** 入力待ちを示す出力の正規表現（出力末尾 500 文字・ANSI 除去後に対して判定） */
+  idlePattern?: string;
+}
+
+// 注: パターンの既定値は従来の値のまま（実出力での確認・見直しは後続タスク）。
+// 引数渡しの具体形（arg モードの argv 組み立て）も後続タスクで決める。
+export const AGENT_KIND_DEFAULTS: KindDefaults[] = [
+  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], promptMode: 'arg', idlePattern: '(\\? for shortcuts|\\(y/n\\)|>\\s*$)' },
+  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], promptMode: 'arg', idlePattern: '(Type your message|>\\s*$)' },
+  { id: 'aider', label: 'Aider', command: 'aider', args: [], promptMode: 'ready', readyPattern: '(^|\\n)(aider )?>\\s*$', idlePattern: '(^|\\n)(aider )?>\\s*$' },
+  { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], promptMode: 'ready', readyPattern: '(›|>)\\s*$', idlePattern: '(›|>)\\s*$' },
+  { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], promptMode: 'ready', readyPattern: '>>>\\s*$', idlePattern: '>>>\\s*$' },
+];
+
+/** 組み込み種別ならその既定、未知（擬似エージェント・利用者定義）は immediate */
+export function defaultPromptMode(id: string): PromptMode {
+  return AGENT_KIND_DEFAULTS.find((d) => d.id === id)?.promptMode ?? 'immediate';
+}
+
+export function isPromptMode(v: unknown): v is PromptMode {
+  return typeof v === 'string' && (PROMPT_MODES as readonly string[]).includes(v);
+}
+
+function badRegex(v: string): string | null {
+  try {
+    new RegExp(v);
+    return null;
+  } catch (e) {
+    return (e as Error).message;
+  }
+}
+
+/** 設定の上書き値を検証する。不正な項目ごとに理由を返す */
+export function validateKindSettings(s: { promptMode?: unknown; readyPattern?: unknown; idlePattern?: unknown }): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (s.promptMode !== undefined && !isPromptMode(s.promptMode)) errors.push(`promptMode が不正: ${String(s.promptMode)}（${PROMPT_MODES.join(' / ')} のいずれか）`);
+  for (const key of ['readyPattern', 'idlePattern'] as const) {
+    const v = s[key];
+    if (v === undefined) continue;
+    if (typeof v !== 'string') errors.push(`${key} は文字列で指定する`);
+    else {
+      const m = badRegex(v);
+      if (m) errors.push(`${key} が不正な正規表現: ${m}`);
+    }
+  }
+  return { ok: errors.length === 0, errors };
+}
