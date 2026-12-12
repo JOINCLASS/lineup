@@ -24,6 +24,24 @@ describe('実機録音の判定', () => {
   });
 });
 
+describe('ツール実行の許可確認（作り物 fixture）', () => {
+  const raw = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
+  for (const [id, f] of [['claude', 'fake-claude-permission.txt'], ['gemini', 'fake-gemini-permission.txt'], ['codex', 'fake-codex-permission.txt']]) {
+    it(id + ' の許可確認は needs-attention と理由つき', () => {
+      const r = judgeOutput(kind(id), raw(f), { quietMs: 0 });
+      expect(r.status).toBe('needs-attention');
+      expect(r.attentionReason).toContain('ツール実行の許可待ち');
+    });
+  }
+  it('通常の入力待ちは従来どおり idle', () => {
+    expect(judgeOutput(kind('claude'), '? for shortcuts', { quietMs: 3000 }).status).toBe('idle');
+    expect(judgeOutput(kind('gemini'), 'Type your message', { quietMs: 3000 }).status).toBe('idle');
+  });
+  it('README に作り物である旨が書かれている', () => {
+    expect(readFileSync(join(__dirname, 'fixtures', 'README.md'), 'utf8')).toContain('作り物');
+  });
+});
+
 describe('fixtures/README.md と README.md の記述', () => {
   const doc = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
   it('録った日付・CLI の版・置換項目が書かれている', () => {

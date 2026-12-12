@@ -12,6 +12,9 @@
 | real-claude-arg-idle.ansi | claude を引数で起動し、応答後に入力待ちになるまで（`? for shortcuts` は出ない） |
 | real-gemini-auth-failed-and-trust.ansi | gemini の認証失敗と信頼確認の画面 |
 
+## 作り物 fixture（ツール実行の許可確認）
+`fake-claude-permission.txt` / `fake-gemini-permission.txt` / `fake-codex-permission.txt` は実機の録音ではなく、各 CLI の公式画面の文言（出典: claude の `Do you want to proceed?`、gemini の `Allow execution of`、codex の `Would you like to run the following command?`）をもとにした作り物。文言の検出確認だけに使い、見た目の再現は保証しない。検出は表示のみで、Yes/許可は自動送信しない。
+
 ## 作り物 fixture の削除
 以前あった claude-*.txt / gemini-*.txt は公式例から作った物で、実機と違う（claude の `? for shortcuts` など）ため削除した。
 

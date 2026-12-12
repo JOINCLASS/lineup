@@ -1,0 +1,7 @@
+╭──────────────────────────────╮
+│ ? Shell ls -la               │
+│ Allow execution of: 'ls'?    │
+│ ● 1. Allow once              │
+│   2. Allow always            │
+│   3. No, suggest changes     │
+╰──────────────────────────────╯
