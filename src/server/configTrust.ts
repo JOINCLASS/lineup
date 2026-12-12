@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { TASK_CONFIG_KEYS } from './taskConfig';
 
 const RECORD_FILE = 'config-trust.json';
 
@@ -76,7 +77,7 @@ export class ConfigTrust {
     let otherSettings = false;
     try {
       const parsed = JSON.parse(content);
-      otherSettings = typeof parsed.baseBranch === 'string';
+      otherSettings = typeof parsed.baseBranch === 'string' || TASK_CONFIG_KEYS.some((k) => parsed[k] !== undefined);
       setupCommands = normalizeSetupCommands(parsed.setupCommands) || null;
       const a = parsed.agents;
       if (Array.isArray(a)) {
