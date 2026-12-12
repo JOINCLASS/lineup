@@ -100,3 +100,24 @@ describe('準備コマンドの承認制実行', () => {
     expect(ws.setup.state).toBe('none');
   });
 });
+
+describe('元ブランチの記録と解決', () => {
+  test('作成時に元ブランチ(dev)が記録され、解決される', async () => {
+    const t = await start();
+    execFileSync('git', ['branch', 'dev'], { cwd: t.repo });
+    const ws = (await t.create({ branch: 'feat/from-dev', baseBranch: 'dev' })).json();
+    const mod = await import('../src/server/workspaces');
+    expect(await mod.readRecordedBase(t.repo, 'feat/from-dev')).toBe('dev');
+    expect(await mod.resolveBaseBranch(t.repo, 'feat/from-dev', true)).toBe('dev');
+    expect(ws.baseBranch).toBe('dev');
+  });
+
+  test('記録なしは承認済み設定の baseBranch、無ければ main', async () => {
+    const mod = await import('../src/server/workspaces');
+    const t = await start({ baseBranch: 'develop' });
+    expect(await mod.resolveBaseBranch(t.repo, 'nothing', true)).toBe('develop');
+    expect(await mod.resolveBaseBranch(t.repo, 'nothing', false)).toBe('main');
+    const t2 = await start();
+    expect(await mod.resolveBaseBranch(t2.repo, 'nothing', true)).toBe('main');
+  });
+});
