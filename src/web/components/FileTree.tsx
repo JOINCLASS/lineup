@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { treeNav, type TreeNavItem } from '../fileTreeOps';
 import type { TreeEntry } from '../types';
 
 interface Props {
@@ -50,28 +51,42 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
     e.preventDefault();
     setMenu({ path, isDir });
   };
+  const root = useRef<HTMLDivElement>(null);
+  /** 見えている行を上から順に（キー操作の移動先） */
+  const visible = (dir: string): TreeNavItem[] =>
+    (entries[dir] ?? []).flatMap((e) => [{ path: e.path, isDir: e.type === 'dir' }, ...(e.type === 'dir' && expanded.has(e.path) ? visible(e.path) : [])]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const from = (e.target as HTMLElement).closest<HTMLElement>('[data-path]')?.dataset.path;
+    if (from === undefined) return;
+    const r = treeNav(visible(''), expanded, from, e.key);
+    if (!r.focus && !r.expand && !r.collapse) return;
+    e.preventDefault();
+    if (r.expand) onToggle(r.expand);
+    if (r.collapse) onToggle(r.collapse);
+    if (r.focus) Array.from(root.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []).find((x) => x.dataset.path === r.focus)?.focus();
+  };
   const list = (dir: string) => (
     <ul className="tree">
       {(entries[dir] ?? []).map((e) => (
         <li key={e.path}>
           {e.type === 'dir' ? (
             <>
-              <div className={e.ignored ? 'tree-item ignored' : 'tree-item'} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
+              <button type="button" data-path={e.path} aria-expanded={expanded.has(e.path)} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
                 {expanded.has(e.path) ? '▾' : '▸'} {e.name}
-              </div>
+              </button>
               {expanded.has(e.path) && list(e.path)}
             </>
           ) : (
-            <div className={e.ignored ? 'tree-item ignored' : 'tree-item'} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
+            <button type="button" data-path={e.path} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
               {e.name}
-            </div>
+            </button>
           )}
         </li>
       ))}
     </ul>
   );
   return (
-    <div className="file-tree">
+    <div className="file-tree" ref={root} onKeyDown={onKeyDown}>
       {onCreate && (
         <button type="button" className="tree-new" onClick={() => onCreate('')}>
           ＋ 新規ファイル

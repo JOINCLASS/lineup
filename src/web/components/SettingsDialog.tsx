@@ -1,5 +1,6 @@
 import type { createApi } from '../api';
 import { TokenPersistSetting } from './ConfigTrustDialog';
+import { Modal } from './Modal';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -7,12 +8,11 @@ type Api = ReturnType<typeof createApi>;
 export function SettingsDialog({ api, open, onClose }: { api: Api; open: boolean; onClose: () => void }) {
   if (!open) return null;
   return (
-    <div className="config-trust-backdrop" onClick={onClose}>
-      <div className="settings-dialog" role="dialog" aria-label="設定" onClick={(e) => e.stopPropagation()}>
-        <h3>設定</h3>
-        <TokenPersistSetting api={api} />
+    <Modal title="設定" className="settings-dialog" onClose={onClose}>
+      <TokenPersistSetting api={api} />
+      <div className="modal-actions">
         <button type="button" onClick={onClose}>閉じる</button>
       </div>
-    </div>
+    </Modal>
   );
 }

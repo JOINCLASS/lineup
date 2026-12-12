@@ -15,10 +15,10 @@ export function AgentTabs({ agents, active, onSelect, onStop, onLaunch, terminal
 }) {
   return (
     <div className="agent-tabs">
-      {terminalTabs ?? <a className={active === null ? 'tab active' : 'tab'} onClick={() => onSelect(null)}>端末</a>}
+      {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>端末</button>}
       {agents.map((a) => (
         <span key={a.id} className={a.id === active ? 'tab active' : 'tab'}>
-          <a onClick={() => onSelect(a.id)}>{a.kindId} · {label(a)}</a>{' '}
+          <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>{`${a.kindId} · ${label(a)}`}</button>{' '}
           <button type="button" className="danger" disabled={a.status === 'exited'} onClick={() => onStop(a.id)}>停止</button>
         </span>
       ))}
