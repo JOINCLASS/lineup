@@ -258,6 +258,18 @@ describe('compare / diff / verify API', () => {
     expect((await h.call('GET', '/api/runs/nope/compare')).statusCode).toBe(404);
   });
 
+  ptyTest('compare の統計は元ブランチとの差分（コミット済み＋未コミット）と一致する', async () => {
+    const h = await start();
+    const { runId, ids, ws } = await three(h);
+    const p = await ws(ids[0]);
+    writeFileSync(join(p, 'c.txt'), 'a\nb\nc\n');
+    execFileSync('git', ['add', 'c.txt'], { cwd: p });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'c'], { cwd: p });
+    writeFileSync(join(p, 'u.txt'), '1\n');
+    const c = (await h.call('GET', `/api/runs/${runId}/compare`)).json().candidates;
+    expect(c[0]).toMatchObject({ changedFiles: 2, additions: 4, deletions: 0 });
+  });
+
   ptyTest('diff が2候補の同一ファイルを返し、片側のみのファイルも扱う', async () => {
     const h = await start();
     const { runId, ids, ws } = await three(h);
