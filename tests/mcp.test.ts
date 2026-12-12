@@ -34,7 +34,7 @@ async function start() {
   g('config', 'user.name', 't');
   g('config', 'commit.gpgsign', 'false');
   writeFileSync(join(repo, 'a.txt'), 'a\n');
-  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ idleSeconds: 0.3, agents: [{ id: 'fake1', label: 'f1', command: 'sh', args: ['-c', 'exec cat'] }] }));
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ idleSeconds: 0.3, agents: [{ id: 'fake1', label: 'f1', command: 'sh', args: ['-c', 'exec cat'] }, { id: 'attn', label: 'attn', command: 'sh', args: ['-c', 'echo NEED-HUMAN; exec cat'], attentionPattern: 'NEED-HUMAN', attentionReason: '確認画面です。端末で判断してください' }] }));
   g('add', '.');
   g('commit', '-qm', 'init');
   const app = await buildApp({ repo, token });
@@ -231,6 +231,23 @@ describe('MCP', () => {
     const done = await tool('wait', { agentId: a.data.id, until: 'exited', timeout: 20 });
     expect(done.data.timedOut).toBe(false);
     expect(done.data.status).toBe('exited');
+  }, 60_000);
+
+  ptyTest('wait が needs-attention と理由を返し、それ以外では理由を含まない', async () => {
+    const { tool } = await start();
+    const ws = await tool('create_workspace', { branch: 'feat/attn' });
+    const a = await tool('start_agent', { workspaceId: ws.data.id, kindId: 'attn' });
+    const w = await tool('wait', { agentId: a.data.id, until: 'idle', timeout: 20 });
+    expect(w.data.status).toBe('needs-attention');
+    expect(w.data.attentionReason).toBe('確認画面です。端末で判断してください');
+    expect(w.data.session.attentionReason).toBe('確認画面です。端末で判断してください');
+    const b = await tool('start_agent', { workspaceId: ws.data.id, kindId: 'fake1' });
+    const w2 = await tool('wait', { agentId: b.data.id, until: 'idle', timeout: 20 });
+    expect(w2.data.status).not.toBe('needs-attention');
+    expect('attentionReason' in w2.data).toBe(false);
+    expect('attentionReason' in w2.data.session).toBe(false);
+    await tool('stop_agent', { agentId: a.data.id });
+    await tool('stop_agent', { agentId: b.data.id });
   }, 60_000);
 
   function tokenDir(content: string | null, mode = 0o600) {
