@@ -129,10 +129,10 @@ export class Agents {
     readonly ptys: PtyGroup = new PtyGroup(),
   ) {}
 
-  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
+  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId, model?: string): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const launch = buildLaunch(kind, prompt);
+    const launch = buildLaunch(kind, prompt, model);
     const judge = !!(kind.busyPattern || kind.attentionPatterns?.length);
     const proc = this.ptys.spawn(launch.command, launch.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {

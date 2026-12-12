@@ -175,19 +175,22 @@ export class Workspaces {
    * ロック内は git の作成だけ。準備コマンドなど長い処理は呼び出し側がロックの外で行う。
    */
   async createNumbered(shortName: string, base?: string): Promise<Workspace> {
-    return withRepoLock(await repoKey(this.repo), async () => {
-      const taken = new Set((await this.list()).map((w) => w.branch));
-      for (let n = 1; ; n++) {
-        const candidate = n === 1 ? shortName : `${shortName}-${n}`;
-        if (taken.has(candidate)) continue;
-        const refExists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]).then(
-          () => true,
-          () => false,
-        );
-        if (refExists || existsSync(join(`${this.repo}.worktrees`, candidate))) continue;
-        return this.createUnlocked(candidate, base);
-      }
-    });
+    return withRepoLock(await repoKey(this.repo), () => this.createNumberedUnlocked(shortName, base));
+  }
+
+  /** createNumbered のロック無し版。呼び出し側が withRepoLock の中で呼ぶ（ロックは再入できない） */
+  async createNumberedUnlocked(shortName: string, base?: string): Promise<Workspace> {
+    const taken = new Set((await this.list()).map((w) => w.branch));
+    for (let n = 1; ; n++) {
+      const candidate = n === 1 ? shortName : `${shortName}-${n}`;
+      if (taken.has(candidate)) continue;
+      const refExists = await git(this.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]).then(
+        () => true,
+        () => false,
+      );
+      if (refExists || existsSync(join(`${this.repo}.worktrees`, candidate))) continue;
+      return this.createUnlocked(candidate, base);
+    }
   }
 
   private async createUnlocked(branch: string, base?: string): Promise<Workspace> {
@@ -241,7 +244,8 @@ export class Workspaces {
     }
   }
 
-  private async removeUnlocked(id: string): Promise<void> {
+  /** remove のロック無し版。呼び出し側が withRepoLock の中で呼ぶ */
+  async removeUnlocked(id: string): Promise<void> {
     const ws = await this.get(id);
     await this.checkRemovable(id);
     await git(this.repo, ['worktree', 'remove', ws.path]);
