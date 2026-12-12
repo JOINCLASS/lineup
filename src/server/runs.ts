@@ -7,6 +7,7 @@ import type { Agents, AgentSession } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
 import { diff } from './gitOps';
+import { type RunScore, scoreCandidate } from './runScore';
 import type { VerifyResult } from './verify';
 import { changes, WorkspaceError, type Workspaces } from './workspaces';
 
@@ -43,6 +44,7 @@ export interface RunItemStatus extends RunItem {
   diffLines: number;
   additions: number;
   deletions: number;
+  score: RunScore;
 }
 export interface RunStatus extends RunGroup {
   items: RunItemStatus[];
@@ -242,7 +244,7 @@ export class Runs {
     const items = await Promise.all(
       run.items.map(async (it): Promise<RunItemStatus> => {
         const ws = wss.find((w) => w.id === it.workspaceId);
-        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
+        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0, score: scoreCandidate({ verify: run.verify?.results[it.workspaceId], diffLines: 0 }) };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
         // 元ブランチ（記録 → 承認済み設定 → main の解決済み）との差分。未コミットを含む
@@ -250,7 +252,7 @@ export class Runs {
         const changedFiles = (text.match(/^diff --git /gm) ?? []).length;
         const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
         const additions = lines.filter((l) => l[0] === '+').length;
-        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };
+        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions, score: scoreCandidate({ verify: run.verify?.results[it.workspaceId], diffLines: lines.length }) };
       }),
     );
     return { ...run, items };
