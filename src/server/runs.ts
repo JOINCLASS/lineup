@@ -245,8 +245,9 @@ export class Runs {
         if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
-        const changedFiles = await changes(ws.path).then((c) => c.length, () => 0);
-        const text = await diff(ws.path, { base: run.baseBranch }).then((d) => d.text, () => '');
+        // 元ブランチ（記録 → 承認済み設定 → main の解決済み）との差分。未コミットを含む
+        const text = await diff(ws.path, { base: ws.baseBranch || run.baseBranch, maxLines: Number.MAX_SAFE_INTEGER, maxBytes: Number.MAX_SAFE_INTEGER }).then((d) => d.text, () => '');
+        const changedFiles = (text.match(/^diff --git /gm) ?? []).length;
         const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
         const additions = lines.filter((l) => l[0] === '+').length;
         return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };
