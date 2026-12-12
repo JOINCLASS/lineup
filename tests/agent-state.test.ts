@@ -271,6 +271,18 @@ describe('T3 状態遷移（needs-attention・静穏判定）', () => {
     expect(writes).toEqual([]);
   });
 
+  test('ツール実行の許可確認は needs-attention になり、PTY へ何も送られない', async () => {
+    for (const [id, f] of [['claude', 'fake-claude-permission.txt'], ['gemini', 'fake-gemini-permission.txt']] as const) {
+      const { s, emit, writes } = await setup(id);
+      emit(fixture(f));
+      expect(s.status).toBe('needs-attention');
+      expect(s.attentionReason).toContain('ツール実行の許可待ち');
+      vi.advanceTimersByTime(10_000);
+      expect(s.status).toBe('needs-attention');
+      expect(writes).toEqual([]);
+    }
+  });
+
   test('ready モードの初期指示は needs-attention の間は書き込まれない', async () => {
     const { s, emit, writes } = await setup('claude', '指示', { readyPattern: 'Quick|trust' });
     emit(fixture('real-claude-trust-dialog.ansi'));
