@@ -96,6 +96,8 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .xterm-host { flex: 1; min-height: 0; padding: 4px; }
 .compare-page select { background: #2b2d30; color: inherit; border: 1px solid #393b40; padding: 4px; }
 .compare-select { display: flex; gap: 8px; align-items: center; }
+.compare-table { border-collapse: collapse; margin: 12px 0; }
+.compare-table th, .compare-table td { border: 1px solid #3a3d44; padding: 4px 10px; text-align: left; }
 .cand-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: 12px; margin: 12px 0; }
 .cand-col { border: 1px solid #3a3d44; padding: 8px; border-radius: 4px; }
 .cand-col.adopted { border-color: #4caf50; }

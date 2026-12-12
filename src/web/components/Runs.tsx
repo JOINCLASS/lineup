@@ -102,6 +102,7 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
   onCleanup: (v: boolean) => void;
   onAdopt: (workspaceId: string) => void;
 }) {
+  const adoptedName = run.items.find((x) => x.workspaceId === run.adopted?.workspaceId)?.branch ?? run.adopted?.workspaceId;
   return (
     <div className="run-detail">
       <h2>{run.shortName}</h2>
@@ -109,10 +110,13 @@ export function RunDetail({ run, cleanup, busy, error, result, onCleanup, onAdop
       {run.adopted && <p className="empty">採用済み（読み取り専用）</p>}
       <ul>
         {run.items.map((i, n) => {
+          const isAdopted = run.adopted?.workspaceId === i.workspaceId;
           const other = run.items.find((x) => x.workspaceId !== i.workspaceId);
           return (
             <li key={i.workspaceId}>
               <a href={`/workspaces/${encodeURIComponent(i.workspaceId)}`}>{i.branch}</a>{' '}
+              {isAdopted && <><span className="badge adopted-badge">採用</span>{' '}</>}
+              {run.adopted && !isAdopted && <><span className="meta">採用済み: {adoptedName}</span>{' '}</>}
               <span className="meta">
                 {i.kind} · {stateLabel(i.state ?? '')} · {elapsed(0, i.elapsedMs ?? 0)} · 変更 {i.changedFiles ?? 0} · 差分 {i.diffLines ?? 0} 行
               </span>{' '}
