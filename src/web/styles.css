@@ -30,6 +30,11 @@
   --state-exited: #8b8f98;
   --state-failed: #e06c75;
   --state-success: #4caf50;
+  --diff-add-bg: #e6ffed;
+  --diff-del-bg: #ffeef0;
+  --overlay: rgba(0, 0, 0, 0.5);
+  --replace-del-bg: rgba(224, 108, 117, 0.25);
+  --replace-add-bg: rgba(111, 191, 115, 0.25);
 }
 body { margin: 0; background: var(--bg); color: var(--text); font: var(--font-md)/1.5 system-ui, sans-serif; }
 a { color: inherit; text-decoration: none; }
@@ -176,10 +181,10 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .git-merge, .git-remote { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 
 .diff-text { font-family: monospace; font-size: var(--font-xs); overflow: auto; margin: 0; }
-.diff-text .add { background: #e6ffed; }
-.diff-text .del { background: #ffeef0; }
+.diff-text .add { background: var(--diff-add-bg); }
+.diff-text .del { background: var(--diff-del-bg); }
 .diff-text .meta { color: #6a737d; }
-.config-trust-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+.config-trust-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .config-trust-dialog { background: var(--bg-raised); color: var(--text); padding: var(--space-4) var(--space-5); border-radius: 6px; max-width: 560px; }
 .config-trust-commands { padding-left: var(--space-5); }
 .config-trust-commands code { font-family: ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: var(--space-1) var(--space-2); display: inline-block; white-space: pre-wrap; }
@@ -216,7 +221,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .pane-handle.tree { grid-column: 1; justify-self: end; }
 .pane-handle.changes { grid-column: 3; justify-self: start; }
 .pane-handle.h { grid-row: 3; grid-column: 1 / 4; height: 5px; align-self: start; cursor: row-resize; }
-.modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
+.modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { max-width: 560px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
 .shortcut-help td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
 .shortcut-help kbd { background: var(--line); border-radius: 4px; padding: 0 var(--space-2); }
@@ -239,8 +244,8 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .replace-preview ul { list-style: none; margin: 0; padding: 0; }
 .replace-preview ul ul { padding-left: var(--space-4); }
 .replace-preview li label { display: flex; gap: var(--space-2); align-items: baseline; font-size: var(--font-xs); font-family: monospace; }
-.replace-preview del { background: rgba(224, 108, 117, 0.25); text-decoration: none; }
-.replace-preview ins { background: rgba(111, 191, 115, 0.25); text-decoration: none; }
+.replace-preview del { background: var(--replace-del-bg); text-decoration: none; }
+.replace-preview ins { background: var(--replace-add-bg); text-decoration: none; }
 .replace-preview button { margin: var(--space-2) 0; }
 .replace-results { list-style: none; margin: var(--space-2) 0; padding: 0; font-size: var(--font-xs); }
 .replace-results li.ok { color: var(--state-running); }

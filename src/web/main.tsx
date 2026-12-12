@@ -266,7 +266,7 @@ function App() {
 
   const navigate = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a');
-    if (!a || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+    if (!a || !a.closest('.layout') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
     if (w.__wbHasUnsaved?.() && a.pathname !== location.pathname && !confirm('未保存の変更があります。破棄して離れますか？')) return;
@@ -274,10 +274,19 @@ function App() {
     setRoute(parseRoute(a.pathname, a.search));
   };
 
+  // リンクのクリックは文書全体で受ける（div に onClick を付けない）
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  useEffect(() => {
+    const h = (e: globalThis.MouseEvent) => navigateRef.current(e as unknown as MouseEvent);
+    document.addEventListener('click', h);
+    return () => document.removeEventListener('click', h);
+  }, []);
+
   const [creating, setCreating] = useState(false);
 
   return (
-    <div className="layout" onClick={navigate}>
+    <div className="layout">
       <Header repo={repo} />
       <CompletionToasts token={token} />
       <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} route={route} agents={agents} />
