@@ -250,6 +250,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     const box = row.getByRole('checkbox');
     await box.click();
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
+    // 件数表示も stage 済みを示すまで待つ（コミットボタンはこの件数で有効になる）
+    await page.getByText(/ステージ済み [1-9]/).waitFor();
     await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'コミット', exact: true }).click();
     const wt = await workspacePath('feature-e2e');

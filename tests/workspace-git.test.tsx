@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { GitPanel } from '../src/web/components/GitPanel';
-import { toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
+import { latestOnly, toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
 import { BaseBranchMismatchError, MergeConflictError } from '../src/web/errors';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -138,5 +138,18 @@ describe('push / PR', () => {
       'POST /api/workspaces/w1/push {"confirm":true}',
       'POST /api/workspaces/w1/pr {"confirm":true,"title":"t","body":"b"}',
     ]);
+  });
+});
+
+describe('変更一覧の取得が重なったとき', () => {
+  test('古い取得が後から返っても、新しい状態を上書きしない', async () => {
+    const seen: string[] = [];
+    const take = latestOnly<string>((v) => seen.push(v));
+    let slow!: (v: string) => void;
+    const first = take(new Promise<string>((r) => { slow = r; }));
+    await take(Promise.resolve('staged'));
+    slow('stale');
+    await first;
+    expect(seen).toEqual(['staged']);
   });
 });
