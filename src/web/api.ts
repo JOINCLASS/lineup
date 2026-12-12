@@ -42,7 +42,11 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     files: (id: string) => call<{ files: string[] }>(`/api/workspaces/${id}/files`),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
-    workspaceDiff: (id: string, base: string) =>
+    diffScope: (id: string, scope: 'staged' | 'unstaged') =>
+      call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?scope=${scope}`),
+    hunk: (id: string, path: string, patch: string, op: 'stage' | 'unstage') =>
+      call<{ ok: boolean }>(`/api/workspaces/${id}/hunk`, { method: 'POST', body: JSON.stringify({ path, patch, op }) }),
+    workspaceDiff:(id: string, base: string) =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?base=${encodeURIComponent(base)}`),
     startAgent: (wid: string, kindId: string, prompt?: string) =>
       call<AgentSession>(`/api/workspaces/${wid}/agents`, { method: 'POST', body: JSON.stringify({ kindId, prompt }) }),

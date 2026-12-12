@@ -14,6 +14,9 @@ import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { DiffPanel } from './DiffPanel';
+import { HunkPanel } from './HunkPanel';
+import { loadHunks, runHunk } from '../hunkState';
+import type { DiffFile } from '../hunkDiff';
 import { SplitEditor, type Side } from './SplitEditor';
 import { FileTree } from './FileTree';
 import { SearchPanel } from './SearchPanel';
@@ -49,6 +52,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [error, setError] = useState('');
+  const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
+  const [hunkError, setHunkError] = useState('');
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
   const [launching, setLaunching] = useState(false);
@@ -80,6 +85,25 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
   const loadChanges = useCallback(() => api.changes(id).then(setChanges).catch(fail), [api, id]);
+  // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
+  useEffect(() => {
+    let live = true;
+    loadHunks(api, id).then(
+      (h) => live && setHunks(h),
+      () => live && setHunks({ unstaged: [], staged: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, id, changes]);
+  const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage') =>
+    runHunk(api, id, file, hunk, op).then(
+      () => {
+        setHunkError('');
+        return loadChanges();
+      },
+      (e: unknown) => setHunkError((e as Error).message),
+    );
 
   useEffect(() => {
     setEntries({});
@@ -465,6 +489,13 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
         <Suspense fallback={null}>
           <DiffPanel diff={diff} Editor={MonacoDiff} />
+          <HunkPanel
+            unstaged={hunks.unstaged}
+            staged={hunks.staged}
+            error={hunkError}
+            onStage={(f, h) => void hunkAct(f, h, 'stage')}
+            onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
+          />
         </Suspense>
       </div>
       <div className="changes-col">

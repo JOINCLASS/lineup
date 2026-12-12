@@ -92,7 +92,7 @@ export async function commitUnlocked(cwd: string, message: string): Promise<void
 /** 未コミット（stage 済み・未 stage・新規ファイル）を含む差分。base 指定時は base からの差分。上限超過は省略を明示する */
 export async function diff(
   cwd: string,
-  opts: { base?: string; maxLines?: number; maxBytes?: number } = {},
+  opts: { base?: string; scope?: 'staged' | 'unstaged'; maxLines?: number; maxBytes?: number } = {},
 ): Promise<DiffResult> {
   const { base, maxLines = DEFAULT_MAX_LINES, maxBytes = DEFAULT_MAX_BYTES } = opts;
   if (base !== undefined && (base === '' || base.startsWith('-'))) throw new GitError('不正な base');
@@ -103,7 +103,11 @@ export async function diff(
   try {
     if (untracked.length) await gitEnv(cwd, env, ['--literal-pathspecs', 'add', '--', ...untracked]);
     const target = base ? await git(cwd, ['merge-base', base, 'HEAD']).then((s) => s.trim()) : 'HEAD';
-    let text = await gitEnv(cwd, env, ['diff', '--no-color', target, '--']);
+    // scope: staged = index と HEAD の差、unstaged = 作業ツリーと index の差（新規ファイルを含む）。省略時は HEAD との差
+    let text =
+      opts.scope === 'staged'
+        ? await git(cwd, ['diff', '--no-color', '--cached', '--'])
+        : await gitEnv(cwd, env, opts.scope === 'unstaged' ? ['diff', '--no-color', '--'] : ['diff', '--no-color', target, '--']);
     let truncated = false;
     const lines = text.split('\n');
     if (lines.length > maxLines) {

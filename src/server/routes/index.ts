@@ -269,11 +269,14 @@ export function defineRoutes(): Route[] {
   get(
     '/api/workspaces/:id/diff',
     'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
-    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）' },
+    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
     async ({ svc, params, query }) =>
       query.path !== undefined
         ? svc.workspaces.diff(params.id, str(query.path, 'path'))
-        : gitDiff((await svc.workspaces.get(params.id)).path, { base: query.base }),
+        : gitDiff((await svc.workspaces.get(params.id)).path, {
+            base: query.base,
+            scope: query.scope === 'staged' || query.scope === 'unstaged' ? query.scope : undefined,
+          }),
   );
   post(
     '/api/workspaces/:id/stage',
