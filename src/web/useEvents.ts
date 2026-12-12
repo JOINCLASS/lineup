@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react';
+import type { RunCompletedData } from '../shared/runCompletion';
 
 export type WorkbenchEvent =
   | { type: 'agent-state'; data: { id: string; state: string } }
   | { type: 'files-changed'; data: { workspaceId: string; paths?: string[] } }
   | { type: 'workspace-added'; data: { id: string } }
-  | { type: 'workspace-removed'; data: { id: string } };
+  | { type: 'workspace-removed'; data: { id: string } }
+  | { type: 'run-completed'; data: RunCompletedData };
 
-const TYPES = ['agent-state', 'files-changed', 'workspace-added', 'workspace-removed'] as const;
+const TYPES = ['agent-state', 'files-changed', 'workspace-added', 'workspace-removed', 'run-completed'] as const;
 
 /** /api/events を購読する。戻り値で購読を解除（接続を閉じる） */
 export function connectEvents(

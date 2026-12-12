@@ -327,6 +327,12 @@ describe('compare / diff / verify API', () => {
     expect(r.verifyCommand).toBe('test ! -e bad && pwd');
     expect(r.candidates[0].verify).toMatchObject({ state: 'passed', exitCode: 0, durationMs: expect.any(Number) });
     expect(r.candidates[0].verify.tail).toContain(await ws(ids[0]));
+    // 採点・使用量は追加項目。取れないトークン・費用は null（0 にしない）
+    expect(r.candidates[0].score).toMatchObject({ total: expect.any(Number), breakdown: { verify: 60 }, reasons: expect.any(Array) });
+    expect(r.candidates[1].score.breakdown.verify).toBe(0);
+    for (const c of r.candidates) expect(c).toHaveProperty('durationMs');
+    expect(r.candidates[0].tokens ?? null).toBeNull();
+    expect(r.candidates[0].costUsd ?? null).toBeNull();
     expect(r.candidates[1].verify).toMatchObject({ state: 'failed', exitCode: 1 });
     expect((await h.call('POST', `/api/runs/${runId}/verify`, { command: 5 })).statusCode).toBe(400);
   });
