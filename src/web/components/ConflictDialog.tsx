@@ -42,7 +42,7 @@ export function ConflictDialog({
         <button type="button" onClick={onTakeDisk}>ディスクを採る</button>
         <button type="button" className="danger" onClick={onOverwrite}>自分の変更で上書き</button>
         {manual ? (
-          <button type="button" onClick={onOverwrite}>この内容で保存</button>
+          <button type="button" className="primary" onClick={onOverwrite}>この内容で保存</button>
         ) : (
           <button type="button" onClick={() => setMode('manual')}>両方を見て手で直す</button>
         )}

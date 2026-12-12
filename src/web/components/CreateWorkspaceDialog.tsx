@@ -47,7 +47,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
           <textarea value={form.setupCommands} rows={3} onChange={(e) => onChange({ setupCommands: e.target.value })} />
         </label>
         {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy || !form.branch.trim()}>作成</button>
+        <button type="submit" className="primary" disabled={busy || !form.branch.trim()}>作成</button>
       </form>
       {trust && onApprove && onReject && <ConfigTrustView status={trust} onApprove={onApprove} onReject={onReject} />}
     </section>

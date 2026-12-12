@@ -35,7 +35,7 @@ export function SearchPanel({ open = true, query, caseSensitive, result, error, 
           <input type="checkbox" checked={caseSensitive} onChange={(e) => onCase(e.target.checked)} />
           大文字小文字を区別
         </label>
-        <button type="submit">検索</button>
+        <button type="submit" className="primary">検索</button>
       </form>
       {onReplaceTo && (
         <div className="replace-bar">

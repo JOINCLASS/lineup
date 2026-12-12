@@ -20,8 +20,8 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         </ul>
         {status.setupCommands && <pre className="config-trust-setup">{status.setupCommands}</pre>}
         {error && <p className="error">{error}</p>}
-        <button type="button" onClick={onApprove}>承認</button>
-        <button type="button" className="danger" onClick={onReject}>拒否</button>
+        <button type="button" className="primary" onClick={onApprove}>承認</button>
+        <button type="button" onClick={onReject}>拒否</button>
       </div>
     </div>
   );
