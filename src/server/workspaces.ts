@@ -64,7 +64,15 @@ export async function changes(path: string): Promise<Change[]> {
   return result;
 }
 
-const baseKey = (branch: string) => `branch.${branch}.workbenchBase`;
+const realpathOr = (p: string) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return p;
+  }
+};
+
+const baseKey =(branch: string) => `branch.${branch}.workbenchBase`;
 
 /** 作業場の作成時に記録した元ブランチ。記録が無ければ undefined */
 export async function readRecordedBase(repo: string, branch: string): Promise<string | undefined> {
@@ -197,10 +205,24 @@ export class Workspaces {
     return withRepoLock(await repoKey(this.repo), () => this.removeUnlocked(id));
   }
 
-  private async removeUnlocked(id: string): Promise<void> {
+  /** 削除できるかを確かめる（実削除と同じ判定）。削除不可なら理由つきの WorkspaceError（409） */
+  async checkRemovable(id: string): Promise<void> {
     const ws = await this.get(id);
     if (ws.isMain) throw new WorkspaceError('メインの作業場は削除できない');
-    if (ws.changedCount > 0) throw new WorkspaceError('未コミットの変更があるため削除できない');
+    if (ws.changedCount > 0) throw new WorkspaceError('未コミットの変更があるため削除できない', 400, 'dirty');
+    const list = await git(this.repo, ['worktree', 'list', '--porcelain']);
+    for (const block of list.split('\n\n')) {
+      const lines = block.split('\n');
+      const p = lines.find((l) => l.startsWith('worktree '))?.slice(9);
+      if (!p || realpathOr(p) !== ws.path) continue;
+      const lock = lines.find((l) => l === 'locked' || l.startsWith('locked '));
+      if (lock) throw new WorkspaceError(`作業場がロックされているため削除できない${lock.length > 7 ? `（${lock.slice(7)}）` : ''}`, 400, 'locked');
+    }
+  }
+
+  private async removeUnlocked(id: string): Promise<void> {
+    const ws = await this.get(id);
+    await this.checkRemovable(id);
     await git(this.repo, ['worktree', 'remove', ws.path]);
     // feat/x のようなブランチ名で作った親ディレクトリが空で残ると、後で同名の作業場を作れなくなる
     const root = join(realpathSync(this.repo) + '.worktrees');
