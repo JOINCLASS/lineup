@@ -110,6 +110,20 @@ export interface CompareCandidate {
   additions: number;
   deletions: number;
   verify: VerifyView;
+  /** 現行サーバーは常に返す。無い応答（旧サーバー）は「不明」と表示し 0 にしない */
+  score?: CandidateScore;
+  /** 開始〜終了。不明は null */
+  durationMs?: number | null;
+  /** 取れない種別は null（0 にしない） */
+  tokens?: number | null;
+  costUsd?: number | null;
+}
+export interface CandidateScore {
+  total: number;
+  breakdown: { verify: number | null; diff: number };
+  reasons: string[];
+  /** LLM 審査点。総合点には含めない。審査なしは null */
+  llm?: { kind: string; score: number } | null;
 }
 export interface RunCompareData {
   runId: string;

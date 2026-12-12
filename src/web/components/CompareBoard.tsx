@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { elapsed } from '../format';
 import type { CompareCandidate, DiffSideData, RunCompareData, RunFileDiff, VerifyView } from '../types';
 
+const UNKNOWN = '不明';
 const VERIFY_LABEL: Record<VerifyView['state'], string> = { 'not-run': '未実行', running: '実行中', passed: '成功', failed: '失敗' };
 
 function DiffSide({ title, side }: { title: string; side: DiffSideData }) {
@@ -36,8 +37,9 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
   const [command, setCommand] = useState(data.verifyCommand ?? '');
   const name = (id?: string) => data.candidates.find((c) => c.id === id)?.branch ?? '未選択';
   const adoptedName = name(data.adopted?.workspaceId);
+  // 採点項目を持たない旧サーバーの応答でも落ちないようにする（不明は「不明」のまま、0 にしない）
   const verifyOf = (c: CompareCandidate) => (verifying ? ({ state: 'running' } as VerifyView) : c.verify);
-  const col =(c: CompareCandidate) => {
+  const col = (c: CompareCandidate) => {
     const adopted = data.adopted?.workspaceId === c.id;
     return (
       <div key={c.id} className={`cand-col${adopted ? ' adopted' : ''}`}>
@@ -68,7 +70,14 @@ export function CompareBoard({ data, a, b, files, file, diff, verifying, error, 
           </tr>
         </thead>
         <tbody>
-          <tr><th scope="row">所要時間</th>{data.candidates.map((c) => <td key={c.id}>{elapsed(0, c.elapsedMs ?? 0)}</td>)}</tr>
+          <tr><th scope="row">総合点</th>{data.candidates.map((c) => <td key={c.id} className="score-total">{c.score ? c.score.total : UNKNOWN}</td>)}</tr>
+          <tr><th scope="row">検証点</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? (c.score.breakdown.verify ?? '検証なし') : UNKNOWN}</td>)}</tr>
+          <tr><th scope="row">差分点</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? c.score.breakdown.diff : UNKNOWN}</td>)}</tr>
+          <tr><th scope="row">LLM 点（別項目）</th>{data.candidates.map((c) => <td key={c.id}>{c.score?.llm ? `${c.score.llm.score}（${c.score.llm.kind}）` : '審査なし'}</td>)}</tr>
+          <tr><th scope="row">理由</th>{data.candidates.map((c) => <td key={c.id}>{c.score ? <ul className="score-reasons">{c.score.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul> : UNKNOWN}</td>)}</tr>
+          <tr><th scope="row">所要時間</th>{data.candidates.map((c) => <td key={c.id}>{c.durationMs == null ? elapsed(0, c.elapsedMs ?? 0) : elapsed(0, c.durationMs)}</td>)}</tr>
+          <tr><th scope="row">トークン</th>{data.candidates.map((c) => <td key={c.id}>{c.tokens == null ? '不明' : c.tokens.toLocaleString('en-US')}</td>)}</tr>
+          <tr><th scope="row">費用</th>{data.candidates.map((c) => <td key={c.id}>{c.costUsd == null ? '不明' : `$${c.costUsd}`}</td>)}</tr>
           <tr><th scope="row">検証結果</th>{data.candidates.map((c) => { const v = verifyOf(c); return <td key={c.id} className={`verify verify-${v.state}`}>{VERIFY_LABEL[v.state]}</td>; })}</tr>
           <tr><th scope="row">変更ファイル数</th>{data.candidates.map((c) => <td key={c.id}>{c.changedFiles}</td>)}</tr>
           <tr><th scope="row">行数</th>{data.candidates.map((c) => <td key={c.id}><span className="add">+{c.additions}</span> / <span className="del">−{c.deletions}</span></td>)}</tr>

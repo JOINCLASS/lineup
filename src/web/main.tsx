@@ -4,6 +4,7 @@ import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { ComparePage } from './components/ComparePage';
+import { CompletionToasts } from './components/Toasts';
 import { RunNew, RunList, RunDetail, type RunForm } from './components/Runs';
 import { CompareBoard } from './components/CompareBoard';
 import { switchTarget } from './compareState';
@@ -276,6 +277,7 @@ function App() {
   return (
     <div className="layout" onClick={navigate}>
       <Header repo={repo} />
+      <CompletionToasts token={token} />
       <Sidebar workspaces={workspaces} onAdd={add} />
       <Tabs route={route} workspaces={workspaces} />
       <main>

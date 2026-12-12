@@ -53,6 +53,10 @@ export async function compareRun(runs: Runs, id: string) {
       additions: i.additions,
       deletions: i.deletions,
       verify: (results[i.workspaceId] ?? { state: 'not-run' }) as VerifyView,
+      score: i.score,
+      durationMs: i.durationMs,
+      tokens: i.tokens,
+      costUsd: i.costUsd,
     })),
   };
 }

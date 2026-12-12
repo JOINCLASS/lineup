@@ -179,3 +179,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .replace-results { list-style: none; margin: var(--space-2) 0; padding: 0; font-size: var(--font-sm); }
 .replace-results li.ok { color: var(--state-running); }
 .replace-results li.error { color: var(--state-failed); font-weight: 600; }
+
+.toast-stack { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 8px; z-index: 1000; }
+.toast { background: #222; color: #fff; padding: 8px 12px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.toast small { opacity: .7; }
