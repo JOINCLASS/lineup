@@ -37,7 +37,8 @@ export function onPath(command: string): boolean {
 }
 
 /** 基準ブランチ（workbench.config.json の baseBranch、既定 main）。↑↓ の計算のたびに読むので、変更はすぐ反映される */
-export function readBaseBranch(repo: string): string {
+export function readBaseBranch(repo: string, trusted = true): string {
+  if (!trusted) return 'main';
   try {
     const v = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).baseBranch;
     if (typeof v === 'string' && v.trim() && !v.startsWith('-')) return v.trim();
@@ -48,12 +49,28 @@ export function readBaseBranch(repo: string): string {
 }
 
 /** リポジトリ設定の準備コマンド（既定値）。文字列または文字列配列。無ければ空文字 */
-export function readSetupCommands(repo: string): string {
+export function readSetupCommands(repo: string, trusted = true): string {
+  if (!trusted) return '';
   try {
     return normalizeSetupCommands(JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).setupCommands);
   } catch {
     return '';
   }
+}
+
+/** 検証コマンドの既定値（未設定・未承認のときは空＝未実行） */
+export const DEFAULT_VERIFY = '';
+
+/** リポジトリ設定の検証コマンド（verify）。未承認なら既定値 */
+export function readVerifyCommand(repo: string, trusted = true): string {
+  if (!trusted) return DEFAULT_VERIFY;
+  try {
+    const v = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8')).verify;
+    if (typeof v === 'string' && v.trim()) return v.trim();
+  } catch {
+    /* 無い・不正なら既定値 */
+  }
+  return DEFAULT_VERIFY;
 }
 
 /** trusted=false のときはリポジトリ設定のエージェント定義を無視し、組み込み種別だけにする */

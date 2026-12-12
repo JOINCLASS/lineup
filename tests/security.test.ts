@@ -173,3 +173,18 @@ describe('.git へのアクセス拒否', () => {
     expect(await readFile(repo, 'sub/.gitignore')).toBe('x');
   });
 });
+
+describe('CSP とフレーム禁止', () => {
+  test('API・404 の全応答に CSP と X-Frame-Options が付く', async () => {
+    const { app, good } = await start();
+    for (const url of ['/api/repo', '/api/nothing', '/no-such-page']) {
+      const res = await app.inject({ url, headers: good });
+      expect(res.headers['x-frame-options'], url).toBe('DENY');
+      const csp = String(res.headers['content-security-policy']);
+      expect(csp, url).toContain("default-src 'self'");
+      expect(csp).toContain("worker-src 'self' blob:");
+      expect(csp).toMatch(/connect-src 'self' ws:\/\/127\.0\.0\.1:\*/);
+      expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
+    }
+  });
+});

@@ -11,7 +11,21 @@ import { SetupRunner } from './setup';
 import { EventHub } from './events';
 import { PtyGroup } from './pty';
 import { Terminals } from './terminals';
-import { classifyError } from './errors';
+import { classifyError, sanitizePaths } from './errors';
+
+/** 全応答に付ける CSP。script の unsafe-inline は許可しない（style は Monaco のため inline を許可） */
+export const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "worker-src 'self' blob:",
+  "connect-src 'self' ws://127.0.0.1:*",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
 import { ripgrepAvailable } from './search';
 import { defineRoutes, type Ctx, type Services } from './routes';
 import { Runs } from './runs';
@@ -37,10 +51,11 @@ declare module 'fastify' {
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
-  const config = loadConfig(opts.repo, trust ? trust.status().approved : true);
+  const trusted = () => (trust ? trust.status().approved : true);
+  const config = loadConfig(opts.repo, trusted());
   const ptys = opts.ptys ?? new PtyGroup();
   void ripgrepAvailable(); // 起動時に一度だけ ripgrep の有無を検出してキャッシュする
-  const workspaces = new Workspaces(opts.repo);
+  const workspaces = new Workspaces(opts.repo, trusted);
   const events = new EventHub(workspaces, (id) => ptys.liveOf(id).length > 0);
   ptys.onLiveChange = () => void events.sync();
   // FR-14: ログは <git-common-dir>/workbench/logs に置く（作業ツリーには作らない）
@@ -60,6 +75,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     trust,
     setup: new SetupRunner(trust),
     settingsDir: opts.userConfigDir,
+    trusted,
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は Runs と共有しているので中身を入れ替える
       if (!trust) return;
@@ -82,6 +98,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       return true;
     }
   };
+  // 全応答（hijack する静的配信・SSE も含む）に CSP とフレーム禁止を付ける。raw にも設定するので hijack 後も残る
+  app.addHook('onRequest', async (_req, reply) => {
+    reply.raw.setHeader('Content-Security-Policy', CSP);
+    reply.raw.setHeader('X-Frame-Options', 'DENY');
+  });
   app.addHook('onRequest', async (req, reply) => {
     // 全モード・全パス共通: Host が自分のアドレス以外なら 403（DNS リバインディング対策）
     const addr = app.server.address();
@@ -105,7 +126,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((err: Error, _req, reply) => {
-    const { status, body } = classifyError(err);
+    const { status, body } = classifyError(err, opts.repo);
     if (status === 500) console.error('AI Workbench: 内部エラー', err);
     reply.code(status).send(body);
   });
@@ -128,7 +149,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
           socket.off('message', hold);
           for (const [data, isBinary] of early) socket.emit('message', data, isBinary);
         } catch (e) {
-          socket.close(1011, (e as Error).message.slice(0, 100));
+          socket.close(1011, sanitizePaths((e as Error).message, opts.repo).slice(0, 100));
         }
       });
     } else {
