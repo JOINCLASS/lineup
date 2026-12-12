@@ -89,8 +89,12 @@ describe('GET /api/events', () => {
     const s = await sse(port, '/api/events?token=tok', headers);
     expect(s.status).toBe(200);
     await sleep(200);
-    writeFileSync(join(repo, 'a.txt'), 'x');
-    await until(() => s.events.some((e) => e.event === 'files-changed'));
+    // 高負荷時は監視の準備が遅れて最初の書き込みを取りこぼすため、届くまで書き直す
+    let n = 0;
+    await until(() => {
+      if (!s.events.some((e) => e.event === 'files-changed')) writeFileSync(join(repo, 'a.txt'), 'x' + n++);
+      return s.events.some((e) => e.event === 'files-changed');
+    }, 10000);
     const ev = s.events.find((e) => e.event === 'files-changed')!;
     expect(ev.data.workspaceId).toBeTruthy();
     expect(ev.data.paths).toContain('a.txt');

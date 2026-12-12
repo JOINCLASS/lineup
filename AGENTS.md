@@ -29,6 +29,9 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - 準備コマンド: `GET /api/workspaces/:id/setup`（状態・成否・出力）、`POST .../setup/approve`。未承認の内容は実行せず「承認待ち」を返す
 - ファイル操作: `POST /api/workspaces/:id/file/create`（既存は 409）、`DELETE .../file?path=`、`POST .../file/rename`（`{from,to}`、同名は 409）。作業場外・`.git`・シンボリックリンク脱出は拒否
 - 検索: `GET /api/workspaces/:id/search?q=&case=`（ripgrep があれば使い、無ければ `git grep`。引数配列で起動、タイムアウトあり、最大 500 件で超過を明示）、`GET /api/workspaces/:id/files`（Cmd+P 用の一覧。`.git` と無視対象を除く）
+- hunk 単位: `POST /api/workspaces/:id/hunk`（`{path, patch, op: "stage"|"unstage"}`。`git apply --cached`、unstage は `-R`。リポジトリ単位のミューテックスを通す。画面は Git／差分画面の Stage/Unstage ボタン）
+- 一括置換: `POST /api/workspaces/:id/replace/preview`（ファイルは変えず置換前後と版を返す。超過は `truncated`）、`.../replace/apply`（版不一致は 409 で個別に返す部分成功）。画面は検索画面。MCP は `replace_preview` `replace_apply`
+- 採点・完了通知: `GET /api/runs/:id/compare` の候補に `score`（総合・内訳・理由・`llm`。既定オフ、未承認種別は「審査なし」）、`durationMs`、`tokens`、`costUsd`（取れない種別は null＝画面で「不明」）。採点式は README。SSE `run-completed` でトースト
 - 設定の承認: `GET/POST /api/config-trust`。`workbench.config.json`（準備コマンドを含む）は、現在のハッシュを承認するまで反映・実行しない。UI は同じ承認ダイアログを使う
 
 ### curl 例

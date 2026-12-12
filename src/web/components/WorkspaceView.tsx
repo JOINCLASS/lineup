@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, overwriteTab, refreshTabs, saveTab, takeDisk, type Tab } from '../editorState';
+import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import { ConfigTrustDialog } from './ConfigTrustDialog';
@@ -14,11 +14,15 @@ import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { DiffPanel } from './DiffPanel';
-import { EditorTabs } from './EditorTabs';
+import { HunkPanel } from './HunkPanel';
+import { loadHunks, runHunk } from '../hunkState';
+import type { DiffFile } from '../hunkDiff';
+import { SplitEditor, type Side } from './SplitEditor';
 import { FileTree } from './FileTree';
 import { SearchPanel } from './SearchPanel';
 import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
+import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
@@ -41,10 +45,16 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [expanded, setExpanded] = useState<Set<string>>(new Set(['']));
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState<string | null>(null);
+  const [split, setSplit] = useState(false);
+  const [focus, setFocus] = useState<Side>('left');
+  const [rightTabs, setRightTabs] = useState<Tab[]>([]);
+  const [rightActive, setRightActive] = useState<string | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<DiffResult | null>(null);
   const [error, setError] = useState('');
+  const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
+  const [hunkError, setHunkError] = useState('');
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [termTab, setTermTab] = useState<string | null>(initialAgent ?? null);
   const [launching, setLaunching] = useState(false);
@@ -58,6 +68,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [searchCase, setSearchCase] = useState(false);
   const [searchRes, setSearchRes] = useState<SearchResponse | null>(null);
   const [searchErr, setSearchErr] = useState('');
+  const [replaceTo, setReplaceTo] = useState('');
+  const replInput = useRef<{ q: string; to: string; cs: boolean } | null>(null);
+  const [replPreview, setReplPreview] = useState<ReplacePreview | null>(null);
+  const [replSel, setReplSel] = useState<Set<string>>(new Set());
+  const [replResults, setReplResults] = useState<ReplaceFileResult[] | null>(null);
   const [palette, setPalette] = useState<{ files: string[]; query: string; index: number } | null>(null);
   const [revealLine, setRevealLine] = useState<{ path: string; n: number; seq: number } | undefined>();
   const [caps, setCaps] = useState<Capabilities | null>(null);
@@ -76,12 +91,35 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
   const loadChanges = useCallback(() => api.changes(id).then(setChanges).catch(fail), [api, id]);
+  // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
+  useEffect(() => {
+    let live = true;
+    loadHunks(api, id).then(
+      (h) => live && setHunks(h),
+      () => live && setHunks({ unstaged: [], staged: [] }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, id, changes]);
+  const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage') =>
+    runHunk(api, id, file, hunk, op).then(
+      () => {
+        setHunkError('');
+        return loadChanges();
+      },
+      (e: unknown) => setHunkError((e as Error).message),
+    );
 
   useEffect(() => {
     setEntries({});
     setExpanded(new Set(['']));
     setTabs([]);
     setActive(null);
+    setSplit(false);
+    setFocus('left');
+    setRightTabs([]);
+    setRightActive(null);
     setSelected(null);
     setDiff(null);
     // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
@@ -94,11 +132,13 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   // 未保存の公開（Electron の終了確認・ブラウザの beforeunload 用）
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
+  const rightTabsRef = useRef(rightTabs);
+  rightTabsRef.current = rightTabs;
   useEffect(() => {
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
-    w.__wbHasUnsaved = () => hasUnsaved(tabsRef.current);
+    w.__wbHasUnsaved = () => hasUnsaved(tabsRef.current) || hasUnsaved(rightTabsRef.current);
     const bu = (e: BeforeUnloadEvent) => {
-      if (hasUnsaved(tabsRef.current)) e.preventDefault();
+      if (hasUnsaved(tabsRef.current) || hasUnsaved(rightTabsRef.current)) e.preventDefault();
     };
     addEventListener('beforeunload', bu);
     return () => {
@@ -114,19 +154,21 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     if (e.type !== 'files-changed' || e.data.workspaceId !== id) return;
     for (const dir of Object.keys(entriesRef.current)) loadDir(dir);
     loadChanges();
-    const snapshot = tabsRef.current;
-    refreshTabs(api, id, snapshot)
-      .then((next) =>
-        // 読み込み中に編集が進んだタブは触らない
-        setTabs((cur) =>
-          cur.map((t) => {
-            const before = snapshot.find((s) => s.path === t.path);
-            const n = next.find((x) => x.path === t.path);
-            return before && n && before.content === t.content ? n : t;
-          }),
-        ),
-      )
-      .catch(fail);
+    const refresh = (snapshot: Tab[], set: (f: (cur: Tab[]) => Tab[]) => void) =>
+      refreshTabs(api, id, snapshot)
+        .then((next) =>
+          // 読み込み中に編集が進んだタブは触らない
+          set((cur) =>
+            cur.map((t) => {
+              const before = snapshot.find((s) => s.path === t.path);
+              const n = next.find((x) => x.path === t.path);
+              return before && n && before.content === t.content ? n : t;
+            }),
+          ),
+        )
+        .catch(fail);
+    void refresh(tabsRef.current, setTabs);
+    void refresh(rightTabsRef.current, setRightTabs);
   }, token);
 
   const loadAgents = useCallback(
@@ -201,11 +243,12 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   };
 
   const open = async (path: string, line?: number) => {
-    if (!tabs.some((t) => t.path === path)) {
+    const right = split && focus === 'right';
+    if (!(right ? rightTabs : tabs).some((t) => t.path === path)) {
       const tab = await loadTab(api, id, path);
-      setTabs((t) => openTab(t, tab));
+      (right ? setRightTabs : setTabs)((t) => openTab(t, tab));
     }
-    setActive(path);
+    (right ? setRightActive : setActive)(path);
     if (line) setRevealLine((r) => ({ path, n: line, seq: (r?.seq ?? 0) + 1 }));
   };
 
@@ -214,6 +257,31 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     try {
       setSearchErr('');
       setSearchRes(await api.search(id, searchQ, searchCase));
+    } catch (e) {
+      setSearchErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const runReplacePreview = async () => {
+    if (!searchQ) return;
+    try {
+      setSearchErr('');
+      setReplResults(null);
+      const p = await api.replacePreview(id, searchQ, replaceTo, searchCase);
+      setReplPreview(p);
+      replInput.current = { q: searchQ, to: replaceTo, cs: searchCase };
+      setReplSel(allKeys(p));
+    } catch (e) {
+      setSearchErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const runReplaceApply = async () => {
+    if (!replPreview || !replInput.current) return;
+    const { q, to, cs } = replInput.current; // プレビュー時点の入力で適用する
+    try {
+      setSearchErr('');
+      const r = await api.replaceApply(id, q, to, cs,buildTargets(replPreview, replSel));
+      setReplResults(r.results);
+      setReplPreview(null);
     } catch (e) {
       setSearchErr(e instanceof Error ? e.message : String(e));
     }
@@ -261,33 +329,67 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     addEventListener('pointerup', up);
   };
 
-  const save = async () => {
-    if (!active) return;
+  const paneOf = (side: Side) =>
+    side === 'left'
+      ? { tabs, setTabs, active, setActive, other: setRightTabs }
+      : { tabs: rightTabs, setTabs: setRightTabs, active: rightActive, setActive: setRightActive, other: setTabs };
+  /** 保存したタブの内容と版を、他方のペインの同じファイルへ反映する（未保存なら競合表示） */
+  const mirror = (next: Tab[], path: string, other: (f: (t: Tab[]) => Tab[]) => void) => {
+    const saved = next.find((t) => t.path === path);
+    if (saved && !saved.conflict && !isDirty(saved)) other((o) => syncSaved(o, saved));
+  };
+  const save = async (side: Side = split ? focus : 'left') => {
+    const p = paneOf(side);
+    if (!p.active) return;
     try {
-      const next = await saveTab(api, id, tabs, active);
-      setTabs(next);
+      const next = await saveTab(api, id, p.tabs, p.active);
+      p.setTabs(next);
+      mirror(next, p.active, p.other);
       loadChanges();
     } catch (e) {
       fail(e);
     }
   };
 
-  const takeDiskAction = () => active && setTabs((t) => takeDisk(t, active));
-  const overwrite = async () => {
-    if (!active) return;
+  const takeDiskAction = (side: Side) => {
+    const p = paneOf(side);
+    if (p.active) p.setTabs((t) => takeDisk(t, p.active!));
+  };
+  const overwrite = async (side: Side) => {
+    const p = paneOf(side);
+    if (!p.active) return;
     try {
-      setTabs(await overwriteTab(api, id, tabs, active));
+      const next = await overwriteTab(api, id, p.tabs, p.active);
+      p.setTabs(next);
+      mirror(next, p.active, p.other);
       loadChanges();
     } catch (e) {
       fail(e);
     }
   };
 
-  const close = (path: string) => {
-    const t = tabs.find((x) => x.path === path);
+  const close = (side: Side, path: string) => {
+    const p = paneOf(side);
+    const t = p.tabs.find((x) => x.path === path);
     if (t && !confirmCloseTab(t)) return;
-    setTabs((t) => t.filter((x) => x.path !== path));
-    if (active === path) setActive(tabs.find((t) => t.path !== path)?.path ?? null);
+    p.setTabs((l) => l.filter((x) => x.path !== path));
+    if (p.active === path) p.setActive(p.tabs.find((x) => x.path !== path)?.path ?? null);
+  };
+
+  const toggleSplit = () => {
+    if (!split) {
+      setSplit(true);
+      return;
+    }
+    // 解除: 右ペインのタブを左へ寄せる。左に同じファイルがあり未保存なら確認する
+    const dupDirty = rightTabs.some((r) => isDirty(r) && tabs.some((l) => l.path === r.path));
+    if (dupDirty && !confirm('右ペインの未保存の変更は破棄されます。分割を解除しますか？')) return;
+    setTabs((l) => rightTabs.reduce((acc, r) => openTab(acc, r), l));
+    if (!active) setActive(rightActive);
+    setRightTabs([]);
+    setRightActive(null);
+    setFocus('left');
+    setSplit(false);
   };
 
   const select = (path: string) => {
@@ -326,6 +428,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       const r = applyDelete(tabs, path, active);
       setTabs(r.tabs);
       setActive(r.active);
+      const rr = applyDelete(rightTabs, path, rightActive);
+      setRightTabs(rr.tabs);
+      setRightActive(rr.active);
       reloadTree();
       loadChanges();
     } catch (e) {
@@ -341,6 +446,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       const r = applyRename(tabs, path, to, active);
       setTabs(r.tabs);
       setActive(r.active);
+      const rr = applyRename(rightTabs, path, to, rightActive);
+      setRightTabs(rr.tabs);
+      setRightActive(rr.active);
       reloadTree();
       if (to.includes('/')) loadDir(to.slice(0, to.lastIndexOf('/')));
       loadChanges();
@@ -349,7 +457,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
 
-  const cur = tabs.find((t) => t.path === active);
   return (
     <div
       className="workspace-view"
@@ -393,24 +500,33 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       </div>
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
-        <EditorTabs tabs={tabs} active={active} onSelect={setActive} onClose={close} />
-        {cur?.conflict && (
-          <Suspense fallback={null}>
-            <ConflictDialog tab={cur} Editor={MonacoDiff} onTakeDisk={takeDiskAction} onOverwrite={overwrite} onEdit={(v) => setTabs((t) => editTab(t, cur.path, v))} />
-          </Suspense>
-        )}
-        <div className="editor-body">
-          {cur && !cur.unsupported ? (
-            <Suspense fallback={<p className="empty">読み込み中…</p>}>
-              <CodeEditor path={cur.path} value={cur.content} onChange={(v) => setTabs((t) => editTab(t, cur.path, v))} onSave={save} line={revealLine} />
-            </Suspense>
-          ) : (
-            !cur && <p className="empty">左の木からファイルを開いてください</p>
-          )}
-        </div>
-        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
+        <SplitEditor
+          split={split}
+          onToggleSplit={toggleSplit}
+          left={{ tabs, active }}
+          right={{ tabs: rightTabs, active: rightActive }}
+          focus={focus}
+          Editor={CodeEditor}
+          DiffEditor={MonacoDiff}
+          line={revealLine}
+          onFocus={setFocus}
+          onSelect={(side, path) => paneOf(side).setActive(path)}
+          onClose={close}
+          onChange={(side, path, v) => paneOf(side).setTabs((t) => editTab(t, path, v))}
+          onSave={(side) => void save(side)}
+          onTakeDisk={takeDiskAction}
+          onOverwrite={(side) => void overwrite(side)}
+        />
+        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
         <Suspense fallback={null}>
           <DiffPanel diff={diff} Editor={MonacoDiff} />
+          <HunkPanel
+            unstaged={hunks.unstaged}
+            staged={hunks.staged}
+            error={hunkError}
+            onStage={(f, h) => void hunkAct(f, h, 'stage')}
+            onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
+          />
         </Suspense>
       </div>
       <div className="changes-col">

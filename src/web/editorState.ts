@@ -69,6 +69,15 @@ export async function overwriteTab(api: Api, id: string, tabs: Tab[], path: stri
   return saveTab(api, id, patch(tabs, path, (t) => ({ ...t, version: t.conflict!.version })), path);
 }
 
+/** 他ペインで保存されたタブ（src）を、同じファイルを開いているタブへ反映する。未保存の編集は上書きせず競合にする */
+export const syncSaved = (tabs: Tab[], src: Tab): Tab[] =>
+  patch(tabs, src.path, (t) => {
+    if (t.unsupported || !src.version || t.version === src.version) return t;
+    if (!isDirty(t)) return { path: t.path, content: src.saved, saved: src.saved, version: src.version };
+    if (t.conflict?.version === src.version) return t;
+    return { ...t, conflict: { content: src.saved, version: src.version } };
+  });
+
 /** files-changed 用。未編集は読み直し、編集中は版が違えば衝突表示にする */
 export async function refreshTabs(api: Api, id: string, tabs: Tab[]): Promise<Tab[]> {
   return Promise.all(

@@ -7,6 +7,9 @@ import type { Agents, AgentSession } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
 import { diff } from './gitOps';
+import { type RunScore, scoreCandidate } from './runScore';
+import type { RunCompletedData } from '../shared/runCompletion';
+import { parseUsage } from './usageParsers';
 import type { VerifyResult } from './verify';
 import { changes, WorkspaceError, type Workspaces } from './workspaces';
 
@@ -15,6 +18,11 @@ export interface RunItem {
   kind: string;
   branch: string;
   startedAt: number;
+  /** エージェント終了時に記録する（終了前は無い）。tokens/costUsd は取れなければ null */
+  endedAt?: number;
+  durationMs?: number | null;
+  tokens?: number | null;
+  costUsd?: number | null;
 }
 export interface RunGroup {
   id: string;
@@ -43,10 +51,18 @@ export interface RunItemStatus extends RunItem {
   diffLines: number;
   additions: number;
   deletions: number;
+  /** llm は既定オフのため通常 null（LLM 審査は別項目） */
+  score: RunScore & { llm: { kind: string; score: number } | null };
+  /** 開始〜終了。終了前・不明は null */
+  durationMs: number | null;
+  tokens: number | null;
+  costUsd: number | null;
 }
 export interface RunStatus extends RunGroup {
   items: RunItemStatus[];
 }
+
+const usageOf = (it: RunItem) => ({ durationMs: it.durationMs ?? null, tokens: it.tokens ?? null, costUsd: it.costUsd ?? null });
 
 const slug = (s: string) => s.replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
@@ -231,8 +247,56 @@ export class Runs {
         failures.push({ kind: kindId, branch, reason: e instanceof Error ? e.message : String(e) });
       }
     }
-    if (run.items.length > 0) await this.update((all) => [...all, run]);
+    if (run.items.length > 0) {
+      await this.update((all) => [...all, run]);
+      await this.drainEarly();
+    }
     return { run, failures };
+  }
+
+  /** 完了を記録できたときの通知先（SSE への送出）。採点はこの後に非同期で行う */
+  onCompleted?: (done: RunCompletedData) => void;
+  /** run の保存前に終了したエージェント（保存後に記録し直す） */
+  private early: Array<{ session: AgentSession; output: string }> = [];
+
+  /** エージェント終了を受ける。run が未保存なら保存後に処理する */
+  async handleExit(session: AgentSession, output: string): Promise<void> {
+    const done = await this.recordCompletion(session, output);
+    if (!done) {
+      this.early.push({ session, output });
+      return;
+    }
+    this.onCompleted?.(done);
+  }
+
+  private async drainEarly(): Promise<void> {
+    const pending = this.early;
+    this.early = [];
+    for (const e of pending) {
+      const done = await this.recordCompletion(e.session, e.output);
+      if (done) this.onCompleted?.(done);
+    }
+  }
+
+  /** エージェント終了: 所要時間・トークン・費用を記録し、完了イベントのデータを返す。候補でなければ null */
+  async recordCompletion(session: AgentSession, output: string): Promise<RunCompletedData | null> {
+    const endedAt = session.endedAt ?? Date.now();
+    let result: RunCompletedData | null = null;
+    await this.update((all) => {
+      for (const r of all) {
+        const it = r.items.find((i) => i.workspaceId === session.workspaceId);
+        if (!it || it.endedAt !== undefined) continue;
+        const usage = parseUsage(it.kind, output);
+        it.endedAt = endedAt;
+        it.durationMs = Math.max(0, endedAt - it.startedAt);
+        it.tokens = usage.tokens;
+        it.costUsd = usage.costUsd;
+        result = { runId: r.id, workspaceId: it.workspaceId, kind: it.kind, branch: it.branch, state: 'exited', exitCode: session.exitCode, durationMs: it.durationMs };
+        break;
+      }
+      return all;
+    });
+    return result;
   }
 
   /** 作業場の現状から状態・経過時間・変更ファイル数・差分行数を算出する（保存しない） */
@@ -242,7 +306,7 @@ export class Runs {
     const items = await Promise.all(
       run.items.map(async (it): Promise<RunItemStatus> => {
         const ws = wss.find((w) => w.id === it.workspaceId);
-        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0 };
+        if (!ws) return { ...it, state: 'missing', elapsedMs: 0, changedFiles: 0, diffLines: 0, additions: 0, deletions: 0, score: { ...scoreCandidate({ verify: run.verify?.results[it.workspaceId], diffLines: 0 }), llm: null }, ...usageOf(it) };
         const sessions = this.agents.list(ws.id).sort((a, b) => b.startedAt - a.startedAt);
         const state: RunItemState = sessions[0]?.status ?? 'none';
         // 元ブランチ（記録 → 承認済み設定 → main の解決済み）との差分。未コミットを含む
@@ -250,7 +314,7 @@ export class Runs {
         const changedFiles = (text.match(/^diff --git /gm) ?? []).length;
         const lines = text.split('\n').filter((l) => /^[+-]/.test(l) && !/^(\+\+\+|---) /.test(l));
         const additions = lines.filter((l) => l[0] === '+').length;
-        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions };
+        return { ...it, state, elapsedMs: Math.max(0, Date.now() - it.startedAt), changedFiles, diffLines: lines.length, additions, deletions: lines.length - additions, score: { ...scoreCandidate({ verify: run.verify?.results[it.workspaceId], diffLines: lines.length }), llm: null }, ...usageOf(it) };
       }),
     );
     return { ...run, items };

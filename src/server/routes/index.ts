@@ -8,6 +8,7 @@ import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
 import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
+import { applyReplace, previewReplace, type ReplaceTarget } from '../replace';
 import { listFiles, search as searchWorkspace } from '../search';
 import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
 import { withRepo } from '../repoMutex';
@@ -16,7 +17,7 @@ import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
 import { runVerify } from '../verify';
 import { readBaseBranch, readSetupCommands, readVerifyCommand } from '../config';
-import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
+import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
@@ -249,6 +250,16 @@ export function defineRoutes(): Route[] {
   get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: 作業場 ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
     searchWorkspace((await svc.workspaces.get(params.id)).path, str(query.q, 'q'), query.case === 'true'),
   );
+  post('/api/workspaces/:id/replace/preview', '一括置換のプレビュー（ファイルは変えない）。置換前後の行と各ファイルの版を返す。検索と同じ上限で、超過時は truncated: true', { id: 'path: 作業場 ID', q: 'body: 検索語（固定文字列）', replace: 'body: 置換語', case: 'body: 大文字小文字を区別（既定 false）' }, async ({ svc, params, body }) =>
+    previewReplace((await svc.workspaces.get(params.id)).path, str(body.q, 'q'), String(body.replace ?? ''), body.case === true),
+  );
+  post('/api/workspaces/:id/replace/apply', '一括置換の適用。files は {path, version, lines?}。版が違うファイルは書かず status 409 で個別に返す（全ファイルが 409 のときは HTTP も 409）', { id: 'path: 作業場 ID', q: 'body: 検索語', replace: 'body: 置換語', case: 'body: 大文字小文字を区別', files: 'body: [{path, version, lines?: 行番号の配列}]' }, async ({ svc, params, body }) => {
+    const root = (await svc.workspaces.get(params.id)).path;
+    const targets = body.files as ReplaceTarget[];
+    const results = await withRepo(root, () => applyReplace(root, str(body.q, 'q'), String(body.replace ?? ''), body.case === true, targets));
+    if (results.length > 0 && results.every((r) => r.status === 409)) throw new HttpError('すべてのファイルの版が一致しない', 409, { results });
+    return { results };
+  });
   get('/api/workspaces/:id/files', 'ファイル一覧（.git と git 管理外の無視対象を除く）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => ({
     files: await listFiles((await svc.workspaces.get(params.id)).path),
   }));
@@ -258,11 +269,14 @@ export function defineRoutes(): Route[] {
   get(
     '/api/workspaces/:id/diff',
     'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
-    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）' },
+    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
     async ({ svc, params, query }) =>
       query.path !== undefined
         ? svc.workspaces.diff(params.id, str(query.path, 'path'))
-        : gitDiff((await svc.workspaces.get(params.id)).path, { base: query.base }),
+        : gitDiff((await svc.workspaces.get(params.id)).path, {
+            base: query.base,
+            scope: query.scope === 'staged' || query.scope === 'unstaged' ? query.scope : undefined,
+          }),
   );
   post(
     '/api/workspaces/:id/stage',
@@ -277,6 +291,15 @@ export function defineRoutes(): Route[] {
     await unstage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
     return { ok: true };
   });
+  post(
+    '/api/workspaces/:id/hunk',
+    '差分の 1 hunk だけを stage / unstage する（git apply --cached。unstage は -R）。patch は diff API の 1 ファイル分のヘッダー + hunk 本文。untracked・バイナリは 400',
+    { id: 'path: 作業場 ID', path: 'body: 相対パス', patch: 'body: hunk のパッチ本文', op: "body: 'stage' | 'unstage'" },
+    async ({ svc, params, body }) => {
+      await applyHunk((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), str(body.patch, 'patch'), body.op as 'stage' | 'unstage');
+      return { ok: true };
+    },
+  );
   post(
     '/api/workspaces/:id/commit',
     'stage 済みの変更を commit する（メッセージが空なら 400）',
@@ -556,6 +579,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/file/rename': { body: d.object({ from: d.string(), to: d.string() }) },
   'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
@@ -565,6 +589,8 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
   'GET /api/workspaces/:id/search': { query: d.object({ q: d.string(), case: d.optional(d.text()) }) },
+  'POST /api/workspaces/:id/replace/preview': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()) }) },
+  'POST /api/workspaces/:id/replace/apply': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()), files: d.array(d.object({ path: d.string(), version: d.text() }), true) }) },
   'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
   'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
 };
