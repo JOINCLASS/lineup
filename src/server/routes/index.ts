@@ -16,7 +16,7 @@ import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
 import { runVerify } from '../verify';
 import { readBaseBranch, readSetupCommands, readVerifyCommand } from '../config';
-import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
+import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
@@ -277,6 +277,15 @@ export function defineRoutes(): Route[] {
     await unstage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
     return { ok: true };
   });
+  post(
+    '/api/workspaces/:id/hunk',
+    '差分の 1 hunk だけを stage / unstage する（git apply --cached。unstage は -R）。patch は diff API の 1 ファイル分のヘッダー + hunk 本文。untracked・バイナリは 400',
+    { id: 'path: 作業場 ID', path: 'body: 相対パス', patch: 'body: hunk のパッチ本文', op: "body: 'stage' | 'unstage'" },
+    async ({ svc, params, body }) => {
+      await applyHunk((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), str(body.patch, 'patch'), body.op as 'stage' | 'unstage');
+      return { ok: true };
+    },
+  );
   post(
     '/api/workspaces/:id/commit',
     'stage 済みの変更を commit する（メッセージが空なら 400）',
@@ -556,6 +565,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/file/rename': { body: d.object({ from: d.string(), to: d.string() }) },
   'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
+  'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },

@@ -24,6 +24,7 @@ const EXCLUDED: Record<string, string> = {
   'GET /api/workspaces/:/files': 'ファイル一覧は画面の検索・補完用。search で代替できる（今回の MCP 範囲外）',
   'GET /api/workspaces/:/changes': '変更一覧は画面の表示用。get_diff / get_run で代替できる（今回の MCP 範囲外）',
   'POST /api/workspaces/:/unstage': 'stage の取り消しは画面の操作。stage_commit が stage と commit をまとめて行う（今回の MCP 範囲外）',
+  'POST /api/workspaces/:/hunk': 'hunk 単位の stage/unstage は画面の差分操作用。エージェントは stage_commit でファイル単位にまとめて行う（今回の MCP 範囲外）',
   'GET /api/workspaces/:/capabilities': 'push・PR の可否表示用。push・PR 自体を MCP に出さないため不要',
   'POST /api/workspaces/:/push': '外部への送信は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
   'POST /api/workspaces/:/pr': '外部への PR 作成は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
