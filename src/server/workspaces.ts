@@ -62,7 +62,11 @@ export async function changes(path: string): Promise<Change[]> {
 }
 
 export class Workspaces {
-  constructor(readonly repo: string) {}
+  constructor(
+    readonly repo: string,
+    /** 設定（baseBranch など）を使ってよいか。未承認なら false */
+    private trusted: () => boolean = () => true,
+  ) {}
 
   async list(): Promise<Workspace[]> {
     const out = await git(this.repo, ['worktree', 'list', '--porcelain']);
@@ -84,7 +88,7 @@ export class Workspaces {
         const sha = (lines.find((l) => l.startsWith('HEAD ')) ?? '').slice('HEAD '.length);
         const detached = !ref;
         const branch = ref ? ref.slice('branch refs/heads/'.length) : sha.slice(0, 7);
-        const baseBranch = readBaseBranch(this.repo);
+        const baseBranch = readBaseBranch(this.repo, this.trusted());
         let ahead: number | null = null;
         let behind: number | null = null;
         let baseReason: string | undefined;

@@ -14,7 +14,7 @@ import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
 import { runVerify } from '../verify';
-import { readBaseBranch, readSetupCommands } from '../config';
+import { readBaseBranch, readSetupCommands, readVerifyCommand } from '../config';
 import { commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import type { AgentSpec, Runs } from '../runs';
@@ -54,6 +54,8 @@ export interface Services {
   settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
+  /** リポジトリ設定（verify・baseBranch・setup）を使ってよいか。未承認なら false */
+  trusted: () => boolean;
 }
 
 export interface Ctx {
@@ -146,7 +148,7 @@ export function defineRoutes(): Route[] {
     async ({ svc, body }) => {
       const base = body.baseBranch === undefined || body.baseBranch === '' ? undefined : str(body.baseBranch, 'baseBranch');
       if (body.setupCommands !== undefined && typeof body.setupCommands !== 'string') throw new HttpError('setupCommands は文字列');
-      const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo);
+      const commands = typeof body.setupCommands === 'string' ? normalizeSetupCommands(body.setupCommands) : readSetupCommands(svc.repo); // 未承認でも内容は承認画面に出す。実行は SetupRunner が承認を確認する
       const ws = await svc.workspaces.create(str(body.branch, 'branch'), base);
       const setup = svc.setup.submit(ws.id, ws.path, commands);
       await svc.events.sync();
@@ -307,7 +309,7 @@ export function defineRoutes(): Route[] {
         confirm: body.confirm === true,
         title: typeof body.title === 'string' ? body.title : '',
         body: typeof body.body === 'string' ? body.body : undefined,
-        base: typeof body.base === 'string' ? body.base : readBaseBranch(svc.repo),
+        base: typeof body.base === 'string' ? body.base : readBaseBranch(svc.repo, svc.trusted()),
       });
       return { url };
     },
@@ -326,7 +328,7 @@ export function defineRoutes(): Route[] {
       svc.refreshKinds();
       const out = await svc.runs.create({
         instruction: typeof body.instruction === 'string' ? body.instruction : '',
-        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo),
+        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo, svc.trusted()),
         shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
         kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
         agents: body.agents as AgentSpec[] | undefined,
@@ -380,7 +382,7 @@ export function defineRoutes(): Route[] {
     { id: 'path: run group ID', command: 'body: 検証コマンド（任意。例: npm test）' },
     async ({ svc, params, body }) => {
       const run = await svc.runs.get(params.id);
-      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || '';
+      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || readVerifyCommand(svc.repo, svc.trusted());
       if (!command) return { state: 'not-run', command: null, results: {} };
       const entries = await Promise.all(
         run.items.map(async (i) => {

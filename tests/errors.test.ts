@@ -74,3 +74,25 @@ describe('エラー分類', () => {
     expect(p.json()).toMatchObject({ ok: true });
   });
 });
+
+describe('エラー本文のパス除去', () => {
+  test('リポジトリ内の絶対パスは相対パスになり、外は伏せ字になる', async () => {
+    const { sanitizePaths, REDACTED_PATH } = await import('../src/server/errors');
+    const repo = '/tmp/x/repo';
+    expect(sanitizePaths(`fatal: ${repo}/src/a.ts と /etc/passwd`, repo)).toBe(`fatal: src/a.ts と ${REDACTED_PATH}`);
+    expect(sanitizePaths(`at ${repo}`, repo)).toBe('at .');
+  });
+
+  test('API エラー応答の絶対パスがリポジトリ相対になる', async () => {
+    const { app, repo, wsId } = await start();
+    const res = await app.inject('/api/workspaces/' + wsId + '/file?path=nope.txt');
+    expect(res.body).not.toContain(repo);
+    expect(res.body).toContain('nope.txt');
+  });
+
+  test('リポジトリ外の絶対パスは固定の伏せ字になる', () => {
+    const e = Object.assign(new Error("ENOENT: no such file '/var/secret/dir/f.txt'"), { code: 'ENOENT' });
+    const { body } = classifyError(e, '/tmp/x/repo');
+    expect(JSON.stringify(body)).not.toContain('/var/secret');
+  });
+});

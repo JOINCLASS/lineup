@@ -111,3 +111,43 @@ describe('設定の信頼', () => {
     expect((await t.trust()).approved).toBe(false);
   });
 });
+
+describe('設定承認の一貫適用（verify・baseBranch・setup）', () => {
+  async function setupWith(extra: Record<string, unknown>) {
+    const t = await setup();
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ agents, ...extra }));
+    return t;
+  }
+
+  test('未承認設定では verify コマンドが既定値になり、承認後は設定値になる', async () => {
+    const { readVerifyCommand, DEFAULT_VERIFY } = await import('../src/server/config');
+    const { ConfigTrust } = await import('../src/server/configTrust');
+    const t = await setupWith({ verify: 'echo custom' });
+    const trust = new ConfigTrust(t.repo, t.userDir);
+    expect(readVerifyCommand(t.repo, trust.status().approved)).toBe(DEFAULT_VERIFY);
+    expect(trust.approve(trust.status().hash!)).toBe(true);
+    expect(readVerifyCommand(t.repo, trust.status().approved)).toBe('echo custom');
+  });
+
+  test('verify だけの設定も承認が要る', async () => {
+    const { ConfigTrust } = await import('../src/server/configTrust');
+    const t = await setup();
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ verify: 'echo x' }));
+    expect(new ConfigTrust(t.repo, t.userDir).status().approved).toBe(false);
+  });
+
+  test('未承認では baseBranch と setup コマンドが使われず、承認後に使われる', async () => {
+    const { readBaseBranch, readSetupCommands } = await import('../src/server/config');
+    const { ConfigTrust } = await import('../src/server/configTrust');
+    const t = await setupWith({ baseBranch: 'dev', setupCommands: 'echo hi' });
+    const trust = new ConfigTrust(t.repo, t.userDir);
+    let ok = trust.status().approved;
+    expect(ok).toBe(false);
+    expect(readBaseBranch(t.repo, ok)).toBe('main');
+    expect(readSetupCommands(t.repo, ok)).toBe('');
+    trust.approve(trust.status().hash!);
+    ok = trust.status().approved;
+    expect(readBaseBranch(t.repo, ok)).toBe('dev');
+    expect(readSetupCommands(t.repo, ok)).toBe('echo hi');
+  });
+});
