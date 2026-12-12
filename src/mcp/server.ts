@@ -214,6 +214,26 @@ const TOOLS: Tool[] = [
     request: (a) => ({ method: 'GET', path: `${ws(a)}/search`, query: { q: a.q, case: a.case } }),
   },
   {
+    name: 'replace_preview',
+    description: '一括置換のプレビュー（ファイルは変えない）。置換前後の行と各ファイルの版を返す。検索と同じ上限で、超過時は truncated: true',
+    properties: { workspaceId: s('作業場 ID'), q: s('検索語（固定文字列）'), replace: s('置換語'), case: { type: 'boolean', description: '大文字小文字を区別する（既定 false）' } },
+    required: ['workspaceId', 'q', 'replace'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/replace/preview`, body: { q: a.q, replace: a.replace, case: a.case } }),
+  },
+  {
+    name: 'replace_apply',
+    description: '一括置換の適用。files は [{path, version, lines?}]（version はプレビューで得た版。違うファイルは書かず status 409 で個別に返す）',
+    properties: {
+      workspaceId: s('作業場 ID'),
+      q: s('検索語'),
+      replace: s('置換語'),
+      case: { type: 'boolean', description: '大文字小文字を区別する（既定 false）' },
+      files: { type: 'array', description: '[{path, version, lines?: 行番号の配列}]', items: { type: 'object' } },
+    },
+    required: ['workspaceId', 'q', 'replace', 'files'],
+    request: (a) => ({ method: 'POST', path: `${ws(a)}/replace/apply`, body: { q: a.q, replace: a.replace, case: a.case, files: a.files } }),
+  },
+  {
     name: 'create_file',
     description: 'ファイルを新規作成する（既存パスは 409。親フォルダも作られるので、フォルダは dir/.gitkeep のように作る）',
     properties: { workspaceId: s('作業場 ID'), path: s('相対パス'), content: s('内容（任意）') },
