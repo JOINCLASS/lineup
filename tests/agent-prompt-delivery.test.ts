@@ -84,3 +84,51 @@ describe('prompt delivery', () => {
     expect(r.timedOut).toBe(false);
   });
 });
+
+// T4: needs-attention の間は書き込まず、解消後に配送する。wait は即返る
+describe('T4 needs-attention と指示の配送', () => {
+  const attn = (script: string) =>
+    kind(script, {
+      busyPattern: 'esc to interrupt',
+      attentionPatterns: [{ pattern: 'Do you trust', reason: '信頼していません。端末で Yes を選んでください' }],
+      quietSeconds: 0.3,
+    });
+  const dialog = 'echo "Do you trust this folder?"; ';
+
+  ptyTest('確認画面の間は ready 指示が書き込まれない', async () => {
+    const a = mk(300);
+    const s = a.start(attn(`${dialog}cat`), 'w1', tmpdir(), 'PROMPT-E');
+    await sleep(900); // readyTimeout を過ぎても書かない
+    expect(a.list('w1')[0].status).toBe('needs-attention');
+    expect(a.output(s.id, 4000, true)).not.toContain('PROMPT-E');
+  });
+
+  ptyTest('確認画面が解消され入力待ちになった時点で書き込まれる', async () => {
+    const a = mk(10_000);
+    const s = a.start(attn(`${dialog}sleep 0.5; yes 'ordinary screen line' | head -n 200; echo READY\\>; cat`), 'w1', tmpdir(), 'PROMPT-F');
+    await sleep(200);
+    expect(a.output(s.id, 4000, true)).not.toContain('PROMPT-F');
+    const r = await a.waitPattern(s.id, /PROMPT-F/, 5000);
+    expect(r.timedOut).toBe(false);
+  });
+
+  ptyTest('wait は needs-attention でタイムアウトを待たず理由つきで返る', async () => {
+    const a = mk(10_000);
+    const s = a.start(attn(`${dialog}cat`), 'w1', tmpdir());
+    const t0 = Date.now();
+    const r = await a.wait(s.id, 'idle', 8000);
+    expect(Date.now() - t0).toBeLessThan(3000);
+    expect(r.timedOut).toBe(false);
+    expect(r.session.status).toBe('needs-attention');
+    expect(r.session.attentionReason).toContain('Yes');
+  });
+
+  ptyTest('wait は通常の入力待ちで従来どおり返る', async () => {
+    const a = mk(10_000);
+    const s = a.start(attn('echo hello; cat'), 'w1', tmpdir());
+    const r = await a.wait(s.id, 'idle', 5000);
+    expect(r.timedOut).toBe(false);
+    expect(r.session.status).toBe('idle');
+    expect(r.session.attentionReason).toBeUndefined();
+  });
+});
