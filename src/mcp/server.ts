@@ -248,6 +248,34 @@ const TOOLS: Tool[] = [
     required: ['workspaceId', 'path'],
     request: (a) => ({ method: 'DELETE', path: `${ws(a)}/folder`, query: { path: a.path } }),
   },
+  {
+    name: 'verify_run',
+    description: '検証コマンドを run の各候補の作業場で実行し結果を保存する（command 省略時は保存済み／設定の verify を使い、無ければ not-run）',
+    properties: { runId: s('run ID'), command: s('検証コマンド（任意。例: npm test）') },
+    required: ['runId'],
+    request: (a) => ({ method: 'POST', path: `/api/runs/${seg(a.runId, 'runId')}/verify`, body: { command: a.command } }),
+  },
+  {
+    name: 'compare_run',
+    description: '候補ごとの変更ファイル数・追加/削除行数・検証結果と採用印（GET /api/runs/:id/compare）',
+    properties: { runId: s('run ID') },
+    required: ['runId'],
+    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/compare` }),
+  },
+  {
+    name: 'diff_candidates',
+    description: '2 候補（作業場）の同一ファイルの内容を比べる（GET /api/runs/:id/diff。.git・作業場外はサーバーが拒否する）',
+    properties: { runId: s('run ID'), file: s('作業場内の相対パス'), a: s('候補（作業場）ID'), b: s('候補（作業場）ID') },
+    required: ['runId', 'file', 'a', 'b'],
+    request: (a) => ({ method: 'GET', path: `/api/runs/${seg(a.runId, 'runId')}/diff`, query: { file: a.file, a: a.a, b: a.b } }),
+  },
+  {
+    name: 'get_config_trust',
+    description: 'workbench.config.json の承認状態・内容・SHA-256（GET /api/config-trust。承認操作は人間の画面で行う）',
+    properties: {},
+    required: [],
+    request: () => ({ method: 'GET', path: '/api/config-trust' }),
+  },
 ];
 
 interface Rpc {
