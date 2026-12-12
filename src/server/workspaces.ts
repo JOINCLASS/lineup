@@ -11,6 +11,8 @@ export class WorkspaceError extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** 409 の理由（機械可読な短い説明） */
+    readonly reason?: string,
   ) {
     super(message);
   }
@@ -92,6 +94,11 @@ export class Workspaces {
     /** 設定（baseBranch など）を使ってよいか。未承認なら false */
     private trusted: () => boolean = () => true,
   ) {}
+
+  /** 設定（baseBranch など）を使ってよいか */
+  isTrusted(): boolean {
+    return this.trusted();
+  }
 
   async list(): Promise<Workspace[]> {
     const [out, recorded] = await Promise.all([git(this.repo, ['worktree', 'list', '--porcelain']), readAllRecordedBases(this.repo)]);

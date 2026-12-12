@@ -25,6 +25,8 @@ export interface RunGroup {
   items: RunItem[];
   /** 採用済みなら採用した作業場とその時刻。採用後は読み取り専用 */
   adopted?: { workspaceId: string; at: number };
+  /** 採用の予約中（merge の前後）。成功で adopted に確定し、失敗で取り消す。永続化する */
+  adopting?: { workspaceId: string; at: number };
   /** 検証コマンドと作業場ごとの結果（無ければ未実行） */
   verify?: { command: string; results: Record<string, VerifyResult> };
 }
@@ -125,12 +127,35 @@ export class Runs {
     return r;
   }
 
-  /** 採用済みを記録する。既に採用済みなら 409 */
+  /** 採用を予約する。既に予約中・採用済みなら 409（理由つき） */
+  async reserve(id: string, workspaceId: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (!r) throw new WorkspaceError('run group が見つからない', 404);
+      if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409, `採用済み: ${r.adopted.workspaceId}`);
+      if (r.adopting) throw new WorkspaceError('別の採用が進行中', 409, `採用の予約中: ${r.adopting.workspaceId}`);
+      if (!r.items.some((i) => i.workspaceId === workspaceId)) throw new WorkspaceError('この run group の作業場ではない', 400);
+      r.adopting = { workspaceId, at: Date.now() };
+      return all;
+    });
+  }
+
+  /** 予約を取り消す（失敗時の原状回復） */
+  async release(id: string): Promise<void> {
+    await this.update((all) => {
+      const r = all.find((x) => x.id === id);
+      if (r) delete r.adopting;
+      return all;
+    });
+  }
+
+  /** 採用済みを記録する（予約を確定）。既に採用済みなら 409 */
   async markAdopted(id: string, workspaceId: string): Promise<void> {
     await this.update((all) => {
       const r = all.find((x) => x.id === id);
       if (!r) throw new WorkspaceError('run group が見つからない', 404);
       if (r.adopted) throw new WorkspaceError('採用済みの run group は再採用できない', 409);
+      delete r.adopting;
       r.adopted = { workspaceId, at: Date.now() };
       return all;
     });

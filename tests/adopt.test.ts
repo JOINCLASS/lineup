@@ -1,6 +1,6 @@
 // T4: 採用（commit → merge → 片付け）
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, promises as fs, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -8,7 +8,7 @@ import { adopt } from '../src/server/adopt';
 import { Agents } from '../src/server/agents';
 import type { AgentKind } from '../src/server/config';
 import { Runs } from '../src/server/runs';
-import { Workspaces } from '../src/server/workspaces';
+import { resolveBaseBranch, Workspaces } from '../src/server/workspaces';
 
 // 採用の検証に PTY は不要なので、起動・停止だけ記録する擬似 Agents を使う
 const stopped: string[] = [];
@@ -126,6 +126,63 @@ describe('adopt', () => {
     const again = new Runs(repo, wss, agents, kinds);
     expect((await again.get(run.id)).adopted?.workspaceId).toBe(b.id);
     await expect(runs.setAdopted(run.id, 'nope')).rejects.toMatchObject({ status: 400 });
+  });
+
+  ptyTest('3候補の同時採用で成功1件・残り2件が理由つき409、メインはきれい', async () => {
+    const { run } = await runs.create({ instruction: 'x', baseBranch: 'main', shortName: 'c3', agents: [{ kind: 'fake1', count: 3 }] });
+    const wsl = await Promise.all(run.items.map((i) => wss.get(i.workspaceId)));
+    wsl.forEach((w, n) => writeFileSync(join(w.path, `f${n}.txt`), 'x\n'));
+    const rs = await Promise.allSettled(wsl.map((w) => adopt(deps(), run.id, { workspaceId: w.id })));
+    expect(rs.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const bad = rs.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+    expect(bad).toHaveLength(2);
+    for (const b of bad) expect(b.reason).toMatchObject({ status: 409, reason: expect.any(String) });
+    expect(g(repo, 'status', '--porcelain')).toBe('');
+  });
+
+  ptyTest('メイン作業場が汚れている（未追跡含む）と409で、予約は戻る', async () => {
+    const { run, a } = await setup();
+    writeFileSync(join(a.path, 'new.txt'), 'n\n');
+    writeFileSync(join(repo, 'untracked.txt'), 'u\n');
+    await expect(adopt(deps(), run.id, { workspaceId: a.id })).rejects.toMatchObject({ status: 409, reason: expect.any(String) });
+    const r = await runs.get(run.id);
+    expect(r.adopted).toBeUndefined();
+    expect(r.adopting).toBeUndefined();
+    await fs.rm(join(repo, 'untracked.txt'));
+    await expect(adopt(deps(), run.id, { workspaceId: a.id })).resolves.toMatchObject({ committed: true });
+  });
+
+  ptyTest('merge 失敗後に予約が戻り再採用でき、stage や未追跡が残らない', async () => {
+    const { run, a } = await setup();
+    writeFileSync(join(a.path, 'a.txt'), 'from-ws\n');
+    writeFileSync(join(a.path, 'extra.txt'), 'e\n');
+    writeFileSync(join(repo, 'a.txt'), 'from-main\n');
+    g(repo, 'commit', '-qam', 'main edit');
+    await expect(adopt(deps(), run.id, { workspaceId: a.id })).rejects.toMatchObject({ status: 409 });
+    expect(g(repo, 'status', '--porcelain')).toBe('');
+    expect((await runs.get(run.id)).adopting).toBeUndefined();
+    g(repo, 'reset', '-q', '--hard', 'HEAD~1'); // 衝突要因を除く
+    await expect(adopt(deps(), run.id, { workspaceId: a.id })).resolves.toBeDefined();
+    expect((await runs.get(run.id)).adopted?.workspaceId).toBe(a.id);
+  });
+
+  ptyTest('dev から作った作業場の採用が dev に入る', async () => {
+    g(repo, 'branch', 'dev');
+    g(repo, 'checkout', '-q', 'dev');
+    const { run } = await runs.create({ instruction: 'x', baseBranch: 'dev', shortName: 'dv', kindIds: ['fake1'] });
+    const a = await wss.get(run.items[0].workspaceId);
+    writeFileSync(join(a.path, 'd.txt'), 'd\n');
+    await adopt(deps(), run.id, { workspaceId: a.id });
+    expect(g(repo, 'ls-tree', '--name-only', 'dev')).toContain('d.txt');
+    expect(g(repo, 'ls-tree', '--name-only', 'main')).not.toContain('d.txt');
+  });
+
+  ptyTest('merge 先と PR base は記録された元ブランチ（無ければ main）', async () => {
+    g(repo, 'branch', 'dev');
+    const { run } = await runs.create({ instruction: 'x', baseBranch: 'dev', shortName: 'rb', kindIds: ['fake1'] });
+    const a = await wss.get(run.items[0].workspaceId);
+    expect(await resolveBaseBranch(repo, a.branch, true)).toBe('dev');
+    expect(await resolveBaseBranch(repo, 'no-record', true)).toBe('main');
   });
 
   ptyTest('検証結果が run メタデータに保存される', async () => {
