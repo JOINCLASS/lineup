@@ -3,13 +3,19 @@ import { errorMessage } from '../errors';
 
 export function ErrorView({ message, onClose, actionLabel = '閉じる' }: { message: string; onClose?: () => void; actionLabel?: string }) {
   return (
-    <div className="error-banner" role="alert">
-      <pre>{message}</pre>
-      {onClose && (
-        <button type="button" className="error-banner-close" aria-label={actionLabel} onClick={onClose}>
-          {actionLabel}
-        </button>
-      )}
+    <div className="toast-stack">
+      <div className="toast error" role="alert">
+        <span>画面の描画に失敗しました</span>
+        <details>
+          <summary>詳細を表示</summary>
+          <pre>{message}</pre>
+        </details>
+        {onClose && (
+          <button type="button" className="ghost" aria-label={actionLabel} onClick={onClose}>
+            {actionLabel}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -39,7 +45,7 @@ export class ErrorBoundary extends Component<{ children?: ReactNode }, { error: 
     if (this.state.error) {
       return (
         <ErrorView
-          message={`画面の描画に失敗しました\n${errorMessage(this.state.error)}`}
+          message={errorMessage(this.state.error)}
           actionLabel="再読み込み"
           // 同じ子を再描画しても同じ例外に戻るだけなので、ページごと読み直して復旧する
           onClose={() => location.reload()}
