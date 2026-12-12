@@ -39,6 +39,44 @@ async function unstageUnlocked(cwd: string, files: string[]): Promise<void> {
   else await git(cwd, ['rm', '--cached', '-r', '-q', '--', ...paths]);
 }
 
+/** 1 ファイル・テキストの差分だけを許す。他パス・rename/copy・バイナリ・新規/削除を含むパッチは GitError */
+function checkHunkPatch(path: string, patch: string): void {
+  if (typeof patch !== 'string' || patch.trim() === '') throw new GitError('パッチが空です');
+  if (/^GIT binary patch|^Binary files /m.test(patch)) throw new GitError('バイナリは hunk 単位の操作の対象外です');
+  const heads = patch.match(/^diff --git .*$/gm) ?? [];
+  if (heads.length !== 1 || !patch.startsWith('diff --git ')) throw new GitError('パッチは指定ファイル 1 件のみを含めてください');
+  if (heads[0] !== 'diff --git a/' + path + ' b/' + path) throw new GitError('パッチの対象が指定ファイルと一致しません');
+  if (/^(rename|copy|similarity|dissimilarity) /m.test(patch)) throw new GitError('リネーム・コピーは対象外です');
+  if (/^(new|deleted) file mode /m.test(patch)) throw new GitError('新規・削除ファイルは hunk 単位の操作の対象外です');
+  // ---/+++ はヘッダー（最初の @@ より前）だけが対象。本文の `--- x`（`-- x` の削除）を誤認しない
+  for (const l of patch.slice(0, patch.search(/^@@ /m)).split('\n')) {
+    const m = /^(---|\+\+\+) (.*)$/.exec(l);
+    if (!m) continue;
+    if (m[2] === '/dev/null') throw new GitError('新規・削除ファイルは hunk 単位の操作の対象外です');
+    if (m[2] !== (m[1] === '---' ? 'a/' : 'b/') + path) throw new GitError('パッチの対象が指定ファイルと一致しません');
+  }
+  if (!/^@@ /m.test(patch)) throw new GitError('hunk がありません');
+}
+
+/** 差分の hunk パッチを index にだけ反映する（stage）／index から外す（unstage = -R） */
+export const applyHunk = (cwd: string, path: string, patch: string, op: 'stage' | 'unstage'): Promise<void> =>
+  withRepo(cwd, () => applyHunkUnlocked(cwd, path, patch, op));
+export async function applyHunkUnlocked(cwd: string, path: string, patch: string, op: 'stage' | 'unstage'): Promise<void> {
+  if (op !== 'stage' && op !== 'unstage') throw new GitError('op は stage か unstage');
+  const [file] = await checkedPaths(cwd, [path]);
+  checkHunkPatch(file, patch);
+  const tracked = await git(cwd, ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file]).then(() => true, () => false);
+  if (!tracked) throw new GitError('untracked ファイルは hunk 単位の操作の対象外です');
+  const dir = await fs.mkdtemp(join(tmpdir(), 'wb-hunk-'));
+  const patchFile = join(dir, 'p.patch');
+  try {
+    await fs.writeFile(patchFile, patch.endsWith('\n') ? patch : patch + '\n');
+    await git(cwd, ['apply', '--cached', '--whitespace=nowarn', ...(op === 'unstage' ? ['-R'] : []), patchFile]);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+}
+
 export async function stagedFiles(cwd: string): Promise<string[]> {
   const out = await git(cwd, ['diff', '--cached', '--name-only', '-z']);
   return out.split('\0').filter(Boolean);
