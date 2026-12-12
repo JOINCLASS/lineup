@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_KIND_DEFAULTS } from '../src/server/agentKinds';
-import { stripAnsi } from '../src/server/agents';
-
-const load = (name: string) => stripAnsi(readFileSync(join(__dirname, 'fixtures', name), 'utf8'));
-const kind = (id: string) => AGENT_KIND_DEFAULTS.find((k) => k.id === id)!;
-const re = (src: string | undefined) => new RegExp(src ?? '(?!)');
 import { judgeOutput } from '../src/server/agentJudge';
+
+const kind = (id: string) => AGENT_KIND_DEFAULTS.find((k) => k.id === id)!;
 
 describe('実機録音の判定', () => {
   const raw = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
@@ -27,21 +24,26 @@ describe('実機録音の判定', () => {
   });
 });
 
-describe('実出力 fixture に対する判定', () => {
-  it('claude の ready fixture が readyPattern に一致する', () => {
-    expect(re(kind('claude').readyPattern).test(load('claude-ready.txt'))).toBe(true);
+describe('fixtures/README.md と README.md の記述', () => {
+  const doc = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8');
+  it('録った日付・CLI の版・置換項目が書かれている', () => {
+    const t = doc('tests/fixtures/README.md');
+    expect(t).toContain('2026-12-12');
+    expect(t).toContain('2.1.332');
+    expect(t).toContain('0.28.0');
+    expect(t).toMatch(/置換/);
+    expect(t).toMatch(/パス/);
+    expect(t).toMatch(/ID/);
   });
-  it('claude の idle fixture が idlePattern に一致する', () => {
-    expect(re(kind('claude').idlePattern).test(load('claude-idle.txt'))).toBe(true);
+  it('README に信頼の確認と gemini の認証が書かれている', () => {
+    const t = doc('README.md');
+    expect(t).toMatch(/信頼の確認/);
+    expect(t).toMatch(/端末で Yes/);
+    expect(t).toMatch(/gemini[^\n]*認証/);
   });
-  it('gemini の ready fixture が readyPattern に一致する', () => {
-    expect(re(kind('gemini').readyPattern).test(load('gemini-ready.txt'))).toBe(true);
-  });
-  it('gemini の idle fixture が idlePattern に一致する', () => {
-    expect(re(kind('gemini').idlePattern).test(load('gemini-idle.txt'))).toBe(true);
-  });
-  it('処理中を示す出力は idlePattern に一致しない', () => {
-    expect(re(kind('claude').idlePattern).test(load('claude-busy.txt'))).toBe(false);
-    expect(re(kind('gemini').idlePattern).test(load('gemini-busy.txt'))).toBe(false);
+  it('実機と違う作り物 fixture に依存しない（削除済み）', () => {
+    for (const n of ['claude-ready', 'claude-idle', 'claude-busy', 'gemini-ready', 'gemini-idle', 'gemini-busy']) {
+      expect(existsSync(join(__dirname, 'fixtures', n + '.txt'))).toBe(false);
+    }
   });
 });

@@ -174,11 +174,19 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('エディタの1行目がエディタ領域の上端近く（タブ行の直下）にある', async () => {
-    const area = await page.locator('.editor-area').boundingBox();
-    const tabs = await page.locator('.editor-tabs').boundingBox();
-    const line = await page.locator('.monaco-editor .view-line').first().boundingBox();
-    expect(area && tabs && line).toBeTruthy();
-    expect(line!.y - area!.y).toBeLessThan(tabs!.height + 40);
+    // 負荷時はレイアウトが落ち着くまで時間がかかるので、位置が収まるまで待つ
+    await expect
+      .poll(
+        async () => {
+          const area = await page.locator('.editor-area').boundingBox();
+          const tabs = await page.locator('.editor-tabs').boundingBox();
+          const line = await page.locator('.monaco-editor .view-line').first().boundingBox();
+          if (!(area && tabs && line)) return false;
+          return line.y - area.y < tabs.height + 40;
+        },
+        { timeout: 20_000 },
+      )
+      .toBe(true);
     expectNoErrors('エディタ配置');
   }, STEP);
 
