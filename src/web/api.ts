@@ -34,6 +34,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       }),
     createFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/create`, { method: 'POST', body: JSON.stringify({ path }) }),
     deleteFile: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
+    folderSummary: (id: string, path: string) => call<{ files: number; folders: number }>(`/api/workspaces/${id}/folder?path=${encodeURIComponent(path)}`),
+    deleteFolder: (id: string, path: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/folder?path=${encodeURIComponent(path)}`, { method: 'DELETE' }),
     renameFile: (id: string, from: string, to: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/rename`, { method: 'POST', body: JSON.stringify({ from, to }) }),
     search: (id: string, q: string, caseSensitive: boolean) =>
       call<SearchResponse>(`/api/workspaces/${id}/search?q=${encodeURIComponent(q)}&case=${caseSensitive}`),

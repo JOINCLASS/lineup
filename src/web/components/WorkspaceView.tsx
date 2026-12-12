@@ -21,7 +21,7 @@ import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
-import { applyDelete, applyRename, createFileAt, deleteFileAt, renameFileAt } from '../fileTreeOps';
+import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
@@ -317,9 +317,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       fail(e);
     }
   };
-  const deleteFile = async (path: string) => {
+  const deleteFile = async (path: string, isDir = false) => {
     try {
-      if (!(await deleteFileAt(api, id, path, (m) => window.confirm(m)))) return;
+      const confirmFn = (m: string) => window.confirm(m);
+      const done = isDir ? await deleteFolderAt(api, id, path, confirmFn) : await deleteFileAt(api, id, path, confirmFn);
+      if (!done) return;
       setError('');
       const r = applyDelete(tabs, path, active);
       setTabs(r.tabs);

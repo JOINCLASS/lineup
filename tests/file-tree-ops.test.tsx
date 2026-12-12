@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { FileTree } from '../src/web/components/FileTree';
 import { editTab, openTab, isDirty, type Tab } from '../src/web/editorState';
-import { createFileAt, deleteFileAt, renameFileAt, applyDelete, applyRename } from '../src/web/fileTreeOps';
+import { createFileAt, deleteFileAt, renameFileAt, deleteFolderAt, applyDelete, applyRename } from '../src/web/fileTreeOps';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const setup = (respond: (u: string, init?: RequestInit) => Response = () => json({ ok: true })) => {
@@ -80,5 +80,40 @@ describe('ファイルの木: 新規・削除・名前変更', () => {
     await expect(renameFileAt(api, 'w1', 'a.ts', 'b.ts')).rejects.toThrow('同名のファイルが存在します');
     await expect(renameFileAt(setup().api, 'w1', 'a.ts', 'a.ts')).rejects.toThrow('同名');
     expect(calls.length).toBe(1);
+  });
+
+  test('フォルダの名前変更ができる', async () => {
+    const { api, calls } = setup();
+    await renameFileAt(api, 'w1', 'src', 'lib');
+    expect(calls[0]).toBe('POST /api/workspaces/w1/file/rename ' + JSON.stringify({ from: 'src', to: 'lib' }));
+    expect(applyRename(tabsOf('src/x.ts'), 'src', 'lib', null).tabs[0].path).toBe('lib/x.ts');
+  });
+
+  const folderApi = () => setup((u) => (u.includes('/folder?') && !u.includes('DELETE') ? json({ files: 5, folders: 2 }) : json({ ok: true })));
+
+  test('フォルダ削除の確認に中身のファイル数とフォルダ数が出る', async () => {
+    const { api } = folderApi();
+    const msgs: string[] = [];
+    await deleteFolderAt(api, 'w1', 'src', (m) => (msgs.push(m), false));
+    expect(msgs[0]).toContain('ファイル 5');
+    expect(msgs[0]).toContain('フォルダ 2');
+  });
+
+  test('キャンセルするとフォルダが削除されない', async () => {
+    const { api, calls } = folderApi();
+    expect(await deleteFolderAt(api, 'w1', 'src', () => false)).toBe(false);
+    expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false);
+  });
+
+  test('確定するとフォルダが削除される', async () => {
+    const { api, calls } = folderApi();
+    expect(await deleteFolderAt(api, 'w1', 'src', () => true)).toBe(true);
+    expect(calls).toContain('DELETE /api/workspaces/w1/folder?path=src');
+  });
+
+  test('setup.txt を Setup.txt に変更できる', async () => {
+    const { api, calls } = setup();
+    await renameFileAt(api, 'w1', 'setup.txt', 'Setup.txt');
+    expect(calls[0]).toBe('POST /api/workspaces/w1/file/rename ' + JSON.stringify({ from: 'setup.txt', to: 'Setup.txt' }));
   });
 });

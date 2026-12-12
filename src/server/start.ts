@@ -90,7 +90,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   }
 
   const ptys = new PtyGroup();
-  const app = await buildApp({ repo, token, fallback, ptys, userConfigDir: defaultUserConfigDir() });
+  const app = await buildApp({ repo, token, dev, fallback, ptys, userConfigDir: defaultUserConfigDir() });
   await app.listen({ port: opts.port, host: '127.0.0.1' });
   const addr = app.server.address();
   const port = typeof addr === 'object' && addr ? addr.port : opts.port;
