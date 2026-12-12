@@ -172,6 +172,15 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     expectNoErrors('エディタ');
   }, STEP);
 
+  it('エディタの1行目がエディタ領域の上端近く（タブ行の直下）にある', async () => {
+    const area = await page.locator('.editor-area').boundingBox();
+    const tabs = await page.locator('.editor-tabs').boundingBox();
+    const line = await page.locator('.monaco-editor .view-line').first().boundingBox();
+    expect(area && tabs && line).toBeTruthy();
+    expect(line!.y - area!.y).toBeLessThan(tabs!.height + 40);
+    expectNoErrors('エディタ配置');
+  }, STEP);
+
   it('端末で echo を打つと出力が画面に出る', async () => {
     const term = page.locator('.xterm-host .xterm');
     await term.waitFor();
@@ -287,7 +296,9 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await seesText(dlg, 'fake-c');
       await dlg.getByRole('button', { name: '承認' }).click();
       await dlg.waitFor({ state: 'hidden' });
-      await page.getByLabel('トークンを保存する').waitFor();
+      await page.getByRole('button', { name: '設定' }).click();
+      await page.getByRole('dialog', { name: '設定' }).getByLabel('トークンを保存する').waitFor();
+      await page.getByRole('button', { name: '閉じる', exact: true }).click();
       expectNoErrors('作業場・設定の承認ダイアログ');
     } finally {
       writeFileSync(cfgFile, original);

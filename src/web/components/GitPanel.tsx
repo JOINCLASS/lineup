@@ -7,6 +7,8 @@ interface Props {
   mergeMode: MergeMode;
   conflicts: string[];
   caps: Capabilities | null;
+  selected?: string | null;
+  onSelect?: (path: string) => void;
   onToggle: (c: Change) => void;
   onMessage: (m: string) => void;
   onCommit: () => void;
@@ -20,13 +22,14 @@ export function GitPanel(p: Props) {
   const stagedCount = p.changes.filter((c) => c.staged).length;
   return (
     <section className="git-panel">
+      <div className="git-changes-head">変更 {p.changes.length}</div>
       <ul className="git-changes">
         {p.changes.map((c) => (
-          <li key={c.path}>
-            <label>
-              <input type="checkbox" checked={!!c.staged} onChange={() => p.onToggle(c)} />
+          <li key={c.path} className={c.path === p.selected ? 'active' : undefined}>
+            <input type="checkbox" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />
+            <span className="change-name" onClick={() => p.onSelect?.(c.path)}>
               <span className="status">{c.status}</span> {c.path}
-            </label>
+            </span>
           </li>
         ))}
       </ul>
