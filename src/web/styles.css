@@ -165,3 +165,17 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .error-guide { margin: 8px 0; padding: 10px 12px; border: 1px solid #c33; border-radius: 6px; }
 .error-guide pre { white-space: pre-wrap; margin: 0 0 8px; }
 .empty-guide { margin: 8px 0; }
+
+/* 一括置換（検索パネル内） */
+.replace-bar { display: flex; gap: var(--space-2); margin: var(--space-2) 0; }
+.replace-bar input { flex: 1; min-width: 0; }
+.replace-preview ul { list-style: none; margin: 0; padding: 0; }
+.replace-preview ul ul { padding-left: var(--space-4); }
+.replace-preview li label { display: flex; gap: var(--space-2); align-items: baseline; font-size: var(--font-sm); font-family: monospace; }
+.replace-preview del { background: rgba(224, 108, 117, 0.25); text-decoration: none; }
+.replace-preview ins { background: rgba(111, 191, 115, 0.25); text-decoration: none; }
+.replace-preview button { margin: var(--space-2) 0; }
+.replace-preview button:disabled { opacity: 0.5; cursor: not-allowed; }
+.replace-results { list-style: none; margin: var(--space-2) 0; padding: 0; font-size: var(--font-sm); }
+.replace-results li.ok { color: var(--state-running); }
+.replace-results li.error { color: var(--state-failed); font-weight: 600; }

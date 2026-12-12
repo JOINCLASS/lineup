@@ -1,5 +1,6 @@
 import type { RunCompareData, RunFileDiff, AdoptResult, RunGroup, Capabilities, CompareFile, CompareResult, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import type { SearchResponse } from './searchState';
+import type { ReplaceFileResult, ReplacePreview, ReplaceTarget } from './replaceState';
 import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
@@ -11,6 +12,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
+      // 一括置換の適用: 全ファイルが 409 でも個別の結果を返す
+      if (res.status === 409 && Array.isArray((body as { results?: unknown }).results)) return body as T;
       const b = body as { error?: string; detail?: string; content?: string; version?: string };
       if (res.status === 409 && typeof b.content === 'string' && typeof b.version === 'string') throw new ConflictError(b.error ?? '衝突', b.content, b.version);
       const conflicts = (b as { conflicts?: unknown }).conflicts;
@@ -39,6 +42,10 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     renameFile: (id: string, from: string, to: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/file/rename`, { method: 'POST', body: JSON.stringify({ from, to }) }),
     search: (id: string, q: string, caseSensitive: boolean) =>
       call<SearchResponse>(`/api/workspaces/${id}/search?q=${encodeURIComponent(q)}&case=${caseSensitive}`),
+    replacePreview: (id: string, q: string, replace: string, caseSensitive: boolean) =>
+      call<ReplacePreview>(`/api/workspaces/${id}/replace/preview`, { method: 'POST', body: JSON.stringify({ q, replace, case: caseSensitive }) }),
+    replaceApply: (id: string, q: string, replace: string, caseSensitive: boolean, files: ReplaceTarget[]) =>
+      call<{ results: ReplaceFileResult[] }>(`/api/workspaces/${id}/replace/apply`, { method: 'POST', body: JSON.stringify({ q, replace, case: caseSensitive, files }) }),
     files: (id: string) => call<{ files: string[] }>(`/api/workspaces/${id}/files`),
     changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
