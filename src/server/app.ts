@@ -100,6 +100,17 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   svc.agents.onWarning = (id, message) => events.emit({ type: 'agent-warning', data: { id, message } });
   const app = Fastify();
   app.decorate('events', events);
+  // 画面は常に content-type: application/json を付けるが、DELETE にはボディが無い。
+  // Fastify の既定は空ボディを 400（FST_ERR_CTP_EMPTY_JSON_BODY）にするため、空は {} として扱う。不正な JSON は従来どおり 400
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    if (body === '') return done(null, {});
+    try {
+      done(null, JSON.parse(body as string));
+    } catch (e) {
+      (e as { statusCode?: number }).statusCode = 400;
+      done(e as Error, undefined);
+    }
+  });
   await app.register(websocket);
 
   // Fastify はルート照合前に %61 などをデコードするため、生の URL とデコード後の両方で判定する（デコード不能なら保護対象）

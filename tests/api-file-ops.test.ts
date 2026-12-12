@@ -57,6 +57,18 @@ describe('ファイル操作 API', () => {
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('a\n');
   });
 
+  test('ボディなし・content-type: application/json の DELETE（画面の送り方）が成功し、安全検査は維持される', async () => {
+    const { repo, port, remove } = await start('tok');
+    const good = { host: '127.0.0.1:' + port, 'x-workbench': '1', authorization: 'Bearer tok', 'content-type': 'application/json' };
+    expect((await remove('a.txt', good)).statusCode).toBe(200);
+    expect(existsSync(join(repo, 'a.txt'))).toBe(false);
+    expect((await remove('b.txt', { ...good, authorization: 'Bearer bad' })).statusCode).toBe(401);
+    expect((await remove('b.txt', { ...good, origin: 'http://evil.example' })).statusCode).toBe(403);
+    const { 'x-workbench': _x, ...noHeader } = good;
+    expect((await remove('b.txt', noHeader)).statusCode).toBe(403);
+    expect(existsSync(join(repo, 'b.txt'))).toBe(true);
+  });
+
   test('削除でファイルが消える', async () => {
     const { repo, remove } = await start();
     expect((await remove('a.txt')).statusCode).toBe(200);
