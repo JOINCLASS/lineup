@@ -9,7 +9,8 @@ import type { AgentKind } from '../config';
 import { git } from '../git';
 import { createFile, deleteFile, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
 import { listFiles, search as searchWorkspace } from '../search';
-import { changes, type Workspaces } from '../workspaces';
+import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
+import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
 import { adopt } from '../adopt';
 import { compareRun, diffRun } from '../runCompare';
@@ -305,12 +306,15 @@ export function defineRoutes(): Route[] {
     { id: 'path: 作業場 ID', confirm: 'body: true（必須）', title: 'body: タイトル', body: 'body: 本文（任意）', base: 'body: base ブランチ（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
-      const url = await createPr(ws.path, {
-        confirm: body.confirm === true,
-        title: typeof body.title === 'string' ? body.title : '',
-        body: typeof body.body === 'string' ? body.body : undefined,
-        base: typeof body.base === 'string' ? body.base : readBaseBranch(svc.repo, svc.trusted()),
-      });
+      const base = typeof body.base === 'string' ? body.base : await resolveBaseBranch(svc.repo, ws.branch, svc.trusted());
+      const url = await withRepo(ws.path, () =>
+        createPr(ws.path, {
+          confirm: body.confirm === true,
+          title: typeof body.title === 'string' ? body.title : '',
+          body: typeof body.body === 'string' ? body.body : undefined,
+          base,
+        }),
+      );
       return { url };
     },
   );
