@@ -77,8 +77,6 @@ main { padding: var(--space-4); overflow: auto; min-width: 0; }
 .cell.exited .status { color: var(--state-exited); }
 .cell pre { margin: var(--space-2) 0 0; font: var(--font-xs)/1.4 ui-monospace, monospace; white-space: pre-wrap; max-height: 6em; overflow: hidden; }
 .empty { color: var(--text-muted); }
-.runs-link { display: flex; gap: var(--space-4); align-items: center; margin: 0 0 var(--space-3); }
-.runs-cta { background: var(--primary); color: #fff; padding: var(--space-2) var(--space-4); border-radius: 6px; font-weight: var(--weight-strong); text-decoration: none; }
 .empty-guide ul { color: #c9ccd3; line-height: 1.8; }
 .mark.idle { color: var(--state-idle); }
 .mark.exited { color: var(--state-exited); }
@@ -146,17 +144,6 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .launch-dialog { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); background: var(--bg-raised); }
 .launch-dialog label { display: flex; flex-direction: column; }
 .xterm-host { flex: 1; min-height: 0; padding: var(--space-1); }
-.compare-page select { background: var(--bg-raised); color: inherit; border: 1px solid var(--line); padding: var(--space-1); }
-.compare-select { display: flex; gap: var(--space-2); align-items: center; }
-.cand-metrics { margin: var(--space-2) 0; }
-.cand-metric { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--line); }
-.cand-metric dt { color: var(--text-sub); } .cand-metric dd { margin: 0; text-align: right; }
-.cand-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.cand-actions button[aria-pressed="true"] { background: var(--bg-select); }
-.cand-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(180px, 1fr); gap: var(--space-3); margin: var(--space-3) 0; }
-.cand-col { border: 1px solid var(--line); padding: var(--space-2); border-radius: 4px; }
-.cand-col.adopted { border-color: var(--state-success); }
-.adopted-badge { background: var(--state-running); color: var(--bg); padding: 0 var(--space-2); border-radius: 4px; font-size: var(--font-xs); font-weight: var(--weight-strong); }
 ::placeholder { color: var(--text-muted); opacity: 1; }
 .count-row { display: flex; gap: var(--space-2); align-items: center; }
 .count-label { min-width: 96px; }
@@ -167,13 +154,6 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .editor-empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--text-muted); }
 .editor-empty ul { list-style: none; padding: 0; margin: 0; }
 .verify-passed { color: var(--state-success); } .verify-failed { color: var(--state-failed); }
-.compare-files { list-style: none; padding: 0; } .compare-files li { cursor: pointer; padding: var(--space-1) var(--space-2); } .compare-files li.selected { background: var(--bg-select); }
-.compare-lists { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.compare-col ul { list-style: none; padding: 0; margin: 0; }
-.compare-col li { cursor: pointer; padding: var(--space-1) var(--space-2); }
-.compare-col li:hover, .compare-col li.selected { background: var(--bg-select); }
-.compare-diff { margin-top: var(--space-3); }
-.compare-diff .diff-body { height: 50vh; }
 .changes-col { display: flex; flex-direction: column; overflow: auto; overflow-x: hidden; min-width: 0; border-left: 1px solid var(--line); background: var(--bg-panel); }
 .changes-col .changes { border-left: 0; overflow: visible; }
 .git-panel { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }

@@ -166,9 +166,10 @@ describe('基準ブランチの ↑↓', () => {
 });
 
 describe('空画面の案内', () => {
-  test('空のダッシュボードに「＋作業場」「並列で試す」の案内が出る', () => {
+  test('空のダッシュボードに「＋作業場」の案内が出て、「並列で試す」は出ない', () => {
     const html = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds: [], now: 0 }));
-    expect(html).toContain('並列で試す');
+    expect(html).not.toContain('並列で試す');
+    expect(html).not.toContain('試行');
     expect(html).toContain('＋作業場');
   });
 });

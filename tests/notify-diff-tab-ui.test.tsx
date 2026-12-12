@@ -74,7 +74,7 @@ describe('項番 5: 通知部品', () => {
 
   test('失敗の詳細は <details> の中だけに入り、閉じた状態で出る', () => {
     const html = renderToStaticMarkup(
-      createElement(ToastStack, { toasts: [], notices: [{ id: 1, kind: 'error', message: '取り込みで衝突しました', detail: 'hint: Resolve all conflicts manually' }], onDismiss() {} }),
+      createElement(ToastStack, { notices: [{ id: 1, kind: 'error', message: '取り込みで衝突しました', detail: 'hint: Resolve all conflicts manually' }], onDismiss() {} }),
     );
     expect(html).toContain('取り込みで衝突しました');
     expect(html).toMatch(/<details>\s*<summary>詳細を表示<\/summary>[^]*hint: Resolve[^]*<\/details>/);
@@ -83,14 +83,14 @@ describe('項番 5: 通知部品', () => {
   });
 
   test('成功は status、閉じるボタンは失敗だけに付く', () => {
-    const html = renderToStaticMarkup(createElement(ToastStack, { toasts: [], notices: [{ id: 1, kind: 'success', message: '保存しました' }], onDismiss() {} }));
+    const html = renderToStaticMarkup(createElement(ToastStack, { notices: [{ id: 1, kind: 'success', message: '保存しました' }], onDismiss() {} }));
     expect(html).toContain('保存しました');
     expect(html).toContain('role="status"');
     expect(html).not.toContain('閉じる');
   });
 
-  test('7 操作（作成・保存・コミット・取り込み・送信・採用・削除）の成功文が日本語で揃う', () => {
-    expect(Object.keys(SUCCESS).sort()).toEqual(['adopt', 'commit', 'create', 'delete', 'merge', 'push', 'save']);
+  test('6 操作（作成・保存・コミット・取り込み・送信・削除）の成功文が日本語で揃う', () => {
+    expect(Object.keys(SUCCESS).sort()).toEqual(['commit', 'create', 'delete', 'merge', 'push', 'save']);
     for (const m of Object.values(SUCCESS)) expect(m).toMatch(/[ぁ-ん]/);
     // 用語表: push→送信（push）は括弧付きで残す
     const text = Object.values(SUCCESS).join(' ').replace('送信（push）', '送信');
@@ -101,8 +101,6 @@ describe('項番 5: 通知部品', () => {
     const wv = read('src/web/components/WorkspaceView.tsx');
     for (const k of ['save', 'commit', 'merge', 'push', 'delete']) expect(wv).toContain(`notify.success(SUCCESS.${k}`);
     expect(wv).toContain('notify.error(');
-    const main = read('src/web/main.tsx');
-    expect((main.match(/notify\.success\(SUCCESS\.adopt/g) ?? []).length).toBeGreaterThanOrEqual(2);
     expect(read('src/web/components/CreateWorkspaceDialog.tsx')).toContain('notify.success(SUCCESS.create');
   });
 

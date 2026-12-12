@@ -9,7 +9,7 @@ export function FilePalette({ files, query, index, onQuery, onIndex, onOpen, onC
   onOpen: (path: string) => void;
   onClose: () => void;
 }) {
-  const candidates = fuzzyFilter(files, query);
+  const hits = fuzzyFilter(files, query);
   return (
     <div className="palette" role="dialog" aria-label="ファイル検索">
       <input
@@ -23,12 +23,12 @@ export function FilePalette({ files, query, index, onQuery, onIndex, onOpen, onC
         onKeyDown={(e) => {
           if (['Enter', 'Escape', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
             e.preventDefault();
-            onIndex(paletteKey(e.key, candidates, index, onOpen, onClose));
+            onIndex(paletteKey(e.key, hits, index, onOpen, onClose));
           }
         }}
       />
       <ul>
-        {candidates.map((f, i) => (
+        {hits.map((f, i) => (
           <li key={f} className={i === index ? 'active' : undefined}>
             <button
               type="button"
@@ -41,7 +41,7 @@ export function FilePalette({ files, query, index, onQuery, onIndex, onOpen, onC
             </button>
           </li>
         ))}
-        {candidates.length === 0 && <li className="empty">該当するファイルがありません</li>}
+        {hits.length === 0 && <li className="empty">該当するファイルがありません</li>}
       </ul>
     </div>
   );

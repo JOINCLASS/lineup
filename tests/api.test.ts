@@ -108,7 +108,7 @@ describe('GET /api', () => {
     expect(has('DELETE', '/api/workspaces/:id')).toBe(true);
     expect(has('PUT', '/api/workspaces/:id/file')).toBe(true);
     expect(has('POST', '/api/agents/:aid/input')).toBe(true);
-    expect(has('GET', '/api/compare/file')).toBe(true);
+    expect(has('GET', '/api/compare/file')).toBe(false);
     expect(has('WS', '/ws/terminal/:workspaceId')).toBe(true);
     expect(has('WS', '/ws/agent/:aid')).toBe(true);
     for (const r of list) {
@@ -269,6 +269,32 @@ describe('bind', () => {
   test('127.0.0.1 のみに bind される', async () => {
     const { app } = await start();
     expect((app.server.address() as AddressInfo).address).toBe('127.0.0.1');
+  });
+});
+
+describe('削除済みの「並列で試す」「比較」API', () => {
+  test('/api/runs と /api/runs/:id は 404', async () => {
+    const { app } = await start();
+    expect((await app.inject('/api/runs')).statusCode).toBe(404);
+    expect((await app.inject('/api/runs/r1')).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/runs', payload: {} })).statusCode).toBe(404);
+  });
+  test('/api/compare と /api/compare/file は 404', async () => {
+    const { app } = await start();
+    expect((await app.inject('/api/compare?left=a&right=b')).statusCode).toBe(404);
+    expect((await app.inject('/api/compare/file?left=a&right=b&path=x')).statusCode).toBe(404);
+  });
+  test('GET /api の一覧に runs・compare が無い', async () => {
+    const { app } = await start();
+    const list = (await app.inject('/api')).json() as Array<{ path: string }> | { routes: Array<{ path: string }> };
+    const paths = (Array.isArray(list) ? list : list.routes).map((r) => r.path);
+    expect(paths.length).toBeGreaterThan(5);
+    expect(paths.filter((p) => /\/api\/(runs|compare)/.test(p))).toEqual([]);
+  });
+  test('作業場の作成後に .workbench/runs が作られない', async () => {
+    const { app, repo } = await start();
+    await app.inject({ method: 'POST', url: '/api/workspaces', payload: { branch: 'feat/z' } });
+    expect(existsSync(join(repo, '.workbench', 'runs'))).toBe(false);
   });
 });
 

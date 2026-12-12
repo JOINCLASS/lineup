@@ -5,11 +5,11 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 ## 構成
 - `src/server/`（Node.js + Fastify）
   - `main.ts` 起動・引数（`--repo`, `--dev`）・127.0.0.1 bind / `app.ts` アプリ組み立て
-  - `git.ts` git 実行（引数配列のみ、シェルを介さない） / `workspaces.ts` worktree の一覧・作成・削除・比較
+  - `git.ts` git 実行（引数配列のみ、シェルを介さない） / `workspaces.ts` worktree の一覧・作成・削除
   - `files.ts` パス制限付きファイル操作 / `config.ts` `workbench.config.json` とエージェント種別
   - `agents.ts` `pty.ts` エージェントの PTY・状態・ログ / `auth.ts` トークン認証
   - `routes/index.ts` ルート定義（`GET /api` の一覧はここから生成される）
-- `src/web/`（React + Vite）画面。`main.tsx` が `/`・`/workspaces/:id`・`/compare` を描画。`components/` に木・エディタ・差分・端末（XTerm）・エージェントのタブと起動ダイアログ・比較画面。`api.ts` が API クライアント
+- `src/web/`（React + Vite）画面。`main.tsx` が `/`・`/workspaces/:id` を描画。`components/` に木・エディタ・差分・端末（XTerm）・エージェントのタブと起動ダイアログ。`api.ts` が API クライアント
 - `tests/` vitest。一時ディレクトリに git リポジトリを作って検証する
 - `.workbench/`（実行時。ログは `.workbench/logs/<作業場>/`、gitignore 済み）
 
@@ -19,19 +19,16 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - `GET /api/workspaces/:id/tree|changes|diff`、`GET/PUT /api/workspaces/:id/file`
 - `GET /api/agent-kinds`、`GET/POST /api/workspaces/:id/agents`、`GET /api/agents`
 - `POST /api/agents/:aid/input|stop`、`GET /api/agents/:aid/output`
-- `GET /api/compare`、`GET /api/compare/file`
 - 待ち合わせ: `GET /api/agents/:aid/wait?until=idle|exited&timeout=秒`（成立で状態、タイムアウトは `timedOut: true`）。変更通知は SSE の `GET /api/events`
 - diff: `GET /api/workspaces/:id/diff?base=<ブランチ>`（未コミットを含む。大きい差分は省略を明示）
 - stage/commit/merge: `POST /api/workspaces/:id/stage|unstage`（`{files}`）、`.../commit`（`{message}`、空は 400）、`.../merge`（`{mode: "ff"|"merge"}`、衝突は中止して 409 と `conflicts`）
 - push/PR: `GET /api/workspaces/:id/capabilities`、`POST .../push`、`POST .../pr`（どちらも `{confirm: true}` が必須）
-- 並列で試す: `POST /api/runs`、`GET /api/runs`、`GET /api/runs/:id`、`POST /api/runs/:id/adopt`（採用済みは 409）
 - ブランチ・作成: `GET /api/repo/branches`（ローカルブランチと現在のブランチ）。`POST /api/workspaces` は任意で `baseBranch`・`setupCommands`（複数行）を受ける
 - 準備コマンド: `GET /api/workspaces/:id/setup`（状態・成否・出力）、`POST .../setup/approve`。未承認の内容は実行せず「承認待ち」を返す
 - ファイル操作: `POST /api/workspaces/:id/file/create`（既存は 409）、`DELETE .../file?path=`、`POST .../file/rename`（`{from,to}`、同名は 409）。作業場外・`.git`・シンボリックリンク脱出は拒否
 - 検索: `GET /api/workspaces/:id/search?q=&case=`（ripgrep があれば使い、無ければ `git grep`。引数配列で起動、タイムアウトあり、最大 500 件で超過を明示）、`GET /api/workspaces/:id/files`（Cmd+P 用の一覧。`.git` と無視対象を除く）
 - hunk 単位: `POST /api/workspaces/:id/hunk`（`{path, patch, op: "stage"|"unstage"}`。`git apply --cached`、unstage は `-R`。リポジトリ単位のミューテックスを通す。画面は Git／差分画面の Stage/Unstage ボタン）
 - 一括置換: `POST /api/workspaces/:id/replace/preview`（ファイルは変えず置換前後と版を返す。超過は `truncated`）、`.../replace/apply`（版不一致は 409 で個別に返す部分成功）。画面は検索画面。MCP は `replace_preview` `replace_apply`
-- 採点・完了通知: `GET /api/runs/:id/compare` の候補に `score`（総合・内訳・理由・`llm`。既定オフ、未承認種別は「審査なし」）、`durationMs`、`tokens`、`costUsd`（取れない種別は null＝画面で「不明」）。採点式は README。SSE `run-completed` でトースト
 - 設定の承認: `GET/POST /api/config-trust`。`workbench.config.json`（準備コマンドを含む）は、現在のハッシュを承認するまで反映・実行しない。UI は同じ承認ダイアログを使う
 
 ### curl 例
@@ -39,13 +36,8 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 ```sh
 B=http://127.0.0.1:4330
 AUTH="Authorization: Bearer $WORKBENCH_TOKEN"
-# 並列で試す（種別ごとに try/<短い名前>-<種別> の作業場ができ、指示が渡される）
-curl -s -X POST "$B/api/runs" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' \
-  -d '{"instruction":"READMEを直す","baseBranch":"main","shortName":"fix","kindIds":["claude","codex"]}'
-curl -s "$B/api/runs/<runId>" -H "$AUTH"
-# 採用（commit → 元ブランチへ merge。cleanup:true で残りを削除）
-curl -s -X POST "$B/api/runs/<runId>/adopt" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' \
-  -d '{"workspaceId":"<wsId>","cleanup":false}'
+# 作業場の作成
+curl -s -X POST "$B/api/workspaces" -H "$AUTH" -H 'X-Workbench: 1' -H 'Content-Type: application/json' -d '{"branch":"feat/x"}'
 # 待ち合わせ
 curl -s "$B/api/agents/<aid>/wait?until=idle&timeout=60" -H "$AUTH"
 # 差分・stage・commit・merge
@@ -60,7 +52,7 @@ curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 
 
 ## MCP サーバー
 `npm run mcp`（stdio、`src/mcp/`）。稼働中のサーバーの HTTP API を呼ぶので、認証・Host/Origin の確認はサーバー側に一箇所で保たれる。環境変数 `WORKBENCH_TOKEN`（必須。無いと起動時にエラー）、`WORKBENCH_URL`（既定 http://127.0.0.1:4330）。
-ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff`（ほか `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait`）。追加ツール: `search` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。HTTP と同じ検査・エラーを共有し、HTTP ルートとの対応は `tests/mcp-route-parity.test.ts` で検知する。protocolVersion は initialize でクライアントの版が対応済みならそれを、無ければ最新を返す。
+ツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `get_diff`（ほか `send_input` `stop_agent` `read_file` `write_file` `stage_commit` `merge` `wait`）。追加ツール: `search` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `get_config_trust`。HTTP と同じ検査・エラーを共有し、HTTP ルートとの対応は `tests/mcp-route-parity.test.ts` で検知する。protocolVersion は initialize でクライアントの版が対応済みならそれを、無ければ最新を返す。
 - WebSocket: `/ws/terminal/:workspaceId`、`/ws/agent/:aid`。送信は `{type:"input",data}` / `{type:"resize",cols,rows}`、受信は出力テキスト
 
 ## 起動

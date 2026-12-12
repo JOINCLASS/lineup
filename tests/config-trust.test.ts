@@ -112,28 +112,33 @@ describe('設定の信頼', () => {
   });
 });
 
-describe('設定承認の一貫適用（verify・baseBranch・setup）', () => {
+describe('設定承認の一貫適用（baseBranch・setup）', () => {
   async function setupWith(extra: Record<string, unknown>) {
     const t = await setup();
     writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ agents, ...extra }));
     return t;
   }
 
-  test('未承認設定では verify コマンドが既定値になり、承認後は設定値になる', async () => {
-    const { readVerifyCommand, DEFAULT_VERIFY } = await import('../src/server/config');
+  test('旧 runs・採点・LLM 審査・verify の項目は無視され、承認も要らない', async () => {
     const { ConfigTrust } = await import('../src/server/configTrust');
-    const t = await setupWith({ verify: 'echo custom' });
-    const trust = new ConfigTrust(t.repo, t.userDir);
-    expect(readVerifyCommand(t.repo, trust.status().approved)).toBe(DEFAULT_VERIFY);
-    expect(trust.approve(trust.status().hash!)).toBe(true);
-    expect(readVerifyCommand(t.repo, trust.status().approved)).toBe('echo custom');
+    const { loadConfig } = await import('../src/server/config');
+    const t = await setup();
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ verify: 'echo x', runs: { max: 3 }, score: { a: 1 }, llmReview: { command: 'echo hi' } }));
+    expect(new ConfigTrust(t.repo, t.userDir).status().required).toBe(false);
+    const c = loadConfig(t.repo, true);
+    expect(c.warnings).toEqual([]);
+    expect(c.kinds.map((k) => k.id)).toContain('claude');
   });
 
-  test('verify だけの設定も承認が要る', async () => {
+  test('旧項目を除いた後も baseBranch の変更で再承認が要る', async () => {
     const { ConfigTrust } = await import('../src/server/configTrust');
     const t = await setup();
-    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ verify: 'echo x' }));
-    expect(new ConfigTrust(t.repo, t.userDir).status().approved).toBe(false);
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ baseBranch: 'dev', verify: 'echo x' }));
+    const trust = new ConfigTrust(t.repo, t.userDir);
+    expect(trust.approve(trust.status().hash!)).toBe(true);
+    expect(trust.status().approved).toBe(true);
+    writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ baseBranch: 'other', verify: 'echo x' }));
+    expect(trust.status().approved).toBe(false);
   });
 
   test('未承認では baseBranch と setup コマンドが使われず、承認後に使われる', async () => {

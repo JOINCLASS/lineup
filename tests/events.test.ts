@@ -1,6 +1,6 @@
 // FR-8 / FR-2: イベント SSE とファイル監視
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -77,6 +77,10 @@ const until = async (fn: () => boolean, ms = 4000) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('GET /api/events', () => {
+  test('SSE のイベント種別に run-completed が含まれない', () => {
+    expect(readFileSync(join(__dirname, '../src/server/events.ts'), 'utf8')).not.toContain('run-completed');
+  });
+
   test('トークン無しは拒否される', async () => {
     const { port, headers } = await start();
     expect((await sse(port, '/api/events', headers)).status).toBe(401);

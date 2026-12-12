@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
 const path = 'docs/audit-items-11-20.md';
-const numbers = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const numbers = [11, 12, 13, 14, 17, 18, 20];
 
 function load(): string {
   return readFileSync(path, 'utf8');

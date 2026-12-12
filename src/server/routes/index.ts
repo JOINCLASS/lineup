@@ -13,13 +13,9 @@ import { listFiles, search as searchWorkspace } from '../search';
 import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
 import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
-import { adopt } from '../adopt';
-import { compareRun, diffRun } from '../runCompare';
-import { runVerify } from '../verify';
-import { readBaseBranch, readSetupCommands, readVerifyCommand } from '../config';
+import { readSetupCommands } from '../config';
 import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
-import type { AgentSpec, Runs } from '../runs';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
 import { persistEnabled, setPersistEnabled } from '../tokenStore';
@@ -40,7 +36,6 @@ export interface Services {
   repo: string;
   workspaces: Workspaces;
   agents: Agents;
-  runs: Runs;
   events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
@@ -56,7 +51,7 @@ export interface Services {
   settingsDir?: string;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
-  /** リポジトリ設定（verify・baseBranch・setup）を使ってよいか。未承認なら false */
+  /** リポジトリ設定（baseBranch・setup）を使ってよいか。未承認なら false */
   trusted: () => boolean;
 }
 
@@ -357,89 +352,6 @@ export function defineRoutes(): Route[] {
       return { url };
     },
   );
-  post(
-    '/api/runs',
-    '並列で試す: 種別ごとに作業場 try/<短い名前>-<種別> を作りエージェントを起動する。一部失敗しても成功分は残し failures で返す',
-    {
-      instruction: 'body: 指示文',
-      baseBranch: 'body: 元ブランチ（既定は設定の baseBranch）',
-      shortName: 'body: 短い名前（任意。英数字とハイフン、最大20文字）',
-      kindIds: 'body: エージェント種別 ID の配列（各 1 本。agents があればそちらを優先）',
-      agents: 'body: 種別ごとの本数 [{ kind, count }]（count は 1 以上の整数、合計 6 まで）',
-    },
-    async ({ svc, body }) => {
-      svc.refreshKinds();
-      const out = await svc.runs.create({
-        instruction: typeof body.instruction === 'string' ? body.instruction : '',
-        baseBranch: typeof body.baseBranch === 'string' && body.baseBranch ? body.baseBranch : readBaseBranch(svc.repo, svc.trusted()),
-        shortName: typeof body.shortName === 'string' ? body.shortName : undefined,
-        kindIds: Array.isArray(body.kindIds) ? (body.kindIds as string[]) : [],
-        agents: body.agents as AgentSpec[] | undefined,
-      });
-      await svc.events.sync();
-      if (out.run.items.length === 0) {
-        const reasons = out.failures.map((f) => `${f.kind}: ${f.reason}`).join(' / ');
-        throw new HttpError(`全候補の起動に失敗した（${reasons}）`, 400, { failures: out.failures });
-      }
-      const statuses = new Map((await svc.runs.status(out.run.id)).items.map((i) => [i.workspaceId, i.state]));
-      return {
-        ...out,
-        runId: out.run.id,
-        candidates: out.run.items.map((i) => ({ id: i.workspaceId, kind: i.kind, branch: i.branch, status: statuses.get(i.workspaceId) ?? 'none' })),
-      };
-    },
-  );
-  get('/api/runs', 'run group の一覧', {}, ({ svc }) => svc.runs.list());
-  get('/api/runs/:id', 'run group の詳細（各作業場の状態・経過時間・変更ファイル数・差分行数）', { id: 'path: run group ID' }, ({ svc, params }) =>
-    svc.runs.status(params.id),
-  );
-  post(
-    '/api/runs/:id/adopt',
-    '採用: 選んだ作業場を commit して元ブランチへ merge し、cleanup: true なら残りの作業場を削除する。採用済みは 409',
-    { id: 'path: run group ID', workspaceId: 'body: 採用する作業場 ID', cleanup: 'body: true で残りを削除（既定 false）', message: 'body: commit メッセージ（任意）' },
-    async ({ svc, params, body }) => {
-      const res = await adopt(svc, params.id, {
-        workspaceId: str(body.workspaceId, 'workspaceId'),
-        cleanup: body.cleanup === true,
-        message: typeof body.message === 'string' ? body.message : undefined,
-      });
-      await svc.events.sync();
-      return res;
-    },
-  );
-  get(
-    '/api/runs/:id/compare',
-    '比較: 候補ごとの変更ファイル数・追加/削除行数・検証結果（未実行/成功/失敗）と採用印',
-    { id: 'path: run group ID' },
-    ({ svc, params }) => compareRun(svc.runs, params.id),
-  );
-  get(
-    '/api/runs/:id/diff',
-    '比較: 2 候補の同一ファイルの内容（片側のみ可。.git・作業場外は拒否。大きなファイルは省略を明示）',
-    { id: 'path: run group ID', file: 'query: 作業場内の相対パス', a: 'query: 候補（作業場）ID', b: 'query: 候補（作業場）ID' },
-    ({ svc, params, query }) => diffRun(svc.runs, svc.workspaces, params.id, str(query.file, 'file'), str(query.a, 'a'), str(query.b, 'b')),
-  );
-  post(
-    '/api/runs/:id/verify',
-    '検証コマンドを各候補の作業場で実行し、結果（終了コード・出力末尾・所要時間）を保存する。command 省略時は保存済みを使い、無ければ未実行',
-    { id: 'path: run group ID', command: 'body: 検証コマンド（任意。例: npm test）' },
-    async ({ svc, params, body }) => {
-      const run = await svc.runs.get(params.id);
-      const command = (typeof body.command === 'string' ? body.command.trim() : '') || run.verify?.command || readVerifyCommand(svc.repo, svc.trusted());
-      if (!command) return { state: 'not-run', command: null, results: {} };
-      const entries = await Promise.all(
-        run.items.map(async (i) => {
-          const ws = await svc.workspaces.get(i.workspaceId).catch(() => null);
-          if (!ws) return null;
-          return [i.workspaceId, await runVerify(ws.path, command)] as const;
-        }),
-      );
-      const results = Object.fromEntries(entries.filter((e): e is NonNullable<typeof e> => e !== null));
-      // 新しいコマンドなら前の結果は捨てる（saveVerify が同一コマンドのときだけ併合する）
-      await svc.runs.saveVerify(params.id, command, results);
-      return { state: 'done', command, results };
-    },
-  );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
     svc.refreshKinds();
     return svc.kinds;
@@ -524,15 +436,6 @@ export function defineRoutes(): Route[] {
       };
     },
   );
-  get('/api/compare', '2作業場の merge-base からの変更ファイル一覧', { left: 'query: 作業場 ID', right: 'query: 作業場 ID' }, ({ svc, query }) =>
-    svc.workspaces.compare(str(query.left, 'left'), str(query.right, 'right')),
-  );
-  get(
-    '/api/compare/file',
-    '比較: 1ファイルの base / left / right の内容',
-    { left: 'query: 作業場 ID', right: 'query: 作業場 ID', path: 'query: 相対パス' },
-    ({ svc, query }) => svc.workspaces.compareFile(str(query.left, 'left'), str(query.right, 'right'), str(query.path, 'path')),
-  );
 
   routes.push({
     method: 'WS',
@@ -583,17 +486,12 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
-  'POST /api/runs/:id/adopt': { body: d.object({ workspaceId: d.string(), cleanup: d.optional(d.boolean()), message: d.optional(d.text()) }) },
-  'GET /api/runs/:id/diff': { query: d.object({ file: d.string(), a: d.string(), b: d.string() }) },
-  'POST /api/runs/:id/verify': { body: d.object({ command: d.optional(d.text()) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
   'GET /api/workspaces/:id/search': { query: d.object({ q: d.string(), case: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/replace/preview': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()) }) },
   'POST /api/workspaces/:id/replace/apply': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()), files: d.array(d.object({ path: d.string(), version: d.text() }), true) }) },
-  'GET /api/compare': { query: d.object({ left: d.string(), right: d.string() }) },
-  'GET /api/compare/file': { query: d.object({ left: d.string(), right: d.string(), path: d.string() }) },
 };
 
 function applyInputs(routes: Route[]) {

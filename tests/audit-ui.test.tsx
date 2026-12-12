@@ -19,7 +19,7 @@ import { Sidebar } from '../src/web/components/Sidebar';
 import { ConfigTrustView } from '../src/web/components/ConfigTrustDialog';
 import { ConflictDialog } from '../src/web/components/ConflictDialog';
 import { CreateWorkspaceView } from '../src/web/components/CreateWorkspaceDialog';
-import { WorkspaceBar, go } from '../src/web/components/WorkspaceBar';
+import { WorkspaceBar } from '../src/web/components/WorkspaceBar';
 import { pathTail } from '../src/web/format';
 import type { AgentSession, Workspace } from '../src/web/types';
 
@@ -99,21 +99,19 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
     expect(rule('.layout')).toMatch(/grid-template:\s*auto 1fr\s*\//);
     expect(rule('.sidebar')).toMatch(/overflow-x:\s*hidden/);
   });
-  test('固定の 3 項目が作業場の一覧より前に並ぶ', () => {
+  test('固定の項目が作業場の一覧より前に並び、「並列で試す」「比較」は無い', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'dashboard' } }));
-    const i = ['ダッシュボード', '並列で試す', '比較', 'feat'].map((t) => html.indexOf(t));
+    const i = ['ダッシュボード', 'feat'].map((t) => html.indexOf(t));
     expect(i.every((n) => n >= 0)).toBe(true);
     expect([...i].sort((a, b) => a - b)).toEqual(i);
-    expect(html).toContain('href="/runs/new"');
-    expect(html).toContain('href="/compare"');
+    expect(html).not.toContain('並列で試す');
+    expect(html).not.toContain('比較');
   });
   test('現在地に aria-current="page" が付き、他には付かない', () => {
     const two = [ws(), ws({ id: 'w2', branch: 'other' })];
     const here = renderToStaticMarkup(createElement(Sidebar, { workspaces: two, route: { page: 'workspace', id: 'w2' } }));
     expect(count(here, 'aria-current="page"')).toBe(1);
     expect(here).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/workspaces\/w2"|<a[^>]*href="\/workspaces\/w2"[^>]*aria-current="page"/);
-    const cmp = renderToStaticMarkup(createElement(Sidebar, { workspaces: two, route: { page: 'compare' } }));
-    expect(cmp).toMatch(/<a[^>]*aria-current="page"[^>]*>[^<]*比較|<a[^>]*href="\/compare"[^>]*aria-current="page"|<a[^>]*aria-current="page"[^>]*href="\/compare"/);
     expect(css).toMatch(/\.sidebar [^{]*\[aria-current="page"\]\s*\{[^}]*background/);
   });
   test('状態の点（色＋文字）と入力待ちの数が出る', () => {
@@ -154,30 +152,13 @@ describe('項番 4: 作業場バーの作り直し', () => {
     expect(html).not.toMatch(/>\/Users\/someone/);
     expect(html).toContain('パスをコピー');
   });
-  test('比較はボタン、削除は「…」メニューの中（閉じていると見えない）', () => {
+  test('削除は「…」メニューの中（閉じていると見えない）で、比較ボタンは無い', () => {
     const html = bar();
-    expect(html).toMatch(/<button[^>]*>比較<\/button>/);
+    expect(html).not.toContain('比較');
     expect(html).not.toContain('削除');
     expect(html).toContain('aria-label="その他"');
     const open = bar({ initialMenuOpen: true });
     expect(open).toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>削除<\/button>|<button[^>]*danger[^>]*>削除<\/button>/);
-  });
-  test('比較への移動は未保存の変更があれば確認し、断ると移動しない', () => {
-    const calls: string[] = [];
-    const w = globalThis as unknown as Record<string, unknown>;
-    const prev = { window: w.window, history: w.history, dispatchEvent: w.dispatchEvent, PopStateEvent: w.PopStateEvent };
-    w.window = { __wbHasUnsaved: () => true };
-    w.history = { pushState: (_a: unknown, _b: unknown, u: string) => calls.push(u) };
-    w.dispatchEvent = () => true;
-    w.PopStateEvent = class {};
-    try {
-      go('/compare?left=w1', () => false);
-      expect(calls).toEqual([]);
-      go('/compare?left=w1', () => true);
-      expect(calls).toEqual(['/compare?left=w1']);
-    } finally {
-      Object.assign(w, prev);
-    }
   });
   test('バーにエラーを出す口が無い', () => {
     expect(bar({ error: '長い英文のエラー' })).not.toContain('長い英文のエラー');
