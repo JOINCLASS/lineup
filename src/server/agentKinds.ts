@@ -15,11 +15,12 @@ export interface KindDefaults {
   idlePattern?: string;
 }
 
-// 注: パターンの既定値は従来の値のまま（実出力での確認・見直しは後続タスク）。
-// 引数渡しの具体形（arg モードの argv 組み立て）も後続タスクで決める。
+// claude・gemini のパターンは tests/fixtures/ の出力（README 参照: 公式例から作成）で検証済み。
+// 処理中の画面には入力欄の案内（"? for shortcuts" / "Type your message"）の代わりに
+// "esc to interrupt" / "esc to cancel" が出るため、案内文の有無で入力待ちを判定する。
 export const AGENT_KIND_DEFAULTS: KindDefaults[] = [
-  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], promptMode: 'arg', idlePattern: '(\\? for shortcuts|\\(y/n\\)|>\\s*$)' },
-  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], promptMode: 'arg', idlePattern: '(Type your message|>\\s*$)' },
+  { id: 'claude', label: 'Claude Code', command: 'claude', args: [], promptMode: 'arg', readyPattern: '\\? for shortcuts', idlePattern: '(\\? for shortcuts|\\(y/n\\))' },
+  { id: 'gemini', label: 'Gemini CLI', command: 'gemini', args: [], promptMode: 'arg', readyPattern: 'Type your message', idlePattern: 'Type your message' },
   { id: 'aider', label: 'Aider', command: 'aider', args: [], promptMode: 'ready', readyPattern: '(^|\\n)(aider )?>\\s*$', idlePattern: '(^|\\n)(aider )?>\\s*$' },
   { id: 'codex', label: 'Codex CLI', command: 'codex', args: [], promptMode: 'ready', readyPattern: '(›|>)\\s*$', idlePattern: '(›|>)\\s*$' },
   { id: 'ollama', label: 'Ollama', command: 'ollama', args: ['run', 'llama3'], promptMode: 'ready', readyPattern: '>>>\\s*$', idlePattern: '>>>\\s*$' },
