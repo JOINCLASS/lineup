@@ -1,5 +1,0 @@
-✦ I have updated the file as requested.
-
-╭──────────────────────────────────────────────╮
-│ >   Type your message or @path/to/file       │
-╰──────────────────────────────────────────────╯

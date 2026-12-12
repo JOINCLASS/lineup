@@ -41,7 +41,9 @@
 ## 指示の渡し方（promptMode）
 - 種別ごとの `promptMode`: `arg`（指示を起動引数の配列で渡す。シェル非経由。claude は `claude "<指示>"`、gemini は `gemini -i "<指示>"`）、`ready`（readyPattern の出力を待ってから書き込む。タイムアウト 15 秒で書き込み、警告を出す）、`immediate`（起動直後に書き込む）。対話が終わる形（aider の `--message` 等）は採用せず `ready` にする
 - 承認済みの設定ファイルで種別ごとに `promptMode`・`readyPattern` を上書きできる。不正な値は拒否して既定値に戻し、理由を示す
-- tests/fixtures/ の claude・gemini の出力は公式例から作成した物（認証・ネットワークが要り実機で録れなかったため）。詳細は tests/fixtures/README.md
+- claude は作業場のフォルダごとに信頼の確認が出る。最初に端末で Yes を選ぶ（確認画面の初期位置は「No, exit」で、Workbench は自動で選ばない）
+- gemini は認証が必要。未認証だと認証の選択・ログイン失敗の画面で止まるので、先に端末で認証する
+- tests/fixtures/ は実機で録った出力（2026-12-12、claude 2.1.332・gemini 0.28.0）。詳細は tests/fixtures/README.md
 
 ## MCP ツール一覧
 `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `create_run` `get_diff` `send_input` `stop_agent` `get_run` `adopt_run` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `replace_preview` `replace_apply` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `verify_run` `compare_run` `diff_candidates` `get_config_trust`。引数の検査とエラーは HTTP と共通で、リポジトリ外・.git は拒否される。
