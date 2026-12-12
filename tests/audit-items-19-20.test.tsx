@@ -1,40 +1,14 @@
 // 監査 作業項目 19〜20 の完了の条件（docs/audit-items-11-20.md）を DOM・ソースで確かめる
-//   19 並列で試すの本数入力 … 未導入が既定で見えない・ボタンに本数が出る
 //   20 Git の欄の整理・コントラスト・空の案内 … 変更0でコミット欄が出ない・4.5:1 以上
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { RunNew } from '../src/web/components/Runs';
 import { GitPanel } from '../src/web/components/GitPanel';
 import { SplitEditor } from '../src/web/components/SplitEditor';
 
 const css = readFileSync('src/web/styles.css', 'utf8');
 const noop = () => {};
-
-const kinds = [
-  { id: 'claude', label: 'Claude', installed: true },
-  { id: 'codex', label: 'Codex', installed: false },
-];
-const runNew = (counts: Record<string, number>) =>
-  renderToStaticMarkup(createElement(RunNew, { kinds, branches: ['main'], instruction: 'x', baseBranch: 'main', shortName: '', counts, verifyCommand: '', busy: false, error: '', onChange: noop, onStart: noop } as never));
-
-describe('項番 19: 並列で試すの本数入力', () => {
-  test('未導入は既定で折りたたまれ（details に open なし）、導入済みは − / ＋ で並ぶ', () => {
-    const h = runNew({ claude: 2 });
-    const before = h.split('<details')[0];
-    expect(before).toContain('Claude');
-    expect(before).not.toContain('Codex');
-    expect(h).toMatch(/<details(?![^>]*\bopen\b)[^>]*>[\s\S]*Codex[\s\S]*<\/details>/);
-    expect(before).toContain('−');
-    expect(before).toContain('＋');
-    expect(before).not.toContain('type="number"');
-  });
-  test('開始ボタンに本数が出る', () => {
-    expect(runNew({ claude: 2 })).toContain('2本で開始');
-    expect(runNew({ claude: 3 })).toContain('3本で開始');
-  });
-});
 
 const git = (changes: unknown[]) =>
   renderToStaticMarkup(createElement(GitPanel, { changes, message: '', mergeMode: 'ff', conflicts: [], caps: null, onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop } as never));
@@ -76,14 +50,6 @@ const rule = (sel: string) => {
 };
 
 describe('項番 20: コントラスト 4.5:1 以上', () => {
-  test('採用バッジ', () => {
-    const r = rule('.adopted-badge');
-    expect(r).not.toMatch(/#fff|#2e7d32/i);
-    const fg = r.match(/color:\s*var\(--([\w-]+)\)/)![1];
-    const bg = r.match(/background:\s*var\(--([\w-]+)\)/)![1];
-    expect(ratio(tok(fg), tok(bg))).toBeGreaterThanOrEqual(4.5);
-    expect(r).toMatch(/font-size:\s*var\(--font-xs\)/);
-  });
   test('placeholder は --text-muted で背景に対し 4.5:1 以上', () => {
     expect(css).toMatch(/::placeholder\s*\{[^}]*color:\s*var\(--text-muted\)/);
     expect(ratio(tok('text-muted'), tok('bg'))).toBeGreaterThanOrEqual(4.5);

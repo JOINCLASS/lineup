@@ -54,12 +54,6 @@ describe('作成ダイアログ', () => {
     const labels = html.match(/<label>[\s\S]*?<\/label>/g) ?? [];
     expect(labels).toHaveLength(3);
     for (const l of labels) expect(l).toMatch(/<(input|select|textarea)/);
-    const { RunNew } = await import('../src/web/components/Runs');
-    const run = renderToStaticMarkup(
-      createElement(RunNew, { kinds: [], branches: ['main'], instruction: '', baseBranch: 'main', shortName: '', counts: {}, verifyCommand: '', busy: false, error: '', onChange: noop, onStart: noop }),
-    );
-    expect(run).toContain('class="run-new stack-form"');
-    expect((run.match(/<label>/g) ?? []).length).toBe(4);
   });
 
   test('承認待ちが返ると設定の承認ダイアログが表示され、承認で承認 API が呼ばれる', async () => {

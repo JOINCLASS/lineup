@@ -6,9 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { GitPanel } from '../src/web/components/GitPanel';
-import { RunList } from '../src/web/components/Runs';
 import { Dashboard } from '../src/web/components/Dashboard';
-import { ComparePage } from '../src/web/components/ComparePage';
 import { LoadErrorGuide } from '../src/web/components/ErrorBoundary';
 import { NotFoundView } from '../src/web/components/NotFoundView';
 
@@ -22,14 +20,12 @@ describe('項番 17: 用語の全置換', () => {
     const git = renderToStaticMarkup(
       createElement(GitPanel, { changes: [{ path: 'a.ts', status: 'M', staged: true }], message: 'x', mergeMode: 'ff', conflicts: ['a.ts'], caps: null, onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop } as never),
     );
-    const runs = renderToStaticMarkup(createElement(RunList, { runs: [] }));
     const dash = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds: [], now: 1 }));
-    const cmp = renderToStaticMarkup(createElement(ComparePage, { workspaces: [], onSelectWorkspaces: noop, onSelectFile: noop, Editor: () => null } as never));
-    for (const [n, h] of Object.entries({ git, runs, dash, cmp })) expect(text(h), n).not.toMatch(BAD);
+    for (const [n, h] of Object.entries({ git, dash })) expect(text(h), n).not.toMatch(BAD);
     expect(text(git)).toContain('コミット');
   });
   test('ソースの表示文字列に旧表記が無い（コメント・識別子を除く）', () => {
-    for (const f of ['GitPanel', 'Runs', 'Dashboard', 'ComparePage', 'CompareBoard', 'ConflictDialog']) {
+    for (const f of ['GitPanel', 'Dashboard', 'ConflictDialog']) {
       const src = read(`src/web/components/${f}.tsx`).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
       const jsxText = [...src.matchAll(/>([^<>{}]*[^\s<>{}][^<>{}]*)</g)].map((m) => m[1]).filter((t) => !/[=;().?]/.test(t)).join('\n'); // 式（a > b など）を除く
       const strs = [...src.matchAll(/(['"`])((?:(?!\1).)*[぀-ヿ一-鿿](?:(?!\1).)*)\1/g)].map((m) => m[2]).join('\n');
@@ -49,8 +45,8 @@ describe('項番 17: grep 相当（単語境界で全行を数える）', () => 
     /'not-run'/g, // 検証状態のキー
     /\brun\b(?=[.:,)\s}])/g, // 変数 run（RunGroup）と Monaco のモデルパス `run:`
   ];
-  test('6 ファイルの全行から識別子・属性値を除くと、旧表記が 0 件', () => {
-    for (const f of ['GitPanel', 'Runs', 'Dashboard', 'ComparePage', 'CompareBoard', 'ConflictDialog']) {
+  test('3 ファイルの全行から識別子・属性値を除くと、旧表記が 0 件', () => {
+    for (const f of ['GitPanel', 'Dashboard', 'ConflictDialog']) {
       const src = read(`src/web/components/${f}.tsx`).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
       const rest = CODE.reduce((s, re) => s.replace(re, ''), src);
       expect(rest.match(/\b(commit|merge|run|ff|merge-base)\b/gi) ?? [], f).toEqual([]);

@@ -9,7 +9,6 @@ export const SUCCESS = {
   commit: 'コミットしました',
   merge: '元ブランチへ取り込みました',
   push: '送信（push）しました',
-  adopt: '採用しました',
   delete: '削除しました',
 } as const;
 

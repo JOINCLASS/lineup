@@ -61,6 +61,7 @@ describe('ルーティング', () => {
   test('未知のパスはダッシュボードへ戻る', () => {
     expect(parseRoute('/nope/x', '')).toEqual({ page: 'dashboard' });
     expect(parseRoute('/', '')).toEqual({ page: 'dashboard' });
-    expect(parseRoute('/compare', '?left=a&right=b')).toEqual({ page: 'compare', left: 'a', right: 'b' });
+    expect(parseRoute('/compare', '?left=a&right=b')).toEqual({ page: 'dashboard' });
+    expect(parseRoute('/runs/new', '')).toEqual({ page: 'dashboard' });
   });
 });

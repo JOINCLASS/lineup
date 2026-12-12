@@ -5,8 +5,6 @@ import { baseLabel } from '../dashboardState';
 
 const FIXED = [
   { href: '/', label: 'ダッシュボード', on: (r: Route) => r.page === 'dashboard' },
-  { href: '/runs/new', label: '並列で試す', on: (r: Route) => r.page === 'runNew' || r.page === 'runs' || r.page === 'run' || r.page === 'runCompare' },
-  { href: '/compare', label: '比較', on: (r: Route) => r.page === 'compare' },
 ];
 
 const STATE_LABEL = { running: '動作中', idle: '入力待ち' } as const;

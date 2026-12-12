@@ -62,7 +62,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
 
   it('API の失敗で右下にトーストが出て、詳細は既定で閉じ、バーのボタンが押せる', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
+    await page.getByRole('button', { name: '＋作業場' }).waitFor();
     await page.route('**/api/repo', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
     await page.goto(`${server.url}workspaces/${encodeURIComponent(wsId)}`);
     const toast = page.locator('.toast.error').first();
@@ -79,7 +79,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
     expect(t.x + t.width / 2).toBeGreaterThan(vp.width / 2);
     expect(t.y + t.height / 2).toBeGreaterThan(vp.height / 2);
 
-    for (const name of ['検索', '設定', '比較']) {
+    for (const name of ['検索', '設定']) {
       const btn = page.locator('.ws-bar').getByRole('button', { name, exact: true });
       const b = (await btn.boundingBox())!;
       const overlap = b.x < t.x + t.width && b.x + b.width > t.x && b.y < t.y + t.height && b.y + b.height > t.y;
@@ -91,8 +91,8 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
       });
       expect(hitsButton, `${name} が覆われている`).toBe(true);
     }
-    // 実際にクリックする（比較は画面遷移）
-    await page.locator('.ws-bar').getByRole('button', { name: '比較', exact: true }).click();
-    await expect.poll(() => page.url(), { timeout: 20_000 }).toContain('/compare');
+    // 作業場バーに「比較」ボタンが無い
+    expect(await page.locator('.ws-bar').getByRole('button', { name: '比較', exact: true }).count()).toBe(0);
+    expect(await page.getByText('並列で試す').count()).toBe(0);
   }, 120_000);
 });

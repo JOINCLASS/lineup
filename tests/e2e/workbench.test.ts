@@ -108,7 +108,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   // 単体（-t で 1 件だけ）でも動くよう、前のテストが作る状態は各テストの冒頭で整える（済んでいれば何もしない）
   const ensureApp = async () => {
     await page.goto(page.url().startsWith(server.url) ? server.url : `${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
+    await page.getByRole('button', { name: '＋作業場' }).waitFor();
     errors = [];
   };
   const ensureTrusted = async () => {
@@ -122,7 +122,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
   it('トークン付きで開くと URL からトークンが消えダッシュボードが表示される', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: '＋ 並列で試す' }).waitFor();
+    await page.getByRole('button', { name: '＋作業場' }).waitFor();
     await expect.poll(() => page.url(), { timeout: 20_000 }).toBe(server.url);
     expect(page.url()).not.toContain('token');
     // 保持したトークンで API が動いている
