@@ -135,7 +135,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('button', { name: '作成', exact: true }).click();
     await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
     await page.locator('.workspace-view').waitFor();
-    const dlg = page.getByRole('alertdialog', { name: '設定の承認' });
+    const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
     await dlg.waitFor();
     await seesText(dlg, 'fake-a');
     await seesText(dlg, 'fake-b');
@@ -291,7 +291,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await page.goto(server.url);
       await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
       await page.locator('.workspace-view').waitFor();
-      const dlg = page.getByRole('alertdialog', { name: '設定の承認' });
+      const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
       await dlg.waitFor();
       await seesText(dlg, 'fake-c');
       await dlg.getByRole('button', { name: '承認' }).click();

@@ -27,9 +27,9 @@ export function GitPanel(p: Props) {
         {p.changes.map((c) => (
           <li key={c.path} className={c.path === p.selected ? 'active' : undefined}>
             <input type="checkbox" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />
-            <span className="change-name" onClick={() => p.onSelect?.(c.path)}>
+            <button type="button" className="ghost change-name" onClick={() => p.onSelect?.(c.path)}>
               <span className="status">{c.status}</span> {c.path}
-            </span>
+            </button>
           </li>
         ))}
       </ul>

@@ -290,9 +290,12 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       fail(e);
     }
   };
-  const onShortcut = (e: React.KeyboardEvent) => {
+  const onShortcut = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    // 他のダイアログ（承認・設定・起動）が開いている間は、後ろの画面のショートカットを効かせない
+    const dialogOpen = !!document.querySelector('[aria-modal="true"]');
+    if (dialogOpen) return; // 一覧を含むどのモーダルも、閉じる操作は Modal 自身が受ける
     const action = shortcutAction(e, typing, helpOpen);
     if (!action) return;
     e.preventDefault();
@@ -305,6 +308,14 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
     else setHelpOpen(action === 'help');
   };
+  // ショートカットは window で受ける（木・変更一覧など、どこを押した後でも効く）。最新の state を見るため ref 経由
+  const shortcutRef = useRef(onShortcut);
+  shortcutRef.current = onShortcut;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => shortcutRef.current(e);
+    addEventListener('keydown', h);
+    return () => removeEventListener('keydown', h);
+  }, []);
   const startDrag = (key: PaneKey) => (e: React.PointerEvent) => {
     e.preventDefault();
     const start = panes;
@@ -470,7 +481,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     <div
       className="workspace-view"
       style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
-      onKeyDown={onShortcut}
     >
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />

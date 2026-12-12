@@ -93,7 +93,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .file-tree { overflow: auto; border-right: 1px solid var(--line); background: var(--bg-panel); }
 .tree { list-style: none; margin: 0; padding-left: var(--space-3); }
 .file-tree > .tree { padding-left: var(--space-1); }
-.tree-item { padding: var(--space-1) var(--space-2); cursor: pointer; white-space: nowrap; }
+.tree-item { display: block; width: 100%; min-height: 0; text-align: left; padding: var(--space-1) var(--space-2); color: var(--text); border-radius: 0; }
 .tree-item:hover { background: var(--bg-select); }
 .tree-item.ignored { opacity: .45; }
 .editor-area { display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-auto-rows: auto; min-width: 0; min-height: 0; overflow: hidden; }
@@ -121,7 +121,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .git-changes li { display: flex; gap: var(--space-1); align-items: center; }
 .git-changes li.active { background: var(--bg-select); }
 .git-changes-head { font-weight: var(--weight-strong); }
-.change-name { cursor: pointer; flex: 1; }
+.change-name { flex: 1; min-width: 0; min-height: 0; text-align: left; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
 .editor-tabs .tab { display: inline-flex; align-items: center; padding: 0 var(--space-1); }
 .editor-tabs .dirty { color: var(--state-idle); }
 .editor-tabs .close { color: var(--text-muted); }
@@ -174,7 +174,10 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .config-trust-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; }
 .config-trust-dialog { background: var(--bg-raised); color: var(--text); padding: var(--space-4) var(--space-5); border-radius: 6px; max-width: 560px; }
 .config-trust-commands { padding-left: var(--space-5); }
-.config-trust-dialog button { margin-right: var(--space-2); }
+.config-trust-commands code { font-family: ui-monospace, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: var(--space-1) var(--space-2); display: inline-block; white-space: pre-wrap; }
+.modal h2 { margin: 0 0 var(--space-3); font-size: var(--font-lg); font-weight: var(--weight-strong); }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
+.modal .hint { color: var(--text-sub); font-size: var(--font-xs); }
 .conflict-dialog { padding: var(--space-2); }
 .conflict-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
 .tree-menu { display: flex; flex-direction: column; border: 1px solid var(--line); background: var(--bg-raised); margin: var(--space-1); }
@@ -187,7 +190,7 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .pane-handle.changes { grid-column: 3; justify-self: start; }
 .pane-handle.h { grid-row: 3; grid-column: 1 / 4; height: 5px; align-self: start; cursor: row-resize; }
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.5); display: flex; align-items: center; justify-content: center; z-index: 50; }
-.modal { background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
+.modal { max-width: 560px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
 .shortcut-help td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
 .shortcut-help kbd { background: var(--line); border-radius: 4px; padding: 0 var(--space-2); }
 .workspace-view > .ws-bar { grid-row: 1; grid-column: 1 / 4; }

@@ -27,6 +27,8 @@ export async function submitCreate(api: Api, form: CreateForm) {
     setupCommands: form.setupCommands.trim() ? form.setupCommands : undefined,
   });
   const s = ws.setup;
+  // 同じ内容（同じハッシュ）の承認はサーバーがリポジトリごとに記録し、2 回目は承認待ちにせず実行へ進める。
+  // 画面は承認待ちが返ったときだけ聞く（自動で承認を送らない）
   const pending: PendingSetup | undefined = s?.state === 'pending' && s.hash ? { workspaceId: ws.id, hash: s.hash, commands: s.commands } : undefined;
   return { workspace: ws, pending };
 }

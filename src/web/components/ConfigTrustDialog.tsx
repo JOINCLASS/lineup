@@ -2,28 +2,37 @@ import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../configTrustState';
 import type { TrustStatus } from '../types';
+import { Modal } from './Modal';
+
+/** 準備コマンドは 1 行 1 件として分ける */
+const setupLines = (s?: string | null) => (s ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
 
 type Api = ReturnType<typeof createApi>;
 
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
   return (
-    <div className="config-trust-backdrop">
-      <div className="config-trust-dialog" role="alertdialog" aria-label="設定の承認">
-        <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の種別のみ使えます。</p>
-        <ul className="config-trust-commands">
-          {status.agents.map((a) => (
-            <li key={a.id}>
-              <strong>{a.id}</strong>: <code>{[a.command, ...a.args].join(' ')}</code>
-            </li>
-          ))}
-        </ul>
-        {status.setupCommands && <pre className="config-trust-setup">{status.setupCommands}</pre>}
-        {error && <p className="error">{error}</p>}
-        <button type="button" className="primary" onClick={onApprove}>承認</button>
+    <Modal title="このリポジトリの設定を実行してよいですか" role="alertdialog" className="config-trust-dialog" onClose={onReject}>
+      <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の種別のみ使えます。</p>
+      <ul className="config-trust-commands">
+        {status.agents.map((a) => (
+          <li key={a.id}>
+            <strong>{a.id}</strong>: <code>{[a.command, ...a.args].join(' ')}</code>
+          </li>
+        ))}
+        {setupLines(status.setupCommands).map((c, i) => (
+          <li key={`setup-${i}`}>
+            <strong>準備コマンド</strong>: <code>{c}</code>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="error">{error}</p>}
+      <p className="hint">Esc は拒否として閉じます</p>
+      <div className="modal-actions">
         <button type="button" onClick={onReject}>拒否</button>
+        <button type="button" className="primary" onClick={onApprove}>承認</button>
       </div>
-    </div>
+    </Modal>
   );
 }
 
