@@ -22,6 +22,7 @@ import { FileTree } from './FileTree';
 import { SearchPanel } from './SearchPanel';
 import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
+import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
@@ -67,6 +68,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [searchCase, setSearchCase] = useState(false);
   const [searchRes, setSearchRes] = useState<SearchResponse | null>(null);
   const [searchErr, setSearchErr] = useState('');
+  const [replaceTo, setReplaceTo] = useState('');
+  const replInput = useRef<{ q: string; to: string; cs: boolean } | null>(null);
+  const [replPreview, setReplPreview] = useState<ReplacePreview | null>(null);
+  const [replSel, setReplSel] = useState<Set<string>>(new Set());
+  const [replResults, setReplResults] = useState<ReplaceFileResult[] | null>(null);
   const [palette, setPalette] = useState<{ files: string[]; query: string; index: number } | null>(null);
   const [revealLine, setRevealLine] = useState<{ path: string; n: number; seq: number } | undefined>();
   const [caps, setCaps] = useState<Capabilities | null>(null);
@@ -251,6 +257,31 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     try {
       setSearchErr('');
       setSearchRes(await api.search(id, searchQ, searchCase));
+    } catch (e) {
+      setSearchErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const runReplacePreview = async () => {
+    if (!searchQ) return;
+    try {
+      setSearchErr('');
+      setReplResults(null);
+      const p = await api.replacePreview(id, searchQ, replaceTo, searchCase);
+      setReplPreview(p);
+      replInput.current = { q: searchQ, to: replaceTo, cs: searchCase };
+      setReplSel(allKeys(p));
+    } catch (e) {
+      setSearchErr(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const runReplaceApply = async () => {
+    if (!replPreview || !replInput.current) return;
+    const { q, to, cs } = replInput.current; // プレビュー時点の入力で適用する
+    try {
+      setSearchErr('');
+      const r = await api.replaceApply(id, q, to, cs,buildTargets(replPreview, replSel));
+      setReplResults(r.results);
+      setReplPreview(null);
     } catch (e) {
       setSearchErr(e instanceof Error ? e.message : String(e));
     }
@@ -486,7 +517,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
           onTakeDisk={takeDiskAction}
           onOverwrite={(side) => void overwrite(side)}
         />
-        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} />
+        <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
         <Suspense fallback={null}>
           <DiffPanel diff={diff} Editor={MonacoDiff} />
           <HunkPanel
