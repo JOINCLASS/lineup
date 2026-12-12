@@ -32,6 +32,8 @@ import { Runs } from './runs';
 import { Workspaces } from './workspaces';
 
 export interface AppOptions {
+  /** dev（Vite）のときだけ true。Vite の inline preamble のため script に unsafe-inline を足す */
+  dev?: boolean;
   repo: string;
   /** 未指定ならトークン認証なし */
   token?: string;
@@ -100,7 +102,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   };
   // 全応答（hijack する静的配信・SSE も含む）に CSP とフレーム禁止を付ける。raw にも設定するので hijack 後も残る
   app.addHook('onRequest', async (_req, reply) => {
-    reply.raw.setHeader('Content-Security-Policy', CSP);
+    reply.raw.setHeader('Content-Security-Policy', opts.dev ? CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'") : CSP);
     reply.raw.setHeader('X-Frame-Options', 'DENY');
   });
   app.addHook('onRequest', async (req, reply) => {
