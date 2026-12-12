@@ -47,6 +47,11 @@ describe('HTTP ルートと MCP ツールの対応表', () => {
     expect(missing, `MCP 未対応で除外リストにも無いルート: ${missing.join(', ')}`).toEqual([]);
   });
 
+  test('削除した runs・compare のルートが HTTP にも MCP にも除外リストにも無い', () => {
+    const all = [...httpKeys(), ...mcpKeys(), ...Object.keys(EXCLUDED)];
+    expect(all.filter((k) => /\/api\/(runs|compare)/.test(k))).toEqual([]);
+  });
+
   test('除外リストの各項目に理由がある', () => {
     for (const [k, why] of Object.entries(EXCLUDED)) expect(why.trim().length, k).toBeGreaterThan(5);
   });
