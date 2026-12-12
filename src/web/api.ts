@@ -5,7 +5,8 @@ import { ApiError, ConflictError, MergeConflictError, RunningError, errorMessage
 
 export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: string) {
   async function call<T>(url: string, init?: RequestInit): Promise<T> {
-    const headers: Record<string, string> = { 'content-type': 'application/json', 'x-workbench': '1' };
+    const headers: Record<string, string> = { 'x-workbench': '1' };
+    if (init?.body !== undefined) headers['content-type'] = 'application/json'; // 本文の無い DELETE・GET には付けない
     if (token) headers.authorization = `Bearer ${token}`;
     const res = await f(url, { ...init, headers }).catch((e: unknown) => {
       throw new ApiError(`サーバーに接続できません: ${errorMessage(e)}`);

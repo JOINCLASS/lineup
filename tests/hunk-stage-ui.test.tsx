@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { HunkPanel } from '../src/web/components/HunkPanel';
 import { parseDiff } from '../src/web/hunkDiff';
-import { loadHunks, runHunk } from '../src/web/hunkState';
+import { applyHunkAndReload, loadHunks, runHunk } from '../src/web/hunkState';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 const setup = (respond: (u: string, init?: RequestInit) => Response = () => json({ ok: true })) => {
@@ -86,5 +86,47 @@ describe('操作', () => {
     const { api } = setup(() => json({ error: 'パッチが適用できません' }, 400));
     const [f] = parseDiff(modified('a.ts', H1));
     await expect(runHunk(api, 'w1', f, f.hunks[0], 'stage')).rejects.toThrow('パッチが適用できません');
+  });
+});
+
+describe('適用後の再読込', () => {
+  const diffs = (state: { u: string; s: string }) => (u: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      state.u = modified('a.ts', '@@ -9,2 +9,2 @@\n-x\n+X\n y\n'); // 行番号がずれた残りの hunk
+      state.s = modified('a.ts', H1);
+      return json({ ok: true });
+    }
+    return json({ text: u.includes('scope=staged') ? state.s : state.u, truncated: false });
+  };
+  test('hunk を stage すると差分が再取得され残りの hunk が最新になる', async () => {
+    const st = { u: modified('a.ts', H1 + H2), s: '' };
+    const { api, calls } = setup(diffs(st));
+    const [f] = parseDiff(st.u);
+    const r = await applyHunkAndReload(api, 'w1', f, f.hunks[0], 'stage');
+    expect(calls.map((c) => c.split(' ').slice(0, 2).join(' '))).toEqual([
+      'POST /api/workspaces/w1/hunk',
+      'GET /api/workspaces/w1/diff?scope=unstaged',
+      'GET /api/workspaces/w1/diff?scope=staged',
+    ]);
+    expect(r.error).toBe('');
+    expect(r.hunks?.unstaged[0].hunks[0].patch).toContain('@@ -9,2 +9,2 @@');
+    expect(r.hunks?.staged).toHaveLength(1);
+  });
+  test('unstage 後も差分が再取得される', async () => {
+    const st = { u: '', s: modified('a.ts', H1) };
+    const { api, calls } = setup(diffs(st));
+    const [f] = parseDiff(st.s);
+    await applyHunkAndReload(api, 'w1', f, f.hunks[0], 'unstage');
+    expect(calls.filter((c) => c.startsWith('GET'))).toHaveLength(2);
+  });
+  test('409 のとき理由がエラーに出て、差分も再取得される', async () => {
+    const { api, calls } = setup((_u, init) =>
+      init?.method === 'POST' ? json({ error: '現在の差分と一致しない hunk です' }, 409) : json({ text: modified('a.ts', H2), truncated: false }),
+    );
+    const [f] = parseDiff(modified('a.ts', H1));
+    const r = await applyHunkAndReload(api, 'w1', f, f.hunks[0], 'stage');
+    expect(r.error).toBe('現在の差分と一致しない hunk です');
+    expect(r.hunks?.unstaged[0].hunks[0].patch).toContain('@@ -10,2');
+    expect(calls.filter((c) => c.startsWith('GET'))).toHaveLength(2);
   });
 });

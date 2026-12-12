@@ -47,3 +47,33 @@ export function applyRename(tabs: Tab[], from: string, to: string, active: strin
   const map = (p: string) => (within(p, from) ? to + p.slice(from.length) : p);
   return { tabs: tabs.map((t) => (within(t.path, from) ? { ...t, path: map(t.path) } : t)), active: active ? map(active) : active };
 }
+
+export interface TreeNavItem {
+  path: string;
+  isDir: boolean;
+}
+
+/**
+ * 木のキー操作。items は見えている行を上から順に並べたもの。
+ * ↑↓ で前後へ、Home/End で先頭・末尾へ、→ でフォルダを開く（開いていれば最初の子へ）、← で閉じる（ファイル・閉じたフォルダは親へ）
+ */
+export function treeNav(items: TreeNavItem[], expanded: Set<string>, from: string, key: string): { focus?: string; expand?: string; collapse?: string } {
+  const i = items.findIndex((x) => x.path === from);
+  if (i < 0) return {};
+  const cur = items[i];
+  if (key === 'ArrowDown') return i + 1 < items.length ? { focus: items[i + 1].path } : {};
+  if (key === 'ArrowUp') return i > 0 ? { focus: items[i - 1].path } : {};
+  if (key === 'Home') return { focus: items[0].path };
+  if (key === 'End') return { focus: items[items.length - 1].path };
+  if (key === 'ArrowRight') {
+    if (!cur.isDir) return {};
+    if (!expanded.has(cur.path)) return { expand: cur.path };
+    return i + 1 < items.length && items[i + 1].path.startsWith(`${cur.path}/`) ? { focus: items[i + 1].path } : {};
+  }
+  if (key === 'ArrowLeft') {
+    if (cur.isDir && expanded.has(cur.path)) return { collapse: cur.path };
+    const parent = cur.path.includes('/') ? cur.path.slice(0, cur.path.lastIndexOf('/')) : '';
+    return parent && items.some((x) => x.path === parent) ? { focus: parent } : {};
+  }
+  return {};
+}

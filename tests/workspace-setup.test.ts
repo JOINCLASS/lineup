@@ -64,6 +64,20 @@ describe('準備コマンドの承認制実行', () => {
     expect(s.steps.map((x: { command: string }) => x.command)).toEqual(['echo one > a.txt', 'echo two >> a.txt']);
   });
 
+  test('同じ準備コマンドは 2 回目の作成で承認待ちにならない', async () => {
+    const t = await start();
+    const body = { setupCommands: 'echo same > s.txt' };
+    const a = (await t.create({ branch: 'feat/s1', ...body })).json();
+    expect(a.setup.state).toBe('pending');
+    await t.app.inject({ method: 'POST', url: `/api/workspaces/${a.id}/setup/approve`, payload: { hash: a.setup.hash } });
+    const b = (await t.create({ branch: 'feat/s2', ...body })).json();
+    expect(b.setup.state).not.toBe('pending');
+    expect((await t.settled(b.id)).state).toBe('succeeded');
+    // 違う内容は別承認
+    const c = (await t.create({ branch: 'feat/s3', setupCommands: 'echo other' })).json();
+    expect(c.setup.state).toBe('pending');
+  });
+
   test('失敗しても作業場は残り、失敗結果と出力が取得できる', async () => {
     const t = await start();
     const ws = (await t.create({ branch: 'feat/c', setupCommands: 'echo before\necho oops >&2; exit 3\necho never > never.txt' })).json();

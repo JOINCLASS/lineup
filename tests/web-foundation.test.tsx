@@ -108,3 +108,26 @@ describe('URL トークン除去', () => {
     expect(replaceState).not.toHaveBeenCalled();
   });
 });
+
+describe('DELETE のヘッダー（本文が無いときは content-type を付けない）', () => {
+  test('作業場・ファイル・フォルダ・端末の DELETE は content-type 無し、本文ありの POST は付く', async () => {
+    const calls: { method?: string; headers: Record<string, string> }[] = [];
+    const f = (async (_url: string, init: RequestInit) => {
+      calls.push({ method: init.method, headers: init.headers as Record<string, string> });
+      return new Response('{"ok":true}', { status: 200 });
+    }) as unknown as typeof fetch;
+    const api = createApi(f, 'tok');
+    await api.deleteWorkspace('w1');
+    await api.deleteFile('w1', 'a.txt');
+    await api.deleteFolder('w1', 'dir');
+    await api.closeTerminal('w1', 't1');
+    expect(calls.map((c) => c.method)).toEqual(['DELETE', 'DELETE', 'DELETE', 'DELETE']);
+    for (const c of calls) {
+      expect(c.headers['content-type']).toBeUndefined();
+      expect(c.headers['x-workbench']).toBe('1');
+      expect(c.headers.authorization).toBe('Bearer tok');
+    }
+    await api.stage('w1', ['a.txt']);
+    expect(calls[4].headers['content-type']).toBe('application/json');
+  });
+});

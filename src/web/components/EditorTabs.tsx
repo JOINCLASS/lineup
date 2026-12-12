@@ -1,4 +1,4 @@
-import { isDirty, type Tab } from '../editorState';
+import { DIFF_PREFIX, diffTabTitle, isDirty, type Tab } from '../editorState';
 
 interface Props {
   tabs: Tab[];
@@ -12,21 +12,20 @@ export function EditorTabs({ tabs, active, onSelect, onClose }: Props) {
   return (
     <div className="editor-tabs">
       <div className="tabs">
-        {tabs.map((t) => (
-          <span key={t.path} className={t.path === active ? 'tab active' : 'tab'} onClick={() => onSelect(t.path)}>
-            {t.path.split('/').pop()}
-            {isDirty(t) && <span className="dirty"> ●</span>}
-            <span
-              className="close"
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose(t.path);
-              }}
-            >
-              {' '}×
+        {tabs.map((t) => {
+          const title = t.diff ? diffTabTitle(t.path.slice(DIFF_PREFIX.length)) : t.path.split('/').pop();
+          return (
+            <span key={t.path} className={t.path === active ? 'tab active' : 'tab'}>
+              <button type="button" className="ghost tab-label" aria-current={t.path === active ? 'true' : undefined} onClick={() => onSelect(t.path)}>
+                {title}
+                {isDirty(t) && <span className="dirty"> ●</span>}
+              </button>
+              <button type="button" className="ghost close" aria-label={`${title}を閉じる`} onClick={() => onClose(t.path)}>
+                ×
+              </button>
             </span>
-          </span>
-        ))}
+          );
+        })}
       </div>
       {cur?.unsupported && <p className="empty">このファイルは開けません: {cur.unsupported}</p>}
     </div>

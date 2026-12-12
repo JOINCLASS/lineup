@@ -12,8 +12,10 @@ export function ChangesList({ changes, selected, onSelect }: Props) {
       <div className="changes-head">変更 {changes.length}</div>
       <ul>
         {changes.map((c) => (
-          <li key={c.path} className={c.path === selected ? 'active' : undefined} onClick={() => onSelect(c.path)}>
-            <span className="status">{c.status}</span> {c.path}
+          <li key={c.path} className={c.path === selected ? 'active' : undefined}>
+            <button type="button" className="ghost change-name" onClick={() => onSelect(c.path)}>
+              <span className="status">{c.status}</span> {c.path}
+            </button>
           </li>
         ))}
       </ul>

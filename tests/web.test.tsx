@@ -33,7 +33,8 @@ describe('ヘッダー', () => {
   test('リポジトリ名とブランチが表示される', () => {
     const html = renderToStaticMarkup(createElement(Header, { repo: { name: 'my-repo', branch: 'main' } }));
     expect(html).toContain('my-repo');
-    expect(html).toContain('main');
+    // ブランチ名は左の一覧と作業場バーに出すので、ヘッダーには出さない（監査 項番 3）
+    expect(html).not.toContain('main');
   });
 });
 

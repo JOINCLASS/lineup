@@ -39,10 +39,42 @@ async function unstageUnlocked(cwd: string, files: string[]): Promise<void> {
   else await git(cwd, ['rm', '--cached', '-r', '-q', '--', ...paths]);
 }
 
-/** 1 ファイル・テキストの差分だけを許す。他パス・rename/copy・バイナリ・新規/削除を含むパッチは GitError */
+/** hunk の拒否（現在の差分との不一致・モード系ヘッダ）。409 と理由で返す */
+export class HunkRejectedError extends Error {
+  readonly status = 409;
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+// モード変更・新規/削除・rename/copy・バイナリのヘッダ行（git apply が index のモードや内容を変えうるもの）
+const MODE_HEADER = /^(old mode|new mode|new file mode|deleted file mode|rename from|rename to|copy from|copy to|similarity index|GIT binary patch)/m;
+
+/** パッチ（またはその差分）をヘッダと hunk ごとの本文に分ける。hunk は末尾の改行を除いて比べる */
+const splitHunks = (text: string): string[] =>
+  text
+    .split(/^(?=@@ )/m)
+    .slice(1)
+    .map((h) => h.replace(/\n+$/, ''));
+
+/** 受け取った hunk がすべて、対象ファイル 1 本分の現在の差分（stage: git diff / unstage: git diff --cached）に含まれるか */
+async function checkAgainstCurrentDiff(cwd: string, file: string, patch: string, op: 'stage' | 'unstage'): Promise<void> {
+  const current = await git(cwd, ['--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '--no-textconv', ...(op === 'unstage' ? ['--cached'] : []), '--', file]);
+  const available = new Set(splitHunks(current));
+  const wanted = splitHunks(patch);
+  if (wanted.length === 0 || wanted.some((h) => !available.has(h))) {
+    throw new HunkRejectedError(
+      op === 'stage' ? '現在の作業ツリーの差分に無い hunk です。差分を再読込してください' : '現在の stage 済みの差分に無い hunk です。差分を再読込してください',
+    );
+  }
+}
+
+/** 1 ファイル・テキストの差分だけを許す。他パス・rename/copy・バイナリ・新規/削除を含むパッチは拒否 */
 function checkHunkPatch(path: string, patch: string): void {
   if (typeof patch !== 'string' || patch.trim() === '') throw new GitError('パッチが空です');
-  if (/^GIT binary patch|^Binary files /m.test(patch)) throw new GitError('バイナリは hunk 単位の操作の対象外です');
+  const mode = MODE_HEADER.exec(patch.slice(0, /^@@ /m.test(patch) ? patch.search(/^@@ /m) : undefined));
+  if (mode || /^GIT binary patch/m.test(patch)) throw new HunkRejectedError('モード変更・新規/削除・rename/copy・バイナリを含むパッチは拒否されます');
+  if (/^Binary files /m.test(patch)) throw new GitError('バイナリは hunk 単位の操作の対象外です');
   const heads = patch.match(/^diff --git .*$/gm) ?? [];
   if (heads.length !== 1 || !patch.startsWith('diff --git ')) throw new GitError('パッチは指定ファイル 1 件のみを含めてください');
   if (heads[0] !== 'diff --git a/' + path + ' b/' + path) throw new GitError('パッチの対象が指定ファイルと一致しません');
@@ -67,6 +99,7 @@ export async function applyHunkUnlocked(cwd: string, path: string, patch: string
   checkHunkPatch(file, patch);
   const tracked = await git(cwd, ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file]).then(() => true, () => false);
   if (!tracked) throw new GitError('untracked ファイルは hunk 単位の操作の対象外です');
+  await checkAgainstCurrentDiff(cwd, file, patch, op);
   const dir = await fs.mkdtemp(join(tmpdir(), 'wb-hunk-'));
   const patchFile = join(dir, 'p.patch');
   try {

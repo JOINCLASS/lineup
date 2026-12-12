@@ -44,6 +44,7 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
       theme="vs-dark"
       path={modelKey ?? path}
       value={value}
+      options={{ automaticLayout: true }}
       onChange={(v) => onChange(v ?? '')}
       onMount={(ed, monaco) => {
         edRef.current = ed;
@@ -93,7 +94,7 @@ export function MonacoDiff({
       modified={modified}
       originalModelPath={path && `head:${path}`}
       modifiedModelPath={path && `work:${path}`}
-      options={{ readOnly: !editable, originalEditable: false }}
+      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true }}
     />
   );
 }

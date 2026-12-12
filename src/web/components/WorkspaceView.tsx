@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
+import { notify, SUCCESS } from '../toastState';
+import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import { ConfigTrustDialog } from './ConfigTrustDialog';
 import { SettingsDialog } from './SettingsDialog';
-import type { AgentKind, AgentSession, Capabilities, Change, DiffResult, TerminalInfo, TreeEntry, Workspace } from '../types';
+import type { AgentKind, AgentSession, Capabilities, Change, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
@@ -13,9 +14,8 @@ import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { confirmAndRun, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
-import { DiffPanel } from './DiffPanel';
 import { HunkPanel } from './HunkPanel';
-import { loadHunks, runHunk } from '../hunkState';
+import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
 import { SplitEditor, type Side } from './SplitEditor';
 import { FileTree } from './FileTree';
@@ -24,6 +24,7 @@ import { FilePalette } from './FilePalette';
 import type { SearchResponse } from '../searchState';
 import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
+import { WorkspaceBar } from './WorkspaceBar';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
@@ -51,8 +52,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [rightActive, setRightActive] = useState<string | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [diff, setDiff] = useState<DiffResult | null>(null);
-  const [error, setError] = useState('');
   const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
   const [hunkError, setHunkError] = useState('');
   const [agents, setAgents] = useState<AgentSession[]>([]);
@@ -82,7 +81,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [searchOpen, setSearchOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const fail = (e: unknown) => setError((e as Error).message);
+  // 失敗は作業場バーに流さず、通知（右下）へ出す
+  const fail = (e: unknown) => notify.error(e);
   const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
   useEffect(() => {
     setConflicts([]);
@@ -103,13 +103,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     };
   }, [api, id, changes]);
   const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage') =>
-    runHunk(api, id, file, hunk, op).then(
-      () => {
-        setHunkError('');
-        return loadChanges();
-      },
-      (e: unknown) => setHunkError((e as Error).message),
-    );
+    applyHunkAndReload(api, id, file, hunk, op).then((r) => {
+      setHunkError(r.error);
+      if (r.hunks) setHunks(r.hunks);
+      return loadChanges();
+    });
 
   useEffect(() => {
     setEntries({});
@@ -121,7 +119,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     setRightTabs([]);
     setRightActive(null);
     setSelected(null);
-    setDiff(null);
     // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
     setTermTab(initialAgent ?? null);
     setAgents([]);
@@ -290,12 +287,15 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     try {
       setPalette({ files: (await api.files(id)).files, query: '', index: 0 });
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      fail(e);
     }
   };
-  const onShortcut = (e: React.KeyboardEvent) => {
+  const onShortcut = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    // 他のダイアログ（承認・設定・起動）が開いている間は、後ろの画面のショートカットを効かせない
+    const dialogOpen = !!document.querySelector('[aria-modal="true"]');
+    if (dialogOpen) return; // 一覧を含むどのモーダルも、閉じる操作は Modal 自身が受ける
     const action = shortcutAction(e, typing, helpOpen);
     if (!action) return;
     e.preventDefault();
@@ -308,6 +308,14 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
     else setHelpOpen(action === 'help');
   };
+  // ショートカットは window で受ける（木・変更一覧など、どこを押した後でも効く）。最新の state を見るため ref 経由
+  const shortcutRef = useRef(onShortcut);
+  shortcutRef.current = onShortcut;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => shortcutRef.current(e);
+    addEventListener('keydown', h);
+    return () => removeEventListener('keydown', h);
+  }, []);
   const startDrag = (key: PaneKey) => (e: React.PointerEvent) => {
     e.preventDefault();
     const start = panes;
@@ -346,6 +354,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       p.setTabs(next);
       mirror(next, p.active, p.other);
       loadChanges();
+      // 差分タブは保存の対象外（saveTab は何もしない）
+      if (!next.find((t) => t.path === p.active)?.conflict && !p.active.startsWith(DIFF_PREFIX)) notify.success(SUCCESS.save);
     } catch (e) {
       fail(e);
     }
@@ -394,13 +404,24 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
 
   const select = (path: string) => {
     setSelected(path);
-    api.diff(id, path).then(setDiff).catch(fail);
+    // 差分はエディタのタブとして開く（分割中は操作中のペインへ）
+    api
+      .diff(id, path)
+      .then((d) => {
+        const right = split && focus === 'right';
+        (right ? setRightTabs : setTabs)((t) => openDiffTab(t, d));
+        (right ? setRightActive : setActive)(DIFF_PREFIX + d.path);
+      })
+      .catch(fail);
   };
 
   const remove = async () => {
     if (!confirm(`作業場「${workspace.branch}」を削除しますか？`)) return;
     try {
-      if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) onDeleted();
+      if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) {
+        notify.success(SUCCESS.delete);
+        onDeleted();
+      }
     } catch (e) {
       fail(e);
     }
@@ -412,7 +433,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     if (!input) return;
     try {
       const path = await createFileAt(api, id, input, loadDir);
-      setError('');
+      notify.success(SUCCESS.create);
       loadChanges();
       await open(path);
     } catch (e) {
@@ -424,7 +445,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       const confirmFn = (m: string) => window.confirm(m);
       const done = isDir ? await deleteFolderAt(api, id, path, confirmFn) : await deleteFileAt(api, id, path, confirmFn);
       if (!done) return;
-      setError('');
+      notify.success(SUCCESS.delete);
       const r = applyDelete(tabs, path, active);
       setTabs(r.tabs);
       setActive(r.active);
@@ -442,7 +463,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     if (!to) return;
     try {
       await renameFileAt(api, id, path, to);
-      setError('');
       const r = applyRename(tabs, path, to, active);
       setTabs(r.tabs);
       setActive(r.active);
@@ -460,8 +480,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   return (
     <div
       className="workspace-view"
-      style={{ gridTemplateColumns: `${panes.tree}px 1fr ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
-      onKeyDown={onShortcut}
+      style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
     >
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
@@ -480,24 +499,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       )}
       <ConfigTrustDialog api={api} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <div className="ws-bar">
-        <span className="branch">{workspace.branch}</span>
-        <span className="meta">{workspace.path}</span>
-        <button type="button" aria-label="検索" title="全体検索" onClick={() => setSearchOpen((o) => !o)}>
-          検索
-        </button>
-        <button type="button" aria-label="設定" title="設定" onClick={() => setSettingsOpen(true)}>
-          設定
-        </button>
-        <button type="button" aria-label="ショートカット一覧" title="ショートカット一覧" onClick={() => setHelpOpen(true)}>
-          ？
-        </button>
-        <a href={`/compare?left=${id}`}>比較</a>
-        <button type="button" className="danger" disabled={workspace.isMain} onClick={remove}>
-          削除
-        </button>
-        {error && <span className="error">{error}</span>}
-      </div>
+      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={() => setSettingsOpen(true)} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
       <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
       <div className="editor-area">
         <SplitEditor
@@ -519,7 +521,6 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         />
         <SearchPanel open={searchOpen} query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
         <Suspense fallback={null}>
-          <DiffPanel diff={diff} Editor={MonacoDiff} />
           <HunkPanel
             unstaged={hunks.unstaged}
             staged={hunks.staged}
@@ -544,6 +545,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
             void act(async () => {
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
               setCommitMsg('');
+              notify.success(SUCCESS.commit);
             })
           }
           onMergeMode={setMergeMode}
@@ -551,10 +553,16 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
             void act(async () => {
               const r = await runMerge(api, id, mergeMode);
               setConflicts(r.ok ? [] : r.conflicts);
-              if (!r.ok) setError(r.reason);
+              if (r.ok) notify.success(SUCCESS.merge);
+              else notify.error(r.reason);
             })
           }
-          onPush={() => void act(() => confirmAndRun((m) => window.confirm(m), 'このブランチを push しますか？', () => api.push(id)))}
+          onPush={() =>
+            void act(async () => {
+              const r = await confirmAndRun((m) => window.confirm(m), 'このブランチを送信（push）しますか？', () => api.push(id));
+              if (r) notify.success(SUCCESS.push);
+            })
+          }
           onPr={() =>
             void act(async () => {
               const title = window.prompt('PR のタイトル');
