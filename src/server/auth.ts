@@ -36,16 +36,16 @@ function same(a: string, b: string): boolean {
 /** クエリ ?token= / Authorization: Bearer / Cookie wb_token のいずれかで検証する。 */
 export function tokenValid(expected: string | undefined, headers: IncomingHttpHeaders, url: string): boolean {
   if (!expected) return true;
-  const candidates: string[] = [];
+  const given: string[] = [];
   const q = new URL(url, 'http://localhost').searchParams.get('token');
-  if (q) candidates.push(q);
+  if (q) given.push(q);
   const auth = headers.authorization;
-  if (auth?.startsWith('Bearer ')) candidates.push(auth.slice(7));
+  if (auth?.startsWith('Bearer ')) given.push(auth.slice(7));
   for (const part of (headers.cookie ?? '').split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === 'wb_token') candidates.push(decodeURIComponent(v.join('=')));
+    if (k === 'wb_token') given.push(decodeURIComponent(v.join('=')));
   }
-  return candidates.some((c) => same(c, expected));
+  return given.some((c) => same(c, expected));
 }
 
 /** Origin が無い（CLI 等）か、ループバックで Host と同じホスト:ポートなら許可する。 */

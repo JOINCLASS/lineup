@@ -64,4 +64,15 @@ describe('ルーティング', () => {
     expect(parseRoute('/compare', '?left=a&right=b')).toEqual({ page: 'dashboard' });
     expect(parseRoute('/runs/new', '')).toEqual({ page: 'dashboard' });
   });
+  test('旧 URL（/runs・/runs/:id・/compare）は未定義のパスと同じ結果になる', () => {
+    const undefinedPath = parseRoute('/nope', '');
+    for (const p of ['/runs', '/runs/r1', '/runs/r1/compare', '/compare']) {
+      expect(parseRoute(p, '?left=a&right=b')).toEqual(undefinedPath);
+    }
+  });
+  test('route のパース結果に runs・compare が現れない', () => {
+    for (const p of ['/runs', '/runs/r1', '/compare', '/workspaces', '/workspaces/a', '/']) {
+      expect(JSON.stringify(parseRoute(p, ''))).not.toMatch(/runs?|compare/);
+    }
+  });
 });

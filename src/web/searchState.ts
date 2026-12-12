@@ -42,9 +42,9 @@ export function fuzzyFilter(files: string[], query: string, limit = 50): string[
 }
 
 /** パレットのキー処理。新しい選択位置を返す */
-export function paletteKey(key: string, candidates: string[], index: number, open: (p: string) => void, close: () => void): number {
+export function paletteKey(key: string, items: string[], index: number, open: (p: string) => void, close: () => void): number {
   if (key === 'Enter') {
-    const p = candidates[index];
+    const p = items[index];
     if (p !== undefined) {
       open(p);
       close();
@@ -55,7 +55,7 @@ export function paletteKey(key: string, candidates: string[], index: number, ope
     close();
     return index;
   }
-  if (key === 'ArrowDown') return Math.min(index + 1, Math.max(candidates.length - 1, 0));
+  if (key === 'ArrowDown') return Math.min(index + 1, Math.max(items.length - 1, 0));
   if (key === 'ArrowUp') return Math.max(index - 1, 0);
   return index;
 }

@@ -95,4 +95,16 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
     expect(await page.locator('.ws-bar').getByRole('button', { name: '比較', exact: true }).count()).toBe(0);
     expect(await page.getByText('並列で試す').count()).toBe(0);
   }, 120_000);
+
+  it('ダッシュボード・作業場・旧 URL の画面に「並列で試す」「比較」「試行」が出ない', async () => {
+    const urls = ['', `workspaces/${encodeURIComponent(wsId)}`, 'runs', 'runs/r1', 'compare?left=a&right=b'];
+    for (const u of urls) {
+      await page.unroute('**/api/repo').catch(() => undefined);
+      await page.goto(`${server.url}${u}${u.includes('?') ? '&' : '?'}token=${TOKEN}`);
+      await page.getByRole('button', { name: '＋作業場' }).waitFor();
+      await page.waitForTimeout(300);
+      const text = await page.locator('body').innerText();
+      for (const word of ['並列で試す', '比較', '試行']) expect(text, `${u || '/'} に ${word}`).not.toContain(word);
+    }
+  }, 120_000);
 });
