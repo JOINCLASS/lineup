@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import type { IPty } from 'node-pty';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
-import { judgeOutput } from './agentJudge';
+import { AttentionTracker, judgeOutput } from './agentJudge';
 import { DEFAULT_QUIET_SECONDS, modelArgs } from './agentKinds';
 import { PtyGroup } from './pty';
 
@@ -102,6 +102,8 @@ interface Internal {
   idle?: RegExp;
   /** busyPattern・attentionPattern による判定を使う種別（claude・gemini 等） */
   judge?: Pick<AgentKind, 'busyPattern' | 'attentionPatterns' | 'quietSeconds'>;
+  /** 要対応の状態機械（judge を使う種別のみ） */
+  attention?: AttentionTracker;
   info: AgentSession;
   proc: IPty;
   buffer: string;
@@ -139,6 +141,7 @@ export class Agents {
       proc,
       idle: judge ? undefined : compilePattern(kind.idlePattern),
       judge: judge ? kind : undefined,
+      attention: judge ? new AttentionTracker(kind.attentionPatterns) : undefined,
       buffer: '',
       total: 0,
       listeners: new Set(),
@@ -174,6 +177,7 @@ export class Agents {
       s.buffer = (s.buffer + d).slice(-MAX_BUFFER);
       s.total += d.length;
       s.info.lastOutput = s.buffer.slice(-1000);
+      s.attention?.feed(d);
       if (s.info.status !== 'exited' && s.judge) {
         this.evaluate(s, 0);
         clearTimeout(s.timer);
@@ -231,7 +235,9 @@ export class Agents {
   /** 判定関数で状態を更新する（quietMs は最後の出力からの経過） */
   private evaluate(s: Internal, quietMs: number) {
     if (!s.judge || s.info.status === 'exited') return;
-    const r = judgeOutput(s.judge, s.buffer, { quietMs });
+    if (s.attention?.active) return this.setState(s, 'needs-attention', s.attention.reason);
+    // 要対応は状態機械が決める。ここでは処理中／入力待ちだけを判定する
+    const r = judgeOutput({ ...s.judge, attentionPatterns: undefined }, s.buffer, { quietMs });
     this.setState(s, r.status, r.attentionReason);
   }
 
@@ -260,6 +266,7 @@ export class Agents {
     const s = this.get(id);
     if (s.info.status === 'exited') throw new AgentError('終了済み');
     const position = s.total;
+    s.attention?.input();
     s.proc.write(data);
     return position;
   }

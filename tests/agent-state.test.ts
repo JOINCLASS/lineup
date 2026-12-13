@@ -290,10 +290,11 @@ describe('T3 状態遷移（needs-attention・静穏判定）', () => {
     expect(writes).toEqual([]);
   });
 
-  test('確認画面が消え通常画面が続くと静穏秒数の後に idle へ戻る', async () => {
-    const { s, emit } = await setup('claude');
+  test('確認画面が消え通常画面が続くと静穏秒数の後に idle へ戻る（利用者の入力後）', async () => {
+    const { agents, s, emit } = await setup('claude');
     emit(fixture('real-claude-trust-dialog.ansi'));
     expect(s.status).toBe('needs-attention');
+    agents.input(s.id, '\r');
     emit('\x1b[2J' + 'x'.repeat(2500) + '\n> ');
     expect(s.status).toBe('running');
     expect(s.attentionReason).toBeUndefined();
@@ -327,5 +328,60 @@ describe('T3 状態遷移（needs-attention・静穏判定）', () => {
     expect(r.timedOut).toBe(false);
     expect(r.session.status).toBe('needs-attention');
     expect(r.session.attentionReason).toBeTruthy();
+  });
+
+  // T1: 要対応の状態機械（確認 → 入力 → 消滅／新出力）
+  test('確認文検出後、入力が無い間は出力が続いても要対応が続く', async () => {
+    const { s, emit, writes } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    expect(s.status).toBe('needs-attention');
+    emit(fixture('real-claude-arg-idle.ansi'));
+    vi.advanceTimersByTime(60_000);
+    expect(s.status).toBe('needs-attention');
+    expect(writes).toEqual([]);
+  });
+
+  test('確認 → Enter 1回 → 作業継続で要対応から作業中に戻る', async () => {
+    const { agents, s, emit, writes } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    expect(s.status).toBe('needs-attention');
+    agents.input(s.id, '\r');
+    expect(s.status).toBe('needs-attention'); // 入力しただけでは解除しない
+    emit('\x1b[2J⏺ 作業を続けます\nesc to interrupt');
+    expect(s.status).toBe('running');
+    expect(s.attentionReason).toBeUndefined();
+    expect(writes).toEqual(['\r']); // 送ったのは利用者の Enter だけ（自動 Yes なし）
+  });
+
+  test('入力後も確認文が画面に残り新しい出力も無ければ要対応のまま', async () => {
+    const { agents, s, emit } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    agents.input(s.id, '\r');
+    vi.advanceTimersByTime(60_000);
+    expect(s.status).toBe('needs-attention');
+    emit(fixture('real-claude-trust-dialog.ansi')); // 同じ確認画面の再描画は解除しない
+    expect(s.status).toBe('needs-attention');
+  });
+
+  test('確認文が末尾2000文字より前に流れても入力前なら要対応を維持する', async () => {
+    const { agents, s, emit } = await setup('claude');
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    emit('y'.repeat(5000));
+    emit('z'.repeat(5000));
+    expect(s.status).toBe('needs-attention');
+    vi.advanceTimersByTime(60_000);
+    expect(s.status).toBe('needs-attention');
+    agents.input(s.id, '\r');
+    emit('next screen');
+    expect(s.status).toBe('running');
+  });
+
+  test('自動で Yes を送る処理が呼ばれない', async () => {
+    const { s, emit, writes } = await setup('claude', '指示', { readyPattern: 'Quick|trust' });
+    emit(fixture('real-claude-trust-dialog.ansi'));
+    emit('more');
+    vi.advanceTimersByTime(120_000);
+    expect(s.status).toBe('needs-attention');
+    expect(writes).toEqual([]);
   });
 });

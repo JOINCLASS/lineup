@@ -136,6 +136,7 @@ describe.skipIf(!browser)('e2e: 確認画面の検知から idle 復帰まで', 
     expect(await tabDot.evaluate((e) => getComputedStyle(e).color)).toBe(dotColor);
 
     // 確認画面が消える（応答後の画面が流れる）と、出力が静かになった後に idle へ戻る
+    await api('POST', `/api/agents/${agent.id}/input`, { data: '\r' }); // 利用者が答える
     writeFileSync(join(tmp, 'GO'), '');
     await expect.poll(async () => (await api<any[]>('GET', '/api/agents')).find((a) => a.id === agent.id)?.status, { timeout: 30_000, interval: 300 }).toBe('idle');
     const back = (await api<any[]>('GET', '/api/agents')).find((a) => a.id === agent.id);
