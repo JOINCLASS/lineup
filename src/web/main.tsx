@@ -4,6 +4,7 @@ import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { TaskList } from './components/TaskList';
+import { TaskView } from './components/TaskView';
 import { TaskNew } from './components/TaskNew';
 import type { TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -116,7 +117,13 @@ function App() {
           />
         )}
         {route.page === 'task' && (
-          <p className="empty">この画面は準備中です。<a href="/">タスク一覧へ戻る</a></p>
+          <TaskView
+            key={route.id}
+            api={api}
+            id={route.id}
+            token={token}
+            onLeave={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+          />
         )}
         {route.page === 'workspaces' && (
           <>
