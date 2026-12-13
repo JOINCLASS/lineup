@@ -118,4 +118,38 @@ describe('タスク画面', () => {
     expect(await abortTask(api, 't1', () => true)).toEqual({ ok: true, href: '/' });
     expect(calls[0]).toContain('POST /api/tasks/t1/abort');
   });
+  test('競合状態のタスク画面に解消手順の文が出る', () => {
+    const h = view(task({ status: 'conflict' }));
+    expect(h).toContain('競合を解消してください');
+    expect(h).toContain('再度 Merge');
+    expect(h).toContain('Discard');
+    expect(view(task())).not.toContain('競合を解消してください');
+  });
+  test('discarded のタスク画面に Discard 時刻と最後の変更量が出て、止まったとは別の表示になる', () => {
+    const t = task({
+      status: 'discarded', state: 'stopped', discardedAt: '2026-01-02T03:04:05Z',
+      lastDiff: { filesChanged: 3, linesAdded: 10, linesDeleted: 2, files: ['a.ts'] }, changes: { files: 3, added: 10, deleted: 2 },
+    });
+    const h = view(t);
+    expect(h).toContain('Discard 済み');
+    expect(h).not.toContain('止まった');
+    expect(h).toContain('2026-01-02T03:04:05Z');
+    expect(h).toContain('変更 3 ファイル');
+    expect(h).toContain('+10');
+    expect(h).not.toContain('Workspace が見つかりません');
+    expect(view(task({ state: 'stopped' }))).toContain('止まった');
+  });
+  test('変更0件の Merge 確認に「変更がありません」が出る', async () => {
+    const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+    const msgs: string[] = [];
+    await completeTask(api, 't1', (m) => (msgs.push(m), true), task({ changes: { files: 0, added: 0, deleted: 0 } }));
+    expect(msgs[0]).toContain('変更がありません');
+    const m2: string[] = [];
+    await completeTask(api, 't1', (m) => (m2.push(m), true), task({ changes: { files: 2, added: 1, deleted: 0 } }));
+    expect(m2[0]).not.toContain('変更がありません');
+  });
+  test('Merge 後（確定値）のタスク画面がホームと同じ変更量を出す', () => {
+    const t = task({ status: 'completed', state: 'done', changes: { files: 4, added: 7, deleted: 1 } });
+    expect(view(t)).toContain('変更 4 ファイル');
+  });
 });

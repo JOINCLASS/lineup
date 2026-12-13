@@ -135,4 +135,18 @@ describe('ホーム（タスク一覧）', () => {
     expect(seen).toEqual(['agent-state']);
     expect(stateLabel('attention')).toBe('要対応');
   });
+  test('Merge 後も確定した変更量がタスク画面と同じ文言で表示される', () => {
+    const done = row({ state: 'done', status: 'completed', changes: { files: 4, added: 7, deleted: 1 } });
+    const h = html([done]);
+    expect(h).toContain('変更 4 ファイル');
+    expect(h).toContain('+7');
+    expect(h).toContain('-1');
+  });
+  test('discarded は止まったと別の表示になる', () => {
+    const d = row({ id: 'd', status: 'discarded', state: 'stopped', title: '破棄' });
+    const h = html([d, row({ id: 's', state: 'stopped', title: '停止' })]);
+    expect(h).toContain('Discard 済み');
+    expect(h).toContain('止まった');
+    expect(stateLabel('stopped', 'discarded')).toBe('Discard 済み');
+  });
 });

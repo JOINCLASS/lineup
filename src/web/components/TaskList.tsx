@@ -22,6 +22,15 @@ export function ApprovalBanner({ onReview }: { onReview?: () => void }) {
   );
 }
 
+/** 変更量（ホームとタスク画面で同じ保存値・同じ表示） */
+export function ChangeSummary({ changes }: { changes: { files: number; added: number; deleted: number } }) {
+  return (
+    <span className="meta">
+      変更 {changes.files} ファイル <span className="added">+{changes.added}</span> <span className="deleted">-{changes.deleted}</span>
+    </span>
+  );
+}
+
 function TaskRowView({ t, now }: { t: TaskRow; now: number }) {
   const Icon = ICONS[t.state];
   const v = verifyOf(t) ?? t.verifyResult;
@@ -30,18 +39,14 @@ function TaskRowView({ t, now }: { t: TaskRow; now: number }) {
     <li>
       <a className={`task-row ${t.state}`} href={taskHref(t.id)}>
         <span className="status">
-          <span className={`mark ${t.state}`} data-icon={t.state}><Icon aria-hidden="true" /></span> {stateLabel(t.state)}
+          <span className={`mark ${t.state}`} data-icon={t.state}><Icon aria-hidden="true" /></span> {stateLabel(t.state, t.status)}
         </span>
         <strong className="task-title">{t.title}</strong>
         <span className="task-kind">{t.kind}</span>
         <span className="task-model"><AgentBadge kind={t.agentKind} /> {t.agentKind} / {t.model}</span>
         <span className="meta">{elapsed(0, taskElapsedMs(t, now))}</span>
         <span className="cost">{cost ? costText(cost) : '—'}</span>
-        {t.changes ? (
-          <span className="meta">
-            変更 {t.changes.files} ファイル <span className="added">+{t.changes.added}</span> <span className="deleted">-{t.changes.deleted}</span>
-          </span>
-        ) : <span className="meta" />}
+        {t.changes ? <ChangeSummary changes={t.changes} /> : <span className="meta" />}
         {v ? <span className={`verify ${v.ok ? 'ok' : 'ng'}`}>検証 {v.ok ? '成功' : '失敗'}</span> : <span className="verify" />}
         {t.attentionReason && <span className="attention-reason">{t.attentionReason}</span>}
       </a>

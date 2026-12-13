@@ -39,7 +39,7 @@ async function confirmed(confirm: Confirm, messages: string[], run: () => Promis
   }
 }
 
-type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult'>;
+type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult'> & { changes?: { files: number } };
 
 /** 検証が要るのに不合格・未実行のときの Merge 確認の理由（要らない・合格なら null） */
 export function unverifiedReason(task?: VerifyTask): string | null {
@@ -52,7 +52,9 @@ export function unverifiedReason(task?: VerifyTask): string | null {
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
 export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask) {
   const reason = unverifiedReason(task);
-  const messages = ['変更を Commit して Merge し、完了にしますか？'];
+  const messages = [task?.changes?.files === 0
+    ? '変更がありません。Merge しても何も取り込まれず、「変更なしで完了」として記録されます。完了にしますか？'
+    : '変更を Commit して Merge し、完了にしますか？'];
   if (reason) messages.push(`${reason}このまま Merge しますか？`);
   return confirmed(confirm, messages, () => api.taskComplete(id, reason ? true : undefined));
 }

@@ -7,7 +7,9 @@ import { stateLabel, type TaskRow } from '../taskListState';
 import { abortTask, completeTask, runVerify, sendInstruction } from '../taskViewState';
 import { useEvents } from '../useEvents';
 import type { Change } from '../types';
+import { CONFLICT_RESOLUTION } from '../../shared/task';
 import { ChangesList } from './ChangesList';
+import { ChangeSummary } from './TaskList';
 import { XTerm } from './XTerm';
 
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
@@ -32,12 +34,14 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }) {
   const v = task.verifyResult;
   const closed = task.status !== 'active';
+  const fixed = task.finalDiff ?? task.lastDiff;
+  const lastChanges = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : undefined);
   return (
     <section className="task-view">
       <header className="task-head">
         <a href="/">← タスク一覧</a>
         <h2>{task.title}</h2>
-        <span className={`task-state ${task.state}`}>{stateLabel(task.state)}</span>
+        <span className={`task-state ${task.state}`}>{stateLabel(task.state, task.status)}</span>
         <div className="task-actions">
           <button type="button" onClick={onVerify} disabled={busy || closed}><Check aria-hidden="true" />検証を実行</button>
           <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}><GitMerge aria-hidden="true" />Merge</button>
@@ -45,6 +49,12 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         </div>
       </header>
       {task.attentionReason && <p className={`task-reason ${task.state}`} role="status">{task.attentionReason}</p>}
+      {task.status === 'conflict' && <p className="task-reason attention" role="status">{CONFLICT_RESOLUTION}</p>}
+      {task.status === 'discarded' && (
+        <p className="task-reason stopped" role="status">
+          Discard 済み{task.discardedAt && <> · <time dateTime={task.discardedAt}>{task.discardedAt}</time></>}
+        </p>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="task-body">
         <aside className="task-info">
@@ -52,6 +62,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <dt>種類</dt><dd>{task.kind}</dd>
             <dt>Agent · モデル</dt><dd>{task.agentKind} / {task.model || '既定'}</dd>
             <dt>Base branch</dt><dd>{task.baseBranch}</dd>
+            {lastChanges && <><dt>{task.status === 'discarded' ? '最後の変更量' : '変更量'}</dt><dd><ChangeSummary changes={lastChanges} /></dd></>}
             <dt>Workspace</dt><dd><a href="/workspaces">Workspace 一覧を開く</a></dd>
           </dl>
           {v && (

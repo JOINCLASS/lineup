@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import { taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -14,9 +14,7 @@ import type { TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
 import { WorkspaceError, type Workspaces } from './workspaces';
 
-/** 競合時に API 応答と /tasks/:id に出す解消手順 */
-export const CONFLICT_RESOLUTION =
-  '競合を解消してください: Workspace を開いて競合を直し（コミットして）から再度 Merge する。または Discard でこのタスクを破棄する。';
+export { CONFLICT_RESOLUTION };
 
 const VERIFY_TAIL = 4000;
 const VERIFY_TIMEOUT_MS = 10 * 60_000;
