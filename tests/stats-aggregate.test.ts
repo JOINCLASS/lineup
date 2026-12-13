@@ -1,0 +1,71 @@
+// T4: 成績の集計関数
+import { describe, expect, test } from 'vitest';
+import { aggregateStats } from '../src/server/statsAggregate';
+import type { Task, TaskMetrics } from '../src/shared/task';
+
+let n = 0;
+function mk(m: Partial<TaskMetrics> | null, over: Partial<Task> = {}): Task {
+  n++;
+  const base: Task = {
+    id: `t${n}`, title: 't', prompt: 'p', kind: '機能追加', agentKind: 'claude', model: 'opus', baseBranch: 'main',
+    workspaceId: 'w', status: 'completed', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', ...over,
+  };
+  if (m) {
+    base.metrics = {
+      durationMs: 1000, extraPrompts: 0, verifyResult: 'notRun', verifyRuns: 0, outcome: 'done',
+      filesChanged: null, linesAdded: null, linesDeleted: null, tokens: null, cost: null, ...m,
+    };
+  }
+  return base;
+}
+const one = (tasks: Task[], min = 3) => {
+  const rows = aggregateStats(tasks, min);
+  expect(rows).toHaveLength(1);
+  return rows[0];
+};
+
+describe('aggregateStats', () => {
+  test('完了率は完了/（完了＋やめる）', () => {
+    const r = one([mk({}), mk({}), mk({ outcome: 'abandoned' })]);
+    expect(r.count).toBe(3);
+    expect(r.completionRate).toBeCloseTo(2 / 3);
+  });
+  test('検証合格率は検証を実行したタスクだけが分母、0件なら null', () => {
+    expect(one([mk({}), mk({})]).passRate).toBeNull();
+    const r = one([mk({ verifyResult: 'passed' }), mk({ verifyResult: 'failed' }), mk({ verifyResult: 'notRun' })]);
+    expect(r.passRate).toBe(0.5);
+  });
+  test('平均は取れた件だけで計算し、全て null なら null', () => {
+    const r = one([mk({ durationMs: 1000 }), mk({ durationMs: null }), mk({ durationMs: 3000 })]);
+    expect(r.avgDurationMs).toBe(2000);
+    const z = one([mk({ durationMs: null, tokens: null }), mk({ durationMs: null })]);
+    expect(z.avgDurationMs).toBeNull();
+    expect(z.avgTokens).toBeNull();
+    expect(z.avgCost).toBeNull();
+    const t = one([mk({ tokens: { input: 100, output: 10 } }), mk({ tokens: null }), mk({ tokens: { input: 300, output: 30 } })]);
+    expect(t.avgTokens).toEqual({ input: 200, output: 20 });
+  });
+  test('件数が閾値未満で実績不足フラグが立つ', () => {
+    expect(one([mk({}), mk({})]).insufficient).toBe(true);
+    expect(one([mk({}), mk({}), mk({})]).insufficient).toBe(false);
+  });
+  test('metrics の無い Task は集計対象外', () => {
+    expect(aggregateStats([mk(null), mk(null)], 3)).toEqual([]);
+    expect(one([mk(null), mk({})]).count).toBe(1);
+  });
+  test('モデル未指定は「CLI の既定」の1組み合わせ', () => {
+    const r = one([mk({}, { model: '' }), mk({}, { model: undefined as never })]);
+    expect(r.model).toBe('');
+    expect(r.count).toBe(2);
+  });
+  test('種類・種別・モデルごとに分かれる', () => {
+    const rows = aggregateStats([mk({}), mk({}, { model: 'sonnet' }), mk({}, { kind: '調査' })], 3);
+    expect(rows).toHaveLength(3);
+  });
+  test('通貨が混在する組み合わせは平均費用が null', () => {
+    const r = one([mk({ cost: { amount: 1, currency: 'USD' } }), mk({ cost: { amount: 100, currency: 'JPY' } })]);
+    expect(r.avgCost).toBeNull();
+    const ok = one([mk({ cost: { amount: 1, currency: 'USD' } }), mk({ cost: { amount: 3, currency: 'USD' } }), mk({ cost: null })]);
+    expect(ok.avgCost).toEqual({ amount: 2, currency: 'USD' });
+  });
+});
