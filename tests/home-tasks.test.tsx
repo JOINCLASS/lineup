@@ -29,6 +29,18 @@ describe('ホーム（タスク一覧）', () => {
     expect(h).toContain('新しいタスク');
     expect(h).toContain('href="/tasks/new"');
   });
+  test('各行に Agent バッジが表示され、未知の Agent でもエラーにならない', () => {
+    const h = html([...two, row({ id: 'u', agentKind: 'mystery' })]);
+    expect((h.match(/class="agent-badge"/g) ?? []).length).toBe(3);
+    expect(h).toContain('var(--agent-claude)');
+    expect(h).toContain('var(--agent-unknown)');
+    expect(h).toMatch(/class="mark working"/);
+    expect(h).toContain('作業中');
+  });
+  test('Agent 列の見出しが（タスクが無くても）表示される', () => {
+    expect(html(two)).toContain('Agent / モデル');
+    expect(html([])).toContain('Agent / モデル');
+  });
   test('要対応のタスクが最上位に表示される', () => {
     const h = html(two);
     expect(h.indexOf('要対応のタスク')).toBeLessThan(h.indexOf('作業中のタスク'));
