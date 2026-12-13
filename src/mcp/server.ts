@@ -79,7 +79,29 @@ const seg = (v: unknown, name: string): string => {
 
 const ws = (a: Args) => `/api/workspaces/${seg(a.workspaceId, 'workspaceId')}`;
 
+const taskId = { taskId: s('タスク ID') };
+const tk = (a: Args) => `/api/tasks/${seg(a.taskId, 'taskId')}`;
+
 const TOOLS: Tool[] = [
+  {
+    name: 'task_create',
+    description: 'タスクを作成する（作業場を作りエージェントを起動して指示を渡す）',
+    properties: { title: s('題名'), prompt: s('指示文'), kind: s('種類'), agentKind: s('エージェント種別 ID'), model: s('モデル名'), baseBranch: s('元ブランチ'), effort: s('effort（任意）'), verifyCommand: s('検証コマンド（承認済み設定の中から。任意）') },
+    required: ['title', 'prompt', 'kind', 'agentKind', 'model', 'baseBranch'],
+    request: (a) => ({ method: 'POST', path: '/api/tasks', body: { title: a.title, prompt: a.prompt, kind: a.kind, agentKind: a.agentKind, model: a.model, baseBranch: a.baseBranch, effort: a.effort, verifyCommand: a.verifyCommand } }),
+  },
+  { name: 'task_list', description: 'タスクの一覧（状態つき。要対応が先頭）', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/tasks' }) },
+  { name: 'task_get', description: 'タスクの詳細', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'GET', path: tk(a) }) },
+  {
+    name: 'task_send',
+    description: 'タスクのエージェントへ追加の指示を送る',
+    properties: { ...taskId, message: s('指示') },
+    required: ['taskId', 'message'],
+    request: (a) => ({ method: 'POST', path: `${tk(a)}/message`, body: { message: a.message } }),
+  },
+  { name: 'task_verify', description: 'タスクの検証コマンドを実行する', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/verify` }) },
+  { name: 'task_complete', description: 'タスクを完了にする（commit して元ブランチへ取り込む）', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/complete` }) },
+  { name: 'task_abort', description: 'タスクをやめる（エージェントを止め、作業場とブランチを破棄する）', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/abort` }) },
   { name: 'list_workspaces', description: '作業場（worktree）の一覧', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/workspaces' }) },
   {
     name: 'create_workspace',
