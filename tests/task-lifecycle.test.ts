@@ -97,7 +97,7 @@ describe('complete', () => {
     writeFileSync(join(repo, 'a.txt'), 'from-main\n');
     sh(repo, 'commit', '-q', '-am', 'main change');
     await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('a.txt') });
-    expect(store.get(t.id)?.status).toBe('active');
+    expect(store.get(t.id)?.status).toBe('conflict');
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('from-main\n');
   });
 });
@@ -108,8 +108,8 @@ describe('abort', () => {
     const t = await mk();
     const w = await ws.get(t.workspaceId);
     const aborted = await tm.abort(t.id);
-    expect(aborted.status).toBe('aborted');
-    expect(store.get(t.id)?.status).toBe('aborted');
+    expect(aborted.status).toBe('discarded');
+    expect(store.get(t.id)?.status).toBe('discarded');
     expect(agents.list(t.workspaceId)[0].status).toBe('exited');
     expect(existsSync(w.path)).toBe(false);
     expect(sh(repo, 'branch', '--list', w.branch).trim()).toBe('');
@@ -141,7 +141,7 @@ describe('Discard の確認フラグ（T4）', () => {
     const w = await ws.get(t.workspaceId);
     writeFileSync(join(w.path, 'dirty.txt'), 'x');
     const r = await tm.abort(t.id, { confirmDiscardDirty: true });
-    expect(r.status).toBe('aborted');
+    expect(r.status).toBe('discarded');
     expect(agents.list(t.workspaceId)[0].status).toBe('exited');
     expect(existsSync(w.path)).toBe(false);
     expect(sh(repo, 'branch', '--list', w.branch).trim()).toBe('');
@@ -185,5 +185,81 @@ describe('Merge の検証確認（T4）', () => {
     await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409 });
     const done = await tm.complete(t.id, { acknowledgeUnverified: true });
     expect(done.metrics?.verifyResult).toBe('notRun');
+  });
+});
+
+describe('Merge 後の後始末・競合・変更量（T3）', () => {
+  ptyTest('成功後にプロセス・worktree・ブランチが残らず、変更量とファイル一覧が固定される', async () => {
+    const { tm, mk, store, ws, agents, repo } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'new.txt'), 'work\n');
+    const done = await tm.complete(t.id);
+    expect(agents.list(t.workspaceId)[0].status).toBe('exited');
+    expect(existsSync(w.path)).toBe(false);
+    expect(sh(repo, 'branch', '--list', w.branch).trim()).toBe('');
+    expect(done.finalDiff).toMatchObject({ filesChanged: 1, files: ['new.txt'] });
+    expect(store.get(t.id)?.finalDiff).toEqual(done.finalDiff);
+    expect(done.cleanupLeftovers ?? []).toEqual([]);
+  });
+
+  ptyTest('競合時は worktree・ブランチ・プロセスが全て残り、解消手順が返り、解消後に再 Merge できる', async () => {
+    const { tm, mk, store, ws, agents, repo } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'from-task\n');
+    writeFileSync(join(repo, 'a.txt'), 'from-main\n');
+    sh(repo, 'commit', '-q', '-am', 'main change');
+    const err = await tm.complete(t.id).catch((e) => e);
+    expect(err.status).toBe(409);
+    expect(err.extra.resolution).toEqual(expect.stringContaining('Workspace'));
+    expect(err.extra.resolution).toEqual(expect.stringContaining('Discard'));
+    expect(store.get(t.id)?.status).toBe('conflict');
+    expect(existsSync(w.path)).toBe(true);
+    expect(sh(repo, 'branch', '--list', w.branch).trim()).not.toBe('');
+    expect(agents.list(t.workspaceId)[0].status).not.toBe('exited');
+    const fixed = store.get(t.id)!.finalDiff;
+    expect(fixed?.files).toEqual(['a.txt']);
+    sh(w.path, 'merge', '-q', '--no-edit', 'main', '-X', 'ours');
+    const done = await tm.complete(t.id);
+    expect(done.status).toBe('completed');
+    expect(done.finalDiff?.files).toEqual(fixed?.files);
+  });
+
+  ptyTest('Discard は discarded・時刻・最後の変更量を記録する', async () => {
+    const { tm, mk, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'x.txt'), 'x\n');
+    const r = await tm.abort(t.id, { confirmDiscardDirty: true });
+    expect(r.status).toBe('discarded');
+    expect(Number.isNaN(Date.parse(r.discardedAt!))).toBe(false);
+    expect(r.lastDiff).toBeDefined();
+  });
+
+  ptyTest('変更0件の Merge は変更なし完了として記録される', async () => {
+    const { tm, mk } = setup();
+    const t = await mk();
+    const done = await tm.complete(t.id);
+    expect(done.status).toBe('completed');
+    expect(done.noChanges).toBe(true);
+    expect(done.finalDiff?.filesChanged).toBe(0);
+  });
+
+  ptyTest('後始末が途中で失敗しても残存物が列挙される', async () => {
+    const s = setup();
+    const tm = new TaskManager({
+      repo: s.repo, workspaces: s.ws, agents: s.agents, store: s.store, kinds: () => [fake()] as never,
+      config: () => ({ models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: 4, verifyCommands: [], allowCustomModel: true, stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 }, warnings: [] }),
+      killWorkspace: async () => {
+        throw new Error('kill failed');
+      },
+    });
+    const t = await tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main' });
+    const w = await s.ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'n.txt'), 'n\n');
+    const done = await tm.complete(t.id);
+    expect(done.status).toBe('completed');
+    expect(done.cleanupLeftovers).toEqual(expect.arrayContaining([expect.stringContaining('agent')]));
   });
 });

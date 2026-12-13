@@ -18,7 +18,7 @@ export const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 export const sortTasks = (tasks: TaskRow[]): TaskRow[] => [...tasks].sort(compareTasks);
 
 /** サイドバーに出す、生きているタスク（完了・Discard 済みを除く） */
-export const liveTasks = (tasks: TaskRow[]): TaskRow[] => sortTasks(tasks.filter((t) => t.status === 'active'));
+export const liveTasks = (tasks: TaskRow[]): TaskRow[] => sortTasks(tasks.filter((t) => t.status === 'active' || t.status === 'conflict'));
 
 /** 既存のイベント（SSE）のうち、一覧の再取得が要るもの。ポーリングは増やさない */
 export const shouldReloadTasks = (e: WorkbenchEvent): boolean =>

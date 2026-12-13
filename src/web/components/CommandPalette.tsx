@@ -18,7 +18,7 @@ const ACTIONS: PaletteItem[] = [
 export function paletteItems(tasks: TaskRow[], query: string): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const hit = (s: string) => !q || s.toLowerCase().includes(q);
-  const live = tasks.filter((t) => t.status !== 'completed' && t.status !== 'aborted');
+  const live = tasks.filter((t) => t.status !== 'completed' && t.status !== 'aborted' && t.status !== 'discarded');
   return [
     ...ACTIONS.filter((a) => hit(a.label)),
     ...live.filter((t) => hit(t.title)).map((t): PaletteItem => ({ key: t.id, group: 'タスク', label: t.title, href: taskHref(t.id), hint: stateLabel(t.state) })),

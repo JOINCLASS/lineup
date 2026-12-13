@@ -97,6 +97,24 @@ describe('タスク API', () => {
     expect(done.workEndedAt).toBe(done.finishedAt);
   });
 
+  ptyTest('競合時は 409 で状態が conflict になり応答に解消手順が含まれ、Discard で discarded になる', async () => {
+    const { call, repo } = await start();
+    const t = (await call('POST', '/api/tasks', body({ verifyCommand: undefined }))).json();
+    const w = (await call('GET', '/api/workspaces')).json().find((x: { id: string }) => x.id === t.workspaceId);
+    writeFileSync(join(w.path, 'README.md'), 'from-task\n');
+    writeFileSync(join(repo, 'README.md'), 'from-main\n');
+    execFileSync('git', ['commit', '-am', 'm'], { cwd: repo, stdio: 'ignore' });
+    const c = await call('POST', `/api/tasks/${t.id}/complete`);
+    expect(c.statusCode).toBe(409);
+    expect(c.json().status).toBe('conflict');
+    expect(c.json().resolution).toContain('Workspace');
+    expect(c.json().resolution).toContain('Discard');
+    expect((await call('GET', `/api/tasks/${t.id}`)).json().status).toBe('conflict');
+    const d = (await call('POST', `/api/tasks/${t.id}/abort`, { confirmDiscardDirty: true })).json();
+    expect(d.status).toBe('discarded');
+    expect(d.discardedAt).toBeTruthy();
+  });
+
   ptyTest('GET /api/tasks は FR-4 の並び順（止まったより作業中などが先）で返る', async () => {
     const { call } = await start();
     const a = (await call('POST', '/api/tasks', body({ title: 'A' }))).json();

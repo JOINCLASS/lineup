@@ -14,6 +14,10 @@ import type { TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
 import { WorkspaceError, type Workspaces } from './workspaces';
 
+/** 競合時に API 応答と /tasks/:id に出す解消手順 */
+export const CONFLICT_RESOLUTION =
+  '競合を解消してください: Workspace を開いて競合を直し（コミットして）から再度 Merge する。または Discard でこのタスクを破棄する。';
+
 const VERIFY_TAIL = 4000;
 const VERIFY_TIMEOUT_MS = 10 * 60_000;
 
@@ -27,6 +31,8 @@ export class TaskError extends Error {
   constructor(
     message: string,
     readonly status = 400,
+    /** 応答本文に足すフィールド（競合時の status・resolution など） */
+    readonly extra?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -167,6 +173,14 @@ export class TaskManager {
     return task;
   }
 
+  /** Merge・Discard の対象: 作業中か、競合で止まっている（Workspace が残っている）タスク */
+  private open(id: string): Task {
+    const task = this.d.store.get(id);
+    if (!task) throw new TaskError('タスクが見つからない', 404);
+    if (task.status !== 'active' && task.status !== 'conflict') throw new TaskError('終了したタスクには実行できない', 409);
+    return task;
+  }
+
   /** 承認済み設定に書かれた検証コマンドだけをWorkspaceで実行し、結果を保存する */
   async verify(id: string): Promise<VerifyResult> {
     const task = this.active(id);
@@ -196,7 +210,7 @@ export class TaskManager {
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
   async complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
-    const task = this.active(id);
+    const task = this.open(id);
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
       if (!v) throw new TaskError('検証が未実行のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
@@ -219,14 +233,26 @@ export class TaskManager {
         throw new TaskError(`メインWorkspaceの現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
-      const stats = await this.diffStats(task, ws.path, ws.branch); // 取り込み前に測る（取り込み後は差が消える）
-      const files = (await git(ws.path, ['diff', '--name-only', `${task.baseBranch}...${ws.branch}`]).catch(() => '')).split('\n').filter(Boolean); // 取り込み前に取る（取り込み後は空になる）
+      // 取り込み前に Base との差分を測って保存する（取り込み後は差が消える。以後の応答はこの保存値を返す）
+      const stats = await this.diffStats(task, ws.path, ws.branch);
+      const finalDiff = { ...stats, files: await this.diffFiles(task, ws.path) };
+      this.d.store.update(id, (t) => ({ ...t, finalDiff }));
       const res = await mergeUnlocked(main.path, ws.branch, 'merge');
-      if (!res.ok) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
+      if (!res.ok) {
+        if (res.conflicts.length === 0) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
+        // 競合: Workspace・ブランチ・エージェントは何も消さず、状態だけを conflict にする
+        const at = new Date().toISOString();
+        const saved = this.d.store.update(id, (t) => ({ ...t, status: 'conflict', updatedAt: at, stateHistory: [...(t.stateHistory ?? []), { state: 'conflict', at }] }));
+        throw new TaskError(`取り込みに失敗: ${res.reason}`, 409, {
+          status: 'conflict',
+          conflicts: res.conflicts,
+          resolution: CONFLICT_RESOLUTION,
+          ...(saved ? { task: saved } : {}),
+        });
+      }
       const now = new Date().toISOString();
       const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now);
-      const finalDiff = { ...stats, files };
-      return this.d.store.update(id, (t) => {
+      this.d.store.update(id, (t) => {
         const done = { ...t, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
         const workMs = taskWorkMs(done, Date.parse(now));
         return {
@@ -236,13 +262,44 @@ export class TaskManager {
           ...(taskLeadTimeMs(done) !== null ? { leadTimeMs: taskLeadTimeMs(done)! } : {}),
           ...(stats.filesChanged === 0 ? { noChanges: true } : {}),
         };
-      })!;
+      });
+      // 後始末は Discard と同じ順序・安全検査（削除可否 → 停止 → worktree 削除 → ブランチ削除）。失敗しても完了のまま残存物を返す
+      const leftovers = await this.cleanup(ws.id, ws.branch, task.baseBranch);
+      return this.d.store.update(id, (t) => (leftovers.length ? { ...t, cleanupLeftovers: leftovers } : t))!;
     });
+  }
+
+  /** Merge 済みタスクの後始末。消せなかったものを列挙して返す（例外は投げない） */
+  private async cleanup(workspaceId: string, branch: string, baseBranch: string): Promise<string[]> {
+    const left: string[] = [];
+    const all = (why: string) => [`agent: ${why}`, `worktree: ${why}`, `branch ${branch}: ${why}`];
+    if (!branch || branch.startsWith('-') || branch === baseBranch) return all('ブランチ名が不正または元ブランチと同じため削除しない');
+    try {
+      await this.d.workspaces.checkRemovable(workspaceId, false); // Discard と同じ安全検査（メイン・未コミット・ロック）
+    } catch (e) {
+      return all((e as Error).message);
+    }
+    try {
+      await this.stopAgents(workspaceId);
+    } catch (e) {
+      return [`agent: 停止に失敗（${(e as Error).message}）`, `worktree: エージェントが止まらないため残した`, `branch ${branch}: エージェントが止まらないため残した`];
+    }
+    try {
+      await this.d.workspaces.removeUnlocked(workspaceId, false);
+    } catch (e) {
+      return [`worktree: 削除に失敗（${(e as Error).message}）`, `branch ${branch}: worktree が残っているため残した`];
+    }
+    try {
+      await git(this.d.repo, ['branch', '-D', branch]);
+    } catch (e) {
+      left.push(`branch ${branch}: 削除に失敗（${(e as Error).message}）`);
+    }
+    return left;
   }
 
   /** エージェントを止め、Workspaceとブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
   async abort(id: string, opts: { confirmDiscardDirty?: boolean } = {}): Promise<Task> {
-    const task = this.active(id);
+    const task = this.open(id);
     this.claim(id, 'close');
     try {
       return await this.abortLocked(id, task, !!opts.confirmDiscardDirty);
@@ -260,14 +317,38 @@ export class TaskManager {
         if (e instanceof WorkspaceError) throw new TaskError(e.message, 409);
         throw e;
       }
-      const metrics = await this.buildMetrics(task, ws.path, await this.diffStats(task, ws.path, ws.branch), 'abandoned', new Date().toISOString());
+      const stats = await this.diffStats(task, ws.path, ws.branch);
+      const lastDiff = { ...stats, files: await this.diffFiles(task, ws.path) }; // 削除前に確定する最後の変更量
+      const metrics = await this.buildMetrics(task, ws.path, stats, 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
       await this.d.workspaces.removeUnlocked(ws.id, discardDirty);
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now, metrics }))!;
+      return this.d.store.update(id, (t) => ({
+        ...t,
+        status: 'discarded',
+        updatedAt: now,
+        finishedAt: now,
+        discardedAt: now,
+        lastDiff,
+        metrics,
+        stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
+      }))!;
     });
+  }
+
+  /** Base との差分の変更ファイル一覧（追跡中の差分＋未追跡）。取れなければ空 */
+  private async diffFiles(task: Task, wsPath: string): Promise<string[]> {
+    if (task.baseBranch.startsWith('-')) return [];
+    try {
+      const mb = (await git(wsPath, ['merge-base', '--end-of-options', task.baseBranch, 'HEAD'])).trim();
+      const tracked = (await git(wsPath, ['diff', '--name-only', '-z', '--end-of-options', mb, '--'])).split('\0');
+      const untracked = (await git(wsPath, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0');
+      return [...new Set([...tracked, ...untracked].filter(Boolean))].sort();
+    } catch {
+      return [];
+    }
   }
 
   /** 実績を組み立てる（取れない値は null） */
