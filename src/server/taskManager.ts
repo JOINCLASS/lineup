@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import { verifyOf, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -119,6 +119,7 @@ export class TaskManager {
       if (active >= cfg.maxConcurrentTasks)
         throw new TaskError(`同時に動かせるタスクの上限（${cfg.maxConcurrentTasks}）に達しています（現在 ${active} 件）`, 409);
       const id = randomUUID();
+      const now = new Date().toISOString(); // 作成時刻はエージェント起動前に確定する（起動直後の使用量を集計に入れるため）
       const ws = await this.d.workspaces.createNumberedUnlocked(`task/${id.slice(0, 8)}`, input.baseBranch);
       try {
         this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model);
@@ -126,7 +127,6 @@ export class TaskManager {
         await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作ったWorkspaceを戻す
         throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
       }
-      const now = new Date().toISOString();
       const task: Task = {
         id,
         title,
@@ -141,6 +141,7 @@ export class TaskManager {
         status: 'active',
         createdAt: now,
         updatedAt: now,
+        stateHistory: [{ state: 'working', at: now }],
       };
       this.d.store.save(task);
       return task;
@@ -219,11 +220,23 @@ export class TaskManager {
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
       const stats = await this.diffStats(task, ws.path, ws.branch); // 取り込み前に測る（取り込み後は差が消える）
+      const files = (await git(ws.path, ['diff', '--name-only', `${task.baseBranch}...${ws.branch}`]).catch(() => '')).split('\n').filter(Boolean); // 取り込み前に取る（取り込み後は空になる）
       const res = await mergeUnlocked(main.path, ws.branch, 'merge');
       if (!res.ok) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
       const now = new Date().toISOString();
       const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now);
-      return this.d.store.update(id, (t) => ({ ...t, status: 'completed', updatedAt: now, finishedAt: now, metrics }))!;
+      const finalDiff = { ...stats, files };
+      return this.d.store.update(id, (t) => {
+        const done = { ...t, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
+        const workMs = taskWorkMs(done, Date.parse(now));
+        return {
+          ...done,
+          stateHistory: [...(t.stateHistory ?? []), { state: 'done', at: now }],
+          ...(workMs !== null ? { workMs } : {}),
+          ...(taskLeadTimeMs(done) !== null ? { leadTimeMs: taskLeadTimeMs(done)! } : {}),
+          ...(stats.filesChanged === 0 ? { noChanges: true } : {}),
+        };
+      })!;
     });
   }
 

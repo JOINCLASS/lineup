@@ -4,8 +4,32 @@ import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { defaultUserConfigDir } from '../src/server/configTrust';
 import { describe, expect, test } from 'vitest';
-import { compareTasks, deriveTaskState, type Task } from '../src/shared/task';
+import { TASK_RECORD_STATUSES, compareTasks, deriveTaskState, type Task } from '../src/shared/task';
 import { TaskStore } from '../src/server/taskStore';
+
+describe('第6版 T2 の追加項目', () => {
+  const mkdir = () => realpathSync(mkdtempSync(join(tmpdir(), 'wb-tsm-')));
+  const base: Task = {
+    id: 'x', title: 't', prompt: 'p', kind: 'k', agentKind: 'claude', model: 'm', baseBranch: 'main',
+    workspaceId: 'w1', status: 'active', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+  };
+  test('discarded・conflict と追加項目が保存・読込できる', () => {
+    const s = new TaskStore(mkdir());
+    const diff = { filesChanged: 1, linesAdded: 2, linesDeleted: 0, files: ['a.txt'] };
+    s.save({ ...base, id: 'd', status: 'discarded', discardedAt: 'x', lastDiff: diff });
+    s.save({ ...base, id: 'c', status: 'conflict', finalDiff: diff, noChanges: true, workMs: 5, leadTimeMs: 9 });
+    expect(s.get('d')).toMatchObject({ status: 'discarded', discardedAt: 'x', lastDiff: diff });
+    expect(s.get('c')).toMatchObject({ status: 'conflict', finalDiff: diff, noChanges: true, workMs: 5, leadTimeMs: 9 });
+  });
+  test('既存の状態名・キーは不変で、追加項目の無い旧データも読める', () => {
+    expect(TASK_RECORD_STATUSES.slice(0, 3)).toEqual(['active', 'completed', 'aborted']);
+    const s = new TaskStore(mkdir());
+    s.save(base);
+    const o = s.get('x')!;
+    expect(o.stateHistory).toBeUndefined();
+    expect(Object.keys(o).sort()).toEqual(Object.keys(base).sort());
+  });
+});
 
 const mk = (o: Partial<Task> = {}): Task => ({
   id: 't1', title: 't', prompt: 'p', kind: '不具合修正', agentKind: 'claude', model: 'm', baseBranch: 'main',
