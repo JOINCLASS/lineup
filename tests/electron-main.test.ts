@@ -144,3 +144,16 @@ describe('最後に開いたリポジトリ', () => {
     expect(loadLastRepo(file)).toBeUndefined();
   });
 });
+
+describe('resolveLoginPath（本物のシェル）', () => {
+  it('ログインシェルの PATH をそのまま取り出す（目印が変数名に連結されて空にならない）', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'lineup-shell-')));
+    const bin = join(home, 'my-bin');
+    mkdirSync(bin);
+    writeFileSync(join(home, '.profile'), `export PATH="${bin}:$PATH"\n`);
+    const got = await resolveLoginPath({ shell: '/bin/sh', currentPath: '/usr/bin:/bin', home, run: (shell, args, timeoutMs) =>
+      Promise.resolve(execFileSync(shell, args, { timeout: timeoutMs, encoding: 'utf8', env: { HOME: home, PATH: '/usr/bin:/bin', ENV: join(home, '.profile') } })) });
+    expect(got.split(delimiter)).toContain(bin);
+    rmSync(home, { recursive: true, force: true });
+  });
+});

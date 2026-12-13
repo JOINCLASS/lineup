@@ -32,7 +32,7 @@ export async function resolveLoginPath(opts: { shell?: string; currentPath?: str
   const current = opts.currentPath ?? process.env.PATH;
   const home = opts.home ?? process.env.HOME;
   try {
-    const out = await (opts.run ?? defaultRun)(shell, ['-ilc', `printf '%s' "${START}$PATH${END}"`], opts.timeoutMs ?? 5000);
+    const out = await (opts.run ?? defaultRun)(shell, ['-ilc', `printf '%s' "${START}\${PATH}${END}"`], opts.timeoutMs ?? 5000);
     const fromShell = parseShellPath(out);
     if (fromShell) return mergePaths(fromShell, current);
   } catch {
