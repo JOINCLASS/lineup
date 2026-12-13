@@ -4,6 +4,7 @@ import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { TaskList } from './components/TaskList';
+import { TaskNew } from './components/TaskNew';
 import type { TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { Header } from './components/Header';
@@ -107,7 +108,14 @@ function App() {
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
         {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} />}
-        {(route.page === 'task' || route.page === 'task-new') && (
+        {route.page === 'task-new' && (
+          <TaskNew
+            api={api}
+            onCancel={() => { history.pushState(null, '', '/'); setRoute(parseRoute('/', '')); }}
+            onCreated={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+          />
+        )}
+        {route.page === 'task' && (
           <p className="empty">この画面は準備中です。<a href="/">タスク一覧へ戻る</a></p>
         )}
         {route.page === 'workspaces' && (

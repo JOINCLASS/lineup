@@ -1,0 +1,86 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, test } from 'vitest';
+import { TaskNewView } from '../src/web/components/TaskNew';
+import { TaskLimitView } from '../src/web/components/SettingsDialog';
+import { emptyForm, modelsFor, submitTask, saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
+import { createApi } from '../src/web/api';
+
+const options = (o: Partial<TaskOptions> = {}): TaskOptions => ({
+  models: [
+    { agentKind: 'claude', model: 'sonnet', label: 'Sonnet', description: '汎用' },
+    { agentKind: 'claude', model: 'opus', label: 'Opus' },
+    { agentKind: 'codex', model: 'gpt-5', label: 'GPT-5' },
+  ],
+  taskKinds: ['不具合修正', '機能追加'],
+  verifyCommands: ['npm test'],
+  allowCustomModel: false,
+  maxConcurrentTasks: 4,
+  kinds: [
+    { id: 'claude', label: 'Claude', installed: true },
+    { id: 'codex', label: 'Codex', installed: false, reason: 'codex コマンドが見つかりません' },
+  ],
+  ...o,
+});
+const view = (o: TaskOptions, form = emptyForm(o, 'main'), error = '') =>
+  renderToStaticMarkup(createElement(TaskNewView, { options: o, branches: ['main', 'dev'], form, error, busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
+
+describe('タスク作成画面', () => {
+  test('必須項目と、設定のモデル一覧が種別ごとに表示される', () => {
+    const h = view(options());
+    for (const t of ['題名', '指示文', '種類', '種別', 'モデル', '元ブランチ', '検証コマンド', '作成', 'キャンセル']) expect(h).toContain(t);
+    expect(h).toContain('Sonnet');
+    expect(h).toContain('Opus');
+    expect(h).not.toContain('GPT-5'); // 既定は claude のモデルのみ
+    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5']);
+    expect(h).toContain('npm test');
+  });
+  test('未導入の種別は選択不可で理由が表示される', () => {
+    const h = view(options());
+    expect(h).toMatch(/<option value="codex" disabled="">/);
+    expect(h).toContain('codex コマンドが見つかりません');
+  });
+  test('allowCustomModel が false ならモデル名の直接入力ができない', () => {
+    expect(view(options())).not.toContain('name="customModel"');
+    expect(view(options({ allowCustomModel: true }))).toContain('name="customModel"');
+  });
+  test('作成成功で /tasks/:id へ遷移する', async () => {
+    const calls: string[] = [];
+    const api = createApi((async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url} ${init?.body}`);
+      return new Response(JSON.stringify({ id: 'abc/1' }), { status: 201 });
+    }) as never);
+    const o = options();
+    const form = { ...emptyForm(o, 'main'), title: 't', prompt: 'p' };
+    const r = await submitTask(api, form);
+    expect(r).toEqual({ ok: true, href: '/tasks/abc%2F1' });
+    expect(calls[0]).toContain('POST /api/tasks');
+    expect(calls[0]).toContain('"model":"sonnet"');
+  });
+  test('上限超過の拒否理由が画面に出る', async () => {
+    const api = createApi((async () => new Response(JSON.stringify({ error: '同時に動かせるタスクの上限（4）に達しています' }), { status: 409 })) as never);
+    const o = options();
+    const r = await submitTask(api, { ...emptyForm(o, 'main'), title: 't', prompt: 'p' });
+    expect(r.ok).toBe(false);
+    const msg = (r as { error: string }).error;
+    expect(msg).toContain('上限');
+    expect(view(o, emptyForm(o, 'main'), msg)).toContain('同時に動かせるタスクの上限');
+  });
+});
+
+describe('設定画面の同時実行上限', () => {
+  test('現在値が表示される', () => {
+    const h = renderToStaticMarkup(createElement(TaskLimitView, { value: 4, error: '', onChange: () => {} }));
+    expect(h).toContain('同時実行上限');
+    expect(h).toContain('value="4"');
+  });
+  test('上限を変更できる', async () => {
+    const calls: string[] = [];
+    const api = createApi((async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method} ${url} ${init?.body}`);
+      return new Response(JSON.stringify({ maxConcurrentTasks: 2 }));
+    }) as never);
+    expect(await saveMaxConcurrent(api, 2)).toBe(2);
+    expect(calls[0]).toBe('PUT /api/task-options {"maxConcurrentTasks":2}');
+  });
+});

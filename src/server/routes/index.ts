@@ -18,7 +18,8 @@ import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gi
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
-import { persistEnabled, setPersistEnabled } from '../tokenStore';
+import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
+import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { compareTasks, deriveTaskState, type Task } from '../../shared/task';
@@ -55,6 +56,8 @@ export interface Services {
   setup: SetupRunner;
   /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
   settingsDir?: string;
+  /** タスク設定（承認済みの models 等＋画面で変えた上限） */
+  taskConfig: () => TaskConfig;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
   /** リポジトリ設定（baseBranch・setup）を使ってよいか。未承認なら false */
@@ -391,6 +394,25 @@ export function defineRoutes(): Route[] {
     if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
     setPersistEnabled(svc.settingsDir, body.persistToken as boolean);
     return { persistToken: persistEnabled(svc.settingsDir) };
+  });
+  get('/api/task-options', 'タスク作成画面の選択肢（承認済み設定の models・taskKinds・verifyCommands・allowCustomModel・同時実行上限。種別ごとの導入状況つき）', {}, ({ svc }) => {
+    svc.refreshKinds();
+    const c = svc.taskConfig();
+    return {
+      models: c.models,
+      taskKinds: c.taskKinds,
+      verifyCommands: c.verifyCommands,
+      allowCustomModel: c.allowCustomModel,
+      maxConcurrentTasks: c.maxConcurrentTasks,
+      kinds: svc.kinds.map((k) => ({ id: k.id, label: k.label, installed: k.installed, ...(k.installed ? {} : { reason: `${k.command} コマンドが見つかりません` }) })),
+    };
+  });
+  put('/api/task-options', '同時実行上限を更新する（1 以上 100 以下の整数）', { maxConcurrentTasks: 'body: 上限' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    const n = body.maxConcurrentTasks;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) throw new HttpError('maxConcurrentTasks は 1 以上 100 以下の整数', 400);
+    writeMaxConcurrentTasks(svc.settingsDir, n);
+    return { maxConcurrentTasks: svc.taskConfig().maxConcurrentTasks };
   });
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(

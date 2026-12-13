@@ -1,5 +1,6 @@
 import type { Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import type { TaskRow } from './taskListState';
+import type { TaskOptions } from './taskNewState';
 import type { SearchResponse } from './searchState';
 import type { ReplaceFileResult, ReplacePreview, ReplaceTarget } from './replaceState';
 import { ApiError, BaseBranchMismatchError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
@@ -31,6 +32,10 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     workspaces: () => call<Workspace[]>('/api/workspaces'),
     agents: () => call<AgentSession[]>('/api/agents'),
     tasks: () => call<TaskRow[]>('/api/tasks'),
+    taskOptions: () => call<TaskOptions>('/api/task-options'),
+    setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
+    createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
+      call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
