@@ -1,4 +1,4 @@
-// リポジトリ単位のミューテックス。メイン作業場・共有 ref に触る git 操作を直列化する。
+// リポジトリ単位のミューテックス。メインWorkspace・共有 ref に触る git 操作を直列化する。
 // キーはリポジトリの実パス（git-common-dir）。異なるリポジトリは互いを待たない。
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -44,7 +44,7 @@ export function withRepoLock<T>(key: string, fn: () => Promise<T>, opts: { timeo
   });
 }
 
-/** cwd（メイン作業場でも worktree でも）が属するリポジトリの実パスをロックのキーにする */
+/** cwd（メインWorkspaceでも worktree でも）が属するリポジトリの実パスをロックのキーにする */
 export async function repoKey(cwd: string): Promise<string> {
   const hit = keyCache.get(cwd);
   if (hit) return hit;

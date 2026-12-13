@@ -152,7 +152,7 @@ export class Agents {
         lastOutput: '',
       },
     };
-    // FR-13: 出力を <logRoot>/<作業場>/<種別>-<日時>.log に追記する（環境変数の値は書かない）
+    // FR-13: 出力を <logRoot>/<Workspace>/<種別>-<日時>.log に追記する（環境変数の値は書かない）
     let logFile: string | undefined;
     let logQueue: Promise<unknown> = Promise.resolve();
     if (this.logRoot) {

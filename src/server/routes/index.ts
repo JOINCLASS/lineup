@@ -46,7 +46,7 @@ export interface Services {
   events: EventHub;
   /** エージェントと端末の PTY（終了時にまとめて片付ける） */
   ptys: PtyGroup;
-  /** 作業場ごとの端末（出力バッファ付き） */
+  /** Workspaceごとの端末（出力バッファ付き） */
   terminals: Terminals;
   /** タスク管理と保存 */
   tasks: TaskManager;
@@ -55,7 +55,7 @@ export interface Services {
   warnings: string[];
   /** リポジトリ設定の承認（未指定なら承認検査なし） */
   trust?: ConfigTrust;
-  /** 作業場作成後の準備コマンド（承認済みのみ実行） */
+  /** Workspace作成後の準備コマンド（承認済みのみ実行） */
   setup: SetupRunner;
   /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
   settingsDir?: string;
@@ -136,7 +136,7 @@ export function defineRoutes(): Route[] {
   }));
   get('/api/repo', '開いているリポジトリの名前・パス・現在のブランチ・設定の警告', {}, async ({ svc }) => {
     const all = await svc.workspaces.list();
-    // 開いたリポジトリ自身の作業場（リンク worktree を開いた場合はメインと異なる）のブランチを出す
+    // 開いたリポジトリ自身のWorkspace（リンク worktree を開いた場合はメインと異なる）のブランチを出す
     const main = all.find((w) => w.path === svc.repo) ?? all[0];
     return { name: basename(svc.repo), path: svc.repo, branch: main.branch, warnings: svc.warnings, setupCommands: readSetupCommands(svc.repo) };
   });
@@ -145,10 +145,10 @@ export function defineRoutes(): Route[] {
     const current = (await git(svc.repo, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')).trim();
     return { branches: out.split('\n').filter(Boolean), current };
   });
-  get('/api/workspaces', '作業場（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
+  get('/api/workspaces', 'Workspace（worktree）の一覧', {}, ({ svc }) => svc.workspaces.list());
   post(
     '/api/workspaces',
-    '作業場を作成する（新規または既存ブランチ）。準備コマンドは承認済みの内容だけ作成後に実行し、未承認なら setup.state=pending（承認待ち）を返す',
+    'Workspaceを作成する（新規または既存ブランチ）。準備コマンドは承認済みの内容だけ作成後に実行し、未承認なら setup.state=pending（承認待ち）を返す',
     {
       branch: 'body: ブランチ名',
       baseBranch: 'body: 元ブランチ（任意。既定はリポジトリの現在ブランチ）',
@@ -166,14 +166,14 @@ export function defineRoutes(): Route[] {
       return { ...ws, setup };
     },
   );
-  get('/api/workspaces/:id/setup', '準備コマンドの状態・成否・出力', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+  get('/api/workspaces/:id/setup', '準備コマンドの状態・成否・出力', { id: 'path: Workspace ID' }, async ({ svc, params }) => {
     await svc.workspaces.get(params.id);
     return svc.setup.get(params.id);
   });
   post(
     '/api/workspaces/:id/setup/approve',
     '承認待ちの準備コマンドを承認して実行する（hash が承認待ちの内容と違えば 409）',
-    { id: 'path: 作業場 ID', hash: 'body: GET /setup で見たハッシュ' },
+    { id: 'path: Workspace ID', hash: 'body: GET /setup で見たハッシュ' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       const r = typeof body.hash === 'string' ? svc.setup.approve(ws.id, ws.path, body.hash) : null;
@@ -183,12 +183,12 @@ export function defineRoutes(): Route[] {
   );
   del(
     '/api/workspaces/:id',
-    '作業場を削除する（未コミット変更・メインは拒否。稼働中のエージェント・端末があれば 409 で一覧を返し、force=stop で止めてから削除）',
-    { id: 'path: 作業場 ID', force: 'query: stop で稼働中のエージェント・端末を止めてから削除' },
+    'Workspaceを削除する（未コミット変更・メインは拒否。稼働中のエージェント・端末があれば 409 で一覧を返し、force=stop で止めてから削除）',
+    { id: 'path: Workspace ID', force: 'query: stop で稼働中のエージェント・端末を止めてから削除' },
     async ({ svc, params, query }) => {
     if (query.force !== undefined && query.force !== 'stop') throw new HttpError('force は stop のみ');
     const ws = await svc.workspaces.get(params.id);
-    if (ws.isMain) throw new HttpError('メインの作業場は削除できない');
+    if (ws.isMain) throw new HttpError('メインのWorkspaceは削除できない');
     const agents = svc.agents.list(ws.id).filter((a) => a.status !== 'exited');
     const terminals = svc.ptys.liveOf(ws.id).filter((p) => p.kind === 'terminal');
     if (agents.length || terminals.length) {
@@ -205,81 +205,81 @@ export function defineRoutes(): Route[] {
     return { ok: true };
     },
   );
-  get('/api/workspaces/:id/terminals', '作業場の端末一覧', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+  get('/api/workspaces/:id/terminals', 'Workspaceの端末一覧', { id: 'path: Workspace ID' }, async ({ svc, params }) => {
     await svc.workspaces.get(params.id);
     return svc.terminals.list(params.id);
   });
-  post('/api/workspaces/:id/terminals', '端末を追加する', { id: 'path: 作業場 ID' }, async ({ svc, params }) => {
+  post('/api/workspaces/:id/terminals', '端末を追加する', { id: 'path: Workspace ID' }, async ({ svc, params }) => {
     const ws = await svc.workspaces.get(params.id);
     return svc.terminals.create(ws.id, ws.path);
   });
-  del('/api/workspaces/:id/terminals/:tid', '端末を個別に閉じる', { id: 'path: 作業場 ID', tid: 'path: 端末 ID' }, ({ svc, params }) => {
+  del('/api/workspaces/:id/terminals/:tid', '端末を個別に閉じる', { id: 'path: Workspace ID', tid: 'path: 端末 ID' }, ({ svc, params }) => {
     if (!svc.terminals.close(params.id, params.tid)) throw new HttpError('端末が見つからない', 404);
     return { ok: true };
   });
-  get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: 作業場 ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
+  get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: Workspace ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
     withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
   );
-  get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
+  get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: Workspace ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
     path: str(query.path, 'path'),
     ...(await readFileVersioned((await svc.workspaces.get(params.id)).path, str(query.path, 'path'))),
   }));
-  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容', baseVersion: 'body: 読んだときの版（違えば 409 で保存しない。省略時は検査しない）' }, async ({ svc, params, body }) => {
+  put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: Workspace ID', path: 'body: 相対パス', content: 'body: 内容', baseVersion: 'body: 読んだときの版（違えば 409 で保存しない。省略時は検査しない）' }, async ({ svc, params, body }) => {
     const baseVersion = typeof body.baseVersion === 'string' ? body.baseVersion : undefined;
     const version = await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''), baseVersion);
     return { ok: true, version };
   });
-  post('/api/workspaces/:id/file/create', 'ファイルを新規作成する（既存パスは 409）', { id: 'path: 作業場 ID', path: 'body: 相対パス', content: 'body: 内容（任意）' }, async ({ svc, params, body }) => {
+  post('/api/workspaces/:id/file/create', 'ファイルを新規作成する（既存パスは 409）', { id: 'path: Workspace ID', path: 'body: 相対パス', content: 'body: 内容（任意）' }, async ({ svc, params, body }) => {
     const root = (await svc.workspaces.get(params.id)).path;
     const path = str(body.path, 'path');
     await withRepo(root, () => createFile(root, path, String(body.content ?? '')));
     return { ok: true };
   });
-  del('/api/workspaces/:id/file', 'ファイルを削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
+  del('/api/workspaces/:id/file', 'ファイルを削除する', { id: 'path: Workspace ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
     const root = (await svc.workspaces.get(params.id)).path;
     const path = str(query.path, 'path');
     await withRepo(root, () => deleteFile(root, path));
     return { ok: true };
   });
-  post('/api/workspaces/:id/file/rename', 'ファイルの名前を変える（同名が在れば 409）', { id: 'path: 作業場 ID', from: 'body: 元の相対パス', to: 'body: 新しい相対パス' }, async ({ svc, params, body }) => {
+  post('/api/workspaces/:id/file/rename', 'ファイルの名前を変える（同名が在れば 409）', { id: 'path: Workspace ID', from: 'body: 元の相対パス', to: 'body: 新しい相対パス' }, async ({ svc, params, body }) => {
     const root = (await svc.workspaces.get(params.id)).path;
     const from = str(body.from, 'from');
     const to = str(body.to, 'to');
     await withRepo(root, () => renameFile(root, from, to));
     return { ok: true };
   });
-  get('/api/workspaces/:id/folder', 'フォルダの中身の数（再帰的なファイル数・フォルダ数。削除前の確認用）', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) =>
+  get('/api/workspaces/:id/folder', 'フォルダの中身の数（再帰的なファイル数・フォルダ数。削除前の確認用）', { id: 'path: Workspace ID', path: 'query: 相対パス' }, async ({ svc, params, query }) =>
     folderSummary((await svc.workspaces.get(params.id)).path, str(query.path, 'path')),
   );
-  del('/api/workspaces/:id/folder', 'フォルダを中身ごと削除する', { id: 'path: 作業場 ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
+  del('/api/workspaces/:id/folder', 'フォルダを中身ごと削除する', { id: 'path: Workspace ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => {
     const root = (await svc.workspaces.get(params.id)).path;
     const path = str(query.path, 'path');
     await withRepo(root, () => deleteFolder(root, path));
     return { ok: true };
   });
-  get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: 作業場 ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
+  get('/api/workspaces/:id/search', '全体検索（ripgrep があれば使い、無ければ git grep。最大 500 件）', { id: 'path: Workspace ID', q: 'query: 検索語（固定文字列）', case: 'query: true で大文字小文字を区別（既定 false）' }, async ({ svc, params, query }) =>
     searchWorkspace((await svc.workspaces.get(params.id)).path, str(query.q, 'q'), query.case === 'true'),
   );
-  post('/api/workspaces/:id/replace/preview', '一括置換のプレビュー（ファイルは変えない）。置換前後の行と各ファイルの版を返す。検索と同じ上限で、超過時は truncated: true', { id: 'path: 作業場 ID', q: 'body: 検索語（固定文字列）', replace: 'body: 置換語', case: 'body: 大文字小文字を区別（既定 false）' }, async ({ svc, params, body }) =>
+  post('/api/workspaces/:id/replace/preview', '一括置換のプレビュー（ファイルは変えない）。置換前後の行と各ファイルの版を返す。検索と同じ上限で、超過時は truncated: true', { id: 'path: Workspace ID', q: 'body: 検索語（固定文字列）', replace: 'body: 置換語', case: 'body: 大文字小文字を区別（既定 false）' }, async ({ svc, params, body }) =>
     previewReplace((await svc.workspaces.get(params.id)).path, str(body.q, 'q'), String(body.replace ?? ''), body.case === true),
   );
-  post('/api/workspaces/:id/replace/apply', '一括置換の適用。files は {path, version, lines?}。版が違うファイルは書かず status 409 で個別に返す（全ファイルが 409 のときは HTTP も 409）', { id: 'path: 作業場 ID', q: 'body: 検索語', replace: 'body: 置換語', case: 'body: 大文字小文字を区別', files: 'body: [{path, version, lines?: 行番号の配列}]' }, async ({ svc, params, body }) => {
+  post('/api/workspaces/:id/replace/apply', '一括置換の適用。files は {path, version, lines?}。版が違うファイルは書かず status 409 で個別に返す（全ファイルが 409 のときは HTTP も 409）', { id: 'path: Workspace ID', q: 'body: 検索語', replace: 'body: 置換語', case: 'body: 大文字小文字を区別', files: 'body: [{path, version, lines?: 行番号の配列}]' }, async ({ svc, params, body }) => {
     const root = (await svc.workspaces.get(params.id)).path;
     const targets = body.files as ReplaceTarget[];
     const results = await withRepo(root, () => applyReplace(root, str(body.q, 'q'), String(body.replace ?? ''), body.case === true, targets));
     if (results.length > 0 && results.every((r) => r.status === 409)) throw new HttpError('すべてのファイルの版が一致しない', 409, { results });
     return { results };
   });
-  get('/api/workspaces/:id/files', 'ファイル一覧（.git と git 管理外の無視対象を除く）', { id: 'path: 作業場 ID' }, async ({ svc, params }) => ({
+  get('/api/workspaces/:id/files', 'ファイル一覧（.git と git 管理外の無視対象を除く）', { id: 'path: Workspace ID' }, async ({ svc, params }) => ({
     files: await listFiles((await svc.workspaces.get(params.id)).path),
   }));
-  get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
+  get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: Workspace ID' }, async ({ svc, params }) =>
     changes((await svc.workspaces.get(params.id)).path),
   );
   get(
     '/api/workspaces/:id/diff',
     'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
-    { id: 'path: 作業場 ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
+    { id: 'path: Workspace ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
     async ({ svc, params, query }) =>
       query.path !== undefined
         ? svc.workspaces.diff(params.id, str(query.path, 'path'))
@@ -291,20 +291,20 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/stage',
     '変更ファイルを stage する（リポジトリ内・.git 以外のみ）',
-    { id: 'path: 作業場 ID', files: 'body: 相対パスの配列' },
+    { id: 'path: Workspace ID', files: 'body: 相対パスの配列' },
     async ({ svc, params, body }) => {
       await stage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
       return { ok: true };
     },
   );
-  post('/api/workspaces/:id/unstage', 'stage を取り消す', { id: 'path: 作業場 ID', files: 'body: 相対パスの配列' }, async ({ svc, params, body }) => {
+  post('/api/workspaces/:id/unstage', 'stage を取り消す', { id: 'path: Workspace ID', files: 'body: 相対パスの配列' }, async ({ svc, params, body }) => {
     await unstage((await svc.workspaces.get(params.id)).path, strings(body.files, 'files'));
     return { ok: true };
   });
   post(
     '/api/workspaces/:id/hunk',
     '差分の 1 hunk だけを stage / unstage する（git apply --cached。unstage は -R）。patch は diff API の 1 ファイル分のヘッダー + hunk 本文。untracked・バイナリは 400',
-    { id: 'path: 作業場 ID', path: 'body: 相対パス', patch: 'body: hunk のパッチ本文', op: "body: 'stage' | 'unstage'" },
+    { id: 'path: Workspace ID', path: 'body: 相対パス', patch: 'body: hunk のパッチ本文', op: "body: 'stage' | 'unstage'" },
     async ({ svc, params, body }) => {
       await applyHunk((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), str(body.patch, 'patch'), body.op as 'stage' | 'unstage');
       return { ok: true };
@@ -313,7 +313,7 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/commit',
     'stage 済みの変更を commit する（メッセージが空なら 400）',
-    { id: 'path: 作業場 ID', message: 'body: コミットメッセージ' },
+    { id: 'path: Workspace ID', message: 'body: コミットメッセージ' },
     async ({ svc, params, body }) => {
       await commit((await svc.workspaces.get(params.id)).path, typeof body.message === 'string' ? body.message : '');
       return { ok: true };
@@ -321,21 +321,21 @@ export function defineRoutes(): Route[] {
   );
   post(
     '/api/workspaces/:id/merge',
-    'この作業場のブランチを元ブランチ（メイン作業場）へ merge する。衝突時は中止して 409 と衝突ファイル一覧を返す',
-    { id: 'path: 作業場 ID', mode: 'body: ff | merge（既定 ff）' },
+    'このWorkspaceのブランチを元ブランチ（メインWorkspace）へ merge する。衝突時は中止して 409 と衝突ファイル一覧を返す',
+    { id: 'path: Workspace ID', mode: 'body: ff | merge（既定 ff）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
-      if (ws.isMain) throw new HttpError('メインの作業場は merge できない');
+      if (ws.isMain) throw new HttpError('メインのWorkspaceは merge できない');
       const main = (await svc.workspaces.list()).find((w) => w.isMain);
-      if (!main) throw new HttpError('メイン作業場が見つからない', 404);
+      if (!main) throw new HttpError('メインWorkspaceが見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
       if (mode !== 'ff' && mode !== 'merge') throw new HttpError('mode は ff か merge');
-      // merge 先（メイン作業場の現在ブランチ）が作業場の元ブランチと違うと、意図しないブランチへ取り込んでしまう。
-      // baseBranch は記録された元ブランチ。未記録の既存作業場は既定ブランチ（設定 → main）で代替されている
+      // merge 先（メインWorkspaceの現在ブランチ）がWorkspaceの元ブランチと違うと、意図しないブランチへ取り込んでしまう。
+      // baseBranch は記録された元ブランチ。未記録の既存Workspaceは既定ブランチ（設定 → main）で代替されている
       const current = main.detached ? '(detached HEAD)' : main.branch;
       if (main.detached || main.branch !== ws.baseBranch) {
         throw new HttpError(
-          `メイン作業場の現在ブランチ ${current} が、この作業場の元ブランチ ${ws.baseBranch} と違うため merge できない`,
+          `メインWorkspaceの現在ブランチ ${current} が、このWorkspaceの元ブランチ ${ws.baseBranch} と違うため merge できない`,
           409,
           { currentBranch: current, baseBranch: ws.baseBranch },
         );
@@ -345,13 +345,13 @@ export function defineRoutes(): Route[] {
       return res;
     },
   );
-  get('/api/workspaces/:id/capabilities', 'push・PR が使えるか（remote の有無と gh の有無）', { id: 'path: 作業場 ID' }, async ({ svc, params }) =>
+  get('/api/workspaces/:id/capabilities', 'push・PR が使えるか（remote の有無と gh の有無）', { id: 'path: Workspace ID' }, async ({ svc, params }) =>
     capabilities((await svc.workspaces.get(params.id)).path),
   );
   post(
     '/api/workspaces/:id/push',
     '現在のブランチを push する。confirm: true が必須',
-    { id: 'path: 作業場 ID', confirm: 'body: true（必須）', remote: 'body: リモート名（既定 origin）' },
+    { id: 'path: Workspace ID', confirm: 'body: true（必須）', remote: 'body: リモート名（既定 origin）' },
     async ({ svc, params, body }) => ({
       output: await push((await svc.workspaces.get(params.id)).path, {
         confirm: body.confirm === true,
@@ -362,7 +362,7 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/pr',
     'gh で PR を作成する。confirm: true が必須。base の既定は元ブランチ',
-    { id: 'path: 作業場 ID', confirm: 'body: true（必須）', title: 'body: タイトル', body: 'body: 本文（任意）', base: 'body: base ブランチ（任意）' },
+    { id: 'path: Workspace ID', confirm: 'body: true（必須）', title: 'body: タイトル', body: 'body: 本文（任意）', base: 'body: base ブランチ（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       const base = typeof body.base === 'string' ? body.base : await resolveBaseBranch(svc.repo, ws.branch, svc.trusted());
@@ -417,11 +417,11 @@ export function defineRoutes(): Route[] {
     writeMaxConcurrentTasks(svc.settingsDir, n);
     return { maxConcurrentTasks: svc.taskConfig().maxConcurrentTasks };
   });
-  get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
+  get('/api/workspaces/:id/agents', 'Workspaceのエージェント一覧', { id: 'path: Workspace ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
     '/api/workspaces/:id/agents',
     'エージェントを起動する（未導入は 4xx）',
-    { id: 'path: 作業場 ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
+    { id: 'path: Workspace ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       svc.refreshKinds();
@@ -484,8 +484,8 @@ export function defineRoutes(): Route[] {
   routes.push({
     method: 'WS',
     path: '/ws/terminal/:workspaceId',
-    description: '作業場の端末（サーバーで保持）へ接続し入出力を中継する。接続時にバッファを再送。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
-    params: { workspaceId: 'path: 作業場 ID', term: 'query: 端末 ID（省略で最初の端末。無ければ作る）' },
+    description: 'Workspaceの端末（サーバーで保持）へ接続し入出力を中継する。接続時にバッファを再送。送信: {type:"input",data} / {type:"resize",cols,rows}、受信: 出力テキスト',
+    params: { workspaceId: 'path: Workspace ID', term: 'query: 端末 ID（省略で最初の端末。無ければ作る）' },
     handler: async (socket, { svc, params, query }) => {
       const ws = await svc.workspaces.get(params.workspaceId);
       const tid = query.term ?? svc.terminals.list(ws.id)[0]?.id ?? svc.terminals.create(ws.id, ws.path).id;
@@ -527,7 +527,7 @@ export function defineRoutes(): Route[] {
   };
   post(
     '/api/tasks',
-    'タスクを作成する（作業場とエージェントを起動し指示を渡す。同時実行数が上限なら拒否）',
+    'タスクを作成する（Workspaceとエージェントを起動し指示を渡す。同時実行数が上限なら拒否）',
     { title: 'body: 題名', prompt: 'body: 指示文', kind: 'body: 種類', agentKind: 'body: エージェント種別 ID', model: 'body: モデル名', baseBranch: 'body: 元ブランチ', effort: 'body: effort（任意）', verifyCommand: 'body: 検証コマンド（承認済み設定の中から。任意）' },
     ({ svc, body }) => task(async () => view(svc, await svc.tasks.create(body as never))),
   );
@@ -579,11 +579,11 @@ export function defineRoutes(): Route[] {
       return { ok: true };
     }),
   );
-  post('/api/tasks/:id/verify', '承認済みの検証コマンドを作業場で実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
+  post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(async () => view(svc, await svc.tasks.complete(params.id))),
   );
-  post('/api/tasks/:id/abort', 'エージェントを止め、作業場とブランチを破棄してやめる', { id: 'path: タスク ID' }, ({ svc, params }) =>
+  post('/api/tasks/:id/abort', 'エージェントを止め、Workspaceとブランチを破棄してやめる', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(async () => view(svc, await svc.tasks.abort(params.id))),
   );
   applyInputs(routes);

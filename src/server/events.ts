@@ -16,7 +16,7 @@ const MAX_QUEUE_BYTES = 1024 * 1024;
 export class EventHub {
   private clients = new Set<ServerResponse>();
   private watcher: WatchManager;
-  /** 作業場ごとに保持中の購読（画面・プロセス） */
+  /** Workspaceごとに保持中の購読（画面・プロセス） */
   private held = new Map<string, { screen: boolean; proc: boolean }>();
   private closed = false;
   private syncing: Promise<void> = Promise.resolve();
@@ -60,7 +60,7 @@ export class EventHub {
     });
   }
 
-  /** 作業場の一覧・画面接続・プロセス稼働に合わせて購読を増減する（直列化）。 */
+  /** Workspaceの一覧・画面接続・プロセス稼働に合わせて購読を増減する（直列化）。 */
   sync(): Promise<void> {
     this.syncing = this.syncing.then(() => this.doSync()).catch(() => undefined);
     return this.syncing;
