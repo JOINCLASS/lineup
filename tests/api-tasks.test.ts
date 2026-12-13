@@ -87,6 +87,16 @@ describe('タスク API', () => {
     expect(l.map((x: { id: string }) => x.id)).toEqual([t.id]);
   });
 
+  ptyTest('タスク応答に attentionReason・作業時間の終端時刻が含まれる', async () => {
+    const { call } = await start();
+    const t = (await call('POST', '/api/tasks', body())).json();
+    const d = (await call('GET', `/api/tasks/${t.id}`)).json();
+    expect(d).toHaveProperty('attentionReason');
+    expect(d.workEndedAt).toBeNull();
+    const done = (await call('POST', `/api/tasks/${t.id}/abort`)).json();
+    expect(done.workEndedAt).toBe(done.finishedAt);
+  });
+
   ptyTest('GET /api/tasks は FR-4 の並び順（止まったより作業中などが先）で返る', async () => {
     const { call } = await start();
     const a = (await call('POST', '/api/tasks', body({ title: 'A' }))).json();

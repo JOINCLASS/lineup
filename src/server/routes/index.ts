@@ -15,7 +15,7 @@ import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
 import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
 import { readSetupCommands } from '../config';
-import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
+import { applyHunk, commit, diff as gitDiff, diffStat, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
@@ -524,7 +524,7 @@ export function defineRoutes(): Route[] {
   const view = (svc: Services, t: Task) => {
     const l = svc.agents.list(t.workspaceId);
     const s = l[l.length - 1];
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? null, workEndedAt: t.status === 'active' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -539,9 +539,7 @@ export function defineRoutes(): Route[] {
       // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
       if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
       try {
-        const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', t.baseBranch, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
-        const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
-        return { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
+        return await diffStat(cwd, t.baseBranch);
       } catch {
         return undefined;
       }

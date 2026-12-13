@@ -33,7 +33,7 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
                 <span className="status">
                   <span className={`mark ${t.state}`}>●</span> {stateLabel(t.state)}
                 </span>
-                <span className="meta">{elapsed(Date.parse(t.createdAt), now)}</span>
+                <span className="meta">{elapsed(Date.parse(t.createdAt), t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now)}</span>
                 {t.changes && (
                   <span className="meta">
                     変更 {t.changes.files} ファイル <span className="added">+{t.changes.added}</span> <span className="deleted">-{t.changes.deleted}</span>

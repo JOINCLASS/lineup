@@ -8,7 +8,7 @@ import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
-import { mergeUnlocked } from './gitOps';
+import { diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
 import type { TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
@@ -260,16 +260,9 @@ export class TaskManager {
   /** 実績を組み立てる（取れない値は null） */
   private async diffStats(task: Task, wsPath: string, branch: string): Promise<DiffStats> {
     try {
-      const out = await git(wsPath, ['diff', '--numstat', `${task.baseBranch}...${branch}`]);
-      const s = { filesChanged: 0, linesAdded: 0, linesDeleted: 0 };
-      for (const line of out.split('\n')) {
-        const m = /^(\d+|-)\t(\d+|-)\t/.exec(line);
-        if (!m) continue;
-        s.filesChanged++;
-        if (m[1] !== '-') s.linesAdded += Number(m[1]);
-        if (m[2] !== '-') s.linesDeleted += Number(m[2]);
-      }
-      return s;
+      void branch;
+      const d = await diffStat(wsPath, task.baseBranch);
+      return { filesChanged: d.files, linesAdded: d.added, linesDeleted: d.deleted };
     } catch {
       return { filesChanged: null, linesAdded: null, linesDeleted: null };
     }

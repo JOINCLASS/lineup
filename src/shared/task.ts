@@ -21,6 +21,13 @@ export function verifyOf(t: Pick<Task, 'id' | 'workspaceId' | 'verifyResult'>): 
   return v && v.taskId === t.id && v.workspaceId === t.workspaceId ? v : undefined;
 }
 
+/** 作業時間（ms）。完了・Discard 済みは終了時刻で止める */
+export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt'>, now: number): number {
+  const start = Date.parse(t.createdAt);
+  const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+  return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
+}
+
 export interface Task {
   id: string;
   title: string;

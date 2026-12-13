@@ -188,3 +188,21 @@ describe('CSP とフレーム禁止', () => {
     }
   });
 });
+
+describe('--dev の Vite 開発サーバー', () => {
+  test('127.0.0.1 以外で待ち受けず、トークン無しでアプリのソースを返さない', async () => {
+    const { startServer } = await import('../src/server/start');
+    const s = await startServer({ repo: makeRepo(), port: 0, dev: true, token: 'tok' });
+    cleanups.push(() => s.close());
+    const host = '127.0.0.1:' + s.port;
+    const addr = s.app.server.address() as AddressInfo;
+    expect(addr.address).toBe('127.0.0.1');
+    for (const p of ['/src/web/main.tsx', '/main.tsx', '/@vite/client', '/package.json']) {
+      const r = await fetch('http://' + host + p);
+      expect(r.status, p).toBe(401);
+      expect(await r.text()).not.toContain('createRoot');
+    }
+    const ok = await fetch('http://' + host + '/main.tsx?token=tok');
+    expect(ok.status).toBe(200);
+  }, 60_000);
+});
