@@ -1,3 +1,5 @@
+import { X } from 'lucide-react';
+import { IconButton } from './IconButton';
 import { DIFF_PREFIX, diffTabTitle, isDirty, type Tab } from '../editorState';
 
 interface Props {
@@ -20,9 +22,7 @@ export function EditorTabs({ tabs, active, onSelect, onClose }: Props) {
                 {title}
                 {isDirty(t) && <span className="dirty"> ●</span>}
               </button>
-              <button type="button" className="ghost close" aria-label={`${title}を閉じる`} onClick={() => onClose(t.path)}>
-                ×
-              </button>
+              <IconButton className="close" label={`${title}を閉じる`} icon={X} onClick={() => onClose(t.path)} />
             </span>
           );
         })}

@@ -27,6 +27,7 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   // 用語の英語化（FR-1）。Cursor・GitHub・git に慣れた利用者向けに、見慣れた開発用語を表示する
   workspace: 'FR-1 の表示語（作業場→Workspace）',
   new: 'FR-1 の表示語「New workspace」',
+  task: 'FR-7 の表示語「New task」',
   agent: 'FR-1 の表示語（種別→Agent）',
   base: 'FR-1 の表示語「Base branch」',
   branch: 'FR-1 の表示語「Base branch」',

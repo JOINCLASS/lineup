@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Copy, Keyboard, Search, Settings } from 'lucide-react';
+import { IconButton } from './IconButton';
 import { pathTail } from '../format';
 import type { Workspace } from '../types';
 
@@ -17,11 +19,11 @@ export function WorkspaceBar({ workspace, onSearch, onSettings, onHelp, onDelete
     <div className="ws-bar">
       <span className="branch">{workspace.branch}</span>
       <span className="meta ws-path" title={workspace.path}>{pathTail(workspace.path)}</span>
-      <button type="button" className="ghost" aria-label="パスをコピー" title="パスをコピー" onClick={copy}>コピー</button>
+      <IconButton label="パスをコピー" icon={Copy} onClick={copy} />
       <span className="ws-spacer" />
-      <button type="button" aria-label="検索" title="全体検索" onClick={onSearch}>検索</button>
-      <button type="button" aria-label="設定" title="設定" onClick={onSettings}>設定</button>
-      <button type="button" aria-label="ショートカット一覧" title="ショートカット一覧" onClick={onHelp}>？</button>
+      <IconButton label="検索" icon={Search} onClick={onSearch} />
+      <IconButton label="設定" icon={Settings} onClick={onSettings} />
+      <IconButton label="ショートカット一覧" icon={Keyboard} onClick={onHelp} />
       <span className="ws-more">
         <button type="button" className="ghost" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>…</button>
         {menuOpen && (

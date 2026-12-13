@@ -1,3 +1,4 @@
+import { BarChart3, Plus } from 'lucide-react';
 import { elapsed } from '../format';
 import { AgentBadge } from './AgentBadge';
 import { sortTasks, stateLabel, taskHref, type TaskRow } from '../taskListState';
@@ -8,8 +9,8 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
       <div className="task-list-head">
         <h2>タスク</h2>
         <span className="task-list-actions">
-          <a className="button" href="/stats">モデルの実績</a>
-          <a className="primary button" href="/tasks/new">新しいタスク</a>
+          <a className="button" href="/stats"><BarChart3 aria-hidden="true" />モデルの実績</a>
+          <a className="primary button" href="/tasks/new"><Plus aria-hidden="true" />New task</a>
         </span>
       </div>
       <div className="task-columns">
@@ -19,7 +20,7 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
       </div>
       {tasks.length === 0 ? (
         <div className="empty-guide">
-          <p className="empty">タスクがありません。「新しいタスク」から題名と指示を決めて始めましょう</p>
+          <p className="empty">タスクがありません。「New task」から題名と指示を決めて始めましょう</p>
         </div>
       ) : (
         <ul className="task-rows">

@@ -26,7 +26,7 @@ describe('ホーム（タスク一覧）', () => {
     expect(h).toContain('作業中');
     expect(h).toContain('要対応');
     expect(h).toContain('claude / sonnet');
-    expect(h).toContain('新しいタスク');
+    expect(h).toContain('New task');
     expect(h).toContain('href="/tasks/new"');
   });
   test('各行に Agent バッジが表示され、未知の Agent でもエラーにならない', () => {
@@ -69,7 +69,7 @@ describe('ホーム（タスク一覧）', () => {
   test('タスクが無いとき空状態の案内が出る', () => {
     const h = html([]);
     expect(h).toContain('タスクがありません');
-    expect(h).toContain('新しいタスク');
+    expect(h).toContain('New task');
   });
   test('状態更新は WebSocket 等のイベントで反映される', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);
