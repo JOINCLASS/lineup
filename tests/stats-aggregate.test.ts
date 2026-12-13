@@ -1,6 +1,6 @@
 // T4: 成績の集計関数
 import { describe, expect, test } from 'vitest';
-import { aggregateStats } from '../src/server/statsAggregate';
+import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
 import type { Task, TaskMetrics } from '../src/shared/task';
 
 let n = 0;
@@ -74,5 +74,44 @@ describe('aggregateStats', () => {
     expect(r.avgCost).toBeNull();
     const ok = one([mk({ cost: { amount: 1, currency: 'USD' } }), mk({ cost: { amount: 3, currency: 'USD' } }), mk({ cost: null })]);
     expect(ok.avgCost).toEqual({ amount: 2, currency: 'USD' });
+  });
+});
+
+describe('T5: 作業時間・変更なし完了・全体費用', () => {
+  const c = (amount: number) => ({ amount, currency: 'USD' });
+  test('作業時間（workMs）があれば所要時間より優先して平均する', () => {
+    const r = one([mk({ durationMs: 10000 }, { workMs: 1000 }), mk({ durationMs: 10000 }, { workMs: 3000 }), mk({ durationMs: 5000 })]);
+    expect(r.avgDurationMs).toBe((1000 + 3000 + 5000) / 3);
+  });
+  test('変更なし完了は件数に入り、完了率・合格率の分子に入らない', () => {
+    const r = one([
+      mk({ verifyResult: 'passed' }),
+      mk({ verifyResult: 'passed' }, { noChanges: true }),
+      mk({ verifyResult: 'failed' }),
+      mk({ verifyResult: 'passed' }, { noChanges: true }),
+    ]);
+    expect(r.count).toBe(4);
+    expect(r.completionRate).toBe(2 / 4);
+    expect(r.passRate).toBe(1 / 4);
+  });
+  test('全体費用の合計は各タスク費用の和、合格1件あたり費用・期間つき', () => {
+    const o = aggregateOverall([
+      mk({ cost: c(1), verifyResult: 'passed' }, { createdAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-02T00:00:00Z' }),
+      mk({ cost: c(2.5), verifyResult: 'failed' }, { createdAt: '2026-01-03T00:00:00Z', finishedAt: '2026-01-04T00:00:00Z' }),
+      mk({ cost: c(0.5), verifyResult: 'passed' }, { createdAt: '2026-01-05T00:00:00Z' }),
+      mk(null),
+    ]);
+    expect(o.totalCost).toEqual(c(4));
+    expect(o.costPerPass).toEqual(c(2));
+    expect(o.period).toEqual({ from: '2026-01-01T00:00:00Z', to: '2026-01-05T00:00:00Z' });
+  });
+  test('合格0件でも破綻しない（合格1件あたり費用は null）', () => {
+    const o = aggregateOverall([mk({ cost: c(1), verifyResult: 'failed' })]);
+    expect(o.totalCost).toEqual(c(1));
+    expect(o.costPerPass).toBeNull();
+    expect(aggregateOverall([])).toEqual({ totalCost: null, costPerPass: null, period: null });
+  });
+  test('変更なし完了は合格件数に入れない', () => {
+    expect(aggregateOverall([mk({ cost: c(1), verifyResult: 'passed' }, { noChanges: true })]).costPerPass).toBeNull();
   });
 });

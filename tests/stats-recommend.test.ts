@@ -1,7 +1,23 @@
 // T5: 推奨関数
 import { describe, expect, test } from 'vitest';
 import { recommend } from '../src/server/statsRecommend';
-import type { StatsRow } from '../src/server/statsAggregate';
+import { aggregateStats, type StatsRow } from '../src/server/statsAggregate';
+
+describe('T5: 推奨は作業時間を使う', () => {
+  test('所要時間が長くても作業時間（workMs）が短い方が推奨される', () => {
+    let n = 0;
+    const mk = (model: string, workMs: number, durationMs: number) =>
+      ({
+        id: 'r' + ++n, title: 't', prompt: 'p', kind: '機能追加', agentKind: 'claude', model, baseBranch: 'main', workspaceId: 'w',
+        status: 'completed', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', workMs,
+        metrics: { durationMs, extraPrompts: 0, verifyResult: 'passed', verifyRuns: 1, outcome: 'done', filesChanged: 1, linesAdded: 1, linesDeleted: 0, tokens: null, cost: null },
+      }) as never;
+    const tasks = [0, 1, 2].flatMap(() => [mk('a', 100, 9000), mk('b', 500, 600)]);
+    const r = recommend(aggregateStats(tasks, 3), '機能追加');
+    expect(r.basis).toBe('duration');
+    expect(r.recommendation?.model).toBe('a');
+  });
+});
 
 const row = (o: Partial<StatsRow> = {}): StatsRow => ({
   kind: '機能追加', agentKind: 'claude', model: 'opus', count: 5, completionRate: 1, passRate: 1,

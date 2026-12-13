@@ -52,6 +52,33 @@ async function start(token?: string) {
   return { app, call };
 }
 
+describe('T5: 全体費用', () => {
+  async function seeded(tasks: Array<Partial<Task>>) {
+    const repo = makeRepo();
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apis-store-')));
+    const store = new TaskStore(repo, dir);
+    tasks.forEach((o, i) =>
+      store.save({ id: 'c' + i, title: 'x', prompt: 'p', kind: K1, agentKind: 'claude', model: 'opus', baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: '2026-02-0' + (i + 1) + 'T00:00:00Z', ...o } as Task),
+    );
+    const app = withDefaults(await buildApp({ repo, taskStoreDir: dir }));
+    cleanups.push(() => app.close());
+    return (await app.inject({ method: 'GET', url: '/api/stats/models' })).json() as Array<Record<string, any>>;
+  }
+  test('費用合計・合格1件あたり費用・期間が入り、合計は各タスクの和と一致する', async () => {
+    const m = (amount: number, verifyResult: 'passed' | 'failed') => metrics({ verifyResult, cost: { amount, currency: 'USD' } });
+    const rows = await seeded([{ metrics: m(1, 'passed') }, { metrics: m(2, 'failed') }, { metrics: m(3, 'passed') }]);
+    expect(rows[0].overall.totalCost).toEqual({ amount: 6, currency: 'USD' });
+    expect(rows[0].overall.costPerPass).toEqual({ amount: 3, currency: 'USD' });
+    expect(rows[0].overall.period.from).toBe('2026-02-01T00:00:00Z');
+    expect(rows[0].overall.period.to).toBe('2026-02-03T00:00:00Z');
+  });
+  test('合格0件でも破綻しない', async () => {
+    const rows = await seeded([{ metrics: metrics({ verifyResult: 'failed', cost: { amount: 1, currency: 'USD' } }) }]);
+    expect(rows[0].overall.costPerPass).toBeNull();
+    expect(rows[0].overall.totalCost.amount).toBe(1);
+  });
+});
+
 describe('成績 API', () => {
   test('models は種類で絞り込める', async () => {
     const { call } = await start();
