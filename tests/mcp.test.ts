@@ -298,6 +298,20 @@ describe('MCP', () => {
     expect(resolveMcpConfig({ WORKBENCH_TOKEN: 't', WORKBENCH_URL: 'http://127.0.0.1:1' })).toEqual({ baseUrl: 'http://127.0.0.1:1', token: 't' });
   });
 
+  test('agents_status / agents_rescan が REST と同じ結果を返す', async () => {
+    const { rpc, tool } = await start();
+    const names = ((await rpc('tools/list')) as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name);
+    expect(names).toContain('agents_status');
+    expect(names).toContain('agents_rescan');
+    expect(names).toContain('list_workspaces');
+    const st = await tool('agents_status');
+    expect(st.isError).toBe(false);
+    const rs = await tool('agents_rescan');
+    expect(rs.isError).toBe(false);
+    expect(rs.data).toEqual(st.data);
+    expect(st.data.agents.map((a: { id: string }) => a.id)).toEqual(expect.arrayContaining(['claude', 'codex', 'gemini', 'aider', 'ollama']));
+  }, 20000);
+
   test('AGENTS.md に新 API の curl 例が含まれる', () => {
     const md = readFileSync(join(__dirname, '..', 'AGENTS.md'), 'utf8');
     for (const p of ['api/workspaces', 'stage', 'commit', 'merge', 'push', '/pr', 'wait', 'npm run mcp']) expect(md).toContain(p);

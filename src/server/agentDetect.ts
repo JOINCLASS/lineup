@@ -1,0 +1,141 @@
+// Agents の検出（FR-13）: PATH 上の場所・--version（3秒で打ち切り）・状態・導入コマンド例。
+// 導入コマンドは表示用の文字列のみ。自動インストールはしない。
+import { spawn, execFile } from 'node:child_process';
+import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+export const VERSION_TIMEOUT_MS = 3000;
+
+export type AgentDetectStatus = 'available' | 'not-installed' | 'login-required' | 'unknown';
+
+const STATUS_LABEL: Record<AgentDetectStatus, string> = {
+  available: '使える',
+  'not-installed': '未導入',
+  'login-required': 'ログインが必要',
+  unknown: '不明',
+};
+
+const INSTALL_COMMANDS: Record<string, string> = {
+  claude: 'npm install -g @anthropic-ai/claude-code',
+  codex: 'npm install -g @openai/codex',
+  gemini: 'npm install -g @google/gemini-cli',
+  aider: 'pipx install aider-chat',
+  ollama: 'brew install ollama',
+};
+
+export interface AgentDetection {
+  id: string;
+  label: string;
+  command: string;
+  path: string | null;
+  version: string | null;
+  status: AgentDetectStatus;
+  statusLabel: string;
+  installCommand: string | null;
+}
+
+export interface DetectKind {
+  id: string;
+  label: string;
+  command: string;
+}
+
+/** PATH 上の実行ファイルの場所。無ければ null */
+export function findOnPath(command: string, pathEnv = process.env.PATH ?? ''): string | null {
+  if (!command || command.includes('/')) return null;
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) continue;
+    const p = join(dir, command);
+    try {
+      accessSync(p, constants.X_OK);
+      if (statSync(p).isFile()) return p;
+    } catch {
+      /* 次へ */
+    }
+  }
+  return null;
+}
+
+/** --version を実行する。timeoutMs で打ち切り（子プロセスごと kill）、失敗・打ち切りは null */
+export function readVersion(file: string, timeoutMs = VERSION_TIMEOUT_MS): Promise<string | null> {
+  return new Promise((resolve) => {
+    let out = '';
+    let done = false;
+    let child;
+    try {
+      child = spawn(file, ['--version'], { stdio: ['ignore', 'pipe', 'ignore'], detached: true });
+    } catch {
+      resolve(null);
+      return;
+    }
+    const finish = (v: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(v);
+    };
+    const timer = setTimeout(() => {
+      try {
+        if (child.pid) process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        child.kill('SIGKILL');
+      }
+      finish(null);
+    }, timeoutMs);
+    child.stdout!.on('data', (d: Buffer) => {
+      if (out.length < 4096) out += d.toString('utf8');
+    });
+    child.on('error', () => finish(null));
+    child.on('close', (code) => {
+      const line = out.split('\n').map((l) => l.trim()).find((l) => l);
+      finish(code === 0 && line ? line.slice(0, 200) : null);
+    });
+  });
+}
+
+/** ログイン要否を判定できる CLI だけ判定する（gemini: 認証ファイルの有無）。他は undefined */
+function needsLogin(id: string, home: string): boolean | undefined {
+  if (id === 'gemini') {
+    if (process.env.GEMINI_API_KEY) return false;
+    return !existsSync(join(home, '.gemini', 'oauth_creds.json'));
+  }
+  return undefined;
+}
+
+export async function detectAgents(kinds: DetectKind[], timeoutMs = VERSION_TIMEOUT_MS): Promise<AgentDetection[]> {
+  const home = process.env.HOME || homedir();
+  const pathEnv = process.env.PATH ?? '';
+  return Promise.all(
+    kinds.map(async (k): Promise<AgentDetection> => {
+      const base = { id: k.id, label: k.label, command: k.command, installCommand: INSTALL_COMMANDS[k.id] ?? null };
+      const path = findOnPath(k.command, pathEnv);
+      const make = (status: AgentDetectStatus, version: string | null): AgentDetection => ({ ...base, path, version, status, statusLabel: STATUS_LABEL[status] });
+      if (!path) return make('not-installed', null);
+      const version = await readVersion(path, timeoutMs);
+      if (version === null) return make('unknown', null);
+      return make(needsLogin(k.id, home) ? 'login-required' : 'available', version);
+    }),
+  );
+}
+
+/** ログインシェルから PATH を取り直し、現在の PATH の後ろへ足す（既存の順序は保つ）。失敗しても無害 */
+export function refreshPathFromLoginShell(timeoutMs = 5000): Promise<void> {
+  return new Promise((resolve) => {
+    const shell = process.env.SHELL || '/bin/sh';
+    execFile(shell, ['-l', '-c', 'printf %s "$PATH"'], { timeout: timeoutMs, encoding: 'utf8' }, (err, stdout) => {
+      if (!err && stdout) {
+        const cur = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
+        const seen = new Set(cur);
+        for (const p of stdout.trim().split('\n').pop()!.split(delimiter)) {
+          if (p && !seen.has(p)) {
+            seen.add(p);
+            cur.push(p);
+          }
+        }
+        process.env.PATH = cur.join(delimiter);
+      }
+      resolve();
+    });
+  });
+}
