@@ -27,8 +27,10 @@ export async function runVerify(api: Api, id: string): Promise<{ ok: true; resul
   }
 }
 
-async function confirmed(confirm: (m: string) => boolean, message: string, run: () => Promise<unknown>): Promise<Outcome> {
-  if (!confirm(message)) return { ok: false, cancelled: true };
+type Confirm = (m: string) => boolean | Promise<boolean>;
+
+async function confirmed(confirm: Confirm, message: string, run: () => Promise<unknown>): Promise<Outcome> {
+  if (!(await confirm(message))) return { ok: false, cancelled: true };
   try {
     await run();
     return { ok: true, href: '/' };
@@ -38,9 +40,9 @@ async function confirmed(confirm: (m: string) => boolean, message: string, run: 
 }
 
 /** 確認の後に commit・取り込み。失敗時は状態が変わらず、原因を返す */
-export const completeTask = (api: Api, id: string, confirm: (m: string) => boolean) =>
+export const completeTask = (api: Api, id: string, confirm: Confirm) =>
   confirmed(confirm, '変更を Commit して Merge し、完了にしますか？', () => api.taskComplete(id));
 
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する */
-export const abortTask = (api: Api, id: string, confirm: (m: string) => boolean) =>
+export const abortTask = (api: Api, id: string, confirm: Confirm) =>
   confirmed(confirm, 'タスクを Discard しますか？ Workspace とブランチは破棄され、元に戻せません。', () => api.taskAbort(id));

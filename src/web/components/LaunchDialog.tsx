@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { AgentKind } from '../types';
 import { Modal } from './Modal';
+import { Select } from './Select';
 import { lastKind, orderKinds, saveKind } from '../launchState';
 
 export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]; onLaunch: (kindId: string, prompt: string) => void; onCancel: () => void }) {
@@ -19,14 +20,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
       >
         <label>
           Agent
-          <select value={kindId} onChange={(e) => setKindId(e.target.value)}>
-            {orderKinds(kinds).map((k) => (
-              <option key={k.id} value={k.id} disabled={!k.installed}>
-                {k.label}
-                {k.installed ? '' : '（未導入）'}
-              </option>
-            ))}
-          </select>
+          <Select value={kindId} onChange={setKindId} options={orderKinds(kinds).map((k) => ({ value: k.id, label: `${k.label}${k.installed ? '' : '（未導入）'}`, disabled: !k.installed }))} />
         </label>
         <label>
           最初の指示（任意）

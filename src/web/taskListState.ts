@@ -17,6 +17,9 @@ export const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 /** 要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順 */
 export const sortTasks = (tasks: TaskRow[]): TaskRow[] => [...tasks].sort(compareTasks);
 
+/** サイドバーに出す、生きているタスク（完了・Discard 済みを除く） */
+export const liveTasks = (tasks: TaskRow[]): TaskRow[] => sortTasks(tasks.filter((t) => t.status === 'active'));
+
 /** 既存のイベント（SSE）のうち、一覧の再取得が要るもの。ポーリングは増やさない */
 export const shouldReloadTasks = (e: WorkbenchEvent): boolean =>
   e.type === 'agent-state' || e.type === 'files-changed' || e.type === 'workspace-added' || e.type === 'workspace-removed';

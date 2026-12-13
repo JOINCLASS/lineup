@@ -26,3 +26,14 @@ describe('サイドバーの行き先', () => {
     expect(d.filter((x) => x.tag.includes('aria-current')).map((x) => x.href)).toEqual(['/']);
   });
 });
+
+describe('サイドバーのタスク欄', () => {
+  const mk = (id: string, status: string, state: string) => ({ id, title: `題${id}`, status, state, workspaceId: 'w', updatedAt: '' }) as never;
+  test('生きているタスクだけが出る（完了・Discard 済みは出ない）', () => {
+    const h = renderToStaticMarkup(createElement(Sidebar, { workspaces: [], tasks: [mk('a', 'active', 'working'), mk('b', 'completed', 'done'), mk('c', 'aborted', 'done')] } as never));
+    expect(h).toContain('題a');
+    expect(h).not.toContain('題b');
+    expect(h).not.toContain('題c');
+    expect(h).toContain('href="/tasks/a"');
+  });
+});

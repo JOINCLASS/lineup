@@ -131,3 +131,63 @@ describe('DELETE のヘッダー（本文が無いときは content-type を付�
     expect(calls[4].headers['content-type']).toBe('application/json');
   });
 });
+
+describe('T6: 共通部品・キー操作', () => {
+  test('Select がキーボードで選べる（↑↓ で動き、Enter で決め、Esc で閉じる）', async () => {
+    const { selectKey } = await import('../src/web/selectState');
+    expect(selectKey('ArrowDown', 3, 0)).toEqual({ type: 'move', index: 1 });
+    expect(selectKey('ArrowDown', 3, 2)).toEqual({ type: 'move', index: 2 });
+    expect(selectKey('ArrowUp', 3, 0)).toEqual({ type: 'move', index: 0 });
+    expect(selectKey('Home', 3, 2)).toEqual({ type: 'move', index: 0 });
+    expect(selectKey('End', 3, 0)).toEqual({ type: 'move', index: 2 });
+    expect(selectKey('Enter', 3, 1)).toEqual({ type: 'pick', index: 1 });
+    expect(selectKey(' ', 3, 1)).toEqual({ type: 'pick', index: 1 });
+    expect(selectKey('Escape', 3, 1)).toEqual({ type: 'close' });
+    expect(selectKey('a', 3, 1)).toBeNull();
+    const { Select } = await import('../src/web/components/Select');
+    const html = renderToStaticMarkup(createElement(Select, { name: 'k', value: 'b', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], onChange: () => {} }));
+    expect(html).toContain('aria-haspopup="listbox"');
+    expect(html).toContain('name="k"');
+  });
+  test('入力中は J/K/C が効かない', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    const k = (key: string, o: Record<string, boolean> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+    expect(appKey(k('j'), false)).toBe('next');
+    expect(appKey(k('k'), false)).toBe('prev');
+    expect(appKey(k('c'), false)).toBe('create');
+    expect(appKey(k('Enter'), false)).toBe('open');
+    for (const c of ['j', 'k', 'c', 'Enter']) expect(appKey(k(c), true)).toBeNull();
+    expect(appKey(k('Enter', { metaKey: true }), true)).toBe('submit');
+    expect(appKey(k('j', { metaKey: true }), true)).toBe('terminal');
+  });
+  test('⌘K で CommandPalette が開く', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    const k = (key: string, o: Record<string, boolean> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('commandPalette');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('commandPalette');
+    const { CommandPalette, paletteItems } = await import('../src/web/components/CommandPalette');
+    const items = paletteItems([{ id: 't1', title: '認証を直す', state: 'working' } as never], '認証');
+    expect(items.map((i) => i.label)).toEqual(['認証を直す']);
+    expect(paletteItems([], '').map((i) => i.label)).toContain('New task');
+    const html = renderToStaticMarkup(createElement(CommandPalette, { tasks: [], onClose: () => {}, onPick: () => {} }));
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('role="combobox"');
+  });
+  test('部品が揃い、window.confirm と素の select が src/web に残らない', () => {
+    for (const n of ['Button', 'Kbd', 'Select', 'Chip', 'ConfirmDialog', 'CommandPalette']) expect(existsSync(`src/web/components/${n}.tsx`), n).toBe(true);
+    const walk = (d: string): string[] => readdirSync(d).flatMap((x) => (statSync(join(d, x)).isDirectory() ? walk(join(d, x)) : [join(d, x)]));
+    for (const f of walk('src/web').filter((x) => /\.tsx?$/.test(x))) {
+      const s = readFileSync(f, 'utf8');
+      expect(s, f).not.toMatch(/window\.confirm|(?<![.\w])(?<!await )confirm\(/);
+      if (!f.endsWith('Select.tsx')) expect(s, f).not.toMatch(/<select[\s>]/);
+    }
+  });
+  test('Button・Kbd・Chip の描画', async () => {
+    const { Button } = await import('../src/web/components/Button');
+    const { Kbd } = await import('../src/web/components/Kbd');
+    const { Chip } = await import('../src/web/components/Chip');
+    expect(renderToStaticMarkup(createElement(Button, { variant: 'danger' }, 'x'))).toMatch(/<button[^>]*type="button"[^>]*class="[^"]*danger/);
+    expect(renderToStaticMarkup(createElement(Kbd, null, '⌘K'))).toContain('<kbd');
+    expect(renderToStaticMarkup(createElement(Chip, null, 'claude'))).toContain('chip');
+  });
+});

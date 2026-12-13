@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
+import { Select } from './Select';
 import { durationText, filterRows, pct, tokensCostText, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
@@ -14,10 +15,7 @@ export function StatsView({ rows, kinds, kind, onKind }: { rows: StatsRow[]; kin
         <a className="button" href="/">ホームへ戻る</a>
       </div>
       <label>種類
-        <select name="kind" value={kind} onChange={(e) => onKind(e.target.value)}>
-          <option value="">すべて</option>
-          {kinds.map((k) => <option key={k} value={k}>{k}</option>)}
-        </select>
+        <Select name="kind" value={kind} onChange={onKind} options={[{ value: '', label: 'すべて' }, ...kinds.map((k) => ({ value: k, label: k }))]} />
       </label>
       {shown.length === 0 ? (
         <div className="empty-guide">

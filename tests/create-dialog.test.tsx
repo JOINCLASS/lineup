@@ -24,8 +24,9 @@ describe('作成ダイアログ', () => {
     const html = renderToStaticMarkup(
       createElement(CreateWorkspaceView, { branches: opts.branches, form: { branch: '', baseBranch: opts.baseBranch, setupCommands: opts.setupCommands }, onChange: noop, onSubmit: noop }),
     );
-    expect(html).toContain('<option value="develop">');
-    expect(html).toMatch(/<option value="main" selected=""/);
+    // 素の select をやめ、Select 部品は今の値を表示し、隠し入力で値を持つ
+    expect(html).toContain('role="combobox"');
+    expect(html).toMatch(/<span>main<\/span>/);
   });
 
   test('準備コマンド欄にリポジトリ設定の値が初期表示される', async () => {
@@ -53,7 +54,7 @@ describe('作成ダイアログ', () => {
     expect(html).toContain('<form class="stack-form"');
     const labels = html.match(/<label>[\s\S]*?<\/label>/g) ?? [];
     expect(labels).toHaveLength(3);
-    for (const l of labels) expect(l).toMatch(/<(input|select|textarea)/);
+    for (const l of labels) expect(l).toMatch(/<(input|textarea)|role="combobox"/);
   });
 
   test('承認待ちが返ると設定の承認ダイアログが表示され、承認で承認 API が呼ばれる', async () => {

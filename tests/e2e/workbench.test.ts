@@ -204,7 +204,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   it('擬似エージェント（sh）起動で入力待ちになる', async () => {
     await page.getByRole('button', { name: /^(＋エージェント|エージェントを起動)$/ }).click();
     const form = page.locator('.launch-dialog');
-    await form.locator('select').selectOption('fake-a');
+    await form.getByRole('combobox').click();
+    await form.getByRole('option', { name: /Fake A/ }).click();
     await form.getByRole('button', { name: '起動' }).click();
     await seesText(page.locator('.agent-tabs'), 'Fake A ● 入力待ち', 30_000);
     // ダッシュボードにも入力待ちが出る

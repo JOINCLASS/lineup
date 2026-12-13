@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from
 import { Check, GitMerge, Send, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
+import { confirmMessage } from '../confirmState';
 import { stateLabel, type TaskRow } from '../taskListState';
 import { abortTask, completeTask, runVerify, sendInstruction } from '../taskViewState';
 import { useEvents } from '../useEvents';
@@ -103,7 +104,6 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
       else load();
     } else if (r.error) setError(r.error);
   };
-  const confirmFn = (m: string) => window.confirm(m);
 
   const viewer = selected && diff ? (
     <Suspense fallback={null}>
@@ -119,8 +119,8 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
       onVerify={() => void act(async () => { const r = await runVerify(api, id); return r.ok ? { ok: true } : r; })}
-      onComplete={() => void act(() => completeTask(api, id, confirmFn))}
-      onAbort={() => void act(() => abortTask(api, id, confirmFn))}
+      onComplete={() => void act(() => completeTask(api, id, (m) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge' })))}
+      onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true })))}
     />
   );
 }
