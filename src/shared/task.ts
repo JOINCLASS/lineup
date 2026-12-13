@@ -2,7 +2,7 @@
 import type { AgentStatus } from './agentStatus';
 
 /** タスク側の記録。完了・やめるはエージェント状態ではなくここで持つ */
-export const TASK_RECORD_STATUSES = ['active', 'completed', 'aborted'] as const;
+export const TASK_RECORD_STATUSES = ['active', 'completed', 'aborted', 'discarded', 'conflict'] as const;
 export type TaskRecordStatus = (typeof TASK_RECORD_STATUSES)[number];
 
 export interface VerifyResult {
@@ -28,6 +28,42 @@ export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt
   return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
 }
 
+/** 状態遷移の履歴 1 件。state は一覧の状態名（working／waiting／attention／stopped）か、終了を表す done・discarded・conflict */
+export interface StateTransition {
+  state: string;
+  at: string;
+}
+
+/** 確定した変更量と変更ファイル一覧 */
+export interface DiffSummary {
+  filesChanged: number | null;
+  linesAdded: number | null;
+  linesDeleted: number | null;
+  files: string[];
+}
+
+/** 作業時間（ms）= 履歴のうち「working」だった区間の和。履歴が無い旧データは null。最後が working なら now まで（終了済みは終了時刻まで） */
+export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt'>, now: number): number | null {
+  const h = t.stateHistory;
+  if (!h || h.length === 0) return null;
+  let sum = 0;
+  for (let i = 0; i < h.length; i++) {
+    if (h[i].state !== 'working') continue;
+    const start = Date.parse(h[i].at);
+    const next = i + 1 < h.length ? Date.parse(h[i + 1].at) : t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+    if (Number.isFinite(start) && Number.isFinite(next)) sum += Math.max(0, next - start);
+  }
+  return sum;
+}
+
+/** リードタイム（ms）= 作成から Merge まで。Merge 前は null */
+export function taskLeadTimeMs(t: Pick<Task, 'createdAt' | 'mergedAt'>): number | null {
+  if (!t.mergedAt) return null;
+  const a = Date.parse(t.createdAt);
+  const b = Date.parse(t.mergedAt);
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, b - a) : null;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -50,6 +86,19 @@ export interface Task {
   /** 追加の指示を送った回数・検証を実行した回数（実績の元） */
   extraPrompts?: number;
   verifyRuns?: number;
+  /** 状態遷移の履歴（作業時間の元）。旧データには無い */
+  stateHistory?: StateTransition[];
+  /** 作業中区間の和（ms）・作成から Merge まで（ms）。終了時に確定 */
+  workMs?: number;
+  leadTimeMs?: number;
+  mergedAt?: string;
+  /** Merge 前に確定した Base との差分 */
+  finalDiff?: DiffSummary;
+  /** 変更 0 件で Merge・完了した印 */
+  noChanges?: boolean;
+  /** Discard 時刻と、その直前に確定した変更量 */
+  discardedAt?: string;
+  lastDiff?: DiffSummary;
 }
 
 export interface TaskMetrics {

@@ -10,7 +10,41 @@ import { TaskManager } from '../src/server/taskManager';
 import { DEFAULT_TASK_KINDS, type TaskConfig } from '../src/server/taskConfig';
 import { TaskStore } from '../src/server/taskStore';
 import { Workspaces } from '../src/server/workspaces';
-import { taskElapsedMs } from '../src/shared/task';
+import { taskElapsedMs, taskLeadTimeMs, taskWorkMs } from '../src/shared/task';
+
+describe('作業時間とリードタイム（第6版 T2）', () => {
+  const t0 = Date.parse('2026-01-01T00:00:00Z');
+  const iso = (min: number) => new Date(t0 + min * 60_000).toISOString();
+  const base = {
+    status: 'completed',
+    createdAt: iso(0),
+    finishedAt: iso(100),
+    stateHistory: [
+      { state: 'working', at: iso(0) },
+      { state: 'waiting', at: iso(10) },
+      { state: 'working', at: iso(40) },
+      { state: 'attention', at: iso(70) },
+      { state: 'working', at: iso(90) },
+      { state: 'done', at: iso(100) },
+    ],
+  } as never;
+  test('作業時間は作業中の区間の和だけで待ち時間を含まない', () => {
+    expect(taskWorkMs(base, t0 + 999 * 60_000)).toBe((10 + 30 + 10) * 60_000);
+  });
+  test('作業中の区間は現在時刻まで伸びる', () => {
+    const t = { status: 'active', createdAt: iso(0), stateHistory: [{ state: 'working', at: iso(0) }] } as never;
+    expect(taskWorkMs(t, t0 + 5 * 60_000)).toBe(5 * 60_000);
+  });
+  test('リードタイムは作成から Merge までで作業時間と別の値', () => {
+    const t = { ...(base as object), mergedAt: iso(100) } as never;
+    expect(taskLeadTimeMs(t)).toBe(100 * 60_000);
+    expect(taskLeadTimeMs(t)).not.toBe(taskWorkMs(t, t0));
+  });
+  test('履歴の無い旧データは作業時間 null、Merge 前のリードタイムも null', () => {
+    expect(taskWorkMs({ status: 'completed', createdAt: iso(0) } as never, t0)).toBeNull();
+    expect(taskLeadTimeMs({ createdAt: iso(0) } as never)).toBeNull();
+  });
+});
 
 const ptyAvailable = (() => {
   try {
@@ -69,6 +103,8 @@ describe('metrics', () => {
       filesChanged: 2, linesAdded: 3, linesDeleted: 0, tokens: null, cost: null,
     });
     expect(done.metrics!.durationMs).toBeGreaterThanOrEqual(0);
+    expect(done.finalDiff?.files.sort()).toEqual(['a.txt', 'n.txt']);
+    expect(done.mergedAt).toBeDefined();
   });
 
   ptyTest('やめると outcome=abandoned で保存される', async () => {
