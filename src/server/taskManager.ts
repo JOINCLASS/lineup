@@ -54,7 +54,16 @@ function latestSession(agents: Agents, workspaceId: string): AgentSession | unde
 }
 
 export class TaskManager {
+  /** 実行中の検証・完了・やめるの排他（同じタスクで同時に走らせない） */
+  private readonly busy = new Map<string, 'verify' | 'close'>();
+
   constructor(private readonly d: TaskManagerDeps) {}
+
+  private claim(id: string, kind: 'verify' | 'close'): void {
+    const cur = this.busy.get(id);
+    if (cur) throw new TaskError(cur === 'verify' ? '検証を実行中のため操作できない' : '完了またはやめる処理の最中のため操作できない', 409);
+    this.busy.set(id, kind);
+  }
 
   /** 種別が導入済みか（未導入・不明は理由つきで返す） */
   installStatus(agentKind: string): { installed: boolean; reason?: string } {
@@ -136,7 +145,7 @@ export class TaskManager {
     const s = latestSession(this.d.agents, task.workspaceId);
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
-    this.d.store.save({ ...task, updatedAt: new Date().toISOString() });
+    this.d.store.update(id, (t) => ({ ...t, updatedAt: new Date().toISOString() }));
   }
 
   private active(id: string): Task {
@@ -152,6 +161,15 @@ export class TaskManager {
     const cmd = task.verifyCommand;
     if (!cmd) throw new TaskError('このタスクには検証コマンドが無い');
     if (!this.d.config().verifyCommands.includes(cmd)) throw new TaskError('検証コマンドが承認済み設定に無いため実行しない');
+    this.claim(id, 'verify');
+    try {
+      return await this.runVerify(id, task, cmd);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async runVerify(id: string, task: Task, cmd: string): Promise<VerifyResult> {
     const ws = await this.d.workspaces.get(task.workspaceId);
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
@@ -159,13 +177,23 @@ export class TaskManager {
         resolve({ ok: !err, output: out, at: new Date().toISOString() });
       });
     });
-    this.d.store.save({ ...(this.d.store.get(id) ?? task), verifyResult: result, updatedAt: new Date().toISOString() });
+    // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
+    this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, updatedAt: new Date().toISOString() } : t));
     return result;
   }
 
   /** 変更を commit し、元ブランチ（メイン作業場）へ取り込む。失敗時は状態を変えず原因を返す */
   async complete(id: string): Promise<Task> {
     const task = this.active(id);
+    this.claim(id, 'close');
+    try {
+      return await this.completeLocked(id, task);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async completeLocked(id: string, task: Task): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       const main = (await this.d.workspaces.list()).find((w) => w.isMain);
@@ -177,15 +205,22 @@ export class TaskManager {
       const res = await mergeUnlocked(main.path, ws.branch, 'merge');
       if (!res.ok) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
       const now = new Date().toISOString();
-      const done: Task = { ...task, status: 'completed', updatedAt: now, finishedAt: now };
-      this.d.store.save(done);
-      return done;
+      return this.d.store.update(id, (t) => ({ ...t, status: 'completed', updatedAt: now, finishedAt: now }))!;
     });
   }
 
   /** エージェントを止め、作業場とブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
   async abort(id: string): Promise<Task> {
     const task = this.active(id);
+    this.claim(id, 'close');
+    try {
+      return await this.abortLocked(id, task);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async abortLocked(id: string, task: Task): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       try {
@@ -196,11 +231,10 @@ export class TaskManager {
       }
       await this.stopAgents(ws.id);
       await this.d.workspaces.removeUnlocked(ws.id);
-      await git(this.d.repo, ['branch', '-D', ws.branch]);
+      // 作業場は既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
+      await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      const aborted: Task = { ...task, status: 'aborted', updatedAt: now, finishedAt: now };
-      this.d.store.save(aborted);
-      return aborted;
+      return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now }))!;
     });
   }
 

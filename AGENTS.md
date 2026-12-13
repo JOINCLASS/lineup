@@ -13,6 +13,15 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - `tests/` vitest。一時ディレクトリに git リポジトリを作って検証する
 - `.workbench/`（実行時。ログは `.workbench/logs/<作業場>/`、gitignore 済み）
 
+## タスク（画面の中心）
+流れ: 作成 → 一覧で監視 → 要対応に応答 → 検証 → 完了（またはやめる）。
+- 画面: `/`（タスク一覧。要対応が最上位）、`/tasks/new`（作成）、`/tasks/:id`（端末・差分・Monaco・追加指示・検証・完了・やめる）
+- コード: `src/shared/task.ts`（Task 型・状態対応 `deriveTaskState`）、`src/server/taskStore.ts`（永続化）・`taskManager.ts`（作成・上限・検証・完了・やめる）・`taskConfig.ts`（設定）、`src/mcp/`（ツール）
+- API: `POST /api/tasks`（作成。上限超過は拒否）、`GET /api/tasks`（要対応が先の並び順）、`GET /api/tasks/:id`、`POST /api/tasks/:id/message`（追加の指示）、`/verify`（承認済み `verifyCommands` のみ）、`/complete`（commit して元ブランチへ merge。失敗時は状態不変）、`/abort`（エージェント停止・作業場とブランチ破棄）
+- MCP: `task_create` `task_list` `task_get` `task_send` `task_verify` `task_complete` `task_abort`（`tests/mcp-route-parity.test.ts` で HTTP との対応を検知）
+- 設定（承認済みのみ反映）: `models`・`taskKinds`・`maxConcurrentTasks`（既定 4。完了・やめる・止まった以外を数える）・`verifyCommands`・`allowCustomModel`
+- e2e: `tests/e2e/tasks.test.ts`（2 タスクを別モデルで作成→一覧→要対応が最上位→完了で取り込み）
+
 ## API
 正は `GET /api`（ルート定義から生成。パス・メソッド・引数・説明）。主なもの:
 - `GET /api/repo`、`GET/POST /api/workspaces`、`DELETE /api/workspaces/:id`
