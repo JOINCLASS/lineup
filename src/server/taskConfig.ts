@@ -66,7 +66,11 @@ export function loadTaskConfig(repo: string, trusted = true): TaskConfig {
         }
         const pr = m.price as Record<string, unknown> | undefined;
         const price: ModelPrice | undefined = pr && num(pr.input) && num(pr.output) && isStr(pr.currency)
-          ? { input: pr.input, output: pr.output, currency: pr.currency } : undefined;
+          ? {
+            input: pr.input, output: pr.output, currency: pr.currency,
+            ...(typeof pr.cacheRead === 'number' && pr.cacheRead >= 0 ? { cacheRead: pr.cacheRead } : {}),
+            ...(typeof pr.cacheWrite === 'number' && pr.cacheWrite >= 0 ? { cacheWrite: pr.cacheWrite } : {}),
+          } : undefined;
         if (m.price !== undefined && !price) out.warnings.push('models: price が不正な項目は価格なしとした');
         out.models.push({
           agentKind: m.agentKind,

@@ -34,7 +34,7 @@ describe('トークン集計', () => {
       ].join('\n'),
     );
     const r = await computeTokenUsage(base(s));
-    expect(r.tokens).toEqual({ input: 131, output: 12 });
+    expect(r.tokens).toEqual({ input: 30, output: 12, cacheRead: 100, cacheWrite: 1 });
     expect(r.cost).toBeNull();
   });
 
@@ -48,7 +48,7 @@ describe('トークン集計', () => {
     symlinkSync(outside, join(s.dir, 'link.jsonl'));
     writeFileSync(join(s.dir, 'ok.jsonl'), line('2026-01-01T00:11:00Z', 1, 2));
     const r = await computeTokenUsage(base(s));
-    expect(r.tokens).toEqual({ input: 1, output: 2 });
+    expect(r.tokens).toEqual({ input: 1, output: 2, cacheRead: 0, cacheWrite: 0 });
   });
 
   test('Claude Code 以外は tokens が null', async () => {
@@ -76,7 +76,21 @@ describe('トークン集計', () => {
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'a.jsonl'), line('2026-01-01T00:11:00Z', 3, 4));
     const r = await computeTokenUsage({ agentKind: 'claude', workdir: link, startMs: T0, endMs: T1, homeDir: home });
-    expect(r.tokens).toEqual({ input: 3, output: 4 });
+    expect(r.tokens).toEqual({ input: 3, output: 4, cacheRead: 0, cacheWrite: 0 });
+  });
+
+  test('cacheRead・cacheWrite に明示単価があればそれで費用を計算する', async () => {
+    const s = setup();
+    writeFileSync(join(s.dir, 'a.jsonl'), line('2026-01-01T00:11:00Z', 0, 0, { cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 }));
+    const r = await computeTokenUsage({ ...base(s), price: { input: 3, output: 15, cacheRead: 0.5, cacheWrite: 4, currency: 'USD' } });
+    expect(r.cost).toEqual({ amount: 4.5, currency: 'USD' });
+  });
+
+  test('単価が無ければ入力単価の 0.1 倍・1.25 倍で計算する', async () => {
+    const s = setup();
+    writeFileSync(join(s.dir, 'a.jsonl'), line('2026-01-01T00:11:00Z', 0, 0, { cache_read_input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000 }));
+    const r = await computeTokenUsage({ ...base(s), price: { input: 10, output: 15, currency: 'USD' } });
+    expect(r.cost!.amount).toBeCloseTo(1 + 12.5);
   });
 
   test('ディレクトリが無ければ null（0 にしない）', async () => {

@@ -43,7 +43,7 @@ describe('aggregateStats', () => {
     expect(z.avgTokens).toBeNull();
     expect(z.avgCost).toBeNull();
     const t = one([mk({ tokens: { input: 100, output: 10 } }), mk({ tokens: null }), mk({ tokens: { input: 300, output: 30 } })]);
-    expect(t.avgTokens).toEqual({ input: 200, output: 20 });
+    expect(t.avgTokens).toEqual({ input: 200, output: 20, cacheRead: 0, cacheWrite: 0 });
   });
   test('件数が閾値未満で実績不足フラグが立つ', () => {
     expect(one([mk({}), mk({})]).insufficient).toBe(true);
@@ -61,6 +61,13 @@ describe('aggregateStats', () => {
   test('種類・種別・モデルごとに分かれる', () => {
     const rows = aggregateStats([mk({}), mk({}, { model: 'sonnet' }), mk({}, { kind: '調査' })], 3);
     expect(rows).toHaveLength(3);
+  });
+  test('キャッシュトークンを入力と分けて平均する', () => {
+    const r = one([
+      mk({ tokens: { input: 10, output: 1, cacheRead: 100, cacheWrite: 20 } }),
+      mk({ tokens: { input: 30, output: 3, cacheRead: 300, cacheWrite: 40 } }),
+    ]);
+    expect(r.avgTokens).toEqual({ input: 20, output: 2, cacheRead: 200, cacheWrite: 30 });
   });
   test('通貨が混在する組み合わせは平均費用が null', () => {
     const r = one([mk({ cost: { amount: 1, currency: 'USD' } }), mk({ cost: { amount: 100, currency: 'JPY' } })]);

@@ -43,7 +43,7 @@ async function start(token?: string) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apis-store-')));
   const store = new TaskStore(repo, dir);
   const mk = (i: number, kind: string, model: string): Task =>
-    ({ id: 't' + i, title: 'x', prompt: 'p', kind, agentKind: 'claude', model, baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: new Date().toISOString(), metrics: metrics() }) as unknown as Task;
+    ({ id: 't' + i, title: 'x', prompt: 'p', kind, agentKind: 'claude', model, baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: new Date().toISOString(), metrics: metrics({ tokens: { input: 10, output: 2, cacheRead: 300, cacheWrite: 40 } }) }) as unknown as Task;
   [mk(1, K1, 'opus'), mk(2, K1, 'opus'), mk(3, K1, 'opus'), mk(4, K2, 'sonnet')].forEach((t) => store.save(t));
   const app = withDefaults(await buildApp({ repo, token, taskStoreDir: dir }));
   cleanups.push(() => app.close());
@@ -70,6 +70,16 @@ describe('成績 API', () => {
     const n = (await call(q('/api/stats/recommend', K2))).json();
     expect(n.recommendation).toBeNull();
     expect(n.reason).toBeTruthy();
+  });
+
+  test('API 応答のトークンが input・output・cacheRead・cacheWrite に分かれる', async () => {
+    const { call } = await start();
+    const rows = (await call(q('/api/stats/models', K1))).json() as Array<{ avgTokens: Record<string, number> }>;
+    expect(rows[0].avgTokens).toEqual({ input: 10, output: 2, cacheRead: 300, cacheWrite: 40 });
+    const r = (await call(q('/api/stats/recommend', K1))).json();
+    expect(r.basis).toBe('tokens');
+    expect(r.recommendation.avgTokens.cacheRead).toBe(300);
+    expect(r.excluded).toEqual([]);
   });
 
   test('kind が不正な値のとき 400', async () => {

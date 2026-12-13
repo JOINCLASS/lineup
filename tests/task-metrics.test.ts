@@ -114,7 +114,7 @@ describe('metrics', () => {
     const ts = new Date(Date.parse(t.createdAt) + 1).toISOString();
     writeFileSync(join(dir, 's.jsonl'), JSON.stringify({ timestamp: ts, message: { usage: { input_tokens: 1000000, output_tokens: 1000000 } } }) + '\n');
     const done = await tm.complete(t.id);
-    expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000 });
+    expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000, cacheRead: 0, cacheWrite: 0 });
     expect(done.metrics!.cost).toEqual({ amount: 18, currency: 'USD' });
   });
 });
