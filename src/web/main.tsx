@@ -11,6 +11,7 @@ import type { TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { Header } from './components/Header';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
+import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
@@ -89,12 +90,14 @@ function App() {
   }, []);
 
   const [creating, setCreating] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
     <div className="layout">
       <Header repo={repo} />
       <CompletionToasts />
-      <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} route={route} agents={agents} />
+      <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
+      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {creating && (
         <CreateWorkspaceDialog
           api={api}
