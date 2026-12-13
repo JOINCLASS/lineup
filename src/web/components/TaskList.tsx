@@ -1,9 +1,55 @@
-import { BarChart3, Plus } from 'lucide-react';
+import { AlertTriangle, BarChart3, CheckCircle2, CircleDot, Hourglass, MessageCircleQuestion, Plus, ShieldAlert, type LucideIcon } from 'lucide-react';
 import { elapsed } from '../format';
 import { AgentBadge } from './AgentBadge';
+import { costText } from '../statsViewState';
 import { sortTasks, stateLabel, taskHref, type TaskRow } from '../taskListState';
+import { taskElapsedMs, verifyOf, type TaskState } from '../../shared/task';
 
-export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
+const GROUPS: TaskState[] = ['attention', 'waiting', 'working', 'stopped', 'done'];
+// 状態は形（アイコン）＋色＋文字で表す。要対応と入力待ちは形も色も分ける
+const ICONS: Record<TaskState, LucideIcon> = {
+  attention: AlertTriangle, waiting: MessageCircleQuestion, working: CircleDot, stopped: Hourglass, done: CheckCircle2,
+};
+
+/** 承認待ちの帯（ホーム・作成画面で共通） */
+export function ApprovalBanner() {
+  return (
+    <div className="banner approval" role="status">
+      <ShieldAlert aria-hidden="true" />
+      <span>設定ファイルの承認待ちです。承認するまで、設定由来の Agent・モデルは選べません。</span>
+    </div>
+  );
+}
+
+function TaskRowView({ t, now }: { t: TaskRow; now: number }) {
+  const Icon = ICONS[t.state];
+  const v = verifyOf(t) ?? t.verifyResult;
+  const cost = t.metrics?.cost;
+  return (
+    <li>
+      <a className={`task-row ${t.state}`} href={taskHref(t.id)}>
+        <span className="status">
+          <span className={`mark ${t.state}`} data-icon={t.state}><Icon aria-hidden="true" /></span> {stateLabel(t.state)}
+        </span>
+        <strong className="task-title">{t.title}</strong>
+        <span className="task-kind">{t.kind}</span>
+        <span className="task-model"><AgentBadge kind={t.agentKind} /> {t.agentKind} / {t.model}</span>
+        <span className="meta">{elapsed(0, taskElapsedMs(t, now))}</span>
+        <span className="cost">{cost ? costText(cost) : '—'}</span>
+        {t.changes ? (
+          <span className="meta">
+            変更 {t.changes.files} ファイル <span className="added">+{t.changes.added}</span> <span className="deleted">-{t.changes.deleted}</span>
+          </span>
+        ) : <span className="meta" />}
+        {v ? <span className={`verify ${v.ok ? 'ok' : 'ng'}`}>検証 {v.ok ? '成功' : '失敗'}</span> : <span className="verify" />}
+        {t.attentionReason && <span className="attention-reason">{t.attentionReason}</span>}
+      </a>
+    </li>
+  );
+}
+
+export function TaskList({ tasks, now, pendingApproval = false }: { tasks: TaskRow[]; now: number; pendingApproval?: boolean }) {
+  const sorted = sortTasks(tasks);
   return (
     <div className="task-list">
       <div className="task-list-head">
@@ -13,37 +59,31 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
           <a className="primary button" href="/tasks/new"><Plus aria-hidden="true" />New task</a>
         </span>
       </div>
+      {pendingApproval && <ApprovalBanner />}
       <div className="task-columns">
-        <span>タスク</span>
-        <span>Agent / モデル</span>
         <span>状態</span>
+        <span>タスク</span>
+        <span>種類</span>
+        <span>Agent / モデル</span>
+        <span>経過</span>
+        <span>費用</span>
+        <span>変更</span>
+        <span>結果</span>
       </div>
       {tasks.length === 0 ? (
         <div className="empty-guide">
           <p className="empty">タスクがありません。「New task」から題名と指示を決めて始めましょう</p>
         </div>
       ) : (
-        <ul className="task-rows">
-          {sortTasks(tasks).map((t) => (
-            <li key={t.id}>
-              <a className={`task-row ${t.state}`} href={taskHref(t.id)}>
-                <strong className="task-title">{t.title}</strong>
-                <span className="task-kind">{t.kind}</span>
-                <span className="task-model"><AgentBadge kind={t.agentKind} /> {t.agentKind} / {t.model}</span>
-                <span className="status">
-                  <span className={`mark ${t.state}`}>●</span> {stateLabel(t.state)}
-                </span>
-                <span className="meta">{elapsed(Date.parse(t.createdAt), t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now)}</span>
-                {t.changes && (
-                  <span className="meta">
-                    変更 {t.changes.files} ファイル <span className="added">+{t.changes.added}</span> <span className="deleted">-{t.changes.deleted}</span>
-                  </span>
-                )}
-                {t.verifyResult && <span className={`verify ${t.verifyResult.ok ? 'ok' : 'ng'}`}>検証 {t.verifyResult.ok ? '成功' : '失敗'}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
+        GROUPS.map((g) => {
+          const rows = sorted.filter((t) => t.state === g);
+          return rows.length === 0 ? null : (
+            <section key={g} className={`task-group ${g}`} aria-label={stateLabel(g)}>
+              <h3>{stateLabel(g)} <span className="count">{rows.length}</span></h3>
+              <ul className="task-rows">{rows.map((t) => <TaskRowView key={t.id} t={t} now={now} />)}</ul>
+            </section>
+          );
+        })
       )}
     </div>
   );

@@ -22,6 +22,7 @@ import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
+import { needsApproval } from './configTrustState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { agentTransitions, notifyTransitions } from './dashboardState';
@@ -39,6 +40,7 @@ function App() {
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
+  const [pendingApproval, setPendingApproval] = useState(false);
   // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
   const [loadError, setLoadError] = useState('');
 
@@ -62,6 +64,7 @@ function App() {
   useEffect(() => {
     api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
     api.agentKinds().then(setKinds).catch(() => {});
+    api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
     refresh();
     const t = setInterval(refresh, 3000);
     const pop = () => setRoute(parseRoute(location.pathname, location.search));
@@ -150,7 +153,7 @@ function App() {
       )}
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} />}
+        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} pendingApproval={pendingApproval} />}
         {route.page === 'stats' && <Stats api={api} />}
         {route.page === 'task-new' && (
           <TaskNew
