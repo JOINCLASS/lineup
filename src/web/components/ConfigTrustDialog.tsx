@@ -19,13 +19,17 @@ function taskSettings(content?: string | null): Array<[string, string]> {
   }
 }
 
-type Api =ReturnType<typeof createApi>;
+/** 設定ファイルのキー名（verifyCommands などと同じく、そのままのキー名で見せる） */
+const AGENTS_KEY = 'agents';
+
+type Api = ReturnType<typeof createApi>;
 
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
   return (
     <Modal title="このリポジトリの設定を実行してよいですか" role="alertdialog" className="config-trust-dialog" onClose={onReject}>
       <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の Agent のみ使えます。</p>
+      <div className="config-trust-setting"><strong>{AGENTS_KEY}</strong></div>
       <ul className="config-trust-commands">
         {status.agents.map((a) => (
           <li key={a.id}>
@@ -92,14 +96,17 @@ export function TokenPersistSetting({ api }: { api: Api }) {
 }
 
 /** 未承認の設定があるときだけモーダルを出す。承認・拒否のどちらでも閉じる */
-export function ConfigTrustDialog({ api, onApproved }: { api: Api; onApproved?: () => void }) {
+export function ConfigTrustDialog({ api, onApproved, onClose }: { api: Api; onApproved?: () => void; onClose?: () => void }) {
   const [status, setStatus] = useState<TrustStatus | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     api.configTrust().then(setStatus, () => setStatus(null));
   }, [api]);
   if (!needsApproval(status)) return null;
-  const close = () => setStatus(null);
+  const close = () => {
+    setStatus(null);
+    onClose?.();
+  };
   return (
     <ConfigTrustView
       status={status}

@@ -12,11 +12,12 @@ const ICONS: Record<TaskState, LucideIcon> = {
 };
 
 /** 承認待ちの帯（ホーム・作成画面で共通） */
-export function ApprovalBanner() {
+export function ApprovalBanner({ onReview }: { onReview?: () => void }) {
   return (
     <div className="banner approval" role="status">
       <ShieldAlert aria-hidden="true" />
       <span>設定ファイルの承認待ちです。承認するまで、設定由来の Agent・モデルは選べません。</span>
+      {onReview && <button type="button" onClick={onReview}>内容を見て承認</button>}
     </div>
   );
 }
@@ -48,7 +49,7 @@ function TaskRowView({ t, now }: { t: TaskRow; now: number }) {
   );
 }
 
-export function TaskList({ tasks, now, pendingApproval = false }: { tasks: TaskRow[]; now: number; pendingApproval?: boolean }) {
+export function TaskList({ tasks, now, pendingApproval = false, onReviewApproval }: { tasks: TaskRow[]; now: number; pendingApproval?: boolean; onReviewApproval?: () => void }) {
   const sorted = sortTasks(tasks);
   return (
     <div className="task-list">
@@ -59,7 +60,7 @@ export function TaskList({ tasks, now, pendingApproval = false }: { tasks: TaskR
           <a className="primary button" href="/tasks/new"><Plus aria-hidden="true" />New task</a>
         </span>
       </div>
-      {pendingApproval && <ApprovalBanner />}
+      {pendingApproval && <ApprovalBanner onReview={onReviewApproval} />}
       <div className="task-columns">
         <span>状態</span>
         <span>タスク</span>

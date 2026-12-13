@@ -1,7 +1,8 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test } from 'vitest';
-import { TaskList } from '../src/web/components/TaskList';
+import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { describe, expect, test, vi } from 'vitest';
+import { ApprovalBanner, TaskList } from '../src/web/components/TaskList';
 import { sortTasks, shouldReloadTasks, taskHref, stateLabel, type TaskRow } from '../src/web/taskListState';
 import { parseRoute } from '../src/web/route';
 import { connectEvents } from '../src/web/useEvents';
@@ -97,6 +98,26 @@ describe('ホーム（タスク一覧）', () => {
   test('承認待ちの間ホームに帯が出る', () => {
     expect(html(two, true)).toContain('class="banner approval"');
     expect(html(two, false)).not.toContain('class="banner approval"');
+  });
+  test('ホームの承認帯のボタンでダイアログが開く', () => {
+    expect(renderToStaticMarkup(createElement(TaskList, { tasks: two, now: 0, pendingApproval: true, onReviewApproval: () => {} }))).toContain('内容を見て承認');
+    const onReview = vi.fn();
+    const tree = TaskList({ tasks: two, now: 0, pendingApproval: true, onReviewApproval: onReview });
+    type P = { onReview?: () => void; children?: ReactNode };
+    const find = (n: ReactNode): ReactElement<P> | null => {
+      if (!isValidElement(n)) return null;
+      const e = n as ReactElement<P>;
+      if (e.type === ApprovalBanner) return e;
+      for (const k of ([] as ReactNode[]).concat(e.props.children ?? [])) {
+        const r = find(k);
+        if (r) return r;
+      }
+      return null;
+    };
+    const banner = find(tree)!;
+    expect(banner.props.onReview).toBe(onReview);
+    banner.props.onReview!();
+    expect(onReview).toHaveBeenCalledTimes(1);
   });
   test('状態更新は WebSocket 等のイベントで反映される', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);

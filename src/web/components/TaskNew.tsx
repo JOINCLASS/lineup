@@ -10,7 +10,9 @@ import { costText, pct, type RecommendResult, type StatsRow } from '../statsView
 
 type Api = ReturnType<typeof createApi>;
 
-export function TaskNewView({ options, branches, form, error, busy, recommend, stats = [], pendingAgents, onChange, onSubmit, onCancel }: {
+export function TaskNewView({ options, branches, form, error, busy, recommend, stats = [], pendingAgents, onReviewApproval, onChange, onSubmit, onCancel }: {
+  /** 承認帯の「内容を見て承認」で承認ダイアログを開く */
+  onReviewApproval?: () => void;
   options: TaskOptions;
   recommend?: RecommendResult | null;
   /** 種類で絞った実績（ラジオ表に出す） */
@@ -38,7 +40,7 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, s
   return (
     <section className="task-new">
       <h2>新しいタスク</h2>
-      {pendingAgents && <ApprovalBanner />}
+      {pendingAgents && <ApprovalBanner onReview={onReviewApproval} />}
       <form className="stack-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
         <div className="task-new-cols">
           <div className="task-new-main">
@@ -109,7 +111,7 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, s
 }
 
 /** /tasks/new。作成できたら onCreated に遷移先を渡す */
-export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (href: string) => void; onCancel: () => void }) {
+export function TaskNew({ api, onCreated, onCancel, onReviewApproval, approvalVersion = 0 }: { api: Api; onCreated: (href: string) => void; onCancel: () => void; onReviewApproval?: () => void; approvalVersion?: number }) {
   const [options, setOptions] = useState<TaskOptions | null>(null);
   const [branches, setBranches] = useState<string[]>([]);
   const [form, setForm] = useState<TaskForm | null>(null);
@@ -143,10 +145,16 @@ export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (hr
       .catch((e: unknown) => setError(errorMessage(e)));
     api.configTrust().then((s) => setPendingAgents(needsApproval(s) ? s.agents.map((a) => a.id) : undefined)).catch(() => {});
   }, [api]);
+  // 承認ダイアログで承認したら、帯と設定由来の Agent の選択可否を取り直す
+  useEffect(() => {
+    if (!approvalVersion) return;
+    api.taskOptions().then(setOptions).catch(() => {});
+    api.configTrust().then((s) => setPendingAgents(needsApproval(s) ? s.agents.map((a) => a.id) : undefined)).catch(() => {});
+  }, [api, approvalVersion]);
   if (!options || !form) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
   return (
     <TaskNewView
-      options={options} branches={branches} form={form} error={error} busy={busy} recommend={recommend} stats={stats} pendingAgents={pendingAgents} onChange={setForm} onCancel={onCancel}
+      options={options} branches={branches} form={form} error={error} busy={busy} recommend={recommend} stats={stats} pendingAgents={pendingAgents} onReviewApproval={onReviewApproval} onChange={setForm} onCancel={onCancel}
       onSubmit={() => {
         setBusy(true);
         void submitTask(api, form).then((r) => {
