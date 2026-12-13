@@ -37,7 +37,48 @@ describe('タスク画面', () => {
     expect(h).toContain('a.ts'); // 変更一覧
     expect(h).toContain('stub-term');
     expect(h).toContain('stub-viewer');
-    for (const b of ['送信', '検証を実行', '完了にする', 'Discard']) expect(h).toContain(b);
+    for (const b of ['送信', '検証を実行', 'Merge', 'Discard']) expect(h).toContain(b);
+  });
+  test('Merge ボタンは「Merge」表示で Merge アイコンを使う', () => {
+    const h = view(task());
+    expect(h).not.toContain('完了にする');
+    expect(h).toMatch(/<button[^>]*class="[^"]*primary[^"]*"[^>]*><svg[^>]*lucide-git-merge[^>]*>.*?<\/svg>Merge<\/button>/);
+  });
+  test('attentionReason の帯が出る', () => {
+    const h = view(task({ state: 'attention', attentionReason: '権限の確認を待っています' }));
+    expect(h).toContain('task-reason');
+    expect(h).toContain('権限の確認を待っています');
+    expect(view(task())).not.toContain('task-reason');
+  });
+  test('Workspace リンクが /workspaces を指す', () => {
+    expect(view(task())).toMatch(/<a[^>]*href="\/workspaces"[^>]*>[^<]*Workspace/);
+  });
+  test('Discard は未コミットの変更が失われる旨を確認し、了承フラグを送る', async () => {
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+    const msgs: string[] = [];
+    expect(await abortTask(api, 't1', (m) => (msgs.push(m), false), { dirty: true })).toEqual({ ok: false, cancelled: true });
+    expect(msgs[0]).toContain('未コミットの変更が失われ');
+    expect(calls).toHaveLength(0);
+    await abortTask(api, 't1', () => true, { dirty: true });
+    expect(calls[0]).toContain('"confirmDiscardDirty":true');
+    await abortTask(api, 't1', () => true);
+    expect(calls[1]).not.toContain('confirmDiscardDirty');
+  });
+  test('検証不合格・未実行の Merge は理由つきで確認し、了承なしでは呼ばれない', async () => {
+    const failed = task({ verifyCommand: 'npm test', verifyResult: { ok: false, output: 'x', at: 'a', workspaceId: 'w1', taskId: 't1' } });
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+    const msgs: string[] = [];
+    let n = 0;
+    const confirm = (m: string) => (msgs.push(m), ++n === 1); // 1 回目（Merge 確認）は了承、2 回目（検証）は拒否
+    expect(await completeTask(api, 't1', confirm, failed)).toEqual({ ok: false, cancelled: true });
+    expect(msgs[1]).toContain('不合格');
+    expect(calls).toHaveLength(0);
+    const m2: string[] = [];
+    await completeTask(api, 't1', (m) => (m2.push(m), true), task({ verifyCommand: 'npm test' }));
+    expect(m2[1]).toContain('未実行');
+    expect(calls[0]).toContain('"acknowledgeUnverified":true');
+    await completeTask(api, 't1', () => true, task());
+    expect(calls[1]).not.toContain('acknowledgeUnverified');
   });
   test('検証結果が表示される', () => {
     const h = view(task({ verifyResult: { ok: false, output: 'FAIL x', at: '2026-01-01T00:00:00Z' } }));
