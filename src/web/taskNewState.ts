@@ -1,6 +1,7 @@
 import type { createApi } from './api';
 import { errorMessage } from './errors';
 import { taskHref } from './taskListState';
+import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL, effectiveModels } from '../shared/models';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -26,7 +27,11 @@ export interface TaskForm {
   verifyCommand: string;
 }
 
-export const modelsFor = (o: TaskOptions, agentKind: string) => o.models.filter((m) => m.agentKind === agentKind);
+/** 設定の一覧（空なら既定一覧）に、モデル必須でない種別なら「CLI の既定モデル」（model が空）を末尾に足す */
+export function modelsFor(o: TaskOptions, agentKind: string): ModelOption[] {
+  const list: ModelOption[] = effectiveModels(o.models).filter((m) => m.agentKind === agentKind);
+  return allowsCliDefault(agentKind) ? [...list, { agentKind, model: '', label: CLI_DEFAULT_MODEL_LABEL }] : list;
+}
 
 /** 導入済みの最初の種別と、そのモデルを初期選択にする */
 export function emptyForm(o: TaskOptions, baseBranch: string): TaskForm {

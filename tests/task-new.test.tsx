@@ -32,8 +32,21 @@ describe('タスク作成画面', () => {
     expect(h).toContain('Sonnet');
     expect(h).toContain('Opus');
     expect(h).not.toContain('GPT-5'); // 既定は claude のモデルのみ
-    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5']);
+    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5', '']);
     expect(h).toContain('npm test');
+  });
+  test('設定の models が空なら claude に opus・sonnet・haiku と CLI の既定モデルが出る', () => {
+    const o = options({ models: [] });
+    expect(modelsFor(o, 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku', '']);
+    expect(view(o)).toContain('CLI の既定モデル');
+  });
+  test('設定の models があれば既定一覧は使わない', () => {
+    const ms = modelsFor(options(), 'claude').map((m) => m.model);
+    expect(ms).not.toContain('haiku');
+  });
+  test('ollama には CLI の既定モデルが出ない', () => {
+    expect(modelsFor(options({ models: [] }), 'ollama')).toEqual([]);
+    expect(modelsFor(options({ models: [{ agentKind: 'ollama', model: 'llama3', label: 'L' }] }), 'ollama').map((m) => m.model)).toEqual(['llama3']);
   });
   test('未導入の種別は選択不可で理由が表示される', () => {
     const h = view(options());

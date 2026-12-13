@@ -5,6 +5,11 @@ import { buildLaunch } from '../src/server/agents';
 const kindOf = (id: string) => AGENT_KIND_DEFAULTS.find((k) => k.id === id)!;
 const launch = (id: string, prompt?: string, model?: string) => buildLaunch(kindOf(id), prompt, model);
 
+test('CLI の既定モデル（model 未指定）ではモデル指定が起動引数に付かない', () => {
+  expect(launch('claude', 'hi', undefined).args).toEqual(['hi']);
+  expect(launch('claude', undefined, undefined).args.includes('--model')).toBe(false);
+});
+
 describe('モデル指定の引数化', () => {
   test('claude と aider は --model <m>', () => {
     expect(launch('claude', undefined, 'opus').args).toEqual(['--model', 'opus']);

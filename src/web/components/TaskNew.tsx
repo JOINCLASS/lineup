@@ -19,7 +19,7 @@ export function TaskNewView({ options, branches, form, error, busy, onChange, on
   const kind = options.kinds.find((k) => k.id === form.agentKind);
   const models = modelsFor(options, form.agentKind);
   const chosen = models.find((m) => m.model === form.model);
-  const hasModel = !!(form.customModel.trim() || form.model);
+  const hasModel = !!(form.customModel.trim() || models.some((m) => m.model === form.model));
   return (
     <section className="task-new">
       <h2>新しいタスク</h2>

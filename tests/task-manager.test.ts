@@ -37,7 +37,7 @@ function setup(max = 2, kinds: unknown[] = [fake()]) {
   sh(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init');
   const agents = new Agents(60_000);
   made.push(agents);
-  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: max, verifyCommands: [], allowCustomModel: true, warnings: [] };
+  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: max, verifyCommands: [], allowCustomModel: true, stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 }, warnings: [] };
   const store = new TaskStore(repo, realpathSync(mkdtempSync(join(tmpdir(), 'wb-tmc-'))));
   const ws = new Workspaces(repo);
   const tm = new TaskManager({ repo, workspaces: ws, agents, store, kinds: () => kinds as never, config: () => cfg });

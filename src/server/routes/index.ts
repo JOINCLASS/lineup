@@ -1,5 +1,6 @@
 // HTTP / WebSocket ルートの定義。Fastify への登録と GET /api の一覧は、ここから生成する。
 import { basename } from 'node:path';
+import { effectiveModels } from '../../shared/models';
 import type { WebSocket } from 'ws';
 import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
@@ -399,7 +400,7 @@ export function defineRoutes(): Route[] {
     svc.refreshKinds();
     const c = svc.taskConfig();
     return {
-      models: c.models,
+      models: effectiveModels(c.models),
       taskKinds: c.taskKinds,
       verifyCommands: c.verifyCommands,
       allowCustomModel: c.allowCustomModel,

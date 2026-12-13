@@ -39,7 +39,7 @@ function setup(verifyCommands: string[] = ['echo hello-verify', 'exit 3']) {
   sh(repo, 'commit', '-q', '-m', 'init');
   const agents = new Agents(60_000);
   made.push(agents);
-  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: 4, verifyCommands, allowCustomModel: true, warnings: [] };
+  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: 4, verifyCommands, allowCustomModel: true, stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 }, warnings: [] };
   const store = new TaskStore(repo, realpathSync(mkdtempSync(join(tmpdir(), 'wb-tlc-'))));
   const ws = new Workspaces(repo);
   const tm = new TaskManager({ repo, workspaces: ws, agents, store, kinds: () => [fake()] as never, config: () => cfg });

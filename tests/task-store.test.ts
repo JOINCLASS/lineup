@@ -31,6 +31,14 @@ describe('deriveTaskState', () => {
 });
 
 describe('TaskStore', () => {
+  test('metrics の無い第5版A の Task も読める。metrics 付きも保存できる', () => {
+    const s = new TaskStore(realpathSync(mkdtempSync(join(tmpdir(), 'wb-tsm-'))));
+    s.save(mk({ id: 'old' }));
+    const m = { durationMs: 1, extraPrompts: 0, verifyResult: 'notRun' as const, verifyRuns: 0, outcome: 'done' as const, filesChanged: null, linesAdded: null, linesDeleted: null, tokens: null, cost: null };
+    s.save(mk({ id: 'new', metrics: m }));
+    expect(s.list().find((t) => t.id === 'old')!.metrics).toBeUndefined();
+    expect(s.list().find((t) => t.id === 'new')!.metrics).toEqual(m);
+  });
   const dir = () => realpathSync(mkdtempSync(join(tmpdir(), 'wb-ts-')));
   test('保存した Task が再読込後も残る', () => {
     const cfg = dir();
