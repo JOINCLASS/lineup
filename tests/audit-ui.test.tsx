@@ -1,4 +1,4 @@
-// 監査（.company/departments/dev/ai-workbench-review/ux-audit-2026-12-12.md）作業項目 2〜4 の完了の条件を表す画面テスト
+// 監査（UI/UX 監査 2026-12-12）作業項目 2〜4 の完了の条件を表す画面テスト
 //
 // 画面とルートの対応（着手前に監査表を読んで決めた）:
 //   項番 2 デザインの決まり・ボタン4種 … 全ルート共通（styles.css）。承認ダイアログ（/・/workspaces/:id）、競合ダイアログ（/workspaces/:id）

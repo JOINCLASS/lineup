@@ -1,4 +1,4 @@
-// 監査（.company/departments/dev/ai-workbench-review/ux-audit-2026-12-12.md）作業項目 5〜7 の完了の条件を表す画面テスト
+// 監査（UI/UX 監査 2026-12-12）作業項目 5〜7 の完了の条件を表す画面テスト
 //
 // 画面とルートの対応:
 //   項番 5 通知（トースト）… 全ルート共通（main.tsx）。作成=/、保存・コミット・取り込み・送信・削除=/workspaces/:id、採用=/runs/:id と /runs/:id/compare
