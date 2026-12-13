@@ -3,7 +3,9 @@ import { errorMessage } from './errors';
 import { taskHref } from './taskListState';
 import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL, effectiveModels } from '../shared/models';
 
-type Api = ReturnType<typeof createApi>;
+import { recommendLine, type RecommendResult } from './statsViewState';
+
+type Api =ReturnType<typeof createApi>;
 
 export interface ModelOption { agentKind: string; model: string; label: string; effort?: string; description?: string }
 export interface KindOption { id: string; label: string; installed: boolean; reason?: string }
@@ -45,6 +47,20 @@ export function emptyForm(o: TaskOptions, baseBranch: string): TaskForm {
 /** 種別を変えたらモデルを新しい種別の先頭へ戻す */
 export function withAgentKind(o: TaskOptions, f: TaskForm, agentKind: string): TaskForm {
   return { ...f, agentKind, model: modelsFor(o, agentKind)[0]?.model ?? '', customModel: '' };
+}
+
+/** 推奨があり、導入済みの種別かつ一覧にあるモデルなら、種別・モデルを初期選択にする。無ければ変えない */
+export function applyRecommendation(o: TaskOptions, f: TaskForm, r: RecommendResult): TaskForm {
+  const rec = r.recommendation;
+  if (!rec) return f;
+  if (!o.kinds.find((k) => k.id === rec.agentKind)?.installed) return f;
+  if (!modelsFor(o, rec.agentKind).some((m) => m.model === rec.model)) return f;
+  return { ...f, agentKind: rec.agentKind, model: rec.model, customModel: '' };
+}
+
+/** 推奨の根拠 1 行（または理由） */
+export function recommendText(o: TaskOptions, r: RecommendResult): string {
+  return recommendLine(r, (agentKind, model) => modelsFor(o, agentKind).find((m) => m.model === model)?.label ?? model);
 }
 
 export type SubmitResult = { ok: true; href: string } | { ok: false; error: string };

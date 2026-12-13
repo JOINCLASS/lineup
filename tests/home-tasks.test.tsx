@@ -50,6 +50,10 @@ describe('ホーム（タスク一覧）', () => {
     expect(html([row({ verifyResult: { ok: true, output: '', at: '' } })])).toContain('検証 成功');
     expect(html([row()])).not.toContain('検証');
   });
+  test('ホームから /stats へのリンクがある', () => {
+    expect(html(two)).toContain('href="/stats"');
+    expect(html([])).toContain('href="/stats"');
+  });
   test('タスクが無いとき空状態の案内が出る', () => {
     const h = html([]);
     expect(h).toContain('タスクがありません');

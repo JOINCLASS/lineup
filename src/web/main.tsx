@@ -5,6 +5,7 @@ import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
 import { TaskList } from './components/TaskList';
 import { TaskView } from './components/TaskView';
+import { Stats } from './components/StatsView';
 import { TaskNew } from './components/TaskNew';
 import type { TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -109,6 +110,7 @@ function App() {
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
         {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} />}
+        {route.page === 'stats' && <Stats api={api} />}
         {route.page === 'task-new' && (
           <TaskNew
             api={api}
