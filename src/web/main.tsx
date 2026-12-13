@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard';
 import { TaskList } from './components/TaskList';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
+import { WorkspacesView } from './components/WorkspacesView';
 import { TaskNew } from './components/TaskNew';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -170,13 +171,7 @@ function App() {
         {route.page === 'workspaces' && (
           <>
           <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />
-          <ul className="ws-list">
-            {workspaces.map((w) => (
-              <li key={w.id}>
-                <a href={workspaceHref(w.id)}>{w.branch}</a>
-              </li>
-            ))}
-          </ul>
+          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} />
           </>
         )}
         {route.page === 'workspace' && (() => {
