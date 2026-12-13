@@ -66,6 +66,19 @@ describe('トークン集計', () => {
     expect((await computeTokenUsage(base(s))).cost).toBeNull();
   });
 
+  test('作業場パスがシンボリックリンクを含んでも、実パスのディレクトリから読む', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tok-')));
+    const real = join(home, 'real-work');
+    mkdirSync(real);
+    const link = join(home, 'link-work');
+    symlinkSync(real, link);
+    const dir = join(home, '.claude', 'projects', claudeProjectDirName(real));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'a.jsonl'), line('2026-01-01T00:11:00Z', 3, 4));
+    const r = await computeTokenUsage({ agentKind: 'claude', workdir: link, startMs: T0, endMs: T1, homeDir: home });
+    expect(r.tokens).toEqual({ input: 3, output: 4 });
+  });
+
   test('ディレクトリが無ければ null（0 にしない）', async () => {
     const s = setup();
     const r = await computeTokenUsage({ ...base(s), workdir: '/nonexistent/dir' });

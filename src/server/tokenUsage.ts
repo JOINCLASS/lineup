@@ -56,7 +56,9 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
   if (opts.agentKind !== 'claude') return NONE;
   try {
     const root = join(opts.homeDir ?? homedir(), '.claude', 'projects');
-    const dir = await realpath(join(root, claudeProjectDirName(opts.workdir)));
+    // Claude Code は実パス（/var → /private/var 等）からディレクトリ名を作る
+    const workdir = await realpath(opts.workdir).catch(() => opts.workdir);
+    const dir = await realpath(join(root, claudeProjectDirName(workdir)));
     if (!dir.startsWith((await realpath(root)) + sep)) return NONE;
     const acc = { input: 0, output: 0 };
     for (const name of await readdir(dir)) {
