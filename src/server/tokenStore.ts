@@ -37,6 +37,32 @@ export function setPersistEnabled(dir: string, value: boolean): void {
   if (!value) rmSync(join(dir, TOKEN_FILE), { force: true });
 }
 
+function readSettings(dir: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    /* 無い・不正 */
+  }
+  return {};
+}
+
+/** 画面で変更した同時実行上限（settings.json）。未設定・不正は undefined */
+export function readMaxConcurrentTasks(dir: string | undefined): number | undefined {
+  if (!dir) return undefined;
+  const n = readSettings(dir).maxConcurrentTasks;
+  return typeof n === 'number' && Number.isInteger(n) && n >= 1 ? n : undefined;
+}
+
+export function writeMaxConcurrentTasks(dir: string, n: number): void {
+  const cur = readSettings(dir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, 'settings.json');
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...cur, maxConcurrentTasks: n }, null, 2) + '\n', { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
 function readValid(file: string): string | null {
   try {
     const st = statSync(file);

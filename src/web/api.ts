@@ -1,4 +1,7 @@
 import type { Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
+import type { TaskRow } from './taskListState';
+import type { VerifyResult } from '../shared/task';
+import type { TaskOptions } from './taskNewState';
 import type { SearchResponse } from './searchState';
 import type { ReplaceFileResult, ReplacePreview, ReplaceTarget } from './replaceState';
 import { ApiError, BaseBranchMismatchError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
@@ -29,6 +32,16 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     repo: () => call<RepoInfo & { path: string; warnings: string[]; setupCommands?: string }>('/api/repo'),
     workspaces: () => call<Workspace[]>('/api/workspaces'),
     agents: () => call<AgentSession[]>('/api/agents'),
+    tasks: () => call<TaskRow[]>('/api/tasks'),
+    task: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`),
+    taskMessage: (id: string, message: string) => call<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
+    taskVerify: (id: string) => call<VerifyResult>(`/api/tasks/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
+    taskComplete: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST' }),
+    taskAbort: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/abort`, { method: 'POST' }),
+    taskOptions: () => call<TaskOptions>('/api/task-options'),
+    setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
+    createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
+      call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),

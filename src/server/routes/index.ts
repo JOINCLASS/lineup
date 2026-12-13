@@ -18,7 +18,11 @@ import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gi
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
-import { persistEnabled, setPersistEnabled } from '../tokenStore';
+import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
+import type { TaskConfig } from '../taskConfig';
+import { TaskError, type TaskManager } from '../taskManager';
+import type { TaskStore } from '../taskStore';
+import { compareTasks, deriveTaskState, type Task } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -41,6 +45,9 @@ export interface Services {
   ptys: PtyGroup;
   /** 作業場ごとの端末（出力バッファ付き） */
   terminals: Terminals;
+  /** タスク管理と保存 */
+  tasks: TaskManager;
+  taskStore: TaskStore;
   kinds: AgentKind[];
   warnings: string[];
   /** リポジトリ設定の承認（未指定なら承認検査なし） */
@@ -49,6 +56,8 @@ export interface Services {
   setup: SetupRunner;
   /** アプリ設定（settings.json とトークン）の置き場。未指定なら設定 API は 400 */
   settingsDir?: string;
+  /** タスク設定（承認済みの models 等＋画面で変えた上限） */
+  taskConfig: () => TaskConfig;
   /** 設定ファイルの現状に合わせて kinds を入れ替える */
   refreshKinds: () => void;
   /** リポジトリ設定（baseBranch・setup）を使ってよいか。未承認なら false */
@@ -386,6 +395,25 @@ export function defineRoutes(): Route[] {
     setPersistEnabled(svc.settingsDir, body.persistToken as boolean);
     return { persistToken: persistEnabled(svc.settingsDir) };
   });
+  get('/api/task-options', 'タスク作成画面の選択肢（承認済み設定の models・taskKinds・verifyCommands・allowCustomModel・同時実行上限。種別ごとの導入状況つき）', {}, ({ svc }) => {
+    svc.refreshKinds();
+    const c = svc.taskConfig();
+    return {
+      models: c.models,
+      taskKinds: c.taskKinds,
+      verifyCommands: c.verifyCommands,
+      allowCustomModel: c.allowCustomModel,
+      maxConcurrentTasks: c.maxConcurrentTasks,
+      kinds: svc.kinds.map((k) => ({ id: k.id, label: k.label, installed: k.installed, ...(k.installed ? {} : { reason: `${k.command} コマンドが見つかりません` }) })),
+    };
+  });
+  put('/api/task-options', '同時実行上限を更新する（1 以上 100 以下の整数）', { maxConcurrentTasks: 'body: 上限' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    const n = body.maxConcurrentTasks;
+    if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) throw new HttpError('maxConcurrentTasks は 1 以上 100 以下の整数', 400);
+    writeMaxConcurrentTasks(svc.settingsDir, n);
+    return { maxConcurrentTasks: svc.taskConfig().maxConcurrentTasks };
+  });
   get('/api/workspaces/:id/agents', '作業場のエージェント一覧', { id: 'path: 作業場 ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
     '/api/workspaces/:id/agents',
@@ -480,6 +508,63 @@ export function defineRoutes(): Route[] {
       socket.on('close', off);
     },
   });
+  // タスク（FR-10）。TaskError は HttpError に写して、既存のエラー分類に載せる
+  const task = async <T>(fn: () => Promise<T> | T): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof TaskError) throw new HttpError(e.message, e.status);
+      throw e;
+    }
+  };
+  const view = (svc: Services, t: Task) => {
+    const l = svc.agents.list(t.workspaceId);
+    const s = l[l.length - 1];
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason };
+  };
+  post(
+    '/api/tasks',
+    'タスクを作成する（作業場とエージェントを起動し指示を渡す。同時実行数が上限なら拒否）',
+    { title: 'body: 題名', prompt: 'body: 指示文', kind: 'body: 種類', agentKind: 'body: エージェント種別 ID', model: 'body: モデル名', baseBranch: 'body: 元ブランチ', effort: 'body: effort（任意）', verifyCommand: 'body: 検証コマンド（承認済み設定の中から。任意）' },
+    ({ svc, body }) => task(async () => view(svc, await svc.tasks.create(body as never))),
+  );
+  get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数', {}, async ({ svc }) => {
+    const paths = new Map((await svc.workspaces.list()).map((w) => [w.id, w.path]));
+    const stat = async (t: Task) => {
+      const cwd = paths.get(t.workspaceId);
+      // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
+      if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
+      try {
+        const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', t.baseBranch, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
+        const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
+        return { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
+      } catch {
+        return undefined;
+      }
+    };
+    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), changes: await stat(t) })));
+    return list.sort(compareTasks);
+  });
+  get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(() => {
+      const t = svc.taskStore.get(params.id);
+      if (!t) throw new TaskError('タスクが見つからない', 404);
+      return view(svc, t);
+    }),
+  );
+  post('/api/tasks/:id/message', 'タスクのエージェントへ追加の指示を送る', { id: 'path: タスク ID', message: 'body: 指示' }, ({ svc, params, body }) =>
+    task(async () => {
+      await svc.tasks.send(params.id, body.message as string);
+      return { ok: true };
+    }),
+  );
+  post('/api/tasks/:id/verify', '承認済みの検証コマンドを作業場で実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
+  post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(async () => view(svc, await svc.tasks.complete(params.id))),
+  );
+  post('/api/tasks/:id/abort', 'エージェントを止め、作業場とブランチを破棄してやめる', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(async () => view(svc, await svc.tasks.abort(params.id))),
+  );
   applyInputs(routes);
   return routes;
 }
@@ -487,6 +572,10 @@ export function defineRoutes(): Route[] {
 // ルートごとの入力検証の定義（唯一の定義）。実行時の検証と GET /api の Schema は、これから作る
 const files = d.array(d.text(), true);
 const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
+  'POST /api/tasks': {
+    body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.string(), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
+  },
+  'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },
   'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },

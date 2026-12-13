@@ -241,3 +241,25 @@ main:has(.workspace-view) { padding: 0; overflow: hidden; }
 .toast.error { border-color: var(--state-failed); max-width: 420px; }
 .toast details { margin-top: var(--space-1); }
 .toast pre { margin: var(--space-1) 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: var(--font-xs); color: var(--text-sub); }
+
+/* タスク一覧（ホーム） */
+.task-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+a.button { display: inline-flex; align-items: center; background: var(--bg-raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: var(--space-1) var(--space-2); min-height: 28px; font-size: var(--font-sm); text-decoration: none; }
+a.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+.task-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.task-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-2); border: 1px solid var(--line); border-radius: 4px; color: var(--text); text-decoration: none; }
+.task-row:hover { background: var(--bg-select); }
+.task-row .task-title { flex: 1 1 200px; }
+.mark.working { color: var(--state-running); }
+.mark.waiting, .mark.attention { color: var(--state-idle); }
+.mark.stopped { color: var(--state-failed); }
+.mark.done { color: var(--state-success); }
+.task-row .added, .verify.ok { color: var(--state-success); }
+.task-row .deleted, .verify.ng { color: var(--state-failed); }
+
+.task-view { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; }
+.task-head { display: flex; align-items: center; gap: var(--space-3); }
+.task-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: minmax(200px, 1fr) 240px; gap: var(--space-2); flex: 1; min-height: 0; }
+.task-body .terminal-area { grid-column: 1 / -1; }
+.task-viewer { min-height: 0; }
+.verify-result pre { max-height: 160px; overflow: auto; }

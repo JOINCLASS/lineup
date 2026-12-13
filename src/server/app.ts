@@ -29,6 +29,10 @@ export const CSP = [
 import { ripgrepAvailable } from './search';
 import { defineRoutes, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
+import { TaskManager } from './taskManager';
+import { TaskStore } from './taskStore';
+import { loadTaskConfig } from './taskConfig';
+import { readMaxConcurrentTasks } from './tokenStore';
 
 export interface AppOptions {
   /** dev（Vite）のときだけ true。Vite の inline preamble のため script に unsafe-inline を足す */
@@ -40,6 +44,8 @@ export interface AppOptions {
   ptys?: PtyGroup;
   /** ユーザー設定フォルダ。指定するとリポジトリ設定の承認を必須にする（未指定は承認検査なし＝組み込み用） */
   userConfigDir?: string;
+  /** タスクの保存先。未指定なら userConfigDir、それも無ければ既定のユーザー設定フォルダ */
+  taskStoreDir?: string;
   /** /api・/ws 以外のリクエストを渡す先（Vite のミドルウェア、静的配信など） */
   fallback?: (req: import('node:http').IncomingMessage, res: import('node:http').ServerResponse) => void;
 }
@@ -63,6 +69,12 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const common = (await git(opts.repo, ['rev-parse', '--git-common-dir']).catch(() => '')).trim();
   const logRoot = common ? join(resolve(opts.repo, common), 'workbench', 'logs') : undefined;
   const agents = new Agents(config.idleSeconds * 1000, logRoot, ptys);
+  const store = new TaskStore(opts.repo, opts.taskStoreDir ?? opts.userConfigDir);
+  const taskConfig = () => {
+    const c = loadTaskConfig(opts.repo, trusted());
+    const m = readMaxConcurrentTasks(opts.userConfigDir);
+    return m ? { ...c, maxConcurrentTasks: m } : c;
+  };
   const svc: Services = {
     repo: opts.repo,
     workspaces,
@@ -75,13 +87,28 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     trust,
     setup: new SetupRunner(trust),
     settingsDir: opts.userConfigDir,
+    taskConfig,
     trusted,
+    taskStore: store,
+    tasks: undefined as unknown as TaskManager, // 直下で設定（svc.kinds を参照するため）
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は共有しているので中身を入れ替える
       if (!trust) return;
       svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, trust.status().approved).kinds);
     },
   };
+  svc.tasks = new TaskManager({
+    repo: opts.repo,
+    workspaces,
+    agents,
+    store,
+    kinds: () => {
+      svc.refreshKinds();
+      return svc.kinds;
+    },
+    config: () => taskConfig(),
+    killWorkspace: (id) => ptys.killWorkspace(id),
+  });
   svc.agents.onState = (id, state) => {
     events.emit({ type: 'agent-state', data: { id, state } });
   };

@@ -1,0 +1,249 @@
+// T4: タスクの作成（同時実行上限の判定を含む）と追加指示、種別の導入有無の判定。
+// 上限判定・作業場作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import type { Task, VerifyResult } from '../shared/task';
+import { isValidModelName } from './agentKinds';
+import { type AgentSession, type Agents } from './agents';
+import type { AgentKind } from './config';
+import { git } from './git';
+import { mergeUnlocked } from './gitOps';
+import { repoKey, withRepoLock } from './repoMutex';
+import type { TaskConfig } from './taskConfig';
+import type { TaskStore } from './taskStore';
+import { WorkspaceError, type Workspaces } from './workspaces';
+
+const VERIFY_TAIL = 4000;
+const VERIFY_TIMEOUT_MS = 10 * 60_000;
+
+export class TaskError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+
+export interface CreateTaskInput {
+  title: string;
+  prompt: string;
+  kind: string;
+  agentKind: string;
+  model: string;
+  baseBranch: string;
+  effort?: string;
+  verifyCommand?: string;
+}
+
+export interface TaskManagerDeps {
+  repo: string;
+  workspaces: Workspaces;
+  agents: Agents;
+  store: TaskStore;
+  kinds: () => AgentKind[];
+  config: () => TaskConfig;
+  /** 作業場の PTY（エージェント・端末）を止めて終了を待つ。未指定ならエージェントだけを止める */
+  killWorkspace?: (workspaceId: string) => Promise<void>;
+}
+
+/** 作業場に紐づく最新のエージェントセッション */
+function latestSession(agents: Agents, workspaceId: string): AgentSession | undefined {
+  const l = agents.list(workspaceId);
+  return l[l.length - 1];
+}
+
+export class TaskManager {
+  /** 実行中の検証・完了・やめるの排他（同じタスクで同時に走らせない） */
+  private readonly busy = new Map<string, 'verify' | 'close'>();
+
+  constructor(private readonly d: TaskManagerDeps) {}
+
+  private claim(id: string, kind: 'verify' | 'close'): void {
+    const cur = this.busy.get(id);
+    if (cur) throw new TaskError(cur === 'verify' ? '検証を実行中のため操作できない' : '完了またはやめる処理の最中のため操作できない', 409);
+    this.busy.set(id, kind);
+  }
+
+  /** 種別が導入済みか（未導入・不明は理由つきで返す） */
+  installStatus(agentKind: string): { installed: boolean; reason?: string } {
+    const k = this.d.kinds().find((x) => x.id === agentKind);
+    if (!k) return { installed: false, reason: `不明なエージェント種別: ${agentKind}` };
+    if (!k.installed) return { installed: false, reason: `${k.command} コマンドが見つかりません` };
+    return { installed: true };
+  }
+
+  isInstalled(agentKind: string): boolean {
+    return this.installStatus(agentKind).installed;
+  }
+
+  /** 上限に数えるタスク数: 完了・やめる・止まった（エージェント終了／不在）以外 */
+  activeCount(): number {
+    return this.d.store.list().filter((t) => {
+      if (t.status !== 'active') return false;
+      const s = latestSession(this.d.agents, t.workspaceId);
+      return !!s && s.status !== 'exited';
+    }).length;
+  }
+
+  async create(input: CreateTaskInput): Promise<Task> {
+    const cfg = this.d.config();
+    const title = typeof input.title === 'string' ? input.title.trim() : '';
+    const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : '';
+    if (!title) throw new TaskError('題名が必要');
+    if (!prompt) throw new TaskError('指示文が必要');
+    if (!cfg.taskKinds.includes(input.kind)) throw new TaskError(`不明なタスク種類: ${input.kind}`);
+    if (!isValidModelName(input.model)) throw new TaskError(`モデル名が不正: ${JSON.stringify(input.model)}（英数字と . _ : / @ + - のみ）`);
+    if (typeof input.baseBranch !== 'string' || !input.baseBranch || input.baseBranch.startsWith('-')) throw new TaskError('元ブランチが不正');
+    const listed = cfg.models.some((m) => m.agentKind === input.agentKind && m.model === input.model);
+    if (!listed && !cfg.allowCustomModel) throw new TaskError(`一覧に無いモデルは指定できない: ${input.model}`);
+    if (input.verifyCommand !== undefined && !cfg.verifyCommands.includes(input.verifyCommand))
+      throw new TaskError('検証コマンドが承認済み設定に無い');
+    const inst = this.installStatus(input.agentKind);
+    if (!inst.installed) throw new TaskError(inst.reason!, 409);
+    const kind = this.d.kinds().find((k) => k.id === input.agentKind)!;
+
+    return withRepoLock(await repoKey(this.d.repo), async () => {
+      const active = this.activeCount();
+      if (active >= cfg.maxConcurrentTasks)
+        throw new TaskError(`同時に動かせるタスクの上限（${cfg.maxConcurrentTasks}）に達しています（現在 ${active} 件）`, 409);
+      const id = randomUUID();
+      const ws = await this.d.workspaces.createNumberedUnlocked(`task/${id.slice(0, 8)}`, input.baseBranch);
+      try {
+        this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, input.model);
+      } catch (e) {
+        await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作った作業場を戻す
+        throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
+      }
+      const now = new Date().toISOString();
+      const task: Task = {
+        id,
+        title,
+        prompt,
+        kind: input.kind,
+        agentKind: input.agentKind,
+        model: input.model,
+        ...(input.effort ? { effort: input.effort } : {}),
+        baseBranch: input.baseBranch,
+        workspaceId: ws.id,
+        ...(input.verifyCommand ? { verifyCommand: input.verifyCommand } : {}),
+        status: 'active',
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.d.store.save(task);
+      return task;
+    });
+  }
+
+  /** 追加の指示を、既存の指示渡し（agents.input）で動作中のエージェントへ送る */
+  async send(id: string, message: string): Promise<void> {
+    const task = this.d.store.get(id);
+    if (!task) throw new TaskError('タスクが見つからない', 404);
+    if (task.status !== 'active') throw new TaskError('終了したタスクには送れない', 409);
+    if (typeof message !== 'string' || !message.trim()) throw new TaskError('指示が空');
+    const s = latestSession(this.d.agents, task.workspaceId);
+    if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
+    this.d.agents.input(s.id, message + '\r');
+    this.d.store.update(id, (t) => ({ ...t, updatedAt: new Date().toISOString() }));
+  }
+
+  private active(id: string): Task {
+    const task = this.d.store.get(id);
+    if (!task) throw new TaskError('タスクが見つからない', 404);
+    if (task.status !== 'active') throw new TaskError('終了したタスクには実行できない', 409);
+    return task;
+  }
+
+  /** 承認済み設定に書かれた検証コマンドだけを作業場で実行し、結果を保存する */
+  async verify(id: string): Promise<VerifyResult> {
+    const task = this.active(id);
+    const cmd = task.verifyCommand;
+    if (!cmd) throw new TaskError('このタスクには検証コマンドが無い');
+    if (!this.d.config().verifyCommands.includes(cmd)) throw new TaskError('検証コマンドが承認済み設定に無いため実行しない');
+    this.claim(id, 'verify');
+    try {
+      return await this.runVerify(id, task, cmd);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async runVerify(id: string, task: Task, cmd: string): Promise<VerifyResult> {
+    const ws = await this.d.workspaces.get(task.workspaceId);
+    const result = await new Promise<VerifyResult>((resolve) => {
+      execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const out = (stdout + stderr + (err && !stdout && !stderr ? err.message : '')).slice(-VERIFY_TAIL);
+        resolve({ ok: !err, output: out, at: new Date().toISOString() });
+      });
+    });
+    // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
+    this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, updatedAt: new Date().toISOString() } : t));
+    return result;
+  }
+
+  /** 変更を commit し、元ブランチ（メイン作業場）へ取り込む。失敗時は状態を変えず原因を返す */
+  async complete(id: string): Promise<Task> {
+    const task = this.active(id);
+    this.claim(id, 'close');
+    try {
+      return await this.completeLocked(id, task);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async completeLocked(id: string, task: Task): Promise<Task> {
+    return withRepoLock(await repoKey(this.d.repo), async () => {
+      const ws = await this.d.workspaces.get(task.workspaceId);
+      const main = (await this.d.workspaces.list()).find((w) => w.isMain);
+      if (!main) throw new TaskError('メイン作業場が見つからない', 404);
+      if (main.detached || main.branch !== task.baseBranch)
+        throw new TaskError(`メイン作業場の現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
+      await git(ws.path, ['add', '-A']);
+      if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
+      const res = await mergeUnlocked(main.path, ws.branch, 'merge');
+      if (!res.ok) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
+      const now = new Date().toISOString();
+      return this.d.store.update(id, (t) => ({ ...t, status: 'completed', updatedAt: now, finishedAt: now }))!;
+    });
+  }
+
+  /** エージェントを止め、作業場とブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
+  async abort(id: string): Promise<Task> {
+    const task = this.active(id);
+    this.claim(id, 'close');
+    try {
+      return await this.abortLocked(id, task);
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  private async abortLocked(id: string, task: Task): Promise<Task> {
+    return withRepoLock(await repoKey(this.d.repo), async () => {
+      const ws = await this.d.workspaces.get(task.workspaceId);
+      try {
+        await this.d.workspaces.checkRemovable(ws.id); // 不可なら何も止めない
+      } catch (e) {
+        if (e instanceof WorkspaceError) throw new TaskError(e.message, 409);
+        throw e;
+      }
+      await this.stopAgents(ws.id);
+      await this.d.workspaces.removeUnlocked(ws.id);
+      // 作業場は既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
+      await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
+      const now = new Date().toISOString();
+      return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now }))!;
+    });
+  }
+
+  private async stopAgents(workspaceId: string): Promise<void> {
+    if (this.d.killWorkspace) return this.d.killWorkspace(workspaceId);
+    for (const s of this.d.agents.list(workspaceId)) {
+      if (s.status === 'exited') continue;
+      this.d.agents.stop(s.id);
+      await this.d.agents.wait(s.id, 'exited', 5000);
+    }
+  }
+}

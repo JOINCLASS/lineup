@@ -3,6 +3,10 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
+import { TaskList } from './components/TaskList';
+import { TaskView } from './components/TaskView';
+import { TaskNew } from './components/TaskNew';
+import type { TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { Header } from './components/Header';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
@@ -26,6 +30,7 @@ function App() {
   const [repo, setRepo] = useState<RepoInfo | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => (window as unknown as { __WORKSPACES__?: Workspace[] }).__WORKSPACES__ ?? []);
   const [agents, setAgents] = useState<AgentSession[]>([]);
+  const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
   // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
@@ -33,12 +38,12 @@ function App() {
 
   const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
-    Promise.all([api.workspaces(), api.agents()])
-      .then(([w, a]) => {
+    Promise.all([api.workspaces(), api.agents(), api.tasks()])
+      .then(([w, a, t]) => {
         // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
         notifyTransitions(agentTransitions(prevStates.current, a));
         prevStates.current = new Map(a.map((x) => [x.id, x.status]));
-        setWorkspaces(w); setAgents(a); setNow(Date.now()); setLoadError('');
+        setWorkspaces(w); setAgents(a); setTasks(t); setNow(Date.now()); setLoadError('');
       })
       .catch((e: unknown) => setLoadError(errorMessage(e)));
   }, []);
@@ -103,8 +108,26 @@ function App() {
       )}
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />}
+        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} />}
+        {route.page === 'task-new' && (
+          <TaskNew
+            api={api}
+            onCancel={() => { history.pushState(null, '', '/'); setRoute(parseRoute('/', '')); }}
+            onCreated={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+          />
+        )}
+        {route.page === 'task' && (
+          <TaskView
+            key={route.id}
+            api={api}
+            id={route.id}
+            token={token}
+            onLeave={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+          />
+        )}
         {route.page === 'workspaces' && (
+          <>
+          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />
           <ul className="ws-list">
             {workspaces.map((w) => (
               <li key={w.id}>
@@ -112,6 +135,7 @@ function App() {
               </li>
             ))}
           </ul>
+          </>
         )}
         {route.page === 'workspace' && (() => {
           const ws = workspaces.find((w) => w.id === route.id);

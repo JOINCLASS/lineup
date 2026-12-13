@@ -6,7 +6,7 @@ import type { IPty } from 'node-pty';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
 import { judgeOutput } from './agentJudge';
-import { DEFAULT_QUIET_SECONDS } from './agentKinds';
+import { DEFAULT_QUIET_SECONDS, modelArgs } from './agentKinds';
 import { PtyGroup } from './pty';
 
 const MAX_BUFFER = 256 * 1024;
@@ -77,8 +77,8 @@ export interface Launch {
  * - aider: `--message` は処理後に終了する非対話の形なので採用しない。対話継続の形が無いため arg は ready に落とす。
  * - その他（ollama 等）: 対話継続の引数が確認できないので arg は ready に落とす。
  */
-export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'promptMode'>, prompt?: string): Launch {
-  const base = [...kind.args];
+export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'promptMode'>, prompt?: string, model?: string): Launch {
+  const base = model === undefined ? [...kind.args] : modelArgs(kind, model);
   const mode = kind.promptMode;
   if (mode !== 'arg') return { command: kind.command, args: base, mode };
   if (!prompt) return { command: kind.command, args: base, mode };
@@ -129,10 +129,10 @@ export class Agents {
     readonly ptys: PtyGroup = new PtyGroup(),
   ) {}
 
-  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId): AgentSession {
+  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId, model?: string): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const launch = buildLaunch(kind, prompt);
+    const launch = buildLaunch(kind, prompt, model);
     const judge = !!(kind.busyPattern || kind.attentionPatterns?.length);
     const proc = this.ptys.spawn(launch.command, launch.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {

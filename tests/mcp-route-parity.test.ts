@@ -37,6 +37,8 @@ const EXCLUDED: Record<string, string> = {
   'POST /api/config-trust': '設定の承認は人間の画面でのみ行う（安全の決まり）。状態の取得は get_config_trust',
   'GET /api/settings': '画面の設定値の取得。MCP から扱う必要が無い（今回の MCP 範囲外）',
   'PUT /api/settings': '画面の設定値の更新。MCP から変更させない（今回の MCP 範囲外）',
+  'GET /api/task-options': 'タスク作成画面の選択肢。MCP の task_create は値を直接受ける（今回の MCP 範囲外）',
+  'PUT /api/task-options': '同時実行上限は画面の設定。MCP から変更させない（今回の MCP 範囲外）',
   'GET /api/workspaces/:/agents': '作業場ごとのエージェント一覧。画面の表示用（今回の MCP 範囲外）',
   'GET /api/agents': 'エージェント全体の一覧。画面の表示用で、MCP は start_agent が返す ID を使う（今回の MCP 範囲外）',
 };
@@ -118,4 +120,44 @@ describe('MCP の merge は HTTP と同じ理由を返す', () => {
       await app.close();
     }
   }, 30_000);
+
+  test('タスクの 7 ツールが HTTP と同じ 7 ルートを呼ぶ', () => {
+    const got = mcpToolRequests()
+      .filter((r) => r.tool.startsWith('task_'))
+      .map((r) => `${r.tool} ${r.method} ${r.path.replace(/~/g, ':id')}`)
+      .sort();
+    expect(got).toEqual(
+      [
+        'task_create POST /api/tasks',
+        'task_list GET /api/tasks',
+        'task_get GET /api/tasks/:id',
+        'task_send POST /api/tasks/:id/message',
+        'task_verify POST /api/tasks/:id/verify',
+        'task_complete POST /api/tasks/:id/complete',
+        'task_abort POST /api/tasks/:id/abort',
+      ].sort(),
+    );
+    const http = new Set(httpKeys());
+    for (const r of mcpToolRequests().filter((x) => x.tool.startsWith('task_'))) expect(http.has(norm(r.method, r.path)), r.tool).toBe(true);
+  });
+
+  test('task_list は HTTP の GET /api/tasks と同じ結果を返す', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tpar-')));
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });
+    const store = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tpar-s-')));
+    const token = 'tok-tp';
+    const app = await buildApp({ repo, token, taskStoreDir: store });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const port = (app.server.address() as { port: number }).port;
+      const mcp = createMcp({ baseUrl: `http://127.0.0.1:${port}`, token });
+      const res = (await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'task_list', arguments: {} } })) as {
+        result: { content: Array<{ text: string }> };
+      };
+      const http = await fetch(`http://127.0.0.1:${port}/api/tasks`, { headers: { authorization: `Bearer ${token}` } });
+      expect(JSON.parse(res.result.content[0].text)).toEqual(await http.json());
+    } finally {
+      await app.close();
+    }
+  });
 });
