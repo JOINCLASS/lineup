@@ -141,6 +141,10 @@ export interface StatsConfig {
 }
 export const DEFAULT_STATS_CONFIG: StatsConfig = { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 };
 
+/** 競合時に API 応答と /tasks/:id に出す解消手順 */
+export const CONFLICT_RESOLUTION =
+  '競合を解消してください: Workspace を開いて競合を直し（コミットして）から再度 Merge する。または Discard でこのタスクを破棄する。';
+
 /** 一覧の5状態（表示順の並び） */
 export const TASK_STATES = ['attention', 'waiting', 'working', 'stopped', 'done'] as const;
 export type TaskState = (typeof TASK_STATES)[number];

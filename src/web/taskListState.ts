@@ -10,7 +10,8 @@ export interface TaskRow extends Task {
 }
 
 const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '入力待ち', working: '作業中', stopped: '止まった', done: '完了' };
-export const stateLabel = (s: TaskState) => LABELS[s];
+/** discarded は「止まった」と別の表示にする */
+export const stateLabel = (s: TaskState, status?: Task['status']) => (status === 'discarded' ? 'Discard 済み' : LABELS[s]);
 
 export const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
 
