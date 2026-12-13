@@ -1,5 +1,5 @@
 {
-  "name": "ai-workbench",
+  "name": "lineup",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -7,7 +7,7 @@
   "main": "dist/electron/main.cjs",
   "build": {
     "appId": "jp.internal.ai-workbench",
-    "productName": "AI Workbench",
+    "productName": "Lineup",
     "asar": false,
     "npmRebuild": false,
     "directories": {

@@ -15,13 +15,14 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   start: 'コマンド `npm start` の引数。端末にそのまま打つため訳さない',
   test: 'コマンド `npm test` の引数。検証コマンドの例として画面に出す',
   // ファイル名・パス
-  workbench: 'ファイル名 `workbench.config.json` の一部、および製品名「AI Workbench」の一部。訳さない',
+  workbench: 'ファイル名 `workbench.config.json` の一部、。訳さない',
   config: 'ファイル名 `workbench.config.json` の一部',
   json: 'ファイル名 `workbench.config.json` の拡張子',
   api: '例示するパス `/api/...` の一部。URL の実体のため訳さない',
   repo: 'ブランチ・リポジトリ指定の例示に出るパス片。実体のため訳さない',
   // 製品名・サービス名
-  ai: '製品名「AI Workbench」の一部',
+  ai: '旧製品名の一部（互換のため残る箇所用）',
+  lineup: '製品名「Lineup」。訳さない',
   git: '製品名（バージョン管理ツールの名前）。「Git の欄」として監査の用語表が残している',
   pr: '「PR 作成」のプルリクエストの略称。GitHub の画面と同じ呼び名のため残す',
   // 用語の英語化（FR-1）。Cursor・GitHub・git に慣れた利用者向けに、見慣れた開発用語を表示する
