@@ -57,6 +57,25 @@ describe('recommend', () => {
     expect(r.recommendation).toBeNull();
     expect(r.reason).toContain('基準未満');
   });
+  test('費用不明の候補は推奨から除外され理由が付く', () => {
+    const r = recommend([row({ model: 'a', avgCost: null }), row({ model: 'b', avgCost: cost(5) })], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+    expect(r.basis).toBe('cost');
+    expect(r.excluded).toEqual([expect.objectContaining({ agentKind: 'claude', model: 'a', reason: expect.stringContaining('費用不明') })]);
+  });
+  test('費用が皆無ならトークンで比べ basis が tokens になる', () => {
+    const r = recommend([
+      row({ model: 'a', avgTokens: { input: 100, output: 100 } }),
+      row({ model: 'b', avgTokens: { input: 10, output: 10, cacheRead: 5, cacheWrite: 0 } }),
+    ], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+    expect(r.basis).toBe('tokens');
+  });
+  test('トークンも無ければ作業時間で比べ basis が duration になる', () => {
+    const r = recommend([row({ model: 'a', avgDurationMs: 500 }), row({ model: 'b', avgDurationMs: 100 })], '機能追加');
+    expect(r.basis).toBe('duration');
+    expect(r.recommendation?.model).toBe('b');
+  });
   test('他の種類の行は無視される', () => {
     expect(recommend([row({ kind: '調査' })], '機能追加').recommendation).toBeNull();
   });

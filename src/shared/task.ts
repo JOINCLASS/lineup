@@ -45,14 +45,24 @@ export interface TaskMetrics {
   filesChanged: number | null;
   linesAdded: number | null;
   linesDeleted: number | null;
-  tokens: { input: number; output: number } | null;
+  tokens: TokenCounts | null;
   cost: { amount: number; currency: string } | null;
 }
 
-/** 100万トークンあたりの金額 */
+/** トークン数。input はキャッシュを含まない。cacheRead・cacheWrite は旧データに無いことがある */
+export interface TokenCounts {
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
+}
+
+/** 100万トークンあたりの金額。cacheRead・cacheWrite 省略時は入力単価の 0.1 倍・1.25 倍 */
 export interface ModelPrice {
   input: number;
   output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
   currency: string;
 }
 

@@ -14,24 +14,46 @@ export interface Recommendation {
   avgDurationMs: number | null;
 }
 
-export type RecommendResult =
-  | { recommendation: Recommendation; reason: null }
-  | { recommendation: null; reason: string };
+/** 何で比べたか */
+export type RecommendBasis = 'cost' | 'tokens' | 'duration';
 
-/** 比較キー: 費用 → トークン合計 → 作業時間。全員が持つ最初の指標で比べる */
-function pickMetric(cands: StatsRow[]): (r: StatsRow) => number {
-  // 費用は全員が持ち、通貨が揃っているときだけ比べる（通貨が混在ならトークンへ）
-  if (cands.every((r) => r.avgCost) && new Set(cands.map((r) => r.avgCost!.currency)).size === 1) return (r) => r.avgCost!.amount;
-  if (cands.every((r) => r.avgTokens)) return (r) => r.avgTokens!.input + r.avgTokens!.output;
-  return (r) => r.avgDurationMs ?? Number.POSITIVE_INFINITY;
+/** 推奨の対象から外した候補と理由 */
+export interface ExcludedCandidate {
+  agentKind: string;
+  model: string;
+  reason: string;
+}
+
+export type RecommendResult =
+  | { recommendation: Recommendation; reason: null; basis?: RecommendBasis; excluded?: ExcludedCandidate[] }
+  | { recommendation: null; reason: string; basis?: null; excluded?: ExcludedCandidate[] };
+
+const tokenTotal = (r: StatsRow): number => {
+  const t = r.avgTokens!;
+  return t.input + t.output + (t.cacheRead ?? 0) + (t.cacheWrite ?? 0);
+};
+
+/**
+ * 比較指標を全候補で揃える: 費用が分かる候補が1つでもあれば費用、無ければトークン、それも無ければ作業時間。
+ * 指標が分からない候補は推奨対象から外し、理由を返す。通貨が混在するときは費用で比べない。
+ */
+function pickBasis(cands: StatsRow[]): { basis: RecommendBasis; metric: (r: StatsRow) => number; known: (r: StatsRow) => boolean; unknown: string } {
+  const costs = cands.filter((r) => r.avgCost);
+  if (costs.length && new Set(costs.map((r) => r.avgCost!.currency)).size === 1) {
+    return { basis: 'cost', metric: (r) => r.avgCost!.amount, known: (r) => !!r.avgCost, unknown: '費用不明（価格未設定または使用量が取れない）' };
+  }
+  if (cands.some((r) => r.avgTokens)) {
+    return { basis: 'tokens', metric: tokenTotal, known: (r) => !!r.avgTokens, unknown: 'トークン不明（使用量が取れない）' };
+  }
+  return { basis: 'duration', metric: (r) => r.avgDurationMs!, known: (r) => r.avgDurationMs != null, unknown: '作業時間不明' };
 }
 
 export function recommend(rows: StatsRow[], kind: string, config: Partial<StatsConfig> = {}): RecommendResult {
   const c = { ...DEFAULT_STATS_CONFIG, ...config };
   const mine = rows.filter((r) => r.kind === kind);
-  if (!mine.length) return { recommendation: null, reason: '実績がありません' };
+  if (!mine.length) return { recommendation: null, reason: '実績がありません', basis: null, excluded: [] };
   const enough = mine.filter((r) => r.count >= c.minCount);
-  if (!enough.length) return { recommendation: null, reason: `件数不足（各組み合わせ ${c.minCount} 件未満）` };
+  if (!enough.length) return { recommendation: null, reason: `件数不足（各組み合わせ ${c.minCount} 件未満）`, basis: null, excluded: [] };
   const cands = enough.filter(
     (r) => r.completionRate >= c.minCompletionRate && r.passRate != null && r.passRate >= c.minPassRate,
   );
@@ -39,10 +61,15 @@ export function recommend(rows: StatsRow[], kind: string, config: Partial<StatsC
     return {
       recommendation: null,
       reason: `基準未満（完了率 ${c.minCompletionRate} 以上かつ検証合格率 ${c.minPassRate} 以上の組み合わせがありません）`,
+      basis: null,
+      excluded: [],
     };
   }
-  const metric = pickMetric(cands);
-  const best = cands.reduce((a, b) => (metric(b) < metric(a) ? b : a));
+  const { basis, metric, known, unknown } = pickBasis(cands);
+  const usable = cands.filter(known);
+  const excluded = cands.filter((r) => !known(r)).map((r) => ({ agentKind: r.agentKind, model: r.model, reason: unknown }));
+  if (!usable.length) return { recommendation: null, reason: `${unknown}の候補のみです`, basis: null, excluded };
+  const best = usable.reduce((a, b) => (metric(b) < metric(a) ? b : a));
   return {
     recommendation: {
       agentKind: best.agentKind,
@@ -55,5 +82,7 @@ export function recommend(rows: StatsRow[], kind: string, config: Partial<StatsC
       avgDurationMs: best.avgDurationMs,
     },
     reason: null,
+    basis,
+    excluded,
   };
 }

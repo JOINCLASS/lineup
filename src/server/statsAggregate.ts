@@ -1,5 +1,5 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
-import type { Task } from '../shared/task';
+import type { Task, TokenCounts } from '../shared/task';
 
 export interface StatsRow {
   kind: string;
@@ -13,7 +13,7 @@ export interface StatsRow {
   passRate: number | null;
   avgDurationMs: number | null;
   avgExtraPrompts: number | null;
-  avgTokens: { input: number; output: number } | null;
+  avgTokens: TokenCounts | null;
   /** 通貨が混在する場合は null */
   avgCost: { amount: number; currency: string } | null;
   /** 件数が閾値未満 */
@@ -21,6 +21,15 @@ export interface StatsRow {
 }
 
 const mean = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+function avgTokens(toks: TokenCounts[]): TokenCounts {
+  return {
+    input: mean(toks.map((t) => t.input))!,
+    output: mean(toks.map((t) => t.output))!,
+    cacheRead: mean(toks.map((t) => t.cacheRead ?? 0))!,
+    cacheWrite: mean(toks.map((t) => t.cacheWrite ?? 0))!,
+  };
+}
 
 export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
   const groups = new Map<string, { kind: string; agentKind: string; model: string; items: NonNullable<Task['metrics']>[] }>();
@@ -52,9 +61,7 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
       passRate: verified.length ? passed / verified.length : null,
       avgDurationMs: mean(ms.flatMap((m) => (m.durationMs == null ? [] : [m.durationMs]))),
       avgExtraPrompts: mean(ms.flatMap((m) => (m.extraPrompts == null ? [] : [m.extraPrompts]))),
-      avgTokens: toks.length
-        ? { input: mean(toks.map((t) => t.input))!, output: mean(toks.map((t) => t.output))! }
-        : null,
+      avgTokens: toks.length ? avgTokens(toks) : null,
       avgCost: avgCostAmount == null ? null : { amount: avgCostAmount, currency: costs[0].currency },
       insufficient: ms.length < minCount,
     });

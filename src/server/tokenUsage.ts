@@ -5,10 +5,10 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { ModelPrice } from '../shared/task';
+import type { ModelPrice, TokenCounts } from '../shared/task';
 
 export interface TokenUsageResult {
-  tokens: { input: number; output: number } | null;
+  tokens: TokenCounts | null;
   cost: { amount: number; currency: string } | null;
 }
 
@@ -34,7 +34,7 @@ function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
 }
 
-async function sumFile(file: string, startMs: number, endMs: number, acc: { input: number; output: number }): Promise<void> {
+async function sumFile(file: string, startMs: number, endMs: number, acc: Required<TokenCounts>): Promise<void> {
   const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const text of rl) {
     if (!text.trim()) continue;
@@ -44,12 +44,21 @@ async function sumFile(file: string, startMs: number, endMs: number, acc: { inpu
       if (!Number.isFinite(t) || t < startMs || t > endMs) continue;
       const u = row?.message?.usage;
       if (!u || typeof u !== 'object') continue;
-      acc.input += num(u.input_tokens) + num(u.cache_read_input_tokens) + num(u.cache_creation_input_tokens);
+      acc.input += num(u.input_tokens);
+      acc.cacheRead += num(u.cache_read_input_tokens);
+      acc.cacheWrite += num(u.cache_creation_input_tokens);
       acc.output += num(u.output_tokens);
     } catch {
       // 壊れた行は飛ばす
     }
   }
+}
+
+/** 費用（価格と同じ通貨）。cacheRead・cacheWrite の単価が無ければ入力単価の 0.1 倍・1.25 倍 */
+export function tokenCost(t: TokenCounts, p: ModelPrice): number {
+  const read = p.cacheRead ?? p.input * 0.1;
+  const write = p.cacheWrite ?? p.input * 1.25;
+  return (t.input * p.input + t.output * p.output + (t.cacheRead ?? 0) * read + (t.cacheWrite ?? 0) * write) / 1_000_000;
 }
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
@@ -60,7 +69,7 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
     const workdir = await realpath(opts.workdir).catch(() => opts.workdir);
     const dir = await realpath(join(root, claudeProjectDirName(workdir)));
     if (!dir.startsWith((await realpath(root)) + sep)) return NONE;
-    const acc = { input: 0, output: 0 };
+    const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     for (const name of await readdir(dir)) {
       if (!name.endsWith('.jsonl')) continue;
       let real: string;
@@ -73,7 +82,7 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
       await sumFile(real, opts.startMs, opts.endMs, acc);
     }
     const p = opts.price;
-    const cost = p ? { amount: (acc.input * p.input + acc.output * p.output) / 1_000_000, currency: p.currency } : null;
+    const cost = p ? { amount: tokenCost(acc, p), currency: p.currency } : null;
     return { tokens: acc, cost };
   } catch {
     return NONE;
