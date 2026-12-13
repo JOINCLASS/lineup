@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import type { ModelPrice, Task, TaskMetrics, VerifyResult } from '../shared/task';
+import { verifyOf, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -185,7 +185,7 @@ export class TaskManager {
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         const out = (stdout + stderr + (err && !stdout && !stderr ? err.message : '')).slice(-VERIFY_TAIL);
-        resolve({ ok: !err, output: out, at: new Date().toISOString() });
+        resolve({ ok: !err, output: out, at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
@@ -194,8 +194,13 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async complete(id: string): Promise<Task> {
+  async complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
     const task = this.active(id);
+    if (task.verifyCommand && !opts.acknowledgeUnverified) {
+      const v = verifyOf(task);
+      if (!v) throw new TaskError('検証が未実行のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+      if (!v.ok) throw new TaskError('検証が不合格のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+    }
     this.claim(id, 'close');
     try {
       return await this.completeLocked(id, task);
@@ -223,28 +228,28 @@ export class TaskManager {
   }
 
   /** エージェントを止め、Workspaceとブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
-  async abort(id: string): Promise<Task> {
+  async abort(id: string, opts: { confirmDiscardDirty?: boolean } = {}): Promise<Task> {
     const task = this.active(id);
     this.claim(id, 'close');
     try {
-      return await this.abortLocked(id, task);
+      return await this.abortLocked(id, task, !!opts.confirmDiscardDirty);
     } finally {
       this.busy.delete(id);
     }
   }
 
-  private async abortLocked(id: string, task: Task): Promise<Task> {
+  private async abortLocked(id: string, task: Task, discardDirty: boolean): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       try {
-        await this.d.workspaces.checkRemovable(ws.id); // 不可なら何も止めない
+        await this.d.workspaces.checkRemovable(ws.id, discardDirty); // 不可なら何も止めない
       } catch (e) {
         if (e instanceof WorkspaceError) throw new TaskError(e.message, 409);
         throw e;
       }
       const metrics = await this.buildMetrics(task, ws.path, await this.diffStats(task, ws.path, ws.branch), 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
-      await this.d.workspaces.removeUnlocked(ws.id);
+      await this.d.workspaces.removeUnlocked(ws.id, discardDirty);
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
@@ -285,7 +290,7 @@ export class TaskManager {
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
-    const vr = task.verifyResult;
+    const vr = verifyOf(task);
     return {
       durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
       extraPrompts: task.extraPrompts ?? 0,

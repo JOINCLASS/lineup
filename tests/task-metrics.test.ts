@@ -87,7 +87,7 @@ describe('metrics', () => {
     await tm.send(t.id, 'two');
     await tm.verify(t.id);
     await tm.verify(t.id);
-    const done = await tm.complete(t.id);
+    const done = await tm.complete(t.id, { acknowledgeUnverified: true });
     expect(done.metrics).toMatchObject({ extraPrompts: 2, verifyRuns: 2, verifyResult: 'failed' });
     const t2 = await mk('echo ok');
     await tm.verify(t2.id);
