@@ -527,14 +527,14 @@ export function defineRoutes(): Route[] {
     try {
       return await fn();
     } catch (e) {
-      if (e instanceof TaskError) throw new HttpError(e.message, e.status);
+      if (e instanceof TaskError) throw new HttpError(e.message, e.status, e.extra);
       throw e;
     }
   };
   const view = (svc: Services, t: Task) => {
     const l = svc.agents.list(t.workspaceId);
     const s = l[l.length - 1];
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? null, workEndedAt: t.status === 'active' ? null : (t.finishedAt ?? null) };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? null, workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -547,7 +547,7 @@ export function defineRoutes(): Route[] {
     const stat = async (t: Task) => {
       const cwd = paths.get(t.workspaceId);
       // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
-      if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
+      if (!cwd || (t.status !== 'active' && t.status !== 'conflict') || t.baseBranch.startsWith('-')) return undefined;
       try {
         return await diffStat(cwd, t.baseBranch);
       } catch {

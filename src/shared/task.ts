@@ -99,6 +99,8 @@ export interface Task {
   /** Discard 時刻と、その直前に確定した変更量 */
   discardedAt?: string;
   lastDiff?: DiffSummary;
+  /** Merge 成功後の後始末で消せなかった残存物（無ければ空か未設定） */
+  cleanupLeftovers?: string[];
 }
 
 export interface TaskMetrics {

@@ -6,7 +6,7 @@ import type { Workspace } from '../types';
 /** タスクの記録と状態から、Workspace の状態の札を決める（色だけに頼らず文字を付ける） */
 function wsStatus(t: TaskRow): { label: string; cls: string } {
   if (t.status === 'completed') return { label: '完了', cls: 'done' };
-  if (t.status === 'aborted') return { label: 'Discard 済み', cls: 'stopped' };
+  if (t.status === 'aborted' || t.status === 'discarded') return { label: 'Discard 済み', cls: 'stopped' };
   return { label: stateLabel(t.state), cls: t.state };
 }
 

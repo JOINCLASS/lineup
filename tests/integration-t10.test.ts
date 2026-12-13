@@ -61,7 +61,7 @@ describe('統合: 主要な流れ', () => {
     expect((await call('POST', `/api/tasks/${t.id}/abort`)).statusCode).toBe(409);
     const d = await call('POST', `/api/tasks/${t.id}/abort`, { confirmDiscardDirty: true });
     expect(d.statusCode).toBe(200);
-    expect(d.json().status).toBe('aborted');
+    expect(d.json().status).toBe('discarded');
     const rows = (await call('GET', '/api/stats/models')).json() as Array<{ count: number; completionRate: number | null }>;
     expect(rows).toHaveLength(1);
     expect(rows[0].count).toBe(1);
