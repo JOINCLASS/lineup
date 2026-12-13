@@ -3,7 +3,8 @@
 import { execFile } from 'node:child_process';
 import { allowsCliDefault, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import type { Task, VerifyResult } from '../shared/task';
+import type { ModelPrice, Task, TaskMetrics, VerifyResult } from '../shared/task';
+import { computeTokenUsage } from './tokenUsage';
 import { isValidModelName } from './agentKinds';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -16,6 +17,12 @@ import { WorkspaceError, type Workspaces } from './workspaces';
 
 const VERIFY_TAIL = 4000;
 const VERIFY_TIMEOUT_MS = 10 * 60_000;
+
+interface DiffStats {
+  filesChanged: number | null;
+  linesAdded: number | null;
+  linesDeleted: number | null;
+}
 
 export class TaskError extends Error {
   constructor(
@@ -46,6 +53,8 @@ export interface TaskManagerDeps {
   config: () => TaskConfig;
   /** 作業場の PTY（エージェント・端末）を止めて終了を待つ。未指定ならエージェントだけを止める */
   killWorkspace?: (workspaceId: string) => Promise<void>;
+  /** Claude Code の jsonl を探すホーム（テスト用。未指定は実ホーム） */
+  homeDir?: string;
 }
 
 /** 作業場に紐づく最新のエージェントセッション */
@@ -148,7 +157,7 @@ export class TaskManager {
     const s = latestSession(this.d.agents, task.workspaceId);
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
-    this.d.store.update(id, (t) => ({ ...t, updatedAt: new Date().toISOString() }));
+    this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
   }
 
   private active(id: string): Task {
@@ -181,7 +190,7 @@ export class TaskManager {
       });
     });
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
-    this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, updatedAt: new Date().toISOString() } : t));
+    this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));
     return result;
   }
 
@@ -205,10 +214,12 @@ export class TaskManager {
         throw new TaskError(`メイン作業場の現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
+      const stats = await this.diffStats(task, ws.path, ws.branch); // 取り込み前に測る（取り込み後は差が消える）
       const res = await mergeUnlocked(main.path, ws.branch, 'merge');
       if (!res.ok) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => ({ ...t, status: 'completed', updatedAt: now, finishedAt: now }))!;
+      const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now);
+      return this.d.store.update(id, (t) => ({ ...t, status: 'completed', updatedAt: now, finishedAt: now, metrics }))!;
     });
   }
 
@@ -232,13 +243,62 @@ export class TaskManager {
         if (e instanceof WorkspaceError) throw new TaskError(e.message, 409);
         throw e;
       }
+      const metrics = await this.buildMetrics(task, ws.path, await this.diffStats(task, ws.path, ws.branch), 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
       await this.d.workspaces.removeUnlocked(ws.id);
       // 作業場は既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now }))!;
+      return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now, metrics }))!;
     });
+  }
+
+  /** 実績を組み立てる（取れない値は null） */
+  private async diffStats(task: Task, wsPath: string, branch: string): Promise<DiffStats> {
+    try {
+      const out = await git(wsPath, ['diff', '--numstat', `${task.baseBranch}...${branch}`]);
+      const s = { filesChanged: 0, linesAdded: 0, linesDeleted: 0 };
+      for (const line of out.split('\n')) {
+        const m = /^(\d+|-)\t(\d+|-)\t/.exec(line);
+        if (!m) continue;
+        s.filesChanged++;
+        if (m[1] !== '-') s.linesAdded += Number(m[1]);
+        if (m[2] !== '-') s.linesDeleted += Number(m[2]);
+      }
+      return s;
+    } catch {
+      return { filesChanged: null, linesAdded: null, linesDeleted: null };
+    }
+  }
+
+  private async buildMetrics(task: Task, wsPath: string, stats: DiffStats, outcome: TaskMetrics['outcome'], endIso: string): Promise<TaskMetrics> {
+    const startMs = Date.parse(task.createdAt);
+    const endMs = Date.parse(endIso);
+    const { filesChanged, linesAdded, linesDeleted } = stats;
+    const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
+      | { price?: ModelPrice }
+      | undefined;
+    const usage = await computeTokenUsage({
+      agentKind: task.agentKind,
+      workdir: wsPath,
+      startMs,
+      endMs,
+      ...(entry?.price ? { price: entry.price } : {}),
+      ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
+    });
+    const vr = task.verifyResult;
+    return {
+      durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
+      extraPrompts: task.extraPrompts ?? 0,
+      verifyResult: vr ? (vr.ok ? 'passed' : 'failed') : 'notRun',
+      verifyRuns: task.verifyRuns ?? 0,
+      outcome,
+      filesChanged,
+      linesAdded,
+      linesDeleted,
+      tokens: usage.tokens,
+      cost: usage.cost,
+    };
   }
 
   private async stopAgents(workspaceId: string): Promise<void> {

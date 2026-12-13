@@ -31,6 +31,9 @@ export interface Task {
   finishedAt?: string;
   /** 完了・やめる時点の実績（第5版B）。無い Task も読める */
   metrics?: TaskMetrics;
+  /** 追加の指示を送った回数・検証を実行した回数（実績の元） */
+  extraPrompts?: number;
+  verifyRuns?: number;
 }
 
 export interface TaskMetrics {
