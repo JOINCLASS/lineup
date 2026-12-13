@@ -1,4 +1,4 @@
-// 作業場の git 操作（stage / unstage / commit / diff / merge）。すべて引数配列の子プロセスで実行する。
+// Workspaceの git 操作（stage / unstage / commit / diff / merge）。すべて引数配列の子プロセスで実行する。
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ export type MergeResult = { ok: true; output: string } | { ok: false; reason: st
 const DEFAULT_MAX_LINES = 5000;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
 
-/** 作業場内（.git 以外）のパスだけを許可し、git に渡す相対パスへ正規化する */
+/** Workspace内（.git 以外）のパスだけを許可し、git に渡す相対パスへ正規化する */
 async function checkedPaths(cwd: string, files: string[]): Promise<string[]> {
   if (!Array.isArray(files) || files.length === 0) throw new GitError('ファイルを指定してください');
   for (const f of files) {

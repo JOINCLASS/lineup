@@ -72,7 +72,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
     };
   }
 
-  // /workspaces は作業場へのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）
+  // /workspaces はWorkspaceへのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）
   {
     const inner = fallback;
     fallback = async (req, res) => {

@@ -21,7 +21,7 @@ function ensureHelperExecutable() {
   }
 }
 
-/** PTY がどの作業場の何か（作業場の削除時に稼働中の一覧を出すため） */
+/** PTY がどのWorkspaceの何か（Workspaceの削除時に稼働中の一覧を出すため） */
 export interface PtyMeta {
   workspaceId: string;
   kind: 'agent' | 'terminal';
@@ -39,7 +39,7 @@ export class PtyGroup {
   /** PTY の起動・終了のたびに呼ばれる（ファイル監視の購読同期に使う） */
   onLiveChange?: () => void;
 
-  /** 稼働中の PTY のうち、作業場 ID が一致するものの（種別・pid） */
+  /** 稼働中の PTY のうち、Workspace ID が一致するものの（種別・pid） */
   liveOf(workspaceId: string): Array<{ kind: PtyMeta['kind']; pid: number }> {
     return [...this.live.keys()]
       .map((p) => ({ p, m: this.meta.get(p) }))
@@ -47,7 +47,7 @@ export class PtyGroup {
       .map(({ p, m }) => ({ kind: m!.kind, pid: p.pid }));
   }
 
-  /** 作業場の PTY を全部 kill して終了を待つ（onExit は通常どおり呼ばれる）。残れば SIGKILL */
+  /** Workspaceの PTY を全部 kill して終了を待つ（onExit は通常どおり呼ばれる）。残れば SIGKILL */
   async killWorkspace(workspaceId: string, timeoutMs = 2500): Promise<void> {
     const targets = [...this.live].filter(([p]) => this.meta.get(p)?.workspaceId === workspaceId);
     await Promise.all(

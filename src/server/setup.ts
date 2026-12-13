@@ -1,4 +1,4 @@
-// 作業場作成後の準備コマンド。承認済み（ConfigTrust のハッシュ照合）の内容だけをシェルに渡す。
+// Workspace作成後の準備コマンド。承認済み（ConfigTrust のハッシュ照合）の内容だけをシェルに渡す。
 import { execFile } from 'node:child_process';
 import { setupHash, type ConfigTrust } from './configTrust';
 

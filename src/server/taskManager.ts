@@ -1,5 +1,5 @@
 // T4: タスクの作成（同時実行上限の判定を含む）と追加指示、種別の導入有無の判定。
-// 上限判定・作業場作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
+// 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
 import { allowsCliDefault, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
@@ -51,13 +51,13 @@ export interface TaskManagerDeps {
   store: TaskStore;
   kinds: () => AgentKind[];
   config: () => TaskConfig;
-  /** 作業場の PTY（エージェント・端末）を止めて終了を待つ。未指定ならエージェントだけを止める */
+  /** Workspaceの PTY（エージェント・端末）を止めて終了を待つ。未指定ならエージェントだけを止める */
   killWorkspace?: (workspaceId: string) => Promise<void>;
   /** Claude Code の jsonl を探すホーム（テスト用。未指定は実ホーム） */
   homeDir?: string;
 }
 
-/** 作業場に紐づく最新のエージェントセッション */
+/** Workspaceに紐づく最新のエージェントセッション */
 function latestSession(agents: Agents, workspaceId: string): AgentSession | undefined {
   const l = agents.list(workspaceId);
   return l[l.length - 1];
@@ -124,7 +124,7 @@ export class TaskManager {
       try {
         this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model);
       } catch (e) {
-        await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作った作業場を戻す
+        await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作ったWorkspaceを戻す
         throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
       }
       const now = new Date().toISOString();
@@ -167,7 +167,7 @@ export class TaskManager {
     return task;
   }
 
-  /** 承認済み設定に書かれた検証コマンドだけを作業場で実行し、結果を保存する */
+  /** 承認済み設定に書かれた検証コマンドだけをWorkspaceで実行し、結果を保存する */
   async verify(id: string): Promise<VerifyResult> {
     const task = this.active(id);
     const cmd = task.verifyCommand;
@@ -194,7 +194,7 @@ export class TaskManager {
     return result;
   }
 
-  /** 変更を commit し、元ブランチ（メイン作業場）へ取り込む。失敗時は状態を変えず原因を返す */
+  /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
   async complete(id: string): Promise<Task> {
     const task = this.active(id);
     this.claim(id, 'close');
@@ -209,9 +209,9 @@ export class TaskManager {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       const main = (await this.d.workspaces.list()).find((w) => w.isMain);
-      if (!main) throw new TaskError('メイン作業場が見つからない', 404);
+      if (!main) throw new TaskError('メインWorkspaceが見つからない', 404);
       if (main.detached || main.branch !== task.baseBranch)
-        throw new TaskError(`メイン作業場の現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
+        throw new TaskError(`メインWorkspaceの現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
       const stats = await this.diffStats(task, ws.path, ws.branch); // 取り込み前に測る（取り込み後は差が消える）
@@ -223,7 +223,7 @@ export class TaskManager {
     });
   }
 
-  /** エージェントを止め、作業場とブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
+  /** エージェントを止め、Workspaceとブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
   async abort(id: string): Promise<Task> {
     const task = this.active(id);
     this.claim(id, 'close');
@@ -246,7 +246,7 @@ export class TaskManager {
       const metrics = await this.buildMetrics(task, ws.path, await this.diffStats(task, ws.path, ws.branch), 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
       await this.d.workspaces.removeUnlocked(ws.id);
-      // 作業場は既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
+      // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
       return this.d.store.update(id, (t) => ({ ...t, status: 'aborted', updatedAt: now, finishedAt: now, metrics }))!;
