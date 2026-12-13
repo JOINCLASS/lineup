@@ -1,4 +1,6 @@
+import { Plus, X } from 'lucide-react';
 import type { TerminalInfo } from '../types';
+import { IconButton } from './IconButton';
 
 /** 作業場の端末タブ（＋で追加、閉じるで個別に閉じる） */
 export function TerminalTabs({ terminals, active, onSelect, onAdd, onClose }: {
@@ -12,11 +14,11 @@ export function TerminalTabs({ terminals, active, onSelect, onAdd, onClose }: {
     <span className="terminal-tabs">
       {terminals.map((t, i) => (
         <span key={t.id} className={t.id === active ? 'tab active' : 'tab'}>
-          <button type="button" className="ghost" aria-current={t.id === active ? 'true' : undefined} onClick={() => onSelect(t.id)}>{`端末 ${i + 1}`}</button>{' '}
-          <button type="button" aria-label="端末を閉じる" onClick={() => onClose(t.id)}>閉じる</button>
+          <button type="button" className="ghost" aria-current={t.id === active ? 'true' : undefined} onClick={() => onSelect(t.id)}>{`Terminal ${i + 1}`}</button>{' '}
+          <IconButton label="Terminal を閉じる" icon={X} onClick={() => onClose(t.id)} />
         </span>
       ))}
-      <button type="button" aria-label="端末を追加" onClick={onAdd}>＋</button>
+      <IconButton label="Terminal を追加" icon={Plus} onClick={onAdd} />
     </span>
   );
 }

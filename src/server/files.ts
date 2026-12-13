@@ -14,7 +14,7 @@ export async function safePath(root: string, rel: string): Promise<string> {
   if (isAbsolute(rel) || rel.includes('\0')) throw new PathError('不正なパス');
   const realRoot = await fs.realpath(root);
   const full = resolve(realRoot, rel);
-  if (full !== realRoot && !full.startsWith(realRoot + sep)) throw new PathError('作業場の外は扱えない');
+  if (full !== realRoot && !full.startsWith(realRoot + sep)) throw new PathError('Workspaceの外は扱えない');
   // .git（フォルダでも worktree の .git ファイルでも）とその配下は読み書きとも拒否
   if (touchesGit(realRoot, full)) throw new PathError('.git は扱えない');
   // 存在する最も深い祖先の実体パスがルート内か確認する（シンボリックリンク対策）
@@ -22,7 +22,7 @@ export async function safePath(root: string, rel: string): Promise<string> {
   for (;;) {
     try {
       const real = await fs.realpath(probe);
-      if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new PathError('作業場の外は扱えない');
+      if (real !== realRoot && !real.startsWith(realRoot + sep)) throw new PathError('Workspaceの外は扱えない');
       if (touchesGit(realRoot, real)) throw new PathError('.git は扱えない');
       break;
     } catch (e) {
@@ -111,7 +111,7 @@ export async function createFile(root: string, rel: string, content = ''): Promi
 /** ファイルの削除（フォルダは対象外。無ければ ENOENT で 404） */
 export async function deleteFile(root: string, rel: string): Promise<void> {
   const p = await safePath(root, rel);
-  if (p === (await fs.realpath(root))) throw new PathError('作業場のルートは削除できない');
+  if (p === (await fs.realpath(root))) throw new PathError('Workspaceのルートは削除できない');
   if ((await fs.lstat(p)).isDirectory()) throw new PathError('フォルダは削除できない');
   await fs.unlink(p);
 }
@@ -120,7 +120,7 @@ export async function deleteFile(root: string, rel: string): Promise<void> {
 export async function renameFile(root: string, from: string, to: string): Promise<void> {
   const src = await safePath(root, from);
   const dst = await safePath(root, to);
-  if (src === (await fs.realpath(root))) throw new PathError('作業場のルートは変更できない');
+  if (src === (await fs.realpath(root))) throw new PathError('Workspaceのルートは変更できない');
   const srcStat = await fs.lstat(src); // 無ければ ENOENT（404）
   const dstStat = await fs.lstat(dst).catch((e) => {
     if ((e as { code?: string }).code === 'ENOENT') return null;
@@ -137,7 +137,7 @@ export async function renameFile(root: string, from: string, to: string): Promis
 
 async function resolveFolder(root: string, rel: string): Promise<string> {
   const p = await safePath(root, rel);
-  if (p === (await fs.realpath(root))) throw new PathError('作業場のルートは対象外');
+  if (p === (await fs.realpath(root))) throw new PathError('Workspaceのルートは対象外');
   if (!(await fs.lstat(p)).isDirectory()) throw new PathError('フォルダではない');
   return p;
 }

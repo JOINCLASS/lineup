@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { Play, Square, X } from 'lucide-react';
+import { IconButton } from './IconButton';
 import type { AgentKind, AgentSession } from '../types';
 
 const label = (a: AgentSession) => (a.status === 'running' ? '動作中' : a.status === 'idle' ? '入力待ち' : a.status === 'needs-attention' ? '要対応' : `終了(${a.exitCode ?? '?'})`);
@@ -19,7 +21,7 @@ export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClos
 }) {
   return (
     <div className="agent-tabs">
-      {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>端末</button>}
+      {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>Terminal</button>}
       {agents.map((a) => (
         <span key={a.id} className={a.id === active ? 'tab active' : 'tab'}>
           <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>
@@ -27,14 +29,14 @@ export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClos
             {a.status === 'needs-attention' && a.attentionReason && <span className="attention-reason"> {a.attentionReason}</span>}
           </button>
           {a.status === 'exited' ? (
-            <button type="button" className="ghost tab-x" aria-label="閉じる" onClick={() => onClose?.(a.id)}>×</button>
+            <IconButton className="tab-x" label="閉じる" icon={X} onClick={() => onClose?.(a.id)} />
           ) : (
-            <button type="button" className="ghost tab-x" aria-label="停止" onClick={() => onStop(a.id)}>■</button>
+            <IconButton className="tab-x" label="停止" icon={Square} onClick={() => onStop(a.id)} />
           )}
         </span>
       ))}
       {agents.length === 0 ? (
-        <button type="button" className="primary" onClick={onLaunch}>エージェントを起動</button>
+        <button type="button" className="primary" onClick={onLaunch}><Play aria-hidden="true" />エージェントを起動</button>
       ) : (
         <button type="button" onClick={onLaunch}>＋エージェント</button>
       )}

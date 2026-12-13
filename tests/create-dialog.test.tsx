@@ -34,7 +34,7 @@ describe('作成ダイアログ', () => {
     const html = renderToStaticMarkup(
       createElement(CreateWorkspaceView, { branches: opts.branches, form: { branch: '', baseBranch: 'main', setupCommands: opts.setupCommands }, onChange: noop, onSubmit: noop }),
     );
-    expect(html).toContain('準備コマンド');
+    expect(html).toContain('Setup command');
     expect(html).toContain('npm ci\nnpm run build');
   });
 

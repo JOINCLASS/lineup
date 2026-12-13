@@ -27,7 +27,7 @@ export function StatsView({ rows, kinds, kind, onKind }: { rows: StatsRow[]; kin
         <table className="stats-table">
           <thead>
             <tr>
-              <th>種類</th><th>種別</th><th>モデル</th><th>件数</th><th>完了率</th><th>検証合格率</th>
+              <th>種類</th><th>Agent</th><th>モデル</th><th>件数</th><th>完了率</th><th>検証合格率</th>
               <th>平均作業時間</th><th>平均追加指示</th><th>平均トークン／費用</th>
             </tr>
           </thead>

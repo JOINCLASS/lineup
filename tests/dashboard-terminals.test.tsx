@@ -39,9 +39,9 @@ describe('端末タブ', () => {
     expect((await api.terminals('w1')).map((t) => t.id)).toEqual(['t2']);
     expect(calls).toContain('DELETE /api/workspaces/w1/terminals/t1');
     const html = renderToStaticMarkup(createElement(TerminalTabs, { terminals: list, active: 't2', onSelect() {}, onAdd() {}, onClose() {} }));
-    expect(html).toContain('＋');
-    expect(html).toContain('端末 1');
-    expect(html).toContain('閉じる');
+    expect(html).toContain('aria-label="Terminal を追加"');
+    expect(html).toContain('Terminal 1');
+    expect(html).toContain('aria-label="Terminal を閉じる"');
   });
 
   test('作業場を切り替えても同じ端末に再接続する（作り直さない）', async () => {
@@ -170,7 +170,7 @@ describe('空画面の案内', () => {
     const html = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds: [], now: 0 }));
     expect(html).not.toContain('並列で試す');
     expect(html).not.toContain('試行');
-    expect(html).toContain('＋作業場');
+    expect(html).toContain('New workspace');
   });
 });
 

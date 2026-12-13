@@ -24,6 +24,24 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   ai: '製品名「AI Workbench」の一部',
   git: '製品名（バージョン管理ツールの名前）。「Git の欄」として監査の用語表が残している',
   pr: '「PR 作成」のプルリクエストの略称。GitHub の画面と同じ呼び名のため残す',
+  // 用語の英語化（FR-1）。Cursor・GitHub・git に慣れた利用者向けに、見慣れた開発用語を表示する
+  workspace: 'FR-1 の表示語（作業場→Workspace）',
+  new: 'FR-1 の表示語「New workspace」',
+  settings: 'FR-8 のサイドバー行き先「Settings」',
+  task: 'FR-7 の表示語「New task」',
+  agent: 'FR-1 の表示語（種別→Agent）',
+  base: 'FR-1 の表示語「Base branch」',
+  branch: 'FR-1 の表示語「Base branch」',
+  setup: 'FR-1 の表示語「Setup command」',
+  command: 'FR-1 の表示語「Setup command」',
+  terminal: 'FR-1 の表示語（端末→Terminal）',
+  diff: 'FR-1 の表示語（差分→Diff）',
+  commit: 'FR-1 の表示語（コミット→Commit）',
+  merge: 'FR-1 の表示語（マージ／取り込み→Merge）',
+  create: 'FR-1 の表示語「Create PR」',
+  discard: 'FR-1 の表示語（やめる→Discard）',
+  replace: 'FR-1 の表示語「Replace all」',
+  all: 'FR-1 の表示語「Replace all」',
   // キー表記
   esc: 'キー表記。キーボードの刻印と同じ表記を使う',
   p: 'キー表記「⌘P」の P。キーボードの刻印と同じ表記を使う',
@@ -33,7 +51,8 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
 };
 
 const DISPLAY_ATTRS = ['title', 'placeholder', 'aria-label', 'alt', 'label'];
-const FORBIDDEN_TERMS = ['commit', 'merge', 'run', 'ff', 'merge-base'];
+// commit / merge は用語の英語化（FR-1）で正式な表示語になったため対象から外した
+const FORBIDDEN_TERMS = ['run', 'ff', 'merge-base'];
 
 function tsxFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {

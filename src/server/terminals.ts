@@ -1,4 +1,4 @@
-// FR-4: 作業場ごとに複数の端末（PTY）とリングバッファをサーバーで保持する。
+// FR-4: Workspaceごとに複数の端末（PTY）とリングバッファをサーバーで保持する。
 import { randomUUID } from 'node:crypto';
 import type { IPty } from 'node-pty';
 import type { PtyGroup } from './pty';

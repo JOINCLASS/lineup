@@ -137,7 +137,7 @@ describe('強制削除の失敗理由（T4）', () => {
     const api = createApi(f as unknown as typeof fetch);
     const err = await deleteWorkspaceSafely(api, 'w1', () => true).catch((e: unknown) => e);
     expect(errorMessage(err)).toContain('未コミットの変更があるため削除できない');
-    expect(errorMessage(err)).toContain('端末は止めていない');
+    expect(errorMessage(err)).toContain('Terminal は止めていない');
   });
   test('WorkspaceView は削除失敗を fail で表示する', async () => {
     const src = (await import('node:fs')).readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');

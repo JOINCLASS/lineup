@@ -1,5 +1,5 @@
-// FR-5: 作業場ごとの購読カウントによるファイル監視。
-// 画面で開いている／プロセスが動いている作業場だけを監視し、git 管理下では ls-files の対象（.gitignore 尊重）のみ見る。
+// FR-5: Workspaceごとの購読カウントによるファイル監視。
+// 画面で開いている／プロセスが動いているWorkspaceだけを監視し、git 管理下では ls-files の対象（.gitignore 尊重）のみ見る。
 import { execFile } from 'node:child_process';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';

@@ -13,8 +13,8 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
         <p className="empty">動作中のエージェントはありません。次の行動を選んでください</p>
         <ul>
           <li>
-            {workspaces.length === 0 ? '作業場がまだありません。' : ''}
-            サイドバーの「＋作業場」で<strong>作業場を作成</strong>し、エージェントを起動する
+            {workspaces.length === 0 ? 'Workspace がまだありません。' : ''}
+            サイドバーの「New workspace」で<strong>Workspace を作成</strong>し、エージェントを起動する
           </li>
         </ul>
       </div>

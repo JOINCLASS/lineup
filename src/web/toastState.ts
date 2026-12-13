@@ -4,10 +4,10 @@ export const SUCCESS_TTL_MS = 4000;
 
 /** 7 操作の成功文（用語は監査の用語表に合わせる） */
 export const SUCCESS = {
-  create: '作業場を作成しました',
+  create: 'Workspace を作成しました',
   save: '保存しました',
-  commit: 'コミットしました',
-  merge: '元ブランチへ取り込みました',
+  commit: 'Commit しました',
+  merge: 'Merge しました',
   push: '送信（push）しました',
   delete: '削除しました',
 } as const;
@@ -21,11 +21,11 @@ export interface Notice {
 }
 
 const KNOWN: Array<[RegExp, string]> = [
-  [/conflict/i, '取り込みで衝突しました'],
+  [/conflict/i, 'Merge で衝突しました'],
   [/Failed to fetch|NetworkError|Load failed/i, 'サーバーに接続できません'],
   [/Body cannot be empty|content-type/i, 'リクエストを処理できませんでした'],
   [/not a git repository/i, 'Git のリポジトリではありません'],
-  [/nothing to commit/i, 'コミットする変更がありません'],
+  [/nothing to commit/i, 'Commit する変更がありません'],
 ];
 
 const rawOf = (e: unknown): string => {

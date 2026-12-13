@@ -34,7 +34,7 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, o
           </select>
         </label>
         {recommend && <p className="recommend-line">{recommendText(options, recommend)}</p>}
-        <label>種別
+        <label>Agent
           <select name="agentKind" value={form.agentKind} onChange={(e) => onChange(withAgentKind(options, form, e.target.value))}>
             {options.kinds.map((k) => (
               <option key={k.id} value={k.id} disabled={!k.installed}>{k.label}{k.installed ? '' : `（${k.reason ?? '未導入'}）`}</option>
@@ -53,7 +53,7 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, o
             <input name="customModel" value={form.customModel} onChange={(e) => set({ customModel: e.target.value })} />
           </label>
         )}
-        <label>元ブランチ
+        <label>Base branch
           <select name="baseBranch" value={form.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })}>
             {branches.map((b) => <option key={b} value={b}>{b}</option>)}
           </select>

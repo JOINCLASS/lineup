@@ -181,7 +181,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     });
     if (route.method === 'WS') {
       app.get(route.path, { websocket: true }, async (socket, req) => {
-        // ハンドラの準備中（作業場の解決など）に届いた入力を取りこぼさないよう、溜めて後で流す
+        // ハンドラの準備中（Workspaceの解決など）に届いた入力を取りこぼさないよう、溜めて後で流す
         const early: Array<[unknown, boolean]> = [];
         const hold = (data: unknown, isBinary: boolean) => early.push([data, isBinary]);
         socket.on('message', hold);

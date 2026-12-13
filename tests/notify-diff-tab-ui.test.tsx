@@ -92,9 +92,9 @@ describe('項番 5: 通知部品', () => {
   test('6 操作（作成・保存・コミット・取り込み・送信・削除）の成功文が日本語で揃う', () => {
     expect(Object.keys(SUCCESS).sort()).toEqual(['commit', 'create', 'delete', 'merge', 'push', 'save']);
     for (const m of Object.values(SUCCESS)) expect(m).toMatch(/[ぁ-ん]/);
-    // 用語表: push→送信（push）は括弧付きで残す
+    // 用語表: push→送信（push）は括弧付きで残す。commit / merge は FR-1 で表示語になった
     const text = Object.values(SUCCESS).join(' ').replace('送信（push）', '送信');
-    expect(text).not.toMatch(/\b(commit|merge|push|run|ff)\b/i);
+    expect(text).not.toMatch(/\b(push|run|ff)\b/i);
   });
 
   test('各画面が通知部品を呼ぶ（成功 7 操作と失敗）', () => {

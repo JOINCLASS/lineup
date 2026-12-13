@@ -92,7 +92,7 @@ describe('項番 8: ショートカットは window で受け、操作部品は 
     expect(tabs).toMatch(/<button[^>]*>a\.ts/);
     const terms: TerminalInfo[] = [{ id: 't1' } as TerminalInfo];
     const term = renderToStaticMarkup(createElement(TerminalTabs, { terminals: terms, active: 't1', onSelect: noop, onAdd: noop, onClose: noop }));
-    expect(term).toMatch(/<button[^>]*>端末 1<\/button>/);
+    expect(term).toMatch(/<button[^>]*>Terminal 1<\/button>/);
     expect(term).not.toContain('<a');
     const ag = renderToStaticMarkup(createElement(AgentTabs, { agents: [agent()], active: 'a1', onSelect: noop, onStop: noop, onLaunch: noop }));
     expect(ag).toMatch(/<button[^>]*>[^]*入力待ち<\/button>/);

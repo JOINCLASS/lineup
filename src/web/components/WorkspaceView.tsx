@@ -419,7 +419,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   };
 
   const remove = async () => {
-    if (!confirm(`作業場「${workspace.branch}」を削除しますか？`)) return;
+    if (!confirm(`Workspace「${workspace.branch}」を削除しますか？`)) return;
     try {
       if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) {
         notify.success(SUCCESS.delete);
@@ -599,7 +599,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         ) : termId ? (
           <XTerm key={`${id}:${termId}`} path={terminalPath(id, termId)} token={token} />
         ) : (
-          <p className="empty">端末がありません。「＋」で追加してください</p>
+          <p className="empty">Terminal がありません。「＋」で追加してください</p>
         )}
       </div>
     </div>

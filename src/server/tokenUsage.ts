@@ -1,5 +1,5 @@
-// Claude Code のトークン集計（~/.claude/projects/<作業場>/*.jsonl の message.usage）と費用計算。
-// 読むのは作業場に対応するディレクトリ直下の *.jsonl のみ。実パスがそのディレクトリ内でなければ読まない。
+// Claude Code のトークン集計（~/.claude/projects/<Workspace>/*.jsonl の message.usage）と費用計算。
+// 読むのはWorkspaceに対応するディレクトリ直下の *.jsonl のみ。実パスがそのディレクトリ内でなければ読まない。
 import { createReadStream } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -23,7 +23,7 @@ export interface TokenUsageOptions {
   homeDir?: string;
 }
 
-/** 作業場パス → Claude Code のプロジェクトディレクトリ名（英数字以外を - に置換） */
+/** Workspaceパス → Claude Code のプロジェクトディレクトリ名（英数字以外を - に置換） */
 export function claudeProjectDirName(workdir: string): string {
   return workdir.replace(/[^a-zA-Z0-9]/g, '-');
 }

@@ -13,7 +13,8 @@ import { NotFoundView } from '../src/web/components/NotFoundView';
 const read = (p: string) => readFileSync(p, 'utf8');
 const noop = () => {};
 const text = (h: string) => h.replace(/<[^>]*>/g, ' ');
-const BAD = /(?<![\w/-])(commit|merge|run|ff|merge-base|fast-forward)(?![\w/-])/i;
+// commit / merge は用語の英語化（FR-1）で正式な表示語になったため対象から外した
+const BAD = /(?<![\w/-])(run|ff|merge-base|fast-forward)(?![\w/-])/i;
 
 describe('項番 17: 用語の全置換', () => {
   test('描画した画面の文字に旧表記が単独で残らない', () => {
@@ -49,7 +50,7 @@ describe('項番 17: grep 相当（単語境界で全行を数える）', () => 
     for (const f of ['GitPanel', 'Dashboard', 'ConflictDialog']) {
       const src = read(`src/web/components/${f}.tsx`).replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
       const rest = CODE.reduce((s, re) => s.replace(re, ''), src);
-      expect(rest.match(/\b(commit|merge|run|ff|merge-base)\b/gi) ?? [], f).toEqual([]);
+      expect(rest.match(/\b(run|ff|merge-base)\b/gi) ?? [], f).toEqual([]);
     }
   });
 });
@@ -75,7 +76,7 @@ describe('項番 18: 接続断の帯・見つからない画面の戻り道', ()
   });
   test('作業場が無い URL からダッシュボードへ1手（リンク1つ）で行ける', () => {
     const h = renderToStaticMarkup(createElement(NotFoundView, {}));
-    expect(h).toContain('作業場が見つかりません');
+    expect(h).toContain('Workspace が見つかりません');
     expect(h).toMatch(/<a[^>]*href="\/"[^>]*>ダッシュボードへ戻る<\/a>/);
     expect(read('src/web/main.tsx')).toContain('<NotFoundView');
   });

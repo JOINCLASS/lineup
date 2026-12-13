@@ -1,4 +1,4 @@
-// /workspaces は作業場へのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む
+// /workspaces はWorkspaceへのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む
 import type { Workspace } from './workspaces';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

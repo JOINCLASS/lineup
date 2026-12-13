@@ -58,7 +58,7 @@ describe('commit', () => {
     expect(canCommit('  ', 1)).toBe(false);
     expect(canCommit('msg', 0)).toBe(false);
     expect(canCommit('msg', 1)).toBe(true);
-    expect(render()).toMatch(/<button[^>]*disabled[^>]*>コミット/);
+    expect(render()).toMatch(/<button[^>]*disabled[^>]*><svg[\s\S]*<\/svg>Commit/);
     const { api, calls } = setup();
     await expect(runCommit(api, 'w1', '  ', 1)).rejects.toThrow();
     expect(calls).toEqual([]);
@@ -119,8 +119,8 @@ describe('push / PR', () => {
   });
   test('remote と gh があればボタンが出る', () => {
     const html = render({ caps: { remote: true, gh: true } });
-    expect(html).toContain('push');
-    expect(html).toContain('PR 作成');
+    expect(html).toContain('Push');
+    expect(html).toContain('Create PR');
   });
   test('確認ダイアログでキャンセルすると API が呼ばれない', async () => {
     const { api, calls } = setup();
