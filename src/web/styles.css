@@ -12,6 +12,8 @@
   --font-md: 14px;
   --font-lg: 16px;
   --font-xl: 20px;
+  --icon-size: 16px;
+  --icon-stroke: 2;
   --weight-normal: 400;
   --weight-strong: 600;
   --bg: #1e1f22;
@@ -62,6 +64,9 @@ button.primary:hover { background: #4a84f2; }
 button.danger { color: var(--state-failed); border-color: var(--danger); }
 button.danger:hover { background: #3a2326; }
 button.ghost { background: transparent; border-color: transparent; color: var(--text-sub); }
+/* アイコン共通指定（:root の --icon-size / --icon-stroke） */
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+button svg { width: var(--icon-size); height: var(--icon-size); stroke-width: var(--icon-stroke); flex-shrink: 0; }
 button.ghost:hover { background: var(--bg-select); color: var(--text); }
 button:disabled { opacity: .4; cursor: not-allowed; }
 :focus-visible { outline: 2px solid #7cb7ff; outline-offset: 2px; }
