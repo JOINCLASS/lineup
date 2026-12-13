@@ -91,6 +91,20 @@ const TOOLS: Tool[] = [
     request: (a) => ({ method: 'POST', path: '/api/tasks', body: { title: a.title, prompt: a.prompt, kind: a.kind, agentKind: a.agentKind, model: a.model, baseBranch: a.baseBranch, effort: a.effort, verifyCommand: a.verifyCommand } }),
   },
   { name: 'task_list', description: 'タスクの一覧（状態つき。要対応が先頭）', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/tasks' }) },
+  {
+    name: 'stats_models',
+    description: '種類×（種別・モデル）ごとの成績の集計。kind で種類を絞り込める',
+    properties: { kind: s('種類（任意）') },
+    required: [],
+    request: (a) => ({ method: 'GET', path: '/api/stats/models', query: { kind: a.kind as string | undefined } }),
+  },
+  {
+    name: 'stats_recommend',
+    description: '種類ごとの推奨の種別・モデルと根拠（無ければ理由）',
+    properties: { kind: s('種類') },
+    required: ['kind'],
+    request: (a) => ({ method: 'GET', path: '/api/stats/recommend', query: { kind: a.kind as string | undefined } }),
+  },
   { name: 'task_get', description: 'タスクの詳細', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'GET', path: tk(a) }) },
   {
     name: 'task_send',
