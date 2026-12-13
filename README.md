@@ -11,6 +11,14 @@
 - API: `POST /api/tasks`・`GET /api/tasks`・`GET /api/tasks/:id`・`POST /api/tasks/:id/message|verify|complete|abort`。MCP: `task_create` `task_list` `task_get` `task_send` `task_verify` `task_complete` `task_abort`
 - 設定ファイル（承認対象）: `models`（種別×モデル）、`taskKinds`、`maxConcurrentTasks`、`verifyCommands`、`allowCustomModel`
 
+## 実績・成績画面・推奨
+- **実績の記録**: 完了・やめるの時点で、タスクに作業時間、追加の指示の回数、検証結果（合格・不合格・未実行）と実行回数、結果（完了・やめる）、変更ファイル数・追加行・削除行、トークン（入力・出力）と費用を保存する。取れない値は 0 でなく「不明」（null）。実績の無い古いタスクは集計の対象外
+- **トークンと費用**: Claude Code の種別だけ、作業場に対応する `~/.claude/projects/<作業場パスの英数字以外を - にした名前>/*.jsonl` を読み、作成〜完了・やめるの間の `message.usage` を合計する（他の種別は不明）。設定 `models` の項目に `price`（`{ input, output, currency }`、100万トークンあたり）があるときだけ費用を計算する
+- **`/stats`**: 種類×（種別・モデル）ごとに件数・完了率・検証合格率・平均作業時間・平均追加指示・平均トークン／費用を表示する。種類で絞り込める。件数が最小件数（既定 3）未満の行には「実績不足」が出る。ホームから入る。モデルが空の行は「CLI の既定」。API は `GET /api/stats/models?kind=`、MCP は `stats_models`
+- **推奨**: 作成画面で種類を選ぶと、件数が最小件数以上で、完了率と検証合格率がともに基準（既定 0.8）以上の組み合わせのうち、平均費用が最小のもの（費用が無ければ平均トークン、さらに無ければ平均作業時間）を初期選択にし、根拠（件数・合格率・平均費用）を 1 行で出す。該当が無いときは理由を出して選択は変えない。変更は自由。API は `GET /api/stats/recommend?kind=`、MCP は `stats_recommend`
+- **設定項目**（承認対象）: `models[].price`、`stats.minCount`（既定 3）、`stats.minCompletionRate`（既定 0.8）、`stats.minPassRate`（既定 0.8）。`models` が空のときは claude の `opus`・`sonnet`・`haiku` と「CLI の既定モデル」（モデル引数なしで起動）が選べる
+- **精度の限界**: 同じ作業場で複数のタスクが並行するとトークンが重なって数えられる。作業場パスの命名が Claude Code の実際と違うと集計せず不明になる。件数が少ないうちは推奨も目安にとどまる
+
 ## ブラウザ版
 - 開発: `npm run dev`（http://127.0.0.1:4330/）
 - 本番: `npm run build` の後 `npm start`（起動時にトークン付き URL を表示）。`--repo <path>` で対象リポジトリを指定
