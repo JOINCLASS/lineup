@@ -137,7 +137,7 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
   });
 
   test('README と AGENTS.md に実績・/stats・推奨の記述がある', () => {
-    for (const f of ['README.md', 'AGENTS.md']) {
+    for (const f of ['README.ja.md', 'AGENTS.md']) {
       const s = readFileSync(join(__dirname, '..', f), 'utf8');
       expect(s).toContain('/stats');
       expect(s).toContain('実績');
