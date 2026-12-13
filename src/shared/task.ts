@@ -98,6 +98,8 @@ export interface Task {
   noChanges?: boolean;
   /** Discard 時刻と、その直前に確定した変更量 */
   discardedAt?: string;
+  /** LINEUP_DEMO 見本だけが使う。生きたエージェントが無いときの一覧の状態（要対応・入力待ち・作業中を見せるため） */
+  demoState?: 'attention' | 'waiting' | 'working';
   lastDiff?: DiffSummary;
   /** Merge 成功後の後始末で消せなかった残存物（無ければ空か未設定） */
   cleanupLeftovers?: string[];
@@ -153,8 +155,9 @@ export type TaskState = (typeof TASK_STATES)[number];
  * 既存のエージェント状態 → 一覧の5状態。1 か所に置く。
  * 完了の記録があれば常に done。プロセス終了（またはエージェント不在）かつ未完了は stopped。
  */
-export function deriveTaskState(agent: AgentStatus | undefined, task: Pick<Task, 'status'>): TaskState {
+export function deriveTaskState(agent: AgentStatus | undefined, task: Pick<Task, 'status' | 'demoState'>): TaskState {
   if (task.status === 'completed') return 'done';
+  if (agent === undefined && task.demoState) return task.demoState;
   switch (agent) {
     case 'needs-attention':
       return 'attention';

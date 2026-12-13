@@ -33,7 +33,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onAbort: () => void;
 }) {
   const v = task.verifyResult;
-  const closed = task.status !== 'active';
+  const closed = task.status !== 'active' && task.status !== 'conflict';
   const fixed = task.finalDiff ?? task.lastDiff;
   const lastChanges = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : undefined);
   return (
