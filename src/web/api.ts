@@ -1,4 +1,5 @@
 import type { Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
+import type { TaskRow } from './taskListState';
 import type { SearchResponse } from './searchState';
 import type { ReplaceFileResult, ReplacePreview, ReplaceTarget } from './replaceState';
 import { ApiError, BaseBranchMismatchError, ConflictError, MergeConflictError, RunningError, errorMessage } from './errors';
@@ -29,6 +30,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     repo: () => call<RepoInfo & { path: string; warnings: string[]; setupCommands?: string }>('/api/repo'),
     workspaces: () => call<Workspace[]>('/api/workspaces'),
     agents: () => call<AgentSession[]>('/api/agents'),
+    tasks: () => call<TaskRow[]>('/api/tasks'),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
