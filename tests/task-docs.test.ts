@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-const docs = { 'README.md': readFileSync('README.md', 'utf8'), 'AGENTS.md': readFileSync('AGENTS.md', 'utf8') };
+const docs = { 'README.ja.md': readFileSync('README.ja.md', 'utf8'), 'AGENTS.md': readFileSync('AGENTS.md', 'utf8') };
 
 describe('ドキュメント', () => {
   for (const [name, text] of Object.entries(docs)) {

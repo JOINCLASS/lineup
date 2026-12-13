@@ -54,7 +54,7 @@ describe('fixtures/README.md と README.md の記述', () => {
     expect(t).toMatch(/ID/);
   });
   it('README に信頼の確認と gemini の認証が書かれている', () => {
-    const t = doc('README.md');
+    const t = doc('README.ja.md');
     expect(t).toMatch(/信頼の確認/);
     expect(t).toMatch(/端末で Yes/);
     expect(t).toMatch(/gemini[^\n]*認証/);
