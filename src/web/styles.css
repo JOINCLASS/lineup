@@ -308,8 +308,17 @@ a.button.primary { background: var(--primary); border-color: var(--primary); col
 
 .task-view { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; }
 .task-head { display: flex; align-items: center; gap: var(--space-3); }
-.task-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); grid-template-rows: minmax(200px, 1fr) 240px; gap: var(--space-2); flex: 1; min-height: 0; }
-.task-body .terminal-area { grid-column: 1 / -1; }
+.task-head h2 { margin: 0; font-size: var(--font-md, 1rem); }
+.task-actions { margin-left: auto; display: flex; gap: var(--space-2); }
+.task-reason { margin: 0; padding: var(--space-2) var(--space-3); border-left: 3px solid var(--state-idle); background: var(--surface, transparent); font-size: var(--font-sm, 0.875rem); }
+.task-body { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--space-2); flex: 1; min-height: 0; }
+.task-info { overflow: auto; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.task-info dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-2); margin: 0; }
+.task-info dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.task-main { display: grid; grid-template-rows: minmax(160px, 1fr) 220px auto; gap: var(--space-2); min-height: 0; min-width: 0; }
+.task-main .terminal-area { grid-column: auto; }
+.task-instruct { display: flex; gap: var(--space-2); align-items: flex-start; }
+.task-instruct textarea { flex: 1; min-width: 0; }
 .task-viewer { min-height: 0; }
 .verify-result pre { max-height: 160px; overflow: auto; }
 

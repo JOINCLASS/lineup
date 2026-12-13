@@ -37,33 +37,40 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
       <header className="task-head">
         <a href="/">← タスク一覧</a>
         <h2>{task.title}</h2>
-        <span>{task.kind}</span>
-        <span>{task.agentKind} / {task.model}</span>
         <span className={`task-state ${task.state}`}>{stateLabel(task.state)}</span>
+        <div className="task-actions">
+          <button type="button" onClick={onVerify} disabled={busy || closed}><Check aria-hidden="true" />検証を実行</button>
+          <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}><GitMerge aria-hidden="true" />Merge</button>
+          <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}><Trash2 aria-hidden="true" />Discard</button>
+        </div>
       </header>
-      <div className="modal-actions">
-        <button type="button" onClick={onVerify} disabled={busy || closed}><Check aria-hidden="true" />検証を実行</button>
-        <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}><GitMerge aria-hidden="true" />完了にする</button>
-        <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}><Trash2 aria-hidden="true" />Discard</button>
-      </div>
+      {task.attentionReason && <p className={`task-reason ${task.state}`} role="status">{task.attentionReason}</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {v && (
-        <div className="verify-result">
-          <strong>検証: {v.ok ? '成功' : '失敗'}</strong> <span className="hint">{v.at}</span>
-          <pre>{v.output}</pre>
-        </div>
-      )}
       <div className="task-body">
-        <ChangesList changes={changes} selected={selected} onSelect={onSelect} />
-        <div className="task-viewer">{viewer}</div>
-        <div className="terminal-area">{terminal}</div>
-      </div>
-      <form className="stack-form" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
-        <label>追加の指示<textarea name="message" rows={3} value={message} onChange={(e) => onMessage(e.target.value)} /></label>
-        <div className="modal-actions">
-          <button type="submit" disabled={busy || closed || !message.trim()}><Send aria-hidden="true" />送信</button>
+        <aside className="task-info">
+          <dl>
+            <dt>種類</dt><dd>{task.kind}</dd>
+            <dt>Agent · モデル</dt><dd>{task.agentKind} / {task.model || '既定'}</dd>
+            <dt>Base branch</dt><dd>{task.baseBranch}</dd>
+            <dt>Workspace</dt><dd><a href="/workspaces">Workspace 一覧を開く</a></dd>
+          </dl>
+          {v && (
+            <div className="verify-result">
+              <strong>検証: {v.ok ? '成功' : '失敗'}</strong> <span className="hint">{v.at}</span>
+              <pre>{v.output}</pre>
+            </div>
+          )}
+          <ChangesList changes={changes} selected={selected} onSelect={onSelect} />
+        </aside>
+        <div className="task-main">
+          <div className="task-viewer">{viewer}</div>
+          <div className="terminal-area">{terminal}</div>
+          <form className="task-instruct" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+            <textarea name="message" aria-label="追加の指示" placeholder="追加の指示" rows={2} value={message} onChange={(e) => onMessage(e.target.value)} />
+            <button type="submit" disabled={busy || closed || !message.trim()}><Send aria-hidden="true" />送信</button>
+          </form>
         </div>
-      </form>
+      </div>
     </section>
   );
 }
@@ -119,8 +126,8 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
       onVerify={() => void act(async () => { const r = await runVerify(api, id); return r.ok ? { ok: true } : r; })}
-      onComplete={() => void act(() => completeTask(api, id, (m) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge' })))}
-      onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true })))}
+      onComplete={() => void act(() => completeTask(api, id, (m) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge' }), task))}
+      onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true }), { dirty: changes.length > 0 }))}
     />
   );
 }

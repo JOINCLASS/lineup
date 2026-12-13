@@ -98,8 +98,8 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
     await page.waitForURL(/\/tasks\/[^/]+$/);
   }, STEP);
 
-  it('タスク画面で 検証・完了にする・Discard が名前で見つかりアイコンを持つ', async () => {
-    for (const name of ['検証を実行', '完了にする', 'Discard']) {
+  it('タスク画面で 検証・Merge・Discard が名前で見つかりアイコンを持つ', async () => {
+    for (const name of ['検証を実行', 'Merge', 'Discard']) {
       const b = page.getByRole('button', { name });
       await b.waitFor();
       expect(await b.locator('svg').count(), `${name} のアイコン`).toBeGreaterThan(0);

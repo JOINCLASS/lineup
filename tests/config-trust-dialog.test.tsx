@@ -39,6 +39,20 @@ describe('設定承認ダイアログ', () => {
     expect(html).toContain('拒否');
   });
 
+  test('verifyCommands・models・price などのタスク設定が表示される', () => {
+    const content = JSON.stringify({
+      verifyCommands: ['npm test'],
+      models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }],
+    });
+    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
+    expect(html).toContain('verifyCommands');
+    expect(html).toContain('npm test');
+    expect(html).toContain('models');
+    expect(html).toContain('sonnet');
+    expect(html).toContain('price');
+    expect(html).toContain('&quot;input&quot;:3');
+  });
+
   test('承認ボタンで承認 API が呼ばれダイアログが閉じる', async () => {
     const f = vi.fn(async (_u: string, _i?: RequestInit) => json({ ...pending, approved: true }));
     const api = createApi(f as unknown as typeof fetch);

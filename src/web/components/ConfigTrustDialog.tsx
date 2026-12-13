@@ -7,7 +7,19 @@ import { Modal } from './Modal';
 /** 準備コマンドは 1 行 1 件として分ける */
 const setupLines = (s?: string | null) => (s ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
 
-type Api = ReturnType<typeof createApi>;
+/** 承認前に見せるタスク設定（設定ファイルの本文から。price は models の中身として出る） */
+const SETTING_KEYS = ['verifyCommands', 'models', 'taskKinds', 'maxConcurrentTasks', 'allowCustomModel', 'stats'];
+function taskSettings(content?: string | null): Array<[string, string]> {
+  if (!content) return [];
+  try {
+    const parsed = JSON.parse(content) as Record<string, unknown>;
+    return SETTING_KEYS.filter((k) => parsed?.[k] !== undefined).map((k) => [k, JSON.stringify(parsed[k])]);
+  } catch {
+    return [];
+  }
+}
+
+type Api =ReturnType<typeof createApi>;
 
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
@@ -26,6 +38,12 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
           </li>
         ))}
       </ul>
+      {taskSettings(status.content).map(([key, value]) => (
+        <div key={key} className="config-trust-setting">
+          <strong>{key}</strong>
+          <pre>{value}</pre>
+        </div>
+      ))}
       {error && <p className="error">{error}</p>}
       <p className="hint">Esc は拒否として閉じます</p>
       <div className="modal-actions">
