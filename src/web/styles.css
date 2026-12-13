@@ -14,6 +14,12 @@
   --font-xl: 20px;
   --icon-size: 16px;
   --icon-stroke: 2;
+  --agent-claude: #b5651d;
+  --agent-gemini: #3574f0;
+  --agent-aider: #4a9d6a;
+  --agent-codex: #7a5cc4;
+  --agent-ollama: #8a6d3b;
+  --agent-unknown: #6b6f78;
   --weight-normal: 400;
   --weight-strong: 600;
   --bg: #1e1f22;
@@ -274,3 +280,6 @@ a.button.primary { background: var(--primary); border-color: var(--primary); col
 .stats-table th, .stats-table td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
 .stats-table .insufficient { color: var(--state-idle); }
 .recommend-line { color: var(--text-sub); font-size: var(--font-sm); }
+
+.task-columns { display: flex; gap: var(--space-4); padding: 0 var(--space-2) var(--space-1); color: var(--text-muted); font-size: var(--font-xs); }
+.agent-badge { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 4px; color: #fff; font-size: var(--font-xs); font-weight: var(--weight-strong); vertical-align: middle; }

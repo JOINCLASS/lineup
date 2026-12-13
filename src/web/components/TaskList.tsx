@@ -1,4 +1,5 @@
 import { elapsed } from '../format';
+import { AgentBadge } from './AgentBadge';
 import { sortTasks, stateLabel, taskHref, type TaskRow } from '../taskListState';
 
 export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
@@ -11,6 +12,11 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
           <a className="primary button" href="/tasks/new">新しいタスク</a>
         </span>
       </div>
+      <div className="task-columns">
+        <span>タスク</span>
+        <span>Agent / モデル</span>
+        <span>状態</span>
+      </div>
       {tasks.length === 0 ? (
         <div className="empty-guide">
           <p className="empty">タスクがありません。「新しいタスク」から題名と指示を決めて始めましょう</p>
@@ -22,7 +28,7 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
               <a className={`task-row ${t.state}`} href={taskHref(t.id)}>
                 <strong className="task-title">{t.title}</strong>
                 <span className="task-kind">{t.kind}</span>
-                <span className="task-model">{t.agentKind} / {t.model}</span>
+                <span className="task-model"><AgentBadge kind={t.agentKind} /> {t.agentKind} / {t.model}</span>
                 <span className="status">
                   <span className={`mark ${t.state}`}>●</span> {stateLabel(t.state)}
                 </span>
