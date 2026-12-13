@@ -61,8 +61,17 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   let viteServer: import('vite').ViteDevServer | undefined;
   if (dev) {
     const { createServer } = await import('vite');
-    const vite = (viteServer = await createServer({ server: { middlewareMode: true }, appType: 'spa' }));
+    const vite = (viteServer = await createServer({ server: { middlewareMode: true, host: '127.0.0.1' }, appType: 'spa' }));
     fallback = (req, res) => {
+      // アプリ自身のソース・Vite の配信物はトークン（クエリ・Bearer・Cookie）が無ければ返さない。
+      // トークン付きで開いた画面には Cookie を渡し、以降のモジュール読み込みで使う
+      if (!tokenValid(token, req.headers, req.url ?? '/')) {
+        res.writeHead(401, { 'content-type': 'text/plain' }).end('トークンが必要');
+        return;
+      }
+      if (token && new URL(req.url ?? '/', 'http://x').searchParams.get('token') === token) {
+        res.setHeader('Set-Cookie', 'wb_token=' + encodeURIComponent(token) + '; Path=/; HttpOnly; SameSite=Strict');
+      }
       // dev でも同じ判定で、プロジェクトの外を指すパスは Vite に渡さず拒否する
       if (resolveInside(process.cwd(), new URL(req.url ?? '/', 'http://x').pathname) === null) {
         res.writeHead(403).end('forbidden');

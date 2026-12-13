@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, test } from 'vitest';
-import { commit, diff, merge, stage, stagedFiles, unstage } from '../src/server/gitOps';
+import { commit, diff, diffStat, merge, stage, stagedFiles, unstage } from '../src/server/gitOps';
 
 const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 let repo: string;
@@ -138,5 +138,24 @@ describe('--literal-pathspecs', () => {
     const adds = src.split('\n').filter((l) => l.includes("'add'"));
     expect(adds.length).toBeGreaterThan(0);
     for (const l of adds) expect(l).toContain('--literal-pathspecs');
+  });
+});
+
+describe('diffStat（一覧の変更量）', () => {
+  test('untracked ファイルも変更量に数える', async () => {
+    writeFileSync(join(repo, 'new.txt'), '1\n2\n3\n');
+    expect(await diffStat(repo, 'main')).toEqual({ files: 1, added: 3, deleted: 0 });
+  });
+  test('Base branch が進んでも Base 側の変更を削除として数えない', async () => {
+    g(repo, 'switch', '-q', '-c', 'work');
+    writeFileSync(join(repo, 'w.txt'), 'w\n');
+    g(repo, 'add', '.');
+    g(repo, 'commit', '-qm', 'work');
+    g(repo, 'switch', '-q', 'main');
+    writeFileSync(join(repo, 'b.txt'), '1\n2\n3\n4\n');
+    g(repo, 'add', '.');
+    g(repo, 'commit', '-qm', 'base advanced');
+    g(repo, 'switch', '-q', 'work');
+    expect(await diffStat(repo, 'main')).toEqual({ files: 1, added: 1, deleted: 0 });
   });
 });
