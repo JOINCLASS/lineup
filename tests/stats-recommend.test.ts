@@ -1,0 +1,56 @@
+// T5: 推奨関数
+import { describe, expect, test } from 'vitest';
+import { recommend } from '../src/server/statsRecommend';
+import type { StatsRow } from '../src/server/statsAggregate';
+
+const row = (o: Partial<StatsRow> = {}): StatsRow => ({
+  kind: '機能追加', agentKind: 'claude', model: 'opus', count: 5, completionRate: 1, passRate: 1,
+  avgDurationMs: 1000, avgExtraPrompts: 0, avgTokens: null, avgCost: null, insufficient: false, ...o,
+});
+const cost = (amount: number) => ({ amount, currency: 'USD' });
+
+describe('recommend', () => {
+  test('件数不足の組み合わせが候補から除かれる', () => {
+    const r = recommend([row({ model: 'a', count: 2, avgCost: cost(0.1) }), row({ model: 'b', avgCost: cost(1) })], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+  });
+  test('完了率または検証合格率が基準未満のものが除かれる', () => {
+    const r = recommend([
+      row({ model: 'a', completionRate: 0.5, avgCost: cost(0.1) }),
+      row({ model: 'c', passRate: 0.7, avgCost: cost(0.1) }),
+      row({ model: 'b', avgCost: cost(1) }),
+    ], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+  });
+  test('候補のうち平均費用が最小のものが選ばれる', () => {
+    const r = recommend([row({ model: 'a', avgCost: cost(2) }), row({ model: 'b', avgCost: cost(1) })], '機能追加');
+    expect(r.recommendation).toMatchObject({ agentKind: 'claude', model: 'b', count: 5, passRate: 1, avgCost: cost(1) });
+  });
+  test('費用が無ければ平均トークン、それも無ければ平均作業時間', () => {
+    const t = recommend([
+      row({ model: 'a', avgTokens: { input: 100, output: 100 } }),
+      row({ model: 'b', avgTokens: { input: 10, output: 10 } }),
+    ], '機能追加');
+    expect(t.recommendation?.model).toBe('b');
+    const d = recommend([row({ model: 'a', avgDurationMs: 500 }), row({ model: 'b', avgDurationMs: 100 })], '機能追加');
+    expect(d.recommendation?.model).toBe('b');
+  });
+  test('候補が無ければ理由つきで推奨なし', () => {
+    expect(recommend([], '機能追加')).toMatchObject({ recommendation: null, reason: expect.stringContaining('実績') });
+    expect(recommend([row({ count: 1 })], '機能追加').reason).toContain('件数不足');
+    expect(recommend([row({ completionRate: 0.1 })], '機能追加').reason).toContain('基準未満');
+  });
+  test('設定で基準と最小件数を変えられる', () => {
+    const rows = [row({ count: 2, completionRate: 0.6, passRate: 0.6 })];
+    expect(recommend(rows, '機能追加').recommendation).toBeNull();
+    expect(recommend(rows, '機能追加', { minCount: 2, minCompletionRate: 0.5, minPassRate: 0.5 }).recommendation).not.toBeNull();
+  });
+  test('検証合格率が null の組み合わせは候補にならない', () => {
+    const r = recommend([row({ passRate: null })], '機能追加');
+    expect(r.recommendation).toBeNull();
+    expect(r.reason).toContain('基準未満');
+  });
+  test('他の種類の行は無視される', () => {
+    expect(recommend([row({ kind: '調査' })], '機能追加').recommendation).toBeNull();
+  });
+});
