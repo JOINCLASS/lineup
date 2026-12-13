@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>New task — AI Workbench（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+<style>
+  .form-wrap { max-width: 1120px; padding: var(--space-8) var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr) 488px; gap: var(--space-8); align-items: start; }
+  .col { display: flex; flex-direction: column; gap: var(--space-5); }
+  .input.title { height: 40px; font-size: var(--text-lg); font-weight: var(--weight-medium); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
+  .setup-note { display: flex; align-items: flex-start; line-height: 16px; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); }
+  .setup-note .mono { color: var(--text-secondary); }
+  .picker-sub { font-weight: var(--weight-regular); color: var(--text-tertiary); font-size: var(--text-sm); margin-left: auto; }
+  .pick-head, .pick { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px 56px 52px 56px; column-gap: var(--space-3); align-items: center; padding: 0 var(--space-4); }
+  .pick-head { height: 32px; font-size: var(--text-sm); color: var(--text-tertiary); border-bottom: 1px solid var(--border-subtle); }
+  .pick-head .r, .pick .r { text-align: right; }
+  .pick { height: 44px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); }
+  .pick:last-child { border-bottom: 0; }
+  .pick:hover { background: var(--bg-hover); }
+  .pick[aria-checked="true"] { background: var(--accent-subtle); box-shadow: inset 2px 0 0 var(--accent); }
+  .pick[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+  .radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); display: grid; place-items: center; }
+  .pick[aria-checked="true"] .radio { border-color: var(--accent); }
+  .pick[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  .pick .name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .pick .name b { color: var(--text-primary); font-weight: var(--weight-medium); font-size: var(--text-base); }
+  .pick .span3 { grid-column: 4 / 7; text-align: right; }
+  .rule { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); line-height: 18px; }
+  .rule a { color: var(--accent-text); text-decoration: none; }
+  .start-note { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); padding-top: var(--space-1); }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-list-todo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-chart-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+<symbol id="i-folder-git-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 19a5 5 0 0 1-5-5v8"/><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"/><circle cx="13" cy="12" r="2"/><circle cx="20" cy="19" r="2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-command" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+<symbol id="i-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+<symbol id="i-git-merge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+<symbol id="i-circle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+<symbol id="i-circle-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/></symbol>
+<symbol id="i-circle-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-circle-dashed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-file-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/></symbol>
+<symbol id="i-file-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M9 10h6"/><path d="M12 13V7"/><path d="M9 17h6"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-corner-down-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="i-external-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-git-commit-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
+<symbol id="i-circle-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+<symbol id="s-working" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
+</svg>
+<div class="app">
+<aside class="sidebar" aria-label="サイドバー">
+  <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div>
+    <div class="repo-switch"><span class="repo-mark">S</span><span>sample-app</span><svg class="icon-sm muted" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+    <button class="btn ghost icon-only" style="margin-left:auto" title="コマンド ⌘K" aria-label="コマンド"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+  </div>
+  <div class="side-body">
+    <a class="btn primary md block new-task" href="new-task.html"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New task<span class="kbd">C</span></a>
+    <a class="nav-item" href="home.html"><svg class="icon" aria-hidden="true"><use href="#i-list-todo"/></svg>Tasks<span class="count num">9</span></a>
+    <a class="nav-item" href="stats.html"><svg class="icon" aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</a>
+    <a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-folder-git-2"/></svg>Workspaces<span class="count num">5</span></a>
+    <div class="side-group">
+      <div class="side-group-title"><span>要対応</span><span class="count-pill attn num">2</span></div>
+      <a class="side-task" href="task.html" title="ログイン後のリダイレクトが二重になる"><svg class="icon-sm s-attention" aria-hidden="true"><use href="#i-circle-alert"/></svg><span class="t">ログイン後のリダイレクトが二重になる</span></a><a class="side-task" href="task.html" title="請求書 PDF の日付書式を統一する"><svg class="icon-sm s-waiting" aria-hidden="true"><use href="#i-circle-pause"/></svg><span class="t">請求書 PDF の日付書式を統一する</span></a>
+    </div>
+    <div class="side-group">
+      <div class="side-group-title"><span>作業中</span><span class="count-pill num">2</span></div>
+      <a class="side-task" href="task.html" title="API クライアントの再試行処理を1か所にまとめる"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">API クライアントの再試行処理を1か所にまとめる</span></a><a class="side-task" href="task.html" title="検索 API の単体テストを追加"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">検索 API の単体テストを追加</span></a>
+    </div>
+  </div>
+  <div class="side-foot">
+    <div>
+      <div class="capacity"><span>Agent <span class="num">4 / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
+      <div class="capacity-bar" style="--slots:6"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+    </div>
+    <div class="side-foot-row">
+      <a class="nav-item" href="#" style="flex:1"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+      <span class="kbds" title="ショートカット一覧"><span class="kbd">?</span></span>
+    </div>
+  </div>
+</aside>
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a><svg class="icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg><span class="here">New task</span></nav>
+    <div class="head-actions">
+      <button class="btn ghost">キャンセル<span class="kbd">Esc</span></button>
+      <button class="btn primary">Create task<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></button>
+    </div>
+  </header>
+
+  <div class="page-body">
+    <form class="form-wrap" aria-label="新しいタスク">
+      <div class="col">
+        <label class="field"><span class="label">題名</span>
+          <input class="input title" value="ログイン後のリダイレクトが二重になる">
+        </label>
+        <label class="field"><span class="label">指示</span>
+          <textarea class="textarea" rows="9">ログイン済みの状態で /login を開くと、/ への移動が2回起きて履歴が2つ積まれる。1回だけ移動するように直して、再現するテストを追加すること。middleware の判定は変えない。</textarea>
+          <span class="help">Agent にそのまま渡されます</span>
+        </label>
+        <div class="field"><span class="label">種類</span>
+          <div class="segmented" role="radiogroup" aria-label="種類">
+            <button type="button" class="chip" aria-pressed="true">不具合修正</button>
+            <button type="button" class="chip" aria-pressed="false">機能追加</button>
+            <button type="button" class="chip" aria-pressed="false">リファクタ</button>
+            <button type="button" class="chip" aria-pressed="false">テスト追加</button>
+            <button type="button" class="chip" aria-pressed="false">調査</button>
+            <button type="button" class="chip" aria-pressed="false">ドキュメント</button>
+          </div>
+        </div>
+        <div class="two">
+          <div class="field"><span class="label">Base branch</span>
+            <div class="select" role="combobox" aria-expanded="false"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-git-branch"/></svg><span class="val mono">main</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+          </div>
+          <div class="field"><span class="label">検証コマンド</span>
+            <div class="select" role="combobox" aria-expanded="false"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-list-checks"/></svg><span class="val mono">npm test</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+          </div>
+        </div>
+        <div class="setup-note"><svg class="icon-sm" aria-hidden="true"><use href="#i-info"/></svg><span>Workspace を作ると Setup command <span class="mono">npm ci</span> を実行します（workbench.config.json）</span></div>
+      </div>
+
+      <div class="col">
+        <section class="panel" aria-label="Agent とモデル">
+          <div class="panel-head">Agent · モデル<span class="picker-sub">不具合修正の実績 · 過去 30 日</span></div>
+          <div class="pick-head"><span></span><span>組み合わせ</span><span class="r">件数</span><span class="r">合格率</span><span class="r">平均時間</span><span class="r">平均費用</span></div>
+          <div role="radiogroup">
+            <div class="pick" role="radio" aria-checked="true"><span class="radio"></span><span class="name"><b>Claude Code</b>sonnet<span class="badge accent">推奨</span></span><span class="r num">9</span><span class="r num">89%</span><span class="r num">12分</span><span class="r num">$0.31</span></div>
+            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Claude Code</b>opus</span><span class="r num">6</span><span class="r num">83%</span><span class="r num">16分</span><span class="r num">$0.74</span></div>
+            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Codex CLI</b>gpt-5-codex</span><span class="r num">4</span><span class="r num">75%</span><span class="r num">10分</span><span class="r num">$0.22</span></div>
+            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Gemini CLI</b>gemini-2.5-pro</span><span class="r num">2</span><span class="span3"><span class="badge warn">実績不足</span></span></div>
+            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Aider</b>deepseek-chat</span><span class="r num">0</span><span class="span3 muted">実績なし</span></div>
+            <div class="pick" role="radio" aria-checked="false" aria-disabled="true"><span class="radio"></span><span class="name"><b>Ollama</b>llama3</span><span class="r"></span><span class="span3 muted">未導入</span></div>
+          </div>
+          <div class="rule">推奨は、3件以上・完了率 80% 以上・検証合格率 80% 以上の組み合わせのうち、平均費用がいちばん低いものです。<a href="stats.html">Stats で見る</a></div>
+        </section>
+        <div class="start-note"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-play"/></svg>作成するとすぐに Agent が始まります（いま <span class="num">4 / 6</span> 実行中）</div>
+      </div>
+    </form>
+  </div>
+</main>
+</div>
+</body>
+</html>

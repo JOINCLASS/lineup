@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>部品と状態 — AI Workbench（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+<style>
+  body { background: var(--bg-canvas); }
+  .sheet { padding: var(--space-8); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); }
+  .spec { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  .spec h2 { margin: 0; font-size: var(--text-md); font-weight: var(--weight-semibold); }
+  .spec .cap { margin: -8px 0 0; color: var(--text-tertiary); font-size: var(--text-sm); }
+  .rowx { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .span2 { grid-column: span 2; }
+  .frame { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-canvas); overflow: hidden; }
+  .frame-in { padding: var(--space-12) var(--space-8); }
+  .sk-row { display: grid; grid-template-columns: 14px 1fr 80px 120px 48px; gap: var(--space-4); align-items: center; height: 36px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); }
+  .sk-row .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--bg-active); }
+  .overlay { background: var(--overlay); padding: var(--space-8) var(--space-4); display: grid; place-items: center; border-radius: var(--radius-md); }
+  .palette { width: 100%; max-width: 560px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); overflow: hidden; }
+  .palette-input { display: flex; align-items: center; gap: var(--space-2); height: 48px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: var(--text-md); }
+  .pal-group { padding: var(--space-2) var(--space-4) var(--space-1); font-size: var(--text-sm); color: var(--text-tertiary); }
+  .pal-item { display: flex; align-items: center; gap: var(--space-3); height: 36px; padding: 0 var(--space-4); }
+  .pal-item.on { background: var(--bg-active); }
+  .pal-item .kbds { margin-left: auto; }
+  .spec .dialog h2 { font-size: var(--text-lg); }
+  .keys { display: grid; grid-template-columns: 1fr auto; row-gap: var(--space-2); font-size: var(--text-base); color: var(--text-secondary); }
+  .keys .kbds { justify-content: flex-end; }
+</style>
+</head>
+<body>
+<!--ICONS-->
+<div class="sheet">
+  <section class="spec">
+    <h2>ボタン</h2>
+    <p class="cap">1つの領域に primary は1つだけ。高さ 28px（md は 32px）</p>
+    <div class="rowx">
+      <button class="btn primary">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
+      <button class="btn ghost">キャンセル</button>
+      <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
+    </div>
+    <div class="rowx">
+      <button class="btn primary md">{{icon:plus:icon-sm}}New task<span class="kbd">C</span></button>
+      <button class="btn danger-solid">Discard する</button>
+      <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
+      <button class="btn primary" disabled>Create task</button>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>入力と選択</h2>
+    <p class="cap">高さ 32px。フォーカスは枠の色＋3px の薄い輪</p>
+    <label class="field"><span class="label">題名</span><input class="input" placeholder="何をしてほしいかを短く"></label>
+    <label class="field"><span class="label">題名（フォーカス）</span><input class="input" value="ログイン後のリダイレクト" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-subtle)"></label>
+    <label class="field error"><span class="label">Base branch</span><input class="input mono" value="mian">
+      <span class="field-error">{{icon:circle-alert:icon-sm}}ブランチ mian はありません</span></label>
+  </section>
+
+  <section class="spec">
+    <h2>状態とバッジ</h2>
+    <p class="cap">状態は「形の違うアイコン＋色＋文字」。色だけで区別しない</p>
+    <div class="rowx" style="gap:var(--space-4)">
+      <span class="status s-attention">{{status:attention}}<span class="lbl">要対応</span></span>
+      <span class="status s-waiting">{{status:waiting}}<span class="lbl">入力待ち</span></span>
+      <span class="status s-working">{{status:working}}<span class="lbl">作業中</span></span>
+      <span class="status s-stopped">{{status:stopped}}<span class="lbl">停止</span></span>
+      <span class="status s-done">{{status:done}}<span class="lbl">完了</span></span>
+    </div>
+    <div class="rowx">
+      <span class="badge">不具合修正</span><span class="badge accent">推奨</span><span class="badge warn">実績不足</span>
+      <span class="count-pill attn">2</span><span class="count-pill">5</span>
+      <span class="num" style="font-size:var(--text-sm)"><span class="add">+42</span> <span class="del">−11</span></span>
+    </div>
+    <div class="rowx">
+      <span class="status s-done">{{icon:circle-check:icon-sm}}<span class="lbl">合格</span></span>
+      <span class="status s-stopped">{{icon:circle-x:icon-sm}}<span class="lbl">失敗</span></span>
+      <span class="status s-neutral">{{icon:circle-dashed:icon-sm}}<span class="lbl">未実行</span></span>
+    </div>
+  </section>
+
+  <section class="spec span2">
+    <h2>空の状態（ホーム・初回）</h2>
+    <div class="frame"><div class="frame-in">
+      <div class="empty">
+        <h3>まだタスクがありません</h3>
+        <p>題名と指示を書くと、Agent が専用の Workspace で作業を始めます。いくつでも同時に動かせます。</p>
+        <div class="rowx"><a class="btn primary md">{{icon:plus:icon-sm}}New task<span class="kbd">C</span></a><a class="btn md ghost">Stats を見る</a></div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="spec">
+    <h2>キーボード操作</h2>
+    <p class="cap">? で一覧を開く。ボタンの中にも同じ表記を出す</p>
+    <div class="keys">
+      <span>New task</span><span class="kbds"><span class="kbd">C</span></span>
+      <span>コマンド</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>
+      <span>一覧の移動 / 開く</span><span class="kbds"><span class="kbd">J</span><span class="kbd">K</span><span class="kbd">↵</span></span>
+      <span>Terminal へ移る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">J</span></span>
+      <span>追加の指示を送る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>
+      <span>Tasks / Stats へ</span><span class="kbds"><span class="kbd">G</span><span class="kbd">T</span> <span class="kbd">G</span><span class="kbd">S</span></span>
+      <span>閉じる・戻る</span><span class="kbds"><span class="kbd">Esc</span></span>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>読み込み中</h2>
+    <p class="cap">300ms 以上かかるときだけ出す。動かさない灰色の帯</p>
+    <div class="frame">
+      <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:70%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+      <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:55%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+      <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:62%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>エラー</h2>
+    <p class="cap">何が起きたか（日本語）＋次の手。原文は折りたたむ</p>
+    <div class="banner">{{icon:triangle-alert:icon-sm s-stopped}}<span class="bt">タスクの一覧を読み込めませんでした</span><button class="btn">{{icon:refresh-cw:icon-sm}}再試行</button></div>
+    <div class="secondary" style="font-size:var(--text-sm);display:flex;gap:6px;align-items:center">{{icon:chevron-right:icon-sm}}詳細を表示</div>
+  </section>
+
+  <section class="spec">
+    <h2>トースト</h2>
+    <p class="cap">右下。成功は 4 秒で消える。失敗は閉じるまで残る</p>
+    <div class="toast">{{icon:circle-check:icon s-done}}<div style="flex:1"><div class="tt">Merge しました</div><div class="td mono">task/login-redirect-twice → main</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
+    <div class="toast">{{icon:circle-x:icon s-stopped}}<div style="flex:1"><div class="tt">Discard できませんでした</div><div class="td">Workspace を削除できません。詳細を表示</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
+  </section>
+
+  <section class="spec span2">
+    <h2>確認ダイアログ（取り消せない操作だけ）</h2>
+    <div class="overlay">
+      <div class="dialog" role="alertdialog" aria-modal="true">
+        <div class="dialog-body">
+          <h2>このタスクを Discard しますか</h2>
+          <p>Workspace <span class="mono">task/login-redirect-twice</span> と、まだ Merge していない変更（3 files）を削除します。元に戻せません。</p>
+        </div>
+        <div class="dialog-foot"><button class="btn ghost">キャンセル<span class="kbd">Esc</span></button><button class="btn danger-solid">Discard する</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>コマンド（⌘K）</h2>
+    <div class="palette">
+      <div class="palette-input">{{icon:search}}タスク・ファイル・操作を探す</div>
+      <div class="pal-group">操作</div>
+      <div class="pal-item on">{{icon:plus:icon-sm}}New task<span class="kbds"><span class="kbd">C</span></span></div>
+      <div class="pal-item">{{icon:chart-column:icon-sm}}Stats を開く<span class="kbds"><span class="kbd">G</span><span class="kbd">S</span></span></div>
+      <div class="pal-group">タスク</div>
+      <div class="pal-item">{{status:attention}}ログイン後のリダイレクトが二重になる</div>
+      <div class="pal-item">{{status:waiting}}請求書 PDF の日付書式を統一する</div>
+    </div>
+  </section>
+</div>
+</body>
+</html>

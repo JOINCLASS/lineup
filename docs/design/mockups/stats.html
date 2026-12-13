@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Stats — AI Workbench（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+<style>
+  .wrap { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 1200px; }
+  .summary { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  .metric { padding: var(--space-3) var(--space-4); border-left: 1px solid var(--border-subtle); }
+  .metric:first-child { border-left: 0; }
+  .metric .k { font-size: var(--text-sm); color: var(--text-tertiary); }
+  .metric .v { font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+  .metric .v small { font-size: var(--text-base); font-weight: var(--weight-regular); color: var(--text-secondary); margin-left: 2px; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 456px; gap: var(--space-6); align-items: start; }
+  h2.sec { white-space: nowrap; margin: 0 0 var(--space-2); font-size: var(--text-md); font-weight: var(--weight-semibold); display: flex; align-items: baseline; gap: var(--space-2); }
+  h2.sec .sub { font-size: var(--text-sm); color: var(--text-tertiary); font-weight: var(--weight-regular); }
+  .tbl-wrap { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .tbl-wrap .table tr:last-child td { border-bottom: 0; }
+  .bar { display: inline-flex; align-items: center; gap: var(--space-2); justify-content: flex-end; }
+  .bar i { display: block; width: 48px; height: 4px; border-radius: 2px; background: var(--border); position: relative; overflow: hidden; }
+  .bar i b { position: absolute; inset: 0 auto 0 0; background: var(--status-done); border-radius: 2px; }
+  .bar i b.low { background: var(--status-waiting); }
+  .why { color: var(--text-tertiary); font-size: var(--text-sm); }
+  .chart { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-2) var(--space-1); }
+  .chart text { font-family: var(--font-sans); font-size: 12px; fill: var(--text-secondary); }
+  .chart .axis { fill: var(--text-tertiary); }
+  .chart-note { font-size: var(--text-sm); color: var(--text-tertiary); padding: 0 var(--space-2) var(--space-1); }
+  td.kind { color: var(--text-secondary); }
+  .table tr.thin .bar i b { background: var(--border-strong); }
+  tr.first td { border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+<symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-list-todo" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><rect x="3" y="4" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-chart-column" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol>
+<symbol id="i-folder-git-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 19a5 5 0 0 1-5-5v8"/><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v5"/><circle cx="13" cy="12" r="2"/><circle cx="20" cy="19" r="2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+<symbol id="i-command" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/></symbol>
+<symbol id="i-git-branch" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+<symbol id="i-git-merge" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M6 21V9a9 9 0 0 0 9 9"/></symbol>
+<symbol id="i-trash-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="i-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></symbol>
+<symbol id="i-circle-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></symbol>
+<symbol id="i-circle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+<symbol id="i-circle-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="10" x2="10" y1="15" y2="9"/><line x1="14" x2="14" y1="15" y2="9"/></symbol>
+<symbol id="i-circle-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></symbol>
+<symbol id="i-circle-dashed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></symbol>
+<symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-file-code" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 12.5 8 15l2 2.5"/><path d="m14 12.5 2 2.5-2 2.5"/></symbol>
+<symbol id="i-file-diff" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M9 10h6"/><path d="M12 13V7"/><path d="M9 17h6"/></symbol>
+<symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8"/><path d="m4 17 6-6-6-6"/></symbol>
+<symbol id="i-corner-down-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="i-coins" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.744 17.736a6 6 0 1 1-7.48-7.48"/><path d="M15 6h1v4"/><path d="m6.134 14.768.866-.5 2 3.464"/><circle cx="16" cy="8" r="6"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/></symbol>
+<symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+<symbol id="i-refresh-cw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-triangle-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 8h.01"/><path d="M12 12h.01"/><path d="M14 8h.01"/><path d="M16 12h.01"/><path d="M18 8h.01"/><path d="M6 8h.01"/><path d="M7 16h10"/><path d="M8 12h.01"/><rect width="20" height="16" x="2" y="4" rx="2"/></symbol>
+<symbol id="i-panel-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+<symbol id="i-list-checks" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></symbol>
+<symbol id="i-inbox" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+<symbol id="i-arrow-up-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></symbol>
+<symbol id="i-external-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+<symbol id="i-git-commit-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
+<symbol id="i-circle-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+<symbol id="s-working" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
+</svg>
+<div class="app">
+<aside class="sidebar" aria-label="サイドバー">
+  <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div>
+    <div class="repo-switch"><span class="repo-mark">S</span><span>sample-app</span><svg class="icon-sm muted" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+    <button class="btn ghost icon-only" style="margin-left:auto" title="コマンド ⌘K" aria-label="コマンド"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+  </div>
+  <div class="side-body">
+    <a class="btn primary md block new-task" href="new-task.html"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New task<span class="kbd">C</span></a>
+    <a class="nav-item" href="home.html"><svg class="icon" aria-hidden="true"><use href="#i-list-todo"/></svg>Tasks<span class="count num">9</span></a>
+    <a class="nav-item" href="stats.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</a>
+    <a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-folder-git-2"/></svg>Workspaces<span class="count num">5</span></a>
+    <div class="side-group">
+      <div class="side-group-title"><span>要対応</span><span class="count-pill attn num">2</span></div>
+      <a class="side-task" href="task.html" title="ログイン後のリダイレクトが二重になる"><svg class="icon-sm s-attention" aria-hidden="true"><use href="#i-circle-alert"/></svg><span class="t">ログイン後のリダイレクトが二重になる</span></a><a class="side-task" href="task.html" title="請求書 PDF の日付書式を統一する"><svg class="icon-sm s-waiting" aria-hidden="true"><use href="#i-circle-pause"/></svg><span class="t">請求書 PDF の日付書式を統一する</span></a>
+    </div>
+    <div class="side-group">
+      <div class="side-group-title"><span>作業中</span><span class="count-pill num">2</span></div>
+      <a class="side-task" href="task.html" title="API クライアントの再試行処理を1か所にまとめる"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">API クライアントの再試行処理を1か所にまとめる</span></a><a class="side-task" href="task.html" title="検索 API の単体テストを追加"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">検索 API の単体テストを追加</span></a>
+    </div>
+  </div>
+  <div class="side-foot">
+    <div>
+      <div class="capacity"><span>Agent <span class="num">4 / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
+      <div class="capacity-bar" style="--slots:6"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+    </div>
+    <div class="side-foot-row">
+      <a class="nav-item" href="#" style="flex:1"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+      <span class="kbds" title="ショートカット一覧"><span class="kbd">?</span></span>
+    </div>
+  </div>
+</aside>
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Stats</h1>
+    <div class="segmented" role="group" aria-label="種類" id="kinds"></div>
+    <div class="head-actions">
+      <div class="select" style="width:144px;height:28px"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-clock"/></svg><span class="val">過去 30 日</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
+    </div>
+  </header>
+  <div class="page-body">
+    <div class="wrap">
+      <div class="summary" id="summary"></div>
+      <div class="split">
+        <section>
+          <h2 class="sec">種類ごとの推奨<span class="sub">決め方は New task の推奨と同じ</span></h2>
+          <div class="tbl-wrap"><table class="table" id="rec"></table></div>
+        </section>
+        <section>
+          <h2 class="sec">費用と合格率<span class="sub">Agent · モデルごと（すべての種類）</span></h2>
+          <div class="chart"><svg id="chart" width="438" height="232" role="img" aria-label="平均費用と検証合格率の散布図"></svg>
+            <div class="chart-note" id="chartNote"></div></div>
+        </section>
+      </div>
+      <section>
+        <h2 class="sec">組み合わせごとの成績<span class="sub">完了またはやめたタスクだけを数えます</span></h2>
+        <div class="tbl-wrap"><table class="table" id="all"></table></div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+<script>
+// 架空の実績（モック用）。[種類, Agent, モデル, 件数, 完了, 検証した件数, 合格, 平均分, 平均費用$, 平均追加指示]
+const DATA = [
+  ['不具合修正', 'Claude Code', 'sonnet', 9, 8, 9, 8, 12, 0.31, 1.2],
+  ['不具合修正', 'Claude Code', 'opus', 6, 5, 6, 5, 16, 0.74, 0.8],
+  ['不具合修正', 'Codex CLI', 'gpt-5-codex', 4, 4, 4, 3, 10, 0.22, 1.5],
+  ['不具合修正', 'Gemini CLI', 'gemini-2.5-pro', 2, 2, 2, 2, 9, 0.12, 1.0],
+  ['機能追加', 'Claude Code', 'sonnet', 7, 6, 7, 6, 18, 0.46, 1.4],
+  ['機能追加', 'Claude Code', 'opus', 5, 5, 5, 5, 22, 1.08, 0.6],
+  ['機能追加', 'Codex CLI', 'gpt-5-codex', 3, 2, 3, 2, 15, 0.35, 2.0],
+  ['リファクタ', 'Codex CLI', 'gpt-5-codex', 5, 5, 5, 5, 9, 0.21, 0.4],
+  ['リファクタ', 'Claude Code', 'sonnet', 4, 3, 4, 3, 11, 0.29, 1.0],
+  ['テスト追加', 'Gemini CLI', 'gemini-2.5-pro', 4, 4, 4, 4, 7, 0.10, 0.5],
+  ['テスト追加', 'Claude Code', 'haiku', 3, 2, 3, 2, 5, 0.04, 1.3],
+  ['ドキュメント', 'Claude Code', 'haiku', 6, 6, 2, 2, 3, 0.02, 0.2],
+  ['調査', 'Aider', 'deepseek-chat', 2, 1, 0, 0, 21, 0.06, 2.5],
+].map(([kind, agent, model, n, done, ver, pass, min, cost, extra]) => ({ kind, agent, model, n, done, ver, pass, min, cost, extra }));
+const KINDS = ['不具合修正', '機能追加', 'リファクタ', 'テスト追加', '調査', 'ドキュメント'];
+const MIN = 3, MIN_RATE = 0.8;
+const pct = (v) => (v == null ? '—' : Math.round(v * 100) + '%');
+const usd = (v) => '$' + v.toFixed(2);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const rate = (r) => ({ comp: r.done / r.n, passR: r.ver ? r.pass / r.ver : null });
+const sum = (xs, f) => xs.reduce((a, x) => a + f(x), 0);
+
+// 種類のチップ
+document.getElementById('kinds').innerHTML = ['すべて', ...KINDS].map((k, i) =>
+  `<button class="chip" aria-pressed="${i === 0}">${esc(k)}${i === 0 ? ` <span class="n num">${sum(DATA, (r) => r.n)}</span>` : ''}</button>`).join('');
+
+// 上の数字（すべての種類）
+const n = sum(DATA, (r) => r.n), done = sum(DATA, (r) => r.done), ver = sum(DATA, (r) => r.ver), pass = sum(DATA, (r) => r.pass);
+const cost = sum(DATA, (r) => r.n * r.cost);
+document.getElementById('summary').innerHTML = [
+  ['タスク', n, '件'], ['完了率', pct(done / n), ''], ['検証合格率', pct(pass / ver), ''],
+  ['費用の合計', usd(cost), ''], ['合格1件あたりの費用', usd(cost / pass), ''],
+].map(([k, v, u]) => `<div class="metric"><div class="k">${k}</div><div class="v">${v}${u ? `<small>${u}</small>` : ''}</div></div>`).join('');
+
+// 種類ごとの推奨（statsRecommend.ts と同じ決め方）
+function recommend(kind) {
+  const mine = DATA.filter((r) => r.kind === kind);
+  if (!mine.length) return { reason: '実績がありません' };
+  const enough = mine.filter((r) => r.n >= MIN);
+  if (!enough.length) return { reason: `件数不足（各組み合わせ ${MIN} 件未満）` };
+  const c = enough.filter((r) => rate(r).comp >= MIN_RATE && rate(r).passR != null && rate(r).passR >= MIN_RATE);
+  if (!c.length) return { reason: '基準を満たす組み合わせがありません' };
+  return { best: c.reduce((a, b) => (b.cost < a.cost ? b : a)), others: c.length - 1 };
+}
+document.getElementById('rec').innerHTML =
+  '<thead><tr><th>種類</th><th>推奨</th><th class="r">件数</th><th class="r">合格率</th><th class="r">平均費用</th></tr></thead><tbody>' +
+  KINDS.map((k) => {
+    const x = recommend(k);
+    if (!x.best) return `<tr><td>${k}</td><td colspan="4" class="why">推奨なし · ${esc(x.reason)}</td></tr>`;
+    const b = x.best;
+    return `<tr><td>${k}</td><td><span class="agent"><b>${esc(b.agent)}</b><span class="secondary">${esc(b.model)}</span></span></td>
+      <td class="r">${b.n}</td><td class="r">${pct(rate(b).passR)}</td><td class="r">${usd(b.cost)}</td></tr>`;
+  }).join('') + '</tbody>';
+
+// Agent · モデルごとにまとめた散布図
+const combos = {};
+for (const r of DATA) {
+  const key = r.agent + ' · ' + r.model;
+  const c = (combos[key] ??= { key, model: r.model, n: 0, ver: 0, pass: 0, cost: 0 });
+  c.n += r.n; c.ver += r.ver; c.pass += r.pass; c.cost += r.n * r.cost;
+}
+const W = 438, H = 232, L = 44, R = 16, T = 12, B = 32;
+const xMax = 1.0, yMin = 0.7, yMax = 1.0;
+const sx = (v) => L + (v / xMax) * (W - L - R), sy = (v) => T + (1 - (v - yMin) / (yMax - yMin)) * (H - T - B);
+// ラベルの置き方（重なりを避けるため組み合わせごとに決める）
+const LABEL = {
+  sonnet: [10, 4, 'start'], 'gpt-5-codex': [-10, -10, 'end'], opus: [-10, 4, 'end'],
+  'gemini-2.5-pro': [10, 4, 'start'], haiku: [8, 20, 'start'],
+};
+let svg = '';
+for (let y = 0.7; y <= 1.0001; y += 0.1) svg += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="#23252a"/><text class="axis" x="${L - 8}" y="${sy(y) + 4}" text-anchor="end">${Math.round(y * 100)}%</text>`;
+for (let x = 0; x <= 1.0001; x += 0.25) svg += `<text class="axis" x="${sx(x)}" y="${H - 12}" text-anchor="middle">$${x.toFixed(2)}</text>`;
+svg += `<line x1="${L}" x2="${W - R}" y1="${sy(0.8)}" y2="${sy(0.8)}" stroke="#3b3e45" stroke-dasharray="4 4"/><text class="axis" x="${W - R}" y="${sy(0.8) - 6}" text-anchor="end">基準 80%</text>`;
+const skipped = [];
+for (const c of Object.values(combos)) {
+  if (!c.ver) { skipped.push(c.key); continue; }
+  const x = sx(c.cost / c.n), y = sy(c.pass / c.ver);
+  const [dx, dy, anchor] = LABEL[c.model] ?? [8, 4, 'start'];
+  const enough = c.n >= MIN;
+  svg += `<circle cx="${x}" cy="${y}" r="5" fill="${enough ? '#4ea1ff' : 'none'}" stroke="#4ea1ff" stroke-width="1.5"/>`;
+  svg += `<text x="${x + dx}" y="${y + dy}" text-anchor="${anchor}">${esc(c.model)} <tspan class="axis">${c.n}件</tspan></text>`;
+}
+document.getElementById('chart').innerHTML = svg;
+document.getElementById('chartNote').textContent = '横は1件あたりの平均費用、縦は検証合格率。点の名前はモデル名。' + (skipped.length ? `検証を実行していない ${skipped.join('、')} は表示しません` : '');
+
+// 組み合わせごとの成績
+let prev = '';
+document.getElementById('all').innerHTML =
+  '<thead><tr><th>種類</th><th>Agent · モデル</th><th class="r">件数</th><th class="r">完了率</th><th class="r">検証合格率</th><th class="r">平均時間</th><th class="r">追加の指示</th><th class="r">平均費用</th><th class="r">合格1件あたり</th></tr></thead><tbody>' +
+  KINDS.flatMap((k) => DATA.filter((r) => r.kind === k).map((r) => {
+    const { comp, passR } = rate(r);
+    const thin = r.n < MIN;
+    const first = k !== prev; prev = k;
+    const passCell = passR == null ? '<span class="muted">未実行</span>'
+      : `<span class="bar">${pct(passR)}<i><b class="${passR < MIN_RATE ? 'low' : ''}" style="width:${passR * 100}%"></b></i></span>`;
+    return `<tr class="${thin ? 'thin' : ''} ${first && k !== KINDS[0] ? 'first' : ''}">
+      <td class="kind">${first ? k : ''}</td>
+      <td><span class="agent"><b>${esc(r.agent)}</b><span>${esc(r.model)}</span>${thin ? ' <span class="badge warn">実績不足</span>' : ''}</span></td>
+      <td class="r">${r.n}</td><td class="r">${pct(comp)}</td><td class="r">${passCell}</td>
+      <td class="r">${r.min}分</td><td class="r">${r.extra.toFixed(1)}</td><td class="r">${usd(r.cost)}</td>
+      <td class="r">${r.pass ? usd((r.n * r.cost) / r.pass) : '—'}</td></tr>`;
+  })).join('') + '</tbody>';
+</script>
+</body>
+</html>

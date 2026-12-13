@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>ログイン後のリダイレクトが二重になる — AI Workbench（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+<style>
+  .task-banner { display: flex; align-items: center; gap: var(--space-3); height: 44px; flex: none; padding: 0 var(--space-6); background: rgb(242 136 75 / .10); border-bottom: 1px solid rgb(242 136 75 / .35); }
+  .task-banner .bt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .task-banner code { font-family: var(--font-mono); font-size: var(--text-sm); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-inset); border: 1px solid var(--border); }
+  .task-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(0, 1fr); }
+  .info { border-right: 1px solid var(--border-subtle); overflow: auto; min-height: 0; }
+  .sec { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-subtle); }
+  .sec-title { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); }
+  .sec-title .act { margin-left: auto; }
+  .prompt { margin: 0; font-size: var(--text-base); line-height: var(--leading-base); color: var(--text-primary); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .more { display: inline-block; margin-top: var(--space-1); font-size: var(--text-sm); color: var(--accent-text); text-decoration: none; }
+  .dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); row-gap: 6px; column-gap: var(--space-3); margin: 0; font-size: var(--text-sm); }
+  .dl dt { color: var(--text-tertiary); }
+  .dl dd { margin: 0; color: var(--text-primary); display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+  .dl dd .ell { overflow: hidden; text-overflow: ellipsis; }
+  .verify-box { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-family: var(--font-mono); font-size: var(--text-sm); line-height: 18px; color: var(--text-secondary); white-space: pre; overflow: hidden; }
+  .files { list-style: none; margin: 0 calc(-1 * var(--space-2)); padding: 0; }
+  .files li { display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); font-size: var(--text-sm); }
+  .files li:hover { background: var(--bg-hover); }
+  .files li.on { background: var(--bg-active); }
+  .files .path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .files .path b { font-weight: var(--weight-medium); color: var(--text-primary); }
+  .files .path span { color: var(--text-tertiary); }
+  .fs { width: 16px; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-semibold); text-align: center; flex: none; }
+  .fs.m { color: var(--status-waiting); } .fs.a { color: var(--diff-add); }
+
+  .work { display: grid; grid-template-rows: minmax(0, 1fr) 360px; min-width: 0; min-height: 0; }
+  .pane-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); flex: none; min-width: 0; }
+  .pane-head .ttl { font-weight: var(--weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pane-head .right { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
+  .diff-pane { display: flex; flex-direction: column; min-height: 0; }
+  .code { flex: 1; min-height: 0; overflow: hidden; background: var(--bg-canvas); font-family: var(--font-mono); font-size: 12px; line-height: 20px; padding: var(--space-2) 0; }
+  .ln { display: grid; grid-template-columns: 44px 44px 20px minmax(0, 1fr); white-space: pre; }
+  .ln .n { color: var(--text-disabled); text-align: right; padding-right: var(--space-2); }
+  .ln .m { color: var(--text-tertiary); text-align: center; }
+  .ln.a { background: var(--diff-add-bg); } .ln.a .m { color: var(--diff-add); }
+  .ln.d { background: var(--diff-del-bg); } .ln.d .m { color: var(--diff-del); }
+  .ln.h { color: var(--text-tertiary); background: var(--bg-elevated); }
+  .k { color: #c792ea; } .s { color: #a5d6a7; } .c { color: #7f848e; } .f { color: #82aaff; }
+
+  .term { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); background: var(--bg-inset); }
+  .term .pane-head { background: var(--bg-app); }
+  .tabbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); }
+  .tabbtn.on { background: var(--bg-active); color: var(--text-primary); }
+  .term-out { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: #c9ccd3; white-space: pre; }
+  .term-out .dim { color: #7f848e; } .term-out .ok { color: var(--diff-add); } .term-out .ng { color: var(--diff-del); } .term-out .hl { color: var(--status-attention); }
+  .ask { border: 1px solid rgb(242 136 75 / .45); border-radius: var(--radius-md); padding: 6px var(--space-3); margin-top: 6px; display: inline-block; min-width: 520px; }
+  .composer { display: flex; align-items: flex-end; gap: var(--space-2); margin: var(--space-2) var(--space-4) var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+  .composer .ph { flex: 1; color: var(--text-tertiary); font-size: var(--text-md); line-height: 28px; }
+  .composer .hint { display: inline-flex; gap: 6px; align-items: center; color: var(--text-tertiary); font-size: var(--text-sm); white-space: nowrap; line-height: 28px; }
+</style>
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=none;task=A-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<span class="here">ログイン後のリダイレクトが二重になる</span></nav>
+    <span class="status s-attention">{{status:attention}}<span class="lbl">要対応</span></span>
+    <div class="head-actions">
+      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
+      <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
+      <button class="btn primary">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
+    </div>
+  </header>
+
+  <div class="task-banner" role="status">
+    {{status:attention}}
+    <span class="bt">Agent がコマンド実行の許可を待っています <code>npm run db:reset</code></span>
+    <button class="btn">Terminal で答える<span class="kbds"><span class="kbd">⌘</span><span class="kbd">J</span></span></button>
+  </div>
+
+  <div class="task-grid">
+    <aside class="info" aria-label="タスクの情報">
+      <section class="sec">
+        <h2 class="sec-title">指示</h2>
+        <p class="prompt">ログイン済みの状態で /login を開くと、/ への移動が2回起きて履歴が2つ積まれる。1回だけ移動するように直して、再現するテストを追加すること。middleware の判定は変えない。</p>
+        <a class="more" href="#">すべて表示</a>
+      </section>
+      <section class="sec">
+        <dl class="dl">
+          <dt>Agent</dt><dd>{{icon:bot:icon-sm muted}}Claude Code · opus</dd>
+          <dt>Base branch</dt><dd>{{icon:git-branch:icon-sm muted}}<span class="mono">main</span></dd>
+          <dt>Workspace</dt><dd><span class="mono ell">task/login-redirect-twice</span></dd>
+          <dt>Setup</dt><dd>{{icon:circle-check:icon-sm s-done}}<span class="mono">npm ci</span></dd>
+          <dt>経過</dt><dd class="num">18分</dd>
+          <dt>トークン</dt><dd class="num">入力 182k · 出力 21k</dd>
+          <dt>費用</dt><dd class="num">$0.62</dd>
+        </dl>
+      </section>
+      <section class="sec">
+        <h2 class="sec-title">検証<span class="status s-stopped" style="margin-left:4px">{{icon:circle-x:icon-sm}}失敗</span><span class="muted" style="font-weight:400">· 3分前</span>
+          <button class="btn ghost act" style="height:24px;padding:0 6px">{{icon:refresh-cw:icon-sm}}再実行</button></h2>
+        <div class="mono secondary">npm test</div>
+        <div class="verify-box"><span class="del">✕</span> redirect.test.ts › 1回だけ移動する
+  Expected: 1  Received: 2
+Tests: 1 failed, 23 passed</div>
+      </section>
+      <section class="sec" style="border-bottom:0">
+        <h2 class="sec-title">Diff<span class="muted num" style="font-weight:400">3 files · <span class="add">+42</span> <span class="del">−11</span></span></h2>
+        <ul class="files">
+          <li class="on"><span class="fs m">M</span><span class="path"><bdi><span>src/auth/</span><b>redirect.ts</b></bdi></span><span class="num add">+18</span><span class="num del">−6</span></li>
+          <li><span class="fs m">M</span><span class="path"><bdi><span>src/app/login/</span><b>page.tsx</b></bdi></span><span class="num add">+4</span><span class="num del">−5</span></li>
+          <li><span class="fs a">A</span><span class="path"><bdi><span>tests/auth/</span><b>redirect.test.ts</b></bdi></span><span class="num add">+20</span><span class="num muted">−0</span></li>
+        </ul>
+      </section>
+    </aside>
+
+    <div class="work">
+      <section class="diff-pane" aria-label="Diff">
+        <div class="pane-head">
+          {{icon:file-code:icon-sm muted}}<span class="ttl mono" style="font-size:var(--text-base)">src/auth/redirect.ts</span>
+          <span class="num" style="font-size:var(--text-sm)"><span class="add">+18</span> <span class="del">−6</span></span>
+          <div class="right">
+            <div class="segmented" role="group" aria-label="表示">
+              <button class="chip" aria-pressed="true">Diff</button>
+              <button class="chip" aria-pressed="false">File</button>
+            </div>
+            <button class="btn ghost icon-only" aria-label="パスをコピー">{{icon:copy:icon-sm}}</button>
+          </div>
+        </div>
+        <div class="code">
+<div class="ln h"><span class="n"></span><span class="n"></span><span class="m"></span><span>@@ -12,14 +12,26 @@ export function resolveRedirect(req: Request)</span></div>
+<div class="ln"><span class="n">12</span><span class="n">12</span><span class="m"></span><span><span class="k">export function</span> <span class="f">resolveRedirect</span>(req: Request, session: Session | <span class="k">null</span>) {</span></div>
+<div class="ln"><span class="n">13</span><span class="n">13</span><span class="m"></span><span>  <span class="k">const</span> next = req.nextUrl.searchParams.get(<span class="s">'next'</span>);</span></div>
+<div class="ln d"><span class="n">14</span><span class="n"></span><span class="m">−</span><span>  <span class="k">if</span> (session) <span class="k">return</span> next ?? <span class="s">'/'</span>;</span></div>
+<div class="ln d"><span class="n">15</span><span class="n"></span><span class="m">−</span><span>  <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">14</span><span class="m">+</span><span>  <span class="k">if</span> (!session) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">15</span><span class="m">+</span><span>  <span class="c">// middleware で移動済みなら、ページ側では何もしない</span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">16</span><span class="m">+</span><span>  <span class="k">if</span> (req.headers.get(<span class="s">'x-redirected-by'</span>) === <span class="s">'middleware'</span>) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">17</span><span class="m">+</span><span>  <span class="k">return</span> <span class="f">safeNext</span>(next) ?? <span class="s">'/'</span>;</span></div>
+<div class="ln"><span class="n">16</span><span class="n">18</span><span class="m"></span><span>}</span></div>
+<div class="ln"><span class="n">17</span><span class="n">19</span><span class="m"></span><span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">20</span><span class="m">+</span><span><span class="c">/** 外部のサイトへの移動を防ぐ。先頭が / で始まる相対パスだけ通す */</span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">21</span><span class="m">+</span><span><span class="k">function</span> <span class="f">safeNext</span>(next: <span class="k">string</span> | <span class="k">null</span>): <span class="k">string</span> | <span class="k">null</span> {</span></div>
+<div class="ln a"><span class="n"></span><span class="n">22</span><span class="m">+</span><span>  <span class="k">if</span> (!next || !next.startsWith(<span class="s">'/'</span>) || next.startsWith(<span class="s">'//'</span>)) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">23</span><span class="m">+</span><span>  <span class="k">return</span> next;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">24</span><span class="m">+</span><span>}</span></div>
+<div class="ln"><span class="n">18</span><span class="n">25</span><span class="m"></span><span></span></div>
+<div class="ln"><span class="n">19</span><span class="n">26</span><span class="m"></span><span><span class="k">export const</span> LOGIN_PATH = <span class="s">'/login'</span>;</span></div>
+        </div>
+      </section>
+
+      <section class="term" aria-label="Terminal">
+        <div class="pane-head">
+          <span class="tabbtn on">{{icon:terminal:icon-sm}}Agent<span class="muted" style="font-weight:400">claude</span>{{status:attention}}</span>
+          <span class="tabbtn">{{icon:terminal:icon-sm}}Shell</span>
+          <button class="btn ghost icon-only" aria-label="Terminal を追加">{{icon:plus:icon-sm}}</button>
+          <div class="right">
+            <button class="btn ghost" style="height:24px">{{icon:square:icon-sm}}Agent を停止</button>
+          </div>
+        </div>
+        <div class="term-out"><div><span class="dim">●</span> Edit src/auth/redirect.ts <span class="dim">(</span><span class="ok">+18</span> <span class="ng">−6</span><span class="dim">)</span>
+<span class="dim">●</span> Bash npm test -- auth
+  <span class="ng">✕</span> redirect.test.ts › ログイン済みで /login を開くと / に1回だけ移動する
+    Expected: 1  Received: 2
+<span class="dim">●</span> page.tsx 側でも next を見て移動しているため2回になっています。page 側の処理を外します
+<span class="dim">●</span> Edit src/app/login/page.tsx <span class="dim">(</span><span class="ok">+4</span> <span class="ng">−5</span><span class="dim">)</span>
+<span class="ask"><span class="hl">Bash command</span>
+  npm run db:reset
+  <span class="dim">テスト用のデータベースを初期化します</span>
+Do you want to proceed?
+<span class="hl">❯</span> 1. Yes
+  2. No, and tell Claude what to do differently</span></div></div>
+        <div class="composer">
+          <span class="ph">Agent に追加の指示を送る</span>
+          <span class="hint"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>送信</span>
+          <button class="btn primary icon-only" aria-label="送信" disabled>{{icon:corner-down-left:icon-sm}}</button>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>
