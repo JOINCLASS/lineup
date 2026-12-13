@@ -22,6 +22,14 @@ AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で�
 - 設定（承認済みのみ反映）: `models`・`taskKinds`・`maxConcurrentTasks`（既定 4。完了・やめる・止まった以外を数える）・`verifyCommands`・`allowCustomModel`
 - e2e: `tests/e2e/tasks.test.ts`（2 タスクを別モデルで作成→一覧→要対応が最上位→完了で取り込み）
 
+## 実績・成績画面・推奨
+- **実績の記録**: 完了・やめるの時点で Task の `metrics` に、作業時間、追加の指示の回数、検証結果と実行回数、結果（done・abandoned）、変更ファイル数・追加行・削除行、トークン（入力・出力）と費用を保存する。取れない値は 0 でなく null。`metrics` の無い古い Task も読める（集計の対象外）
+- **トークンと費用**: Claude Code の種別だけ `~/.claude/projects/<作業場パスの英数字以外を - にした名前>/*.jsonl` を行単位で読み、作成〜完了・やめるの間の `message.usage` を合計する（実パスがそのディレクトリ内のものだけ）。設定 `models[].price`（100万トークンあたり）があるときだけ費用を計算する
+- **`/stats`**: 種類×（種別・モデル）の件数・完了率・検証合格率・平均作業時間・平均追加指示・平均トークン／費用。件数が `stats.minCount`（既定 3）未満は「実績不足」。種類で絞り込める。`GET /api/stats/models?kind=`、MCP `stats_models`
+- **推奨**: `src/server/statsRecommend.ts` の純粋関数 1 か所。件数が閾値以上で完了率・検証合格率が基準（`stats.minCompletionRate`・`stats.minPassRate`、既定 0.8）以上のうち平均費用が最小（無ければ平均トークン、平均作業時間）。無ければ理由つきで推奨なし。作成画面は種類を選ぶと初期選択にし根拠を 1 行出す。`GET /api/stats/recommend?kind=`、MCP `stats_recommend`
+- **設定項目**（承認対象）: `models[].price`、`stats.minCount`・`stats.minCompletionRate`・`stats.minPassRate`。`models` が空なら claude の opus・sonnet・haiku と「CLI の既定モデル」（モデル引数なし）が出る
+- **精度の限界**: 同じ作業場で並行するタスクはトークンが重なって数えられる。作業場パスの命名が実機と違えば不明になる。通貨が混在する組み合わせは費用でなくトークンで比べる
+
 ## API
 正は `GET /api`（ルート定義から生成。パス・メソッド・引数・説明）。主なもの:
 - `GET /api/repo`、`GET/POST /api/workspaces`、`DELETE /api/workspaces/:id`

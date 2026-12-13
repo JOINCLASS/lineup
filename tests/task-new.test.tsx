@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TaskNewView } from '../src/web/components/TaskNew';
 import { TaskLimitView } from '../src/web/components/SettingsDialog';
-import { emptyForm, modelsFor, submitTask, saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
+import { applyRecommendation, emptyForm, modelsFor, submitTask, saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
 
 const options = (o: Partial<TaskOptions> = {}): TaskOptions => ({
@@ -32,8 +32,21 @@ describe('タスク作成画面', () => {
     expect(h).toContain('Sonnet');
     expect(h).toContain('Opus');
     expect(h).not.toContain('GPT-5'); // 既定は claude のモデルのみ
-    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5']);
+    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5', '']);
     expect(h).toContain('npm test');
+  });
+  test('設定の models が空なら claude に opus・sonnet・haiku と CLI の既定モデルが出る', () => {
+    const o = options({ models: [] });
+    expect(modelsFor(o, 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku', '']);
+    expect(view(o)).toContain('CLI の既定モデル');
+  });
+  test('設定の models があれば既定一覧は使わない', () => {
+    const ms = modelsFor(options(), 'claude').map((m) => m.model);
+    expect(ms).not.toContain('haiku');
+  });
+  test('ollama には CLI の既定モデルが出ない', () => {
+    expect(modelsFor(options({ models: [] }), 'ollama')).toEqual([]);
+    expect(modelsFor(options({ models: [{ agentKind: 'ollama', model: 'llama3', label: 'L' }] }), 'ollama').map((m) => m.model)).toEqual(['llama3']);
   });
   test('未導入の種別は選択不可で理由が表示される', () => {
     const h = view(options());
@@ -65,6 +78,39 @@ describe('タスク作成画面', () => {
     const msg = (r as { error: string }).error;
     expect(msg).toContain('上限');
     expect(view(o, emptyForm(o, 'main'), msg)).toContain('同時に動かせるタスクの上限');
+  });
+});
+
+describe('作成画面の推奨', () => {
+  const rec = { recommendation: { agentKind: 'claude', model: 'opus', count: 5, completionRate: 1, passRate: 0.9, avgCost: { amount: 0.25, currency: 'USD' }, avgTokens: null, avgDurationMs: null }, reason: null };
+  const none = { recommendation: null, reason: '件数不足（各組み合わせ 3 件未満）' };
+  const withRec = (o: TaskOptions, r: typeof rec | typeof none) =>
+    renderToStaticMarkup(createElement(TaskNewView, { options: o, branches: ['main'], form: applyRecommendation(o, emptyForm(o, 'main'), r), recommend: r, error: '', busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
+  test('種類を選ぶと推奨の種別・モデルが初期選択され根拠が1行出る', () => {
+    const o = options();
+    const f = applyRecommendation(o, emptyForm(o, 'main'), rec);
+    expect(f.agentKind).toBe('claude');
+    expect(f.model).toBe('opus');
+    const h = withRec(o, rec);
+    expect(h).toContain('推奨: claude / Opus');
+    expect(h).toContain('5 件');
+    expect(h).toContain('合格率 90%');
+    expect(h).toContain('平均費用 0.25 USD');
+  });
+  test('推奨が無いとき理由が出て初期選択は変わらない', () => {
+    const o = options();
+    const base = emptyForm(o, 'main');
+    expect(applyRecommendation(o, base, none)).toEqual(base);
+    expect(withRec(o, none)).toContain('推奨なし: 件数不足');
+  });
+  test('推奨の種別が未導入・一覧外なら選択を変えない', () => {
+    const o = options();
+    const base = emptyForm(o, 'main');
+    const r = { ...rec, recommendation: { ...rec.recommendation, agentKind: 'codex', model: 'gpt-5' } };
+    expect(applyRecommendation(o, base, r)).toEqual(base);
+  });
+  test('利用者が推奨後に変更できる', () => {
+    expect(withRec(options(), rec)).toContain('name="model"');
   });
 });
 

@@ -4,6 +4,7 @@ export type Route =
   | { page: 'dashboard' }
   | { page: 'workspaces' }
   | { page: 'task-new' }
+  | { page: 'stats' }
   | { page: 'task'; id: string }
   | { page: 'workspace'; id: string; tab?: string; agent?: string };
 
@@ -21,6 +22,7 @@ export function parseRoute(pathname: string, search: string): Route {
   if (parts[0] === 'tasks' && parts.length === 2) {
     return parts[1] === 'new' ? { page: 'task-new' } : { page: 'task', id: decodeURIComponent(parts[1]) };
   }
+  if (parts[0] === 'stats' && parts.length === 1) return { page: 'stats' };
   if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };
   return { page: 'dashboard' };
 }

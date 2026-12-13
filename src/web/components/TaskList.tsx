@@ -6,7 +6,10 @@ export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
     <div className="task-list">
       <div className="task-list-head">
         <h2>タスク</h2>
-        <a className="primary button" href="/tasks/new">新しいタスク</a>
+        <span className="task-list-actions">
+          <a className="button" href="/stats">モデルの実績</a>
+          <a className="primary button" href="/tasks/new">新しいタスク</a>
+        </span>
       </div>
       {tasks.length === 0 ? (
         <div className="empty-guide">

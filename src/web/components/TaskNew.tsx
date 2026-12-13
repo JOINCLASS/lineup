@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
-import { emptyForm, modelsFor, submitTask, withAgentKind, type TaskForm, type TaskOptions } from '../taskNewState';
+import { applyRecommendation, emptyForm, modelsFor, recommendText, submitTask, withAgentKind, type TaskForm, type TaskOptions } from '../taskNewState';
+import type { RecommendResult } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
 
-export function TaskNewView({ options, branches, form, error, busy, onChange, onSubmit, onCancel }: {
+export function TaskNewView({ options, branches, form, error, busy, recommend, onChange, onSubmit, onCancel }: {
   options: TaskOptions;
+  recommend?: RecommendResult | null;
   branches: string[];
   form: TaskForm;
   error: string;
@@ -19,7 +21,7 @@ export function TaskNewView({ options, branches, form, error, busy, onChange, on
   const kind = options.kinds.find((k) => k.id === form.agentKind);
   const models = modelsFor(options, form.agentKind);
   const chosen = models.find((m) => m.model === form.model);
-  const hasModel = !!(form.customModel.trim() || form.model);
+  const hasModel = !!(form.customModel.trim() || models.some((m) => m.model === form.model));
   return (
     <section className="task-new">
       <h2>新しいタスク</h2>
@@ -31,6 +33,7 @@ export function TaskNewView({ options, branches, form, error, busy, onChange, on
             {options.taskKinds.map((k) => <option key={k} value={k}>{k}</option>)}
           </select>
         </label>
+        {recommend && <p className="recommend-line">{recommendText(options, recommend)}</p>}
         <label>種別
           <select name="agentKind" value={form.agentKind} onChange={(e) => onChange(withAgentKind(options, form, e.target.value))}>
             {options.kinds.map((k) => (
@@ -78,6 +81,21 @@ export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (hr
   const [form, setForm] = useState<TaskForm | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [recommend, setRecommend] = useState<RecommendResult | null>(null);
+  const kind = form?.kind;
+  // 種類を選ぶたびに推奨を取り、あれば種別・モデルを初期選択にする（なければ変えない）
+  useEffect(() => {
+    if (!kind || !options) return;
+    let live = true;
+    api.statsRecommend(kind)
+      .then((r) => {
+        if (!live) return;
+        setRecommend(r);
+        setForm((f) => (f ? applyRecommendation(options, f, r) : f));
+      })
+      .catch(() => { if (live) setRecommend(null); });
+    return () => { live = false; };
+  }, [api, kind, options]);
   useEffect(() => {
     Promise.all([api.taskOptions(), api.branches()])
       .then(([o, b]) => {
@@ -90,7 +108,7 @@ export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (hr
   if (!options || !form) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
   return (
     <TaskNewView
-      options={options} branches={branches} form={form} error={error} busy={busy} onChange={setForm} onCancel={onCancel}
+      options={options} branches={branches} form={form} error={error} busy={busy} recommend={recommend} onChange={setForm} onCancel={onCancel}
       onSubmit={() => {
         setBusy(true);
         void submitTask(api, form).then((r) => {

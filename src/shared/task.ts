@@ -29,7 +29,40 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   finishedAt?: string;
+  /** 完了・やめる時点の実績（第5版B）。無い Task も読める */
+  metrics?: TaskMetrics;
+  /** 追加の指示を送った回数・検証を実行した回数（実績の元） */
+  extraPrompts?: number;
+  verifyRuns?: number;
 }
+
+export interface TaskMetrics {
+  durationMs: number | null;
+  extraPrompts: number;
+  verifyResult: 'passed' | 'failed' | 'notRun';
+  verifyRuns: number;
+  outcome: 'done' | 'abandoned';
+  filesChanged: number | null;
+  linesAdded: number | null;
+  linesDeleted: number | null;
+  tokens: { input: number; output: number } | null;
+  cost: { amount: number; currency: string } | null;
+}
+
+/** 100万トークンあたりの金額 */
+export interface ModelPrice {
+  input: number;
+  output: number;
+  currency: string;
+}
+
+/** 推奨の設定（設定ファイルの stats ブロック） */
+export interface StatsConfig {
+  minCount: number;
+  minCompletionRate: number;
+  minPassRate: number;
+}
+export const DEFAULT_STATS_CONFIG: StatsConfig = { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 };
 
 /** 一覧の5状態（表示順の並び） */
 export const TASK_STATES = ['attention', 'waiting', 'working', 'stopped', 'done'] as const;

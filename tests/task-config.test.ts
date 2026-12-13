@@ -61,6 +61,29 @@ describe('タスク設定', () => {
     expect(c.warnings.length).toBeGreaterThan(0);
   });
 
+  test('price と stats を含む設定が検証を通る。既定は 3 / 0.8 / 0.8', () => {
+    expect(loadTaskConfig(repoWith(), true).stats).toEqual({ minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 });
+    const price = { input: 3, output: 15, currency: 'USD' };
+    const c = loadTaskConfig(
+      repoWith({ models: [{ agentKind: 'claude', model: 'opus', price }], stats: { minCount: 5, minPassRate: 0.9 } }),
+      true,
+    );
+    expect(c.models[0].price).toEqual(price);
+    expect(c.stats).toEqual({ minCount: 5, minCompletionRate: 0.8, minPassRate: 0.9 });
+    expect(c.warnings).toEqual([]);
+  });
+
+  test('不正な price・stats は無視して警告', () => {
+    const c = loadTaskConfig(
+      repoWith({ models: [{ agentKind: 'claude', model: 'opus', price: { input: -1 } }], stats: { minCount: 0, minPassRate: 2 } }),
+      true,
+    );
+    expect(c.models[0].price).toBeUndefined();
+    expect(c.stats.minCount).toBe(3);
+    expect(c.stats.minPassRate).toBe(0.8);
+    expect(c.warnings.length).toBe(3);
+  });
+
   test('シェル特殊文字を含むモデル名の項目は捨てる', () => {
     const c = loadTaskConfig(
       repoWith({ models: [{ agentKind: 'claude', model: 'a;rm -rf /' }, { agentKind: 'claude', model: 'ok-1.5' }] }),

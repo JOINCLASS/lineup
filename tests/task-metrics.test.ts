@@ -1,0 +1,131 @@
+// T3: 完了・やめる時点の実績保存
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test } from 'vitest';
+import { Agents } from '../src/server/agents';
+import { spawnPty } from '../src/server/pty';
+import { TaskManager } from '../src/server/taskManager';
+import { DEFAULT_TASK_KINDS, type TaskConfig } from '../src/server/taskConfig';
+import { TaskStore } from '../src/server/taskStore';
+import { Workspaces } from '../src/server/workspaces';
+
+const ptyAvailable = (() => {
+  try {
+    spawnPty('/bin/sh', ['-c', 'true'], tmpdir()).kill();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const ptyTest = test.skipIf(!ptyAvailable);
+const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+const made: Agents[] = [];
+afterEach(async () => {
+  while (made.length) await made.pop()!.stopAll();
+});
+const fake = () => ({ id: 'claude', label: 'fake', command: 'sh', args: ['-c', 'cat', 'sh'], promptMode: 'immediate', installed: true }) as never;
+
+function setup() {
+  const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tm-')));
+  sh(repo, 'init', '-q', '-b', 'main');
+  sh(repo, 'config', 'user.name', 't');
+  sh(repo, 'config', 'user.email', 't@t');
+  writeFileSync(join(repo, 'a.txt'), 'base\n');
+  sh(repo, 'add', '.');
+  sh(repo, 'commit', '-q', '-m', 'init');
+  const agents = new Agents(60_000);
+  made.push(agents);
+  const cfg: TaskConfig = {
+    models: [{ agentKind: 'claude', model: 'sonnet', label: 'sonnet', price: { input: 3, output: 15, currency: 'USD' } }] as never,
+    taskKinds: DEFAULT_TASK_KINDS,
+    maxConcurrentTasks: 4,
+    verifyCommands: ['echo ok', 'exit 3'],
+    allowCustomModel: true,
+    stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 },
+    warnings: [],
+  };
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'wb-home-')));
+  const store = new TaskStore(repo, realpathSync(mkdtempSync(join(tmpdir(), 'wb-tmc-'))));
+  const ws = new Workspaces(repo);
+  const tm = new TaskManager({ repo, workspaces: ws, agents, store, kinds: () => [fake()] as never, config: () => cfg, homeDir: home });
+  const mk = (verifyCommand?: string) =>
+    tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', ...(verifyCommand ? { verifyCommand } : {}) });
+  return { repo, store, ws, tm, mk, home };
+}
+
+describe('metrics', () => {
+  ptyTest('完了すると outcome=done・作業時間・変更量・未実行が入る', async () => {
+    const { tm, mk, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'base\nmore\nlines\n');
+    writeFileSync(join(w.path, 'n.txt'), 'x\n');
+    const done = await tm.complete(t.id);
+    expect(done.metrics).toMatchObject({
+      outcome: 'done', extraPrompts: 0, verifyResult: 'notRun', verifyRuns: 0,
+      filesChanged: 2, linesAdded: 3, linesDeleted: 0, tokens: null, cost: null,
+    });
+    expect(done.metrics!.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  ptyTest('やめると outcome=abandoned で保存される', async () => {
+    const { tm, mk, store } = setup();
+    const t = await mk();
+    await tm.abort(t.id);
+    const m = store.get(t.id)!.metrics!;
+    expect(m.outcome).toBe('abandoned');
+    expect(m.filesChanged).toBe(0);
+    expect(m.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  ptyTest('追加指示と検証の回数が数えられ、最後の検証結果が反映される', async () => {
+    const { tm, mk } = setup();
+    const t = await mk('exit 3');
+    await tm.send(t.id, 'one');
+    await tm.send(t.id, 'two');
+    await tm.verify(t.id);
+    await tm.verify(t.id);
+    const done = await tm.complete(t.id);
+    expect(done.metrics).toMatchObject({ extraPrompts: 2, verifyRuns: 2, verifyResult: 'failed' });
+    const t2 = await mk('echo ok');
+    await tm.verify(t2.id);
+    expect((await tm.complete(t2.id)).metrics).toMatchObject({ verifyRuns: 1, verifyResult: 'passed' });
+  });
+
+  ptyTest('作業場が失われていると変更量は null', async () => {
+    const { tm, mk, ws, repo, store } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    rmSync(w.path, { recursive: true, force: true });
+    sh(repo, 'worktree', 'prune');
+    await tm.abort(t.id).catch(() => undefined);
+    const m = store.get(t.id)!.metrics;
+    if (m) expect(m).toMatchObject({ filesChanged: null, linesAdded: null, linesDeleted: null });
+  });
+
+  ptyTest('Claude Code の jsonl からトークンと費用が入る', async () => {
+    const { tm, mk, ws, home } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    const dir = join(home, '.claude', 'projects', w.path.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(dir, { recursive: true });
+    const ts = new Date(Date.parse(t.createdAt) + 1).toISOString();
+    writeFileSync(join(dir, 's.jsonl'), JSON.stringify({ timestamp: ts, message: { usage: { input_tokens: 1000000, output_tokens: 1000000 } } }) + '\n');
+    const done = await tm.complete(t.id);
+    expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000 });
+    expect(done.metrics!.cost).toEqual({ amount: 18, currency: 'USD' });
+  });
+});
+
+describe('互換', () => {
+  test('metrics の無い第5版Aの Task を読んでも失敗せず metrics は無いまま', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wb-tmo-'));
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tmr-')));
+    const store = new TaskStore(repo, dir);
+    store.save({ id: 'a', title: 't', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'x', baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: 'x', updatedAt: 'x' });
+    expect(store.get('a')!.metrics).toBeUndefined();
+    expect(store.list()).toHaveLength(1);
+  });
+});
