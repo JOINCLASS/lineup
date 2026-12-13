@@ -1,11 +1,12 @@
 // T6: タスクの HTTP API（作成・一覧・詳細・追加の指示・検証・完了・やめる）
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
+import { TaskStore } from '../src/server/taskStore';
 import { withDefaults } from './helpers';
 
 const ptyAvailable = (() => {
@@ -71,6 +72,97 @@ async function start(token?: string, custom = false) {
   return { app, repo, call };
 }
 const body = (o: Record<string, unknown> = {}) => ({ title: 'T', prompt: 'do it', kind: '調査', agentKind: 'claude', model: 'm1', baseBranch: 'main', verifyCommand: 'true', ...o });
+
+describe('T5: タスク詳細 API の拡充', () => {
+  async function seeded(tasks: Array<Record<string, unknown>>) {
+    const repo = makeRepo();
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-store-')));
+    const store = new TaskStore(repo, dir);
+    for (const o of tasks) store.save({ title: 'x', prompt: '指示文です', kind: '調査', agentKind: 'claude', model: 'opus', baseBranch: 'main', workspaceId: 'w', status: 'active', updatedAt: new Date().toISOString(), ...o } as never);
+    const app = withDefaults(await buildApp({ repo, taskStoreDir: dir }));
+    cleanups.push(() => app.close());
+    return { repo, app, store, get: async (id: string) => (await app.inject({ method: 'GET', url: '/api/tasks/' + id })).json() };
+  }
+  const files = ['a.ts', 'b.ts'];
+  const diff = { filesChanged: 2, linesAdded: 10, linesDeleted: 3, files };
+  const verifyAt = '2026-03-04T05:06:07.000Z';
+
+  test('応答に指示文・経過・トークン・費用・変更量・ファイル一覧・検証結果（ISO とローカル時刻）が含まれる', async () => {
+    const { get } = await seeded([
+      {
+        id: 'done1', status: 'completed', createdAt: '2026-03-04T05:00:00.000Z', finishedAt: '2026-03-04T05:10:00.000Z', mergedAt: '2026-03-04T05:10:00.000Z',
+        workMs: 120000, finalDiff: diff, workspaceId: 'w',
+        verifyResult: { ok: true, output: 'ok', at: verifyAt, workspaceId: 'w', taskId: 'done1' },
+        metrics: { durationMs: 600000, extraPrompts: 0, verifyResult: 'passed', verifyRuns: 1, outcome: 'done', filesChanged: 2, linesAdded: 10, linesDeleted: 3, tokens: { input: 5, output: 6, cacheRead: 7, cacheWrite: 8 }, cost: { amount: 1.5, currency: 'USD' } },
+      },
+    ]);
+    const d = await get('done1');
+    expect(d.prompt).toBe('指示文です');
+    expect(d.elapsedMs).toBe(120000);
+    expect(d.tokens).toEqual({ input: 5, output: 6, cacheRead: 7, cacheWrite: 8 });
+    expect(d.cost).toEqual({ amount: 1.5, currency: 'USD' });
+    expect(d.changes).toEqual({ files: 2, added: 10, deleted: 3 });
+    expect(d.changedFiles).toEqual(files);
+    expect(d.verification.ok).toBe(true);
+    expect(d.verification.at).toBe(verifyAt);
+    expect(d.verification.atLocal).toBe(new Date(verifyAt).toLocaleString());
+  });
+
+  test('検証が未実行なら verification は null', async () => {
+    const { get } = await seeded([{ id: 'n1', createdAt: new Date().toISOString() }]);
+    const d = await get('n1');
+    expect(d.verification).toBeNull();
+    expect(d).toHaveProperty('tokens');
+    expect(d).toHaveProperty('cost');
+    expect(d).toHaveProperty('changedFiles');
+  });
+
+  test('作業中は経過が途中値で時間と共に増える', async () => {
+    const created = new Date(Date.now() - 5000).toISOString();
+    const { get } = await seeded([{ id: 'live1', createdAt: created, stateHistory: [{ state: 'working', at: created }] }]);
+    const a = (await get('live1')).elapsedMs;
+    expect(a).toBeGreaterThanOrEqual(5000);
+    await new Promise((r) => setTimeout(r, 60));
+    expect((await get('live1')).elapsedMs).toBeGreaterThan(a);
+  });
+
+  test('作業中のトークン（費用の元）は途中値で増える', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-home-')));
+    const oldHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+      const { app, store, get } = await seeded([]);
+      const ws = ((await app.inject({ method: 'GET', url: '/api/workspaces' })).json() as Array<{ id: string; path: string }>)[0];
+      const created = new Date(Date.now() - 5000).toISOString();
+      store.save({ id: 'live2', title: 'x', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'opus', baseBranch: 'main', workspaceId: ws.id, status: 'active', createdAt: created, updatedAt: created } as never);
+      const dir = join(home, '.claude', 'projects', realpathSync(ws.path).replace(/[^a-zA-Z0-9]/g, '-'));
+      mkdirSync(dir, { recursive: true });
+      const line = (n: number) => JSON.stringify({ timestamp: new Date().toISOString(), message: { usage: { input_tokens: n, output_tokens: 1 } } }) + '\n';
+      writeFileSync(join(dir, 's.jsonl'), line(10));
+      expect((await get('live2')).tokens.input).toBe(10);
+      appendFileSync(join(dir, 's.jsonl'), line(5));
+      expect((await get('live2')).tokens.input).toBe(15);
+    } finally {
+      if (oldHome === undefined) delete process.env.HOME;
+      else process.env.HOME = oldHome;
+    }
+  });
+
+  test('Merge 前後で /api/tasks/:id とホーム一覧の変更量が同一', async () => {
+    const { app, get } = await seeded([
+      { id: 'm1', status: 'completed', createdAt: '2026-03-04T05:00:00.000Z', finishedAt: '2026-03-04T05:10:00.000Z', finalDiff: diff },
+      { id: 'm2', status: 'discarded', createdAt: '2026-03-04T05:00:00.000Z', finishedAt: '2026-03-04T05:10:00.000Z', lastDiff: diff },
+    ]);
+    const list = (await app.inject({ method: 'GET', url: '/api/tasks' })).json() as Array<{ id: string; changes: unknown; changedFiles?: string[] }>;
+    for (const id of ['m1', 'm2']) {
+      const d = await get(id);
+      const row = list.find((x) => x.id === id)!;
+      expect(d.changes).toEqual({ files: 2, added: 10, deleted: 3 });
+      expect(row.changes).toEqual(d.changes);
+      expect(row.changedFiles).toEqual(d.changedFiles);
+    }
+  });
+});
 
 describe('タスク API', () => {
   ptyTest('POST /api/tasks で作成でき、詳細・一覧で見える', async () => {

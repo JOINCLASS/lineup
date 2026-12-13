@@ -69,6 +69,8 @@ function setup() {
   const runOne = async (model: string, kind = KIND) => {
     const t = await tm.create({ title: 'T', prompt: 'P', kind, agentKind: 'claude', model, baseBranch: 'main', verifyCommand: 'true' });
     const w = await ws.get(t.workspaceId);
+    // 変更が 0 件の完了は「変更なしで完了」となり完了率・合格率の分子に入らないので、実際に変更を作る
+    writeFileSync(join(w.path, 'change.txt'), t.id + '\n');
     const dir = join(home, '.claude', 'projects', w.path.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(dir, { recursive: true });
     const ts = new Date(Date.parse(t.createdAt) + 1).toISOString();
