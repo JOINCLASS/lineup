@@ -21,7 +21,12 @@ export function costText(c: { amount: number; currency: string } | null): string
 
 export function tokensCostText(r: Pick<StatsRow, 'avgTokens' | 'avgCost'>): string {
   const parts: string[] = [];
-  if (r.avgTokens) parts.push(`入力 ${Math.round(r.avgTokens.input)} / 出力 ${Math.round(r.avgTokens.output)}`);
+  if (r.avgTokens) {
+    const t = r.avgTokens;
+    let s = `入力 ${Math.round(t.input)} / 出力 ${Math.round(t.output)}`;
+    if (t.cacheRead || t.cacheWrite) s += ` / キャッシュ読み取り ${Math.round(t.cacheRead ?? 0)} / キャッシュ書き込み ${Math.round(t.cacheWrite ?? 0)}`;
+    parts.push(s);
+  }
   if (r.avgCost) parts.push(costText(r.avgCost));
   return parts.length ? parts.join(' / ') : '不明';
 }
@@ -32,5 +37,7 @@ export function recommendLine(r: RecommendResult, modelLabel: (agentKind: string
   const x = r.recommendation;
   const bits = [`${x.count} 件`, `合格率 ${pct(x.passRate)}`];
   if (x.avgCost) bits.push(`平均費用 ${costText(x.avgCost)}`);
+  if (r.basis) bits.push(`比べた指標: ${{ cost: '費用', tokens: 'トークン', duration: '作業時間' }[r.basis]}`);
+  if (r.excluded?.length) bits.push(`除外 ${r.excluded.length} 件: ${r.excluded[0].reason}`);
   return `推奨: ${x.agentKind} / ${modelLabel(x.agentKind, x.model)}（${bits.join('・')}）`;
 }

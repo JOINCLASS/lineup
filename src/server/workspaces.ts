@@ -230,10 +230,10 @@ export class Workspaces {
   }
 
   /** 削除できるかを確かめる（実削除と同じ判定）。削除不可なら理由つきの WorkspaceError（409） */
-  async checkRemovable(id: string): Promise<void> {
+  async checkRemovable(id: string, allowDirty = false): Promise<void> {
     const ws = await this.get(id);
     if (ws.isMain) throw new WorkspaceError('メインのWorkspaceは削除できない');
-    if (ws.changedCount > 0) throw new WorkspaceError('未コミットの変更があるため削除できない', 400, 'dirty');
+    if (ws.changedCount > 0 && !allowDirty) throw new WorkspaceError('未コミットの変更があるため削除できない', 400, 'dirty');
     const list = await git(this.repo, ['worktree', 'list', '--porcelain']);
     for (const block of list.split('\n\n')) {
       const lines = block.split('\n');
@@ -245,10 +245,10 @@ export class Workspaces {
   }
 
   /** remove のロック無し版。呼び出し側が withRepoLock の中で呼ぶ */
-  async removeUnlocked(id: string): Promise<void> {
+  async removeUnlocked(id: string, allowDirty = false): Promise<void> {
     const ws = await this.get(id);
-    await this.checkRemovable(id);
-    await git(this.repo, ['worktree', 'remove', ws.path]);
+    await this.checkRemovable(id, allowDirty);
+    await git(this.repo, ['worktree', 'remove', ...(allowDirty ? ['--force'] : []), ws.path]);
     // feat/x のようなブランチ名で作った親ディレクトリが空で残ると、後で同名のWorkspaceを作れなくなる
     const root = join(realpathSync(this.repo) + '.worktrees');
     for (let dir = dirname(ws.path); dir.startsWith(root + sep); dir = dirname(dir)) {

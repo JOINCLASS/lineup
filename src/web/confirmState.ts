@@ -1,0 +1,21 @@
+/** ブラウザ標準の確認の代わり。ConfirmHost が購読して ConfirmDialog を出す */
+export interface ConfirmRequest {
+  title: string;
+  message: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  resolve: (ok: boolean) => void;
+}
+export type ConfirmOptions = Omit<ConfirmRequest, 'resolve'>;
+
+let listener: ((r: ConfirmRequest) => void) | null = null;
+export function subscribeConfirm(fn: (r: ConfirmRequest) => void): () => void {
+  listener = fn;
+  return () => { if (listener === fn) listener = null; };
+}
+/** 確認を出して結果を待つ。表示先が無ければ実行しない（false） */
+export function askConfirm(o: ConfirmOptions): Promise<boolean> {
+  return new Promise((resolve) => (listener ? listener({ ...o, resolve }) : resolve(false)));
+}
+/** 状態関数へ渡す確認関数（メッセージだけ） */
+export const confirmMessage = (message: string, o: Partial<ConfirmOptions> = {}) => askConfirm({ title: '確認', message, ...o });

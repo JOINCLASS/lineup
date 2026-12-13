@@ -44,8 +44,8 @@ export async function runMerge(api: Api, id: string, mode: MergeMode): Promise<M
 export const showRemoteActions = (caps: Capabilities | null): boolean => !!caps && caps.remote && caps.gh;
 
 /** 確認ダイアログで OK のときだけ実行する。キャンセルなら何も呼ばず false */
-export async function confirmAndRun<T>(confirm: (message: string) => boolean, message: string, run: () => Promise<T>): Promise<boolean> {
-  if (!confirm(message)) return false;
+export async function confirmAndRun<T>(confirm: (message: string) => boolean | Promise<boolean>, message: string, run: () => Promise<T>): Promise<boolean> {
+  if (!(await confirm(message))) return false;
   await run();
   return true;
 }

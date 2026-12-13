@@ -10,6 +10,7 @@ import { TaskManager } from '../src/server/taskManager';
 import { DEFAULT_TASK_KINDS, type TaskConfig } from '../src/server/taskConfig';
 import { TaskStore } from '../src/server/taskStore';
 import { Workspaces } from '../src/server/workspaces';
+import { taskElapsedMs } from '../src/shared/task';
 
 const ptyAvailable = (() => {
   try {
@@ -87,7 +88,7 @@ describe('metrics', () => {
     await tm.send(t.id, 'two');
     await tm.verify(t.id);
     await tm.verify(t.id);
-    const done = await tm.complete(t.id);
+    const done = await tm.complete(t.id, { acknowledgeUnverified: true });
     expect(done.metrics).toMatchObject({ extraPrompts: 2, verifyRuns: 2, verifyResult: 'failed' });
     const t2 = await mk('echo ok');
     await tm.verify(t2.id);
@@ -114,7 +115,7 @@ describe('metrics', () => {
     const ts = new Date(Date.parse(t.createdAt) + 1).toISOString();
     writeFileSync(join(dir, 's.jsonl'), JSON.stringify({ timestamp: ts, message: { usage: { input_tokens: 1000000, output_tokens: 1000000 } } }) + '\n');
     const done = await tm.complete(t.id);
-    expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000 });
+    expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000, cacheRead: 0, cacheWrite: 0 });
     expect(done.metrics!.cost).toEqual({ amount: 18, currency: 'USD' });
   });
 });
@@ -127,5 +128,22 @@ describe('互換', () => {
     store.save({ id: 'a', title: 't', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'x', baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: 'x', updatedAt: 'x' });
     expect(store.get('a')!.metrics).toBeUndefined();
     expect(store.list()).toHaveLength(1);
+  });
+});
+
+describe('作業時間の終端', () => {
+  const base = { id: 't', workspaceId: 'w', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '', title: '', prompt: '', kind: '', agentKind: '', model: '', baseBranch: 'main' };
+  const now = Date.parse('2026-01-01T01:00:00.000Z');
+  test('作業中は現在時刻まで増える', () => {
+    expect(taskElapsedMs({ ...base, status: 'active' } as never, now)).toBe(3_600_000);
+  });
+  test('完了後に経過時間が増えない', () => {
+    const t = { ...base, status: 'completed', finishedAt: '2026-01-01T00:10:00.000Z' } as never;
+    expect(taskElapsedMs(t, now)).toBe(600_000);
+    expect(taskElapsedMs(t, now + 999_999)).toBe(600_000);
+  });
+  test('Discard 後に経過時間が増えない', () => {
+    const t = { ...base, status: 'aborted', finishedAt: '2026-01-01T00:05:00.000Z' } as never;
+    expect(taskElapsedMs(t, now + 999_999)).toBe(300_000);
   });
 });

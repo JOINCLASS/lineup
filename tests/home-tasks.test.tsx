@@ -14,7 +14,7 @@ const two = [
   row({ id: 'a', title: '作業中のタスク', state: 'working', updatedAt: '2026-01-02T00:00:00Z' }),
   row({ id: 'b', title: '要対応のタスク', state: 'attention', agentKind: 'codex', model: 'gpt-5', updatedAt: '2026-01-01T00:00:00Z' }),
 ];
-const html = (tasks: TaskRow[]) => renderToStaticMarkup(createElement(TaskList, { tasks, now: Date.parse('2026-01-01T00:10:00Z') }));
+const html = (tasks: TaskRow[], pending = false) => renderToStaticMarkup(createElement(TaskList, { tasks, now: Date.parse('2026-01-01T00:10:00Z'), pendingApproval: pending }));
 
 describe('ホーム（タスク一覧）', () => {
   test('2 タスクが状態つき（点＋文字）で並ぶ', () => {
@@ -70,6 +70,33 @@ describe('ホーム（タスク一覧）', () => {
     const h = html([]);
     expect(h).toContain('タスクがありません');
     expect(h).toContain('New task');
+  });
+  test('ホームが状態ごとのグループで行を表示する', () => {
+    const h = html(two);
+    expect(h).toMatch(/<section[^>]*class="task-group attention"/);
+    expect(h).toMatch(/<section[^>]*class="task-group working"/);
+    expect(h).not.toMatch(/class="task-group done"/);
+  });
+  test('要対応と入力待ちでアイコンと文言が異なる', () => {
+    const a = html([row({ state: 'attention' })]);
+    const w = html([row({ state: 'waiting' })]);
+    expect(a).toContain('data-icon="attention"');
+    expect(w).toContain('data-icon="waiting"');
+    expect(a).toContain('要対応');
+    expect(w).toContain('入力待ち');
+    expect(a).not.toContain('入力待ち');
+  });
+  test('行に attentionReason が出る', () => {
+    expect(html([row({ state: 'attention', attentionReason: '検証が失敗しました' })])).toContain('検証が失敗しました');
+  });
+  test('作業中で費用が取れないタスクは「—」を表示する', () => {
+    expect(html([row({ state: 'working' })])).toMatch(/class="cost">—</);
+    const done = html([row({ state: 'done', metrics: { durationMs: 1, extraPrompts: 0, verifyResult: 'passed', verifyRuns: 1, outcome: 'done', filesChanged: 1, linesAdded: 1, linesDeleted: 0, tokens: null, cost: { amount: 0.5, currency: 'USD' } } })]);
+    expect(done).toContain('0.5');
+  });
+  test('承認待ちの間ホームに帯が出る', () => {
+    expect(html(two, true)).toContain('class="banner approval"');
+    expect(html(two, false)).not.toContain('class="banner approval"');
   });
   test('状態更新は WebSocket 等のイベントで反映される', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);

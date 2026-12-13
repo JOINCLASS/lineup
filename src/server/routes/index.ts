@@ -15,7 +15,7 @@ import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
 import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
 import { readSetupCommands } from '../config';
-import { applyHunk, commit, diff as gitDiff, merge, stage, unstage } from '../gitOps';
+import { applyHunk, commit, diff as gitDiff, diffStat, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
@@ -128,6 +128,7 @@ export function defineRoutes(): Route[] {
   const del = send('DELETE');
 
   get('/api', 'API の一覧（パス・メソッド・引数・説明・引数の JSON Schema）を返す', {}, () => ({
+    name: 'Lineup',
     routes: routes.map((r) => {
       if (r.method === 'WS') return { method: r.method, path: r.path, description: r.description, params: r.params, schema: { path: pathSchema(r.path) } };
       const { handler: _h, input, ...rest } = r;
@@ -523,7 +524,7 @@ export function defineRoutes(): Route[] {
   const view = (svc: Services, t: Task) => {
     const l = svc.agents.list(t.workspaceId);
     const s = l[l.length - 1];
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? null, workEndedAt: t.status === 'active' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -538,9 +539,7 @@ export function defineRoutes(): Route[] {
       // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
       if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
       try {
-        const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', t.baseBranch, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
-        const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
-        return { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
+        return await diffStat(cwd, t.baseBranch);
       } catch {
         return undefined;
       }
@@ -580,11 +579,11 @@ export function defineRoutes(): Route[] {
     }),
   );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
-  post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
-    task(async () => view(svc, await svc.tasks.complete(params.id))),
+  post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
+    task(async () => view(svc, await svc.tasks.complete(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
   );
-  post('/api/tasks/:id/abort', 'エージェントを止め、Workspaceとブランチを破棄してやめる', { id: 'path: タスク ID' }, ({ svc, params }) =>
-    task(async () => view(svc, await svc.tasks.abort(params.id))),
+  post('/api/tasks/:id/abort', 'エージェントを止め、Workspaceとブランチを破棄してやめる', { id: 'path: タスク ID', confirmDiscardDirty: 'body: 未コミットの変更を失ってもやめる了承（任意）' }, ({ svc, params, body }) =>
+    task(async () => view(svc, await svc.tasks.abort(params.id, { confirmDiscardDirty: body.confirmDiscardDirty === true }))),
   );
   applyInputs(routes);
   return routes;
@@ -594,10 +593,12 @@ export function defineRoutes(): Route[] {
 const files = d.array(d.text(), true);
 const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/tasks': {
-    body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.string(), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
+    body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.optional(d.text()), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
   },
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()) }) },
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
+  'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
+  'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },

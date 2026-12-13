@@ -17,3 +17,16 @@ export function effectiveModels<T extends ModelChoice>(configured: T[]): Array<T
 }
 
 export const allowsCliDefault = (agentKind: string) => !MODEL_REQUIRED_KINDS.includes(agentKind);
+
+/** モデル名に許す文字（server の isValidModelName と同じ規則） */
+const MODEL_NAME_RULE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,127}$/;
+
+/** タスク作成のモデル規則。API と画面で共通に使う（空 = CLI の既定モデル） */
+export function checkTaskModel(agentKind: string, model: string | undefined): { ok: true } | { ok: false; reason: string } {
+  if (model === undefined || model === '') {
+    return allowsCliDefault(agentKind) ? { ok: true } : { ok: false, reason: 'この種別はモデルの指定が必要' };
+  }
+  if (!MODEL_NAME_RULE.test(model) || model.includes('..'))
+    return { ok: false, reason: `モデル名が不正: ${JSON.stringify(model)}（英数字と . _ : / @ + - のみ）` };
+  return { ok: true };
+}

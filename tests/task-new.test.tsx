@@ -22,8 +22,8 @@ const options = (o: Partial<TaskOptions> = {}): TaskOptions => ({
   ],
   ...o,
 });
-const view = (o: TaskOptions, form = emptyForm(o, 'main'), error = '') =>
-  renderToStaticMarkup(createElement(TaskNewView, { options: o, branches: ['main', 'dev'], form, error, busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
+const view = (o: TaskOptions, form = emptyForm(o, 'main'), error = '', extra: Record<string, unknown> = {}) =>
+  renderToStaticMarkup(createElement(TaskNewView, { ...extra, options: o, branches: ['main', 'dev'], form, error, busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
 
 describe('タスク作成画面', () => {
   test('必須項目と、設定のモデル一覧が種別ごとに表示される', () => {
@@ -50,8 +50,27 @@ describe('タスク作成画面', () => {
   });
   test('未導入の種別は選択不可で理由が表示される', () => {
     const h = view(options());
-    expect(h).toMatch(/<option value="codex" disabled="">/);
+    expect(h).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*name="agentKind")(?=[^>]*value="codex")(?=[^>]*disabled)[^>]*>/);
     expect(h).toContain('codex コマンドが見つかりません');
+  });
+  test('New task で model 空（CLI の既定モデル）を選べる', () => {
+    const o = options({ models: [] });
+    const h = view(o, { ...emptyForm(o, 'main'), model: '' });
+    expect(h).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*name="model")(?=[^>]*value="")(?=[^>]*checked)[^>]*>/);
+    expect(h).toContain('CLI の既定モデル');
+  });
+  test('承認待ち中は設定由来の Agent が選べず理由が出る', () => {
+    const o = options({ kinds: [{ id: 'claude', label: 'Claude', installed: true }, { id: 'mine', label: 'Mine', installed: true }] });
+    const h = view(o, emptyForm(o, 'main'), '', { pendingAgents: ['mine'] });
+    expect(h).toContain('class="banner approval"');
+    expect(h).toMatch(/<input(?=[^>]*name="agentKind")(?=[^>]*value="mine")(?=[^>]*disabled)[^>]*>/);
+    expect(h).toContain('設定の承認待ち');
+  });
+  test('ollama はモデル未指定で選べない', () => {
+    const o = options({ models: [], kinds: [{ id: 'ollama', label: 'Ollama', installed: true }] });
+    const h = view(o);
+    expect(h).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
+    expect(h).toContain('モデルの指定が必要');
   });
   test('allowCustomModel が false ならモデル名の直接入力ができない', () => {
     expect(view(options())).not.toContain('name="customModel"');

@@ -1,4 +1,4 @@
-// MCP サーバー本体（stdio / JSON-RPC）。稼働中の AI Workbench の HTTP API を呼ぶだけで、認証等の決まりはサーバー側に一箇所で保つ。
+// MCP サーバー本体（stdio / JSON-RPC）。稼働中の Lineup の HTTP API を呼ぶだけで、認証等の決まりはサーバー側に一箇所で保つ。
 
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -40,7 +40,7 @@ function readTokenFile(dir: string): string {
     if (e instanceof McpConfigError) throw e;
     throw new McpConfigError(
       (e as NodeJS.ErrnoException).code === 'ENOENT'
-        ? `トークンファイル ${file} がありません。AI Workbench を一度起動するか、環境変数 WORKBENCH_TOKEN を設定してください（「トークンを保存しない」設定ではファイルは作られません）`
+        ? `トークンファイル ${file} がありません。Lineup を一度起動するか、環境変数 WORKBENCH_TOKEN を設定してください（「トークンを保存しない」設定ではファイルは作られません）`
         : `トークンファイル ${file} を読めません: ${(e as Error).message}`,
     );
   }
@@ -114,8 +114,8 @@ const TOOLS: Tool[] = [
     request: (a) => ({ method: 'POST', path: `${tk(a)}/message`, body: { message: a.message } }),
   },
   { name: 'task_verify', description: 'タスクの検証コマンドを実行する', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/verify` }) },
-  { name: 'task_complete', description: 'タスクを完了にする（commit して元ブランチへ取り込む）', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/complete` }) },
-  { name: 'task_abort', description: 'タスクをやめる（エージェントを止め、Workspaceとブランチを破棄する）', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/abort` }) },
+  { name: 'task_complete', description: 'タスクを完了にする（commit して元ブランチへ取り込む）', properties: { ...taskId, acknowledgeUnverified: { type: 'boolean', description: '検証が不合格・未実行でも Merge する了承（任意）' } }, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/complete`, ...(a.acknowledgeUnverified === true ? { body: { acknowledgeUnverified: true } } : {}) }) },
+  { name: 'task_abort', description: 'タスクをやめる（エージェントを止め、Workspaceとブランチを破棄する）', properties: { ...taskId, confirmDiscardDirty: { type: 'boolean', description: '未コミットの変更を失ってもやめる了承（任意）' } }, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/abort`, ...(a.confirmDiscardDirty === true ? { body: { confirmDiscardDirty: true } } : {}) }) },
   { name: 'list_workspaces', description: 'Workspace（worktree）の一覧', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/workspaces' }) },
   {
     name: 'create_workspace',
@@ -338,7 +338,7 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
     if (msg.id === undefined) return null; // 通知には返さない
     switch (msg.method) {
       case 'initialize':
-        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
+        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'Lineup', version: '0.0.1' } });
       case 'ping':
         return reply({});
       case 'tools/list':

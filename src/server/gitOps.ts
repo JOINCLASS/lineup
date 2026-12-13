@@ -13,6 +13,38 @@ export interface DiffResult {
 }
 export type MergeResult = { ok: true; output: string } | { ok: false; reason: string; conflicts: string[] };
 
+export interface DiffStat {
+  files: number;
+  added: number;
+  deleted: number;
+}
+
+/**
+ * 変更量。Base branch との merge-base から作業ツリーまでの差分（Base 側が進んでも削除として数えない）に、
+ * untracked ファイルの行数を足す。base は利用者入力なのでオプション注入を防ぐ。
+ */
+export async function diffStat(cwd: string, base: string): Promise<DiffStat> {
+  if (base.startsWith('-')) throw new GitError('不正なブランチ名');
+  const mergeBase = (await git(cwd, ['merge-base', '--end-of-options', base, 'HEAD'])).trim();
+  const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
+  const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', mergeBase, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
+  const stat = { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
+  const untracked = (await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean);
+  for (const f of untracked) {
+    stat.files++;
+    try {
+      const abs = join(cwd, f);
+      if (!(await fs.lstat(abs)).isFile()) continue;
+      const buf = await fs.readFile(abs);
+      if (buf.length === 0 || buf.subarray(0, 8000).includes(0)) continue;
+      stat.added += buf.toString('utf8').split('\n').length - (buf[buf.length - 1] === 10 ? 1 : 0);
+    } catch {
+      // 読めないファイルは行数に入れない
+    }
+  }
+  return stat;
+}
+
 const DEFAULT_MAX_LINES = 5000;
 const DEFAULT_MAX_BYTES = 1024 * 1024;
 

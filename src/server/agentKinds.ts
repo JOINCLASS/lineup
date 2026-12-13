@@ -65,7 +65,8 @@ export function modelArgs(kind: Pick<KindDefaults, 'id' | 'args'>, model?: strin
     case 'ollama':
       return ['run', model];
     default:
-      throw new Error(`この種別はモデル指定に対応していません: ${kind.id}`);
+      // 設定で足した独自 Agent は built-in と同じ経路で --model <名> を渡す
+      return [...kind.args, '--model', model];
   }
 }
 

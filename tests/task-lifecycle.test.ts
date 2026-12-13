@@ -124,3 +124,66 @@ describe('abort', () => {
     expect(agents.list(t.workspaceId)[0].status).not.toBe('exited');
   });
 });
+
+describe('Discard の確認フラグ（T4）', () => {
+  ptyTest('未コミット変更ありはフラグ無しで拒否される', async () => {
+    const { tm, mk, ws, store } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'dirty.txt'), 'x');
+    await expect(tm.abort(t.id)).rejects.toMatchObject({ status: 409 });
+    expect(store.get(t.id)?.status).toBe('active');
+  });
+
+  ptyTest('confirmDiscardDirty ありなら停止後に作業ツリーとブランチが破棄され、完了率に反映される', async () => {
+    const { tm, mk, store, ws, agents, repo } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'dirty.txt'), 'x');
+    const r = await tm.abort(t.id, { confirmDiscardDirty: true });
+    expect(r.status).toBe('aborted');
+    expect(agents.list(t.workspaceId)[0].status).toBe('exited');
+    expect(existsSync(w.path)).toBe(false);
+    expect(sh(repo, 'branch', '--list', w.branch).trim()).toBe('');
+    expect(store.get(t.id)?.metrics?.outcome).toBe('abandoned');
+  });
+});
+
+describe('Merge の検証確認（T4）', () => {
+  ptyTest('検証不合格は acknowledgeUnverified 無しで拒否される', async () => {
+    const { tm, mk, store } = setup();
+    const t = await mk('exit 3');
+    await tm.verify(t.id);
+    await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409 });
+    expect(store.get(t.id)?.status).toBe('active');
+    expect((await tm.complete(t.id, { acknowledgeUnverified: true })).status).toBe('completed');
+  });
+
+  ptyTest('検証未実行も拒否され、了承ありなら成功する', async () => {
+    const { tm, mk } = setup();
+    const t = await mk('echo hello-verify');
+    await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409 });
+    expect((await tm.complete(t.id, { acknowledgeUnverified: true })).status).toBe('completed');
+  });
+
+  ptyTest('合格していれば了承は不要で、前タスクの検証結果は後のタスクに現れない', async () => {
+    const { tm, mk, store } = setup();
+    const a = await mk('echo hello-verify');
+    await tm.verify(a.id);
+    const done = await tm.complete(a.id);
+    expect(done.metrics?.verifyResult).toBe('passed');
+    const b = await mk('echo hello-verify');
+    expect(store.get(b.id)?.verifyResult).toBeUndefined();
+    const doneB = await tm.complete(b.id, { acknowledgeUnverified: true });
+    expect(doneB.metrics?.verifyResult).toBe('notRun');
+  });
+
+  ptyTest('taskId の無い既存の検証結果は未実行として扱われる', async () => {
+    const { tm, mk, store } = setup();
+    const t = await mk('echo hello-verify');
+    store.save({ ...t, verifyResult: { ok: true, output: '', at: new Date().toISOString() } });
+    await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409 });
+    const done = await tm.complete(t.id, { acknowledgeUnverified: true });
+    expect(done.metrics?.verifyResult).toBe('notRun');
+  });
+});

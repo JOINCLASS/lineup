@@ -45,8 +45,23 @@ function makeRepo(): string {
   return repo;
 }
 
-async function start(token?: string) {
+async function startCustom() {
+  return start(undefined, true);
+}
+
+async function start(token?: string, custom = false) {
   const repo = makeRepo();
+  if (custom) {
+    writeFileSync(
+      join(repo, 'workbench.config.json'),
+      JSON.stringify({
+        agents: [{ id: 'mine', label: 'Mine', command: 'sh', args: ['-c', 'cat', 'sh'], promptMode: 'immediate' }],
+        allowCustomModel: true,
+        maxConcurrentTasks: 4,
+        verifyCommands: ['true'],
+      }),
+    );
+  }
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-store-')));
   const app = withDefaults(await buildApp({ repo, token, taskStoreDir: dir }));
   cleanups.push(() => app.close());
@@ -72,6 +87,16 @@ describe('タスク API', () => {
     expect(l.map((x: { id: string }) => x.id)).toEqual([t.id]);
   });
 
+  ptyTest('タスク応答に attentionReason・作業時間の終端時刻が含まれる', async () => {
+    const { call } = await start();
+    const t = (await call('POST', '/api/tasks', body())).json();
+    const d = (await call('GET', `/api/tasks/${t.id}`)).json();
+    expect(d).toHaveProperty('attentionReason');
+    expect(d.workEndedAt).toBeNull();
+    const done = (await call('POST', `/api/tasks/${t.id}/abort`)).json();
+    expect(done.workEndedAt).toBe(done.finishedAt);
+  });
+
   ptyTest('GET /api/tasks は FR-4 の並び順（止まったより作業中などが先）で返る', async () => {
     const { call } = await start();
     const a = (await call('POST', '/api/tasks', body({ title: 'A' }))).json();
@@ -94,6 +119,27 @@ describe('タスク API', () => {
     expect(c.statusCode).toBe(200);
     expect(c.json().status).toBe('completed');
     expect((await call('GET', `/api/tasks/${t.id}`)).json().state).toBe('done');
+  });
+
+  ptyTest('model 空で claude のタスクを作成できる', async () => {
+    const { call } = await start();
+    const r = await call('POST', '/api/tasks', body({ model: '' }));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().model).toBe('');
+  });
+
+  test('ollama で model 空だと 400', async () => {
+    const { call } = await start();
+    const r = await call('POST', '/api/tasks', body({ agentKind: 'ollama', model: '' }));
+    expect(r.statusCode).toBe(400);
+  });
+
+  ptyTest('独自 Agent: モデルありでも 500 にならず、なしで作成できる', async () => {
+    const { call } = await startCustom();
+    const a = await call('POST', '/api/tasks', body({ agentKind: 'mine', model: 'm1' }));
+    expect(a.statusCode).toBe(200);
+    const b = await call('POST', '/api/tasks', body({ agentKind: 'mine', model: '' }));
+    expect(b.statusCode).toBe(200);
   });
 
   test('不明な ID は 404、不正な入力は 400', async () => {

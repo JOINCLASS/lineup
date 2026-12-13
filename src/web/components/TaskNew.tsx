@@ -1,14 +1,22 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
+import { Select } from './Select';
+import { ApprovalBanner } from './TaskList';
+import { checkTaskModel } from '../../shared/models';
+import { needsApproval } from '../configTrustState';
 import { applyRecommendation, emptyForm, modelsFor, recommendText, submitTask, withAgentKind, type TaskForm, type TaskOptions } from '../taskNewState';
-import type { RecommendResult } from '../statsViewState';
+import { costText, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
 
-export function TaskNewView({ options, branches, form, error, busy, recommend, onChange, onSubmit, onCancel }: {
+export function TaskNewView({ options, branches, form, error, busy, recommend, stats = [], pendingAgents, onChange, onSubmit, onCancel }: {
   options: TaskOptions;
   recommend?: RecommendResult | null;
+  /** 種類で絞った実績（ラジオ表に出す） */
+  stats?: StatsRow[];
+  /** 設定が承認待ちのとき、設定由来の Agent の id（承認待ちでなければ undefined） */
+  pendingAgents?: string[];
   branches: string[];
   form: TaskForm;
   error: string;
@@ -21,53 +29,79 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, o
   const kind = options.kinds.find((k) => k.id === form.agentKind);
   const models = modelsFor(options, form.agentKind);
   const chosen = models.find((m) => m.model === form.model);
-  const hasModel = !!(form.customModel.trim() || models.some((m) => m.model === form.model));
+  const custom = form.customModel.trim();
+  const rule = checkTaskModel(form.agentKind, custom || form.model);
+  const hasModel = rule.ok && !!(custom || models.some((m) => m.model === form.model));
+  const reasonOf = (id: string, installed: boolean, reason?: string) =>
+    pendingAgents?.includes(id) ? '設定の承認待ち（承認すると選べます）' : installed ? '' : reason ?? '未導入';
+  const stat = (agentKind: string, model: string) => stats.find((r) => r.agentKind === agentKind && r.model === model);
   return (
     <section className="task-new">
       <h2>新しいタスク</h2>
+      {pendingAgents && <ApprovalBanner />}
       <form className="stack-form" onSubmit={(e) => { e.preventDefault(); onSubmit(); }}>
-        <label>題名<input name="title" value={form.title} onChange={(e) => set({ title: e.target.value })} /></label>
-        <label>指示文<textarea name="prompt" rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} /></label>
-        <label>種類
-          <select name="kind" value={form.kind} onChange={(e) => set({ kind: e.target.value })}>
-            {options.taskKinds.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </label>
-        {recommend && <p className="recommend-line">{recommendText(options, recommend)}</p>}
-        <label>Agent
-          <select name="agentKind" value={form.agentKind} onChange={(e) => onChange(withAgentKind(options, form, e.target.value))}>
-            {options.kinds.map((k) => (
-              <option key={k.id} value={k.id} disabled={!k.installed}>{k.label}{k.installed ? '' : `（${k.reason ?? '未導入'}）`}</option>
-            ))}
-          </select>
-        </label>
-        {kind && !kind.installed && <p className="error">{kind.reason ?? '未導入'}</p>}
-        <label>モデル
-          <select name="model" value={form.model} onChange={(e) => set({ model: e.target.value })}>
-            {models.map((m) => <option key={m.model} value={m.model}>{m.label}</option>)}
-          </select>
-        </label>
-        {chosen?.description && <p className="hint">{chosen.description}</p>}
-        {options.allowCustomModel && (
-          <label>モデル名を直接入力（一覧に無い場合）
-            <input name="customModel" value={form.customModel} onChange={(e) => set({ customModel: e.target.value })} />
-          </label>
-        )}
-        <label>Base branch
-          <select name="baseBranch" value={form.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })}>
-            {branches.map((b) => <option key={b} value={b}>{b}</option>)}
-          </select>
-        </label>
-        <label>検証コマンド（任意）
-          <select name="verifyCommand" value={form.verifyCommand} onChange={(e) => set({ verifyCommand: e.target.value })}>
-            <option value="">なし</option>
-            {options.verifyCommands.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
+        <div className="task-new-cols">
+          <div className="task-new-main">
+            <label>題名<input name="title" value={form.title} onChange={(e) => set({ title: e.target.value })} /></label>
+            <label>指示文<textarea name="prompt" rows={8} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} /></label>
+            <label>種類
+              <Select name="kind" value={form.kind} onChange={(v) => set({ kind: v })} options={options.taskKinds.map((k) => ({ value: k, label: k }))} />
+            </label>
+            <label>Base branch
+              <Select name="baseBranch" value={form.baseBranch} onChange={(v) => set({ baseBranch: v })} options={branches.map((b) => ({ value: b, label: b }))} />
+            </label>
+            <label>検証コマンド（任意）
+              <Select name="verifyCommand" value={form.verifyCommand} onChange={(v) => set({ verifyCommand: v })} options={[{ value: '', label: 'なし' }, ...options.verifyCommands.map((c) => ({ value: c, label: c }))]} />
+            </label>
+          </div>
+          <div className="task-new-agents">
+            {recommend && <p className="recommend-line">{recommendText(options, recommend)}</p>}
+            <table className="radio-table" aria-label="Agent">
+              <thead><tr><th scope="col"><span className="sr-only">選択</span></th><th scope="col">Agent</th><th scope="col">状況</th></tr></thead>
+              <tbody>
+                {options.kinds.map((k) => {
+                  const why = reasonOf(k.id, k.installed, k.reason);
+                  return (
+                    <tr key={k.id} className={why ? 'disabled' : ''}>
+                      <td><input type="radio" name="agentKind" value={k.id} checked={form.agentKind === k.id} disabled={!!why} onChange={() => onChange(withAgentKind(options, form, k.id))} aria-label={k.label} /></td>
+                      <td>{k.label}</td>
+                      <td className="reason">{why}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <table className="radio-table" aria-label="モデル">
+              <thead><tr><th scope="col"><span className="sr-only">選択</span></th><th scope="col">モデル</th><th scope="col">件数</th><th scope="col">合格率</th><th scope="col">平均費用</th></tr></thead>
+              <tbody>
+                {models.map((m) => {
+                  const r = stat(m.agentKind, m.model);
+                  return (
+                    <tr key={m.model}>
+                      <td><input type="radio" name="model" value={m.model} checked={!custom && form.model === m.model} onChange={() => set({ model: m.model, customModel: '' })} aria-label={m.label} /></td>
+                      <td>{m.label}</td>
+                      <td>{r ? r.count : '—'}</td>
+                      <td>{r ? pct(r.passRate) : '—'}</td>
+                      <td>{r?.avgCost ? costText(r.avgCost) : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {chosen?.description && <p className="hint">{chosen.description}</p>}
+            {options.allowCustomModel && (
+              <label>モデル名を直接入力（一覧に無い場合）
+                <input name="customModel" value={form.customModel} onChange={(e) => set({ customModel: e.target.value })} />
+              </label>
+            )}
+            {kind && !kind.installed && <p className="error">{kind.reason ?? '未導入'}</p>}
+            {!rule.ok && <p className="error">{rule.reason}</p>}
+          </div>
+        </div>
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
           <button type="button" onClick={onCancel}>キャンセル</button>
-          <button type="submit" className="primary" disabled={busy || !form.title.trim() || !form.prompt.trim() || !kind?.installed || !hasModel}>作成</button>
+          <button type="submit" className="primary" disabled={busy || !form.title.trim() || !form.prompt.trim() || !kind?.installed || !!pendingAgents?.includes(form.agentKind) || !hasModel}>作成</button>
         </div>
       </form>
     </section>
@@ -82,11 +116,14 @@ export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (hr
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [recommend, setRecommend] = useState<RecommendResult | null>(null);
+  const [stats, setStats] = useState<StatsRow[]>([]);
+  const [pendingAgents, setPendingAgents] = useState<string[] | undefined>(undefined);
   const kind = form?.kind;
   // 種類を選ぶたびに推奨を取り、あれば種別・モデルを初期選択にする（なければ変えない）
   useEffect(() => {
     if (!kind || !options) return;
     let live = true;
+    api.statsModels(kind).then((r) => { if (live) setStats(r); }).catch(() => { if (live) setStats([]); });
     api.statsRecommend(kind)
       .then((r) => {
         if (!live) return;
@@ -104,11 +141,12 @@ export function TaskNew({ api, onCreated, onCancel }: { api: Api; onCreated: (hr
         setForm(emptyForm(o, b.current ?? b.branches[0] ?? ''));
       })
       .catch((e: unknown) => setError(errorMessage(e)));
+    api.configTrust().then((s) => setPendingAgents(needsApproval(s) ? s.agents.map((a) => a.id) : undefined)).catch(() => {});
   }, [api]);
   if (!options || !form) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
   return (
     <TaskNewView
-      options={options} branches={branches} form={form} error={error} busy={busy} recommend={recommend} onChange={setForm} onCancel={onCancel}
+      options={options} branches={branches} form={form} error={error} busy={busy} recommend={recommend} stats={stats} pendingAgents={pendingAgents} onChange={setForm} onCancel={onCancel}
       onSubmit={() => {
         setBusy(true);
         void submitTask(api, form).then((r) => {

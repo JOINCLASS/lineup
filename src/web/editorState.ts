@@ -1,5 +1,6 @@
 import type { createApi } from './api';
 import { ConflictError } from './errors';
+import { confirmMessage } from './confirmState';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -32,7 +33,7 @@ export const hasUnsaved = (tabs: Tab[]) => tabs.some(isDirty);
 export const UNSAVED_TAB_MESSAGE = '未保存の変更があります。破棄して閉じますか？';
 
 /** 閉じてよいか。未保存なら confirm で確認する */
-export const confirmCloseTab = (t: Tab, confirmFn: (m: string) => boolean = (m) => confirm(m)) =>
+export const confirmCloseTab = (t: Tab, confirmFn: (m: string) => boolean | Promise<boolean> = (m) => confirmMessage(m)) =>
   !isDirty(t) || confirmFn(UNSAVED_TAB_MESSAGE);
 
 export const isSaveKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean }) =>

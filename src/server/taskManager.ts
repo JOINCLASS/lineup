@@ -1,15 +1,14 @@
 // T4: タスクの作成（同時実行上限の判定を含む）と追加指示、種別の導入有無の判定。
 // 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
-import { allowsCliDefault, effectiveModels } from '../shared/models';
+import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import type { ModelPrice, Task, TaskMetrics, VerifyResult } from '../shared/task';
+import { verifyOf, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
-import { isValidModelName } from './agentKinds';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
-import { mergeUnlocked } from './gitOps';
+import { diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
 import type { TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
@@ -104,8 +103,8 @@ export class TaskManager {
     if (!prompt) throw new TaskError('指示文が必要');
     if (!cfg.taskKinds.includes(input.kind)) throw new TaskError(`不明なタスク種類: ${input.kind}`);
     const cliDefault = input.model === '' || input.model === undefined;
-    if (cliDefault && !allowsCliDefault(input.agentKind)) throw new TaskError('この種別はモデルの指定が必要');
-    if (!cliDefault && !isValidModelName(input.model)) throw new TaskError(`モデル名が不正: ${JSON.stringify(input.model)}（英数字と . _ : / @ + - のみ）`);
+    const mc = checkTaskModel(input.agentKind, input.model);
+    if (!mc.ok) throw new TaskError(mc.reason);
     if (typeof input.baseBranch !== 'string' || !input.baseBranch || input.baseBranch.startsWith('-')) throw new TaskError('元ブランチが不正');
     const listed = cliDefault || effectiveModels(cfg.models).some((m) => m.agentKind === input.agentKind && m.model === input.model);
     if (!listed && !cfg.allowCustomModel) throw new TaskError(`一覧に無いモデルは指定できない: ${input.model}`);
@@ -186,7 +185,7 @@ export class TaskManager {
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         const out = (stdout + stderr + (err && !stdout && !stderr ? err.message : '')).slice(-VERIFY_TAIL);
-        resolve({ ok: !err, output: out, at: new Date().toISOString() });
+        resolve({ ok: !err, output: out, at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
@@ -195,8 +194,13 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async complete(id: string): Promise<Task> {
+  async complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
     const task = this.active(id);
+    if (task.verifyCommand && !opts.acknowledgeUnverified) {
+      const v = verifyOf(task);
+      if (!v) throw new TaskError('検証が未実行のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+      if (!v.ok) throw new TaskError('検証が不合格のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+    }
     this.claim(id, 'close');
     try {
       return await this.completeLocked(id, task);
@@ -224,28 +228,28 @@ export class TaskManager {
   }
 
   /** エージェントを止め、Workspaceとブランチを破棄する。既存の強制削除と同じ順序（削除可否の確認 → 停止 → 削除） */
-  async abort(id: string): Promise<Task> {
+  async abort(id: string, opts: { confirmDiscardDirty?: boolean } = {}): Promise<Task> {
     const task = this.active(id);
     this.claim(id, 'close');
     try {
-      return await this.abortLocked(id, task);
+      return await this.abortLocked(id, task, !!opts.confirmDiscardDirty);
     } finally {
       this.busy.delete(id);
     }
   }
 
-  private async abortLocked(id: string, task: Task): Promise<Task> {
+  private async abortLocked(id: string, task: Task, discardDirty: boolean): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       try {
-        await this.d.workspaces.checkRemovable(ws.id); // 不可なら何も止めない
+        await this.d.workspaces.checkRemovable(ws.id, discardDirty); // 不可なら何も止めない
       } catch (e) {
         if (e instanceof WorkspaceError) throw new TaskError(e.message, 409);
         throw e;
       }
       const metrics = await this.buildMetrics(task, ws.path, await this.diffStats(task, ws.path, ws.branch), 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
-      await this.d.workspaces.removeUnlocked(ws.id);
+      await this.d.workspaces.removeUnlocked(ws.id, discardDirty);
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
@@ -256,16 +260,9 @@ export class TaskManager {
   /** 実績を組み立てる（取れない値は null） */
   private async diffStats(task: Task, wsPath: string, branch: string): Promise<DiffStats> {
     try {
-      const out = await git(wsPath, ['diff', '--numstat', `${task.baseBranch}...${branch}`]);
-      const s = { filesChanged: 0, linesAdded: 0, linesDeleted: 0 };
-      for (const line of out.split('\n')) {
-        const m = /^(\d+|-)\t(\d+|-)\t/.exec(line);
-        if (!m) continue;
-        s.filesChanged++;
-        if (m[1] !== '-') s.linesAdded += Number(m[1]);
-        if (m[2] !== '-') s.linesDeleted += Number(m[2]);
-      }
-      return s;
+      void branch;
+      const d = await diffStat(wsPath, task.baseBranch);
+      return { filesChanged: d.files, linesAdded: d.added, linesDeleted: d.deleted };
     } catch {
       return { filesChanged: null, linesAdded: null, linesDeleted: null };
     }
@@ -286,7 +283,7 @@ export class TaskManager {
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
-    const vr = task.verifyResult;
+    const vr = verifyOf(task);
     return {
       durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
       extraPrompts: task.extraPrompts ?? 0,
