@@ -100,7 +100,7 @@ export class PtyGroup {
       try {
         fn(d);
       } catch (e) {
-        console.error('AI Workbench: PTY の出力処理で例外', e);
+        console.error('Lineup: PTY の出力処理で例外', e);
       }
     });
   }
@@ -112,7 +112,7 @@ export class PtyGroup {
       try {
         fn(e);
       } catch (err) {
-        console.error('AI Workbench: PTY の終了処理で例外', err);
+        console.error('Lineup: PTY の終了処理で例外', err);
       }
     });
   }

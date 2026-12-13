@@ -168,7 +168,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
 
   app.setErrorHandler((err: Error, _req, reply) => {
     const { status, body } = classifyError(err, opts.repo);
-    if (status === 500) console.error('AI Workbench: 内部エラー', err);
+    if (status === 500) console.error('Lineup: 内部エラー', err);
     reply.code(status).send(body);
   });
 

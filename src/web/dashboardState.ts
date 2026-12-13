@@ -27,7 +27,7 @@ export function notifyTransitions(ts: Transition[], N: NotificationLike | undefi
   for (const t of ts) {
     const title = t.status === 'idle' ? `入力待ち: ${t.kindId}` : `終了: ${t.kindId}`;
     try {
-      new N(title, { body: 'AI Workbench' });
+      new N(title, { body: 'Lineup' });
     } catch {
       /* 通知できない環境では無視 */
     }

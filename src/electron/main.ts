@@ -18,7 +18,7 @@ let quitting = false;
 async function stopServer(): Promise<void> {
   const s = current;
   current = null;
-  if (s) await s.close().catch((e) => console.error('AI Workbench: 停止に失敗', e));
+  if (s) await s.close().catch((e) => console.error('Lineup: 停止に失敗', e));
 }
 
 /**
@@ -67,7 +67,7 @@ async function openRepo(repo: string): Promise<boolean> {
   current = next;
   saveLastRepo(settingsFile(app.getPath('userData')), next.repo);
   if (!win) {
-    win = new BrowserWindow({ width: 1400, height: 900, title: 'AI Workbench', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    win = new BrowserWindow({ width: 1400, height: 900, title: 'Lineup', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
     // 未保存の変更があれば閉じる前に確認する（Cmd+Q・メニュー・× のどれもウィンドウの close を通る）
     let confirmed = false;
     // 画面の beforeunload（ブラウザ用）は、承認済みの close を止めさせない
@@ -100,7 +100,7 @@ async function openRepo(repo: string): Promise<boolean> {
     });
   }
   await win.loadURL(withToken(next.url, next.token));
-  win.setTitle(`AI Workbench — ${next.repo}`);
+  win.setTitle(`Lineup —${next.repo}`);
   return true;
 }
 

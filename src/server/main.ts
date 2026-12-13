@@ -10,8 +10,8 @@ const port = Number(process.env.PORT ?? 4330);
 
 try {
   const s = await startServer({ repo: resolve(repoArg ?? process.cwd()), port, dev });
-  console.log(`AI Workbench: ${s.openUrl}`);
+  console.log(`Lineup: ${s.openUrl}`);
 } catch (e) {
-  console.error(`AI Workbench: ${(e as Error).message}`);
+  console.error(`Lineup: ${(e as Error).message}`);
   process.exit(1);
 }

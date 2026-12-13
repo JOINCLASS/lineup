@@ -96,6 +96,10 @@ describe('トークン認証', () => {
 });
 
 describe('GET /api', () => {
+  test('name が Lineup である', async () => {
+    const { app } = await start();
+    expect((await app.inject('/api')).json().name).toBe('Lineup');
+  });
   test('全ルートのパス・メソッド・引数・説明を返す', async () => {
     const { app } = await start();
     const res = await app.inject('/api');

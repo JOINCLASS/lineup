@@ -1,6 +1,6 @@
 # AGENTS.md
 
-AI Workbench: 1つのリポジトリの複数ブランチ（git worktree）で複数の LLM エージェントを並列に動かす社内開発エディタ。人間も AI も UI と HTTP API の両方で同じ操作ができる。
+Lineup: 1つのリポジトリの複数ブランチ（git worktree）で複数の LLM エージェントを並列に動かす社内開発エディタ。人間も AI も UI と HTTP API の両方で同じ操作ができる。
 
 ## 構成
 - `src/server/`（Node.js + Fastify）
@@ -81,7 +81,7 @@ curl -s -X POST "$B/api/workspaces/<wsId>/pr" -H "$AUTH" -H 'X-Workbench: 1' -H 
 - `src/electron/main.ts` がメイン処理（`src/server/start.ts` の `startServer` を 127.0.0.1・OS 選択の番号・起動ごとのランダムトークンで起動し、BrowserWindow で開く。ウィンドウを閉じるとサーバーと PTY を終了）。electron に依存するので tsc の対象外
 - テストする部品は electron 非依存で分離: `ports.ts`（空き番号）/ `shellPath.ts`（`$SHELL -ilc` の PATH）/ `lastRepo.ts`（最後に開いたリポジトリ）。テストは `tests/electron-main.test.ts`
 - 起動（開発）: `npm run app`
-- ビルド: `npm run dist:mac`（`release/` に `AI Workbench.app`、署名なし）
+- ビルド: `npm run dist:mac`（`release/` に `Lineup.app`、署名なし）
 - node-pty の Electron 向けビルドは `scripts/build-electron-pty.mjs` が `build/electron-native/` の複製の中で行う。`node_modules` を Electron 向けに書き換えない（`npm test` が壊れるため）。`electron-rebuild` を `node_modules` に直接かけたり、`npmRebuild` を有効にしたりしない
 
 ## 検証

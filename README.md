@@ -1,4 +1,4 @@
-# AI Workbench
+# Lineup
 
 1つのリポジトリの複数ブランチ（git worktree）で、複数の LLM エージェントを並列に動かす社内開発エディタ。
 
@@ -24,7 +24,7 @@
 - 本番: `npm run build` の後 `npm start`（起動時にトークン付き URL を表示）。`--repo <path>` で対象リポジトリを指定
 
 ## トークン（ブラウザ版）
-- 初回起動でランダムなトークンを生成し、`~/.config/ai-workbench/token`（`WORKBENCH_CONFIG_DIR` で場所を変更可。ファイル権限 600・フォルダ 700）に保存して、次回以降も使い回す。権限が広い・壊れているファイルは使わず作り直す
+- 初回起動でランダムなトークンを生成し、`~/.config/ai-workbench/token`（保存場所・`workbench.config.json`・`X-Workbench`・`WORKBENCH_*` は旧名の名残りで、互換のため変えない。`WORKBENCH_CONFIG_DIR` で場所を変更可。ファイル権限 600・フォルダ 700）に保存して、次回以降も使い回す。権限が広い・壊れているファイルは使わず作り直す
 - `WORKBENCH_TOKEN` を指定するとそれを使う（保存しない）
 - 保存したくないときは、設定画面（トークン設定）で「保存しない」にするか、`settings.json` に `"persistToken": false` を書く。保存済みのファイルは消え、起動ごとに新しいトークンになる
 - 作り直すとき: `token` ファイルを削除して再起動する（新しいトークン付き URL が表示される）。MCP は同じファイルを読んで認証する
@@ -35,7 +35,7 @@
   - 初回はフォルダ選択ダイアログでリポジトリを選ぶ。最後に開いたものを覚えて次回はそれを開く。切り替えは「ファイル > リポジトリを開く…」（Cmd+O）
   - 起動時にログインシェル（`$SHELL -ilc`）から PATH を取るので、claude / gemini / aider / ollama などが見つかる
   - ウィンドウを閉じるとサーバーと、起動した端末・エージェントのプロセスはすべて終わる
-- ビルド: `npm run dist:mac`（`release/` に `AI Workbench.app`。署名なし。社内利用のみ）
+- ビルド: `npm run dist:mac`（`release/` に `Lineup.app`。署名なし。社内利用のみ）
   - node-pty は `build/electron-native/` に複製して Electron 向けにビルドし、アプリに同梱する。`node_modules` は書き換えないので `npm test` はそのまま通る
   - アイコンは `assets/icon.svg` が元。直したら `npm run icon` で `assets/icon.png`・`assets/icon.icns` を作り直す（macOS の sips・iconutil と Chrome を使う）
   - 初めて開くときは Finder で右クリック > 開く（署名なしのため）

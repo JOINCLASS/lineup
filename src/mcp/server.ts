@@ -1,4 +1,4 @@
-// MCP サーバー本体（stdio / JSON-RPC）。稼働中の AI Workbench の HTTP API を呼ぶだけで、認証等の決まりはサーバー側に一箇所で保つ。
+// MCP サーバー本体（stdio / JSON-RPC）。稼働中の Lineup の HTTP API を呼ぶだけで、認証等の決まりはサーバー側に一箇所で保つ。
 
 import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -40,7 +40,7 @@ function readTokenFile(dir: string): string {
     if (e instanceof McpConfigError) throw e;
     throw new McpConfigError(
       (e as NodeJS.ErrnoException).code === 'ENOENT'
-        ? `トークンファイル ${file} がありません。AI Workbench を一度起動するか、環境変数 WORKBENCH_TOKEN を設定してください（「トークンを保存しない」設定ではファイルは作られません）`
+        ? `トークンファイル ${file} がありません。Lineup を一度起動するか、環境変数 WORKBENCH_TOKEN を設定してください（「トークンを保存しない」設定ではファイルは作られません）`
         : `トークンファイル ${file} を読めません: ${(e as Error).message}`,
     );
   }
@@ -338,7 +338,7 @@ export function createMcp(cfg: McpConfig, fetchImpl: typeof fetch = fetch) {
     if (msg.id === undefined) return null; // 通知には返さない
     switch (msg.method) {
       case 'initialize':
-        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'ai-workbench', version: '0.0.1' } });
+        return reply({ protocolVersion: negotiateProtocolVersion((msg.params as { protocolVersion?: unknown } | undefined)?.protocolVersion), capabilities: { tools: {} }, serverInfo: { name: 'Lineup', version: '0.0.1' } });
       case 'ping':
         return reply({});
       case 'tools/list':

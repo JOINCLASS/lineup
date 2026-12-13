@@ -128,6 +128,7 @@ export function defineRoutes(): Route[] {
   const del = send('DELETE');
 
   get('/api', 'API の一覧（パス・メソッド・引数・説明・引数の JSON Schema）を返す', {}, () => ({
+    name: 'Lineup',
     routes: routes.map((r) => {
       if (r.method === 'WS') return { method: r.method, path: r.path, description: r.description, params: r.params, schema: { path: pathSchema(r.path) } };
       const { handler: _h, input, ...rest } = r;
