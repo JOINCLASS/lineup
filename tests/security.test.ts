@@ -187,6 +187,24 @@ describe('CSP とフレーム禁止', () => {
       expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
     }
   });
+
+  test('CSP 文字列は従来の固定値のまま（T9: 緩めない）', async () => {
+    const { CSP } = await import('../src/server/app');
+    expect(CSP).toBe(
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "worker-src 'self' blob:",
+        "connect-src 'self' ws://127.0.0.1:*",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+      ].join('; '),
+    );
+  });
 });
 
 describe('--dev の Vite 開発サーバー', () => {
