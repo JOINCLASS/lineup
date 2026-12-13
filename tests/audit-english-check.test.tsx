@@ -14,6 +14,8 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   dev: 'コマンド `npm run dev` の引数。端末にそのまま打つため訳さない',
   start: 'コマンド `npm start` の引数。端末にそのまま打つため訳さない',
   test: 'コマンド `npm test` の引数。検証コマンドの例として画面に出す',
+  stats: '画面名（見出し）。仕様の画面名 Stats をそのまま使う',
+  workspaces: '画面名（見出し）。仕様の画面名 Workspaces をそのまま使う',
   // ファイル名・パス
   workbench: 'ファイル名 `workbench.config.json` の一部、。訳さない',
   config: 'ファイル名 `workbench.config.json` の一部',

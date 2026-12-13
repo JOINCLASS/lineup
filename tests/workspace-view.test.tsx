@@ -184,3 +184,22 @@ describe('変更一覧と差分', () => {
     ]);
   });
 });
+
+describe('/workspaces 一覧（T9）', () => {
+  test('完了・Discard 済みの Workspace が状態つきで出る', async () => {
+    const { WorkspacesView } = await import('../src/web/components/WorkspacesView');
+    const t = (o: Record<string, unknown>) => ({ id: 't', title: 'タスク', kind: '不具合修正', agentKind: 'claude', model: '', workspaceId: 'w', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'done', ...o });
+    const html = renderToStaticMarkup(
+      createElement(WorkspacesView, {
+        workspaces: [{ id: 'w1', branch: 'feat/live' }] as never,
+        tasks: [t({ id: 'a', title: '完了した件', status: 'completed', workspaceId: 'w2' }), t({ id: 'b', title: '捨てた件', status: 'aborted', workspaceId: 'w3' }), t({ id: 'c', title: '作業中の件', status: 'active', state: 'working', workspaceId: 'w1' })] as never,
+      }),
+    );
+    expect(html).toContain('Workspaces');
+    expect(html).toContain('完了した件');
+    expect(html).toContain('捨てた件');
+    expect(html).toContain('Discard 済み');
+    expect(html).toContain('href="/tasks/a"');
+    expect(html).toContain('feat/live');
+  });
+});

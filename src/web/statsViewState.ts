@@ -24,7 +24,7 @@ export function tokensCostText(r: Pick<StatsRow, 'avgTokens' | 'avgCost'>): stri
   if (r.avgTokens) {
     const t = r.avgTokens;
     let s = `入力 ${Math.round(t.input)} / 出力 ${Math.round(t.output)}`;
-    if (t.cacheRead || t.cacheWrite) s += ` / キャッシュ読 ${Math.round(t.cacheRead ?? 0)}・書 ${Math.round(t.cacheWrite ?? 0)}`;
+    if (t.cacheRead || t.cacheWrite) s += ` / キャッシュ読み取り ${Math.round(t.cacheRead ?? 0)} / キャッシュ書き込み ${Math.round(t.cacheWrite ?? 0)}`;
     parts.push(s);
   }
   if (r.avgCost) parts.push(costText(r.avgCost));
