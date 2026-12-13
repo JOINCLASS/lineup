@@ -101,7 +101,7 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
   });
   test('固定の項目が作業場の一覧より前に並び、「並列で試す」「比較」は無い', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'dashboard' } }));
-    const i = ['ダッシュボード', 'feat'].map((t) => html.indexOf(t));
+    const i = ['Tasks', 'feat'].map((t) => html.indexOf(t));
     expect(i.every((n) => n >= 0)).toBe(true);
     expect([...i].sort((a, b) => a - b)).toEqual(i);
     expect(html).not.toContain('並列で試す');

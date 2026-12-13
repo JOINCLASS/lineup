@@ -213,9 +213,9 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     expectNoErrors('エージェント・入力待ち');
   }, STEP);
 
-  it('画面確認: ダッシュボードが開ける', async () => {
+  it('画面確認: Tasks が開ける', async () => {
     await page.goto(server.url);
-    await seesText(page.locator('.tabs, nav, body'), 'ダッシュボード');
+    await seesText(page.locator('.tabs, nav, body'), 'Tasks');
     expectNoErrors('画面確認');
   }, STEP);
 
