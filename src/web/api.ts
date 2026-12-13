@@ -1,5 +1,6 @@
 import type { Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import type { TaskRow } from './taskListState';
+import type { StatsRow, RecommendResult } from './statsViewState';
 import type { VerifyResult } from '../shared/task';
 import type { TaskOptions } from './taskNewState';
 import type { SearchResponse } from './searchState';
@@ -42,6 +43,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
+    statsModels: (kind?: string) => call<StatsRow[]>(`/api/stats/models${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
+    statsRecommend: (kind: string) => call<RecommendResult>(`/api/stats/recommend?kind=${encodeURIComponent(kind)}`),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),

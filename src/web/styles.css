@@ -263,3 +263,9 @@ a.button.primary { background: var(--primary); border-color: var(--primary); col
 .task-body .terminal-area { grid-column: 1 / -1; }
 .task-viewer { min-height: 0; }
 .verify-result pre { max-height: 160px; overflow: auto; }
+
+.task-list-actions { display: flex; gap: var(--space-2); }
+.stats-table { width: 100%; border-collapse: collapse; margin-top: var(--space-2); }
+.stats-table th, .stats-table td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--line); }
+.stats-table .insufficient { color: var(--state-idle); }
+.recommend-line { color: var(--text-sub); font-size: var(--font-sm); }
