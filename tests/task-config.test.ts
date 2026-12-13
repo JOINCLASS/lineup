@@ -104,3 +104,15 @@ describe('タスク設定', () => {
     expect(t.status().approved).toBe(true);
   });
 });
+
+describe('モデル規則（画面と API 共通）', () => {
+  test('ollama はモデル必須、それ以外・独自 Agent は空を許す', async () => {
+    const { checkTaskModel } = await import('../src/shared/models');
+    expect(checkTaskModel('claude', '')).toEqual({ ok: true });
+    expect(checkTaskModel('mine', '')).toEqual({ ok: true });
+    expect(checkTaskModel('mine', 'x1')).toEqual({ ok: true });
+    expect(checkTaskModel('ollama', '').ok).toBe(false);
+    expect(checkTaskModel('ollama', 'llama3')).toEqual({ ok: true });
+    expect(checkTaskModel('claude', '--x; rm').ok).toBe(false);
+  });
+});

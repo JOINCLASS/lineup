@@ -111,3 +111,15 @@ describe('TaskManager.send', () => {
     expect(r.timedOut).toBe(false);
   });
 });
+
+describe('TaskManager 独自 Agent', () => {
+  ptyTest('独自 Agent はモデルあり・なしで作成できる', async () => {
+    const { tm } = setup(4, [fake({ id: 'mine' })]);
+    await tm.create(input({ agentKind: 'mine', model: 'x1' }));
+    await tm.create(input({ agentKind: 'mine', model: '' }));
+  });
+  test('ollama で model 空は TaskError(400)', async () => {
+    const { tm } = setup(4, [fake({ id: 'ollama' })]);
+    await expect(tm.create(input({ agentKind: 'ollama', model: '' }))).rejects.toMatchObject({ status: 400 });
+  });
+});
