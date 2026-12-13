@@ -35,6 +35,13 @@ describe('recommend', () => {
     const d = recommend([row({ model: 'a', avgDurationMs: 500 }), row({ model: 'b', avgDurationMs: 100 })], '機能追加');
     expect(d.recommendation?.model).toBe('b');
   });
+  test('通貨が混在するときは金額で比べずトークンで比べる', () => {
+    const r = recommend([
+      row({ model: 'a', avgCost: { amount: 0.5, currency: 'USD' }, avgTokens: { input: 100, output: 100 } }),
+      row({ model: 'b', avgCost: { amount: 80, currency: 'JPY' }, avgTokens: { input: 10, output: 10 } }),
+    ], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+  });
   test('候補が無ければ理由つきで推奨なし', () => {
     expect(recommend([], '機能追加')).toMatchObject({ recommendation: null, reason: expect.stringContaining('実績') });
     expect(recommend([row({ count: 1 })], '機能追加').reason).toContain('件数不足');

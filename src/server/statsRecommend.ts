@@ -20,7 +20,8 @@ export type RecommendResult =
 
 /** 比較キー: 費用 → トークン合計 → 作業時間。全員が持つ最初の指標で比べる */
 function pickMetric(cands: StatsRow[]): (r: StatsRow) => number {
-  if (cands.every((r) => r.avgCost)) return (r) => r.avgCost!.amount;
+  // 費用は全員が持ち、通貨が揃っているときだけ比べる（通貨が混在ならトークンへ）
+  if (cands.every((r) => r.avgCost) && new Set(cands.map((r) => r.avgCost!.currency)).size === 1) return (r) => r.avgCost!.amount;
   if (cands.every((r) => r.avgTokens)) return (r) => r.avgTokens!.input + r.avgTokens!.output;
   return (r) => r.avgDurationMs ?? Number.POSITIVE_INFINITY;
 }
