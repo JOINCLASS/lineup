@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { ConfigTrustView, TokenPersistView } from '../src/web/components/ConfigTrustDialog';
+import { ApprovalBanner } from '../src/web/components/TaskList';
+import { SettingsDialog } from '../src/web/components/SettingsDialog';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../src/web/configTrustState';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -80,6 +82,53 @@ describe('設定承認ダイアログ', () => {
     expect(needsApproval({ ...pending, approved: true })).toBe(false);
     expect(needsApproval({ ...pending, required: false })).toBe(false);
     expect(renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, approved: true }, onApprove() {}, onReject() {} }))).toBe('');
+  });
+});
+
+describe('承認帯の「内容を見て承認」ボタン', () => {
+  const label = '内容を見て承認';
+  const api = { configTrust: async () => pending } as never;
+
+  function findEl(node: ReactNode, pred: (e: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | null {
+    if (!isValidElement(node)) return null;
+    const el = node as ReactElement<Record<string, unknown>>;
+    if (pred(el)) return el;
+    for (const k of ([] as ReactNode[]).concat((el.props.children as ReactNode) ?? [])) {
+      const r = findEl(k, pred);
+      if (r) return r;
+    }
+    return null;
+  }
+
+  test('帯にボタンが出て、押すと onReview が呼ばれる', () => {
+    expect(renderToStaticMarkup(createElement(ApprovalBanner, { onReview() {} }))).toContain(label);
+    expect(renderToStaticMarkup(createElement(ApprovalBanner, {}))).not.toContain(label);
+    const onReview = vi.fn();
+    findButton(ApprovalBanner({ onReview }), label)!.props.onClick!();
+    expect(onReview).toHaveBeenCalledTimes(1);
+  });
+
+  test('Settings の承認帯のボタンでダイアログが開く', () => {
+    const onReview = vi.fn();
+    const screen = SettingsDialog({ api, open: true, onClose() {}, pendingApproval: true, onReviewApproval: onReview });
+    const banner = findEl(screen, (e) => e.type === ApprovalBanner);
+    expect(banner).not.toBeNull();
+    expect(banner!.props.onReview).toBe(onReview);
+    const none = SettingsDialog({ api, open: true, onClose() {}, pendingApproval: false, onReviewApproval: onReview });
+    expect(findEl(none, (e) => e.type === ApprovalBanner)).toBeNull();
+  });
+
+  test('ダイアログに verifyCommands・models・price・agents の4項目が表示される', () => {
+    const content = JSON.stringify({ verifyCommands: ['npm test'], models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }] });
+    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
+    for (const k of ['verifyCommands', 'models', 'price', 'agents']) expect(html).toContain(k);
+  });
+
+  test('承認後に帯が消える', async () => {
+    const f = vi.fn(async () => json({ ...pending, approved: true }));
+    const after = await approveTrust(createApi(f as unknown as typeof fetch), pending);
+    expect(needsApproval(after)).toBe(false);
+    expect(renderToStaticMarkup(createElement(SettingsDialog, { api, open: true, onClose() {}, pendingApproval: needsApproval(after) }))).not.toContain('banner approval');
   });
 });
 
