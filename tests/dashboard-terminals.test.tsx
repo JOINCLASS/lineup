@@ -205,3 +205,12 @@ describe('要対応（needs-attention）の表示', () => {
     expect(dash(na())).toMatch(/●<\/span>[^<]*(<!-- -->)?[^<]*要対応/);
   });
 });
+
+describe('ホームのタスク一覧への置き換え', () => {
+  test('/ はタスク一覧、旧ダッシュボードの端末一覧は /workspaces（作業場の既存画面）に残る', async () => {
+    const { readFileSync } = await import('node:fs');
+    const main = readFileSync('src/web/main.tsx', 'utf8');
+    expect(main).toMatch(/route\.page === 'dashboard' && <TaskList/);
+    expect(main).toMatch(/route\.page === 'workspaces' && \(\s*<>\s*<Dashboard /);
+  });
+});

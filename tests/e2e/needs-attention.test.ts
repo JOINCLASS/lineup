@@ -116,7 +116,7 @@ describe.skipIf(!browser)('e2e: 確認画面の検知から idle 復帰まで', 
     }
 
     // ダッシュボード: 色の点と「要対応」の文字（理由も）
-    await page.goto(`${server.url}?token=${TOKEN}`);
+    await page.goto(`${server.url}workspaces?token=${TOKEN}`);
     const cell = page.locator('.cell.needs-attention').first();
     await cell.waitFor();
     expect(await cell.locator('.status').innerText()).toContain('要対応');

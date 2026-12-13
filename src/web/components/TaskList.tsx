@@ -1,0 +1,40 @@
+import { elapsed } from '../format';
+import { sortTasks, stateLabel, taskHref, type TaskRow } from '../taskListState';
+
+export function TaskList({ tasks, now }: { tasks: TaskRow[]; now: number }) {
+  return (
+    <div className="task-list">
+      <div className="task-list-head">
+        <h2>タスク</h2>
+        <a className="primary button" href="/tasks/new">新しいタスク</a>
+      </div>
+      {tasks.length === 0 ? (
+        <div className="empty-guide">
+          <p className="empty">タスクがありません。「新しいタスク」から題名と指示を決めて始めましょう</p>
+        </div>
+      ) : (
+        <ul className="task-rows">
+          {sortTasks(tasks).map((t) => (
+            <li key={t.id}>
+              <a className={`task-row ${t.state}`} href={taskHref(t.id)}>
+                <strong className="task-title">{t.title}</strong>
+                <span className="task-kind">{t.kind}</span>
+                <span className="task-model">{t.agentKind} / {t.model}</span>
+                <span className="status">
+                  <span className={`mark ${t.state}`}>●</span> {stateLabel(t.state)}
+                </span>
+                <span className="meta">{elapsed(Date.parse(t.createdAt), now)}</span>
+                {t.changes && (
+                  <span className="meta">
+                    変更 {t.changes.files} ファイル <span className="added">+{t.changes.added}</span> <span className="deleted">-{t.changes.deleted}</span>
+                  </span>
+                )}
+                {t.verifyResult && <span className={`verify ${t.verifyResult.ok ? 'ok' : 'ng'}`}>検証 {t.verifyResult.ok ? '成功' : '失敗'}</span>}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

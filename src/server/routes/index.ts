@@ -506,12 +506,23 @@ export function defineRoutes(): Route[] {
     { title: 'body: 題名', prompt: 'body: 指示文', kind: 'body: 種類', agentKind: 'body: エージェント種別 ID', model: 'body: モデル名', baseBranch: 'body: 元ブランチ', effort: 'body: effort（任意）', verifyCommand: 'body: 検証コマンド（承認済み設定の中から。任意）' },
     ({ svc, body }) => task(async () => view(svc, await svc.tasks.create(body as never))),
   );
-  get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）', {}, ({ svc }) =>
-    svc.taskStore
-      .list()
-      .map((t) => view(svc, t))
-      .sort(compareTasks),
-  );
+  get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数', {}, async ({ svc }) => {
+    const paths = new Map((await svc.workspaces.list()).map((w) => [w.id, w.path]));
+    const stat = async (t: Task) => {
+      const cwd = paths.get(t.workspaceId);
+      // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
+      if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
+      try {
+        const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', t.baseBranch, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
+        const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
+        return { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
+      } catch {
+        return undefined;
+      }
+    };
+    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), changes: await stat(t) })));
+    return list.sort(compareTasks);
+  });
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => {
       const t = svc.taskStore.get(params.id);
