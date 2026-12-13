@@ -1,5 +1,7 @@
 import { Component, type ReactNode } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { errorMessage } from '../errors';
+import { IconButton } from './IconButton';
 
 export function ErrorView({ message, onClose, actionLabel = '閉じる' }: { message: string; onClose?: () => void; actionLabel?: string }) {
   return (
@@ -36,7 +38,7 @@ export function LoadErrorGuide({ message, onReload, electron = isElectron() }: {
         )}
         <p>失敗が続く場合はアプリを再起動してから再読み込みする</p>
       </details>
-      <button type="button" onClick={onReload}>再読み込み</button>
+      <IconButton label="再読み込み" icon={RefreshCw} onClick={onReload} />
     </div>
   );
 }

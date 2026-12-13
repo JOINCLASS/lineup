@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Check, GitMerge, Send, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { stateLabel, type TaskRow } from '../taskListState';
@@ -40,9 +41,9 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <span className={`task-state ${task.state}`}>{stateLabel(task.state)}</span>
       </header>
       <div className="modal-actions">
-        <button type="button" onClick={onVerify} disabled={busy || closed}>検証を実行</button>
-        <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}>完了にする</button>
-        <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}>Discard</button>
+        <button type="button" onClick={onVerify} disabled={busy || closed}><Check aria-hidden="true" />検証を実行</button>
+        <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}><GitMerge aria-hidden="true" />完了にする</button>
+        <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}><Trash2 aria-hidden="true" />Discard</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {v && (
@@ -59,7 +60,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
       <form className="stack-form" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
         <label>追加の指示<textarea name="message" rows={3} value={message} onChange={(e) => onMessage(e.target.value)} /></label>
         <div className="modal-actions">
-          <button type="submit" disabled={busy || closed || !message.trim()}>送信</button>
+          <button type="submit" disabled={busy || closed || !message.trim()}><Send aria-hidden="true" />送信</button>
         </div>
       </form>
     </section>

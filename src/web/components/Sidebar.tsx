@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react';
 import type { AgentSession, Workspace } from '../types';
 import type { Route } from '../route';
 import { workspaceHref } from '../route';
@@ -31,7 +32,7 @@ export function Sidebar({ workspaces, onAdd, route, agents = [] }: { workspaces:
       </nav>
       <div className="sidebar-head">
         <span>Workspace</span>
-        <button type="button" className="primary" onClick={onAdd}>New workspace</button>
+        <button type="button" className="primary" onClick={onAdd}><Plus aria-hidden="true" />New workspace</button>
       </div>
       <ul>
         {workspaces.map((w) => {

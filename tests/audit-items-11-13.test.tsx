@@ -91,9 +91,9 @@ describe('項番 13: 下のパネルのタブと起動のモーダル化', () =>
     expect(tabs).not.toContain('fake-a');
   });
   test('小さな ■（停止）と、終了後は ×（閉じる）の操作がある', () => {
-    expect(tabs).toMatch(/aria-label="停止"[^>]*>■/);
+    expect(tabs).toMatch(/aria-label="停止"[^>]*><svg/);
     const done = renderToStaticMarkup(createElement(AgentTabs, { agents: [ag({ status: 'exited', exitCode: 0 })], kinds, active: 'a1', onSelect: noop, onStop: noop, onLaunch: noop }));
-    expect(done).toMatch(/aria-label="閉じる"[^>]*>×/);
+    expect(done).toMatch(/aria-label="閉じる"[^>]*><svg/);
   });
   test('起動はモーダルで、導入済みが上・未導入が下に並ぶ', () => {
     expect(orderKinds(kinds).map((k) => k.id)).toEqual(['fake-a', 'fake-b', 'x']);

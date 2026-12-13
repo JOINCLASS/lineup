@@ -1,3 +1,4 @@
+import { ArrowUp, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react';
 import type { Capabilities, Change } from '../types';
 import { canCommit, showRemoteActions, type MergeMode } from '../gitPanelState';
 
@@ -39,13 +40,13 @@ export function GitPanel(p: Props) {
         <>
           <div className="git-commit">
             <input type="text" placeholder="Commit メッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>Commit</button>
+            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}><GitCommitHorizontal aria-hidden="true" />Commit</button>
           </div>
           <p className="meta">ステージ済み {stagedCount} / {p.changes.length}</p>
         </>
       )}
       <div className="git-merge">
-        <button type="button" onClick={p.onMerge}>Merge</button>
+        <button type="button" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
         <details className="git-merge-detail">
           <summary>Merge の方式</summary>
           <label>
@@ -68,8 +69,8 @@ export function GitPanel(p: Props) {
       )}
       {showRemoteActions(p.caps) && (
         <div className="git-remote">
-          <button type="button" onClick={p.onPush}>Push</button>
-          <button type="button" onClick={p.onPr}>Create PR</button>
+          <button type="button" onClick={p.onPush}><ArrowUp aria-hidden="true" />Push</button>
+          <button type="button" onClick={p.onPr}><GitPullRequest aria-hidden="true" />Create PR</button>
         </div>
       )}
     </section>

@@ -58,7 +58,7 @@ describe('commit', () => {
     expect(canCommit('  ', 1)).toBe(false);
     expect(canCommit('msg', 0)).toBe(false);
     expect(canCommit('msg', 1)).toBe(true);
-    expect(render()).toMatch(/<button[^>]*disabled[^>]*>Commit/);
+    expect(render()).toMatch(/<button[^>]*disabled[^>]*><svg[\s\S]*<\/svg>Commit/);
     const { api, calls } = setup();
     await expect(runCommit(api, 'w1', '  ', 1)).rejects.toThrow();
     expect(calls).toEqual([]);

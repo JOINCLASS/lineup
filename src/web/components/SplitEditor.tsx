@@ -1,4 +1,5 @@
 import { Suspense, type ComponentType } from 'react';
+import { Columns2 } from 'lucide-react';
 import { DIFF_PREFIX, type Tab } from '../editorState';
 import { ConflictDialog, type ConflictEditor } from './ConflictDialog';
 import { EditorTabs } from './EditorTabs';
@@ -42,7 +43,7 @@ export function SplitEditor(p: Props) {
     <div className={p.split ? 'split-editor split' : 'split-editor'}>
       <div className="split-bar">
         <button type="button" aria-pressed={p.split} title={p.split ? '分割を解除' : 'エディタを左右に分割'} onClick={p.onToggleSplit}>
-          {p.split ? '分割解除' : '分割'}
+          <Columns2 aria-hidden="true" />{p.split ? '分割解除' : '分割'}
         </button>
       </div>
       <div className="split-panes">
