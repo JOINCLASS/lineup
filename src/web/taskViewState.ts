@@ -39,8 +39,8 @@ async function confirmed(confirm: (m: string) => boolean, message: string, run: 
 
 /** 確認の後に commit・取り込み。失敗時は状態が変わらず、原因を返す */
 export const completeTask = (api: Api, id: string, confirm: (m: string) => boolean) =>
-  confirmed(confirm, '変更を commit して元ブランチへ取り込み、完了にしますか？', () => api.taskComplete(id));
+  confirmed(confirm, '変更を Commit して Merge し、完了にしますか？', () => api.taskComplete(id));
 
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する */
 export const abortTask = (api: Api, id: string, confirm: (m: string) => boolean) =>
-  confirmed(confirm, 'タスクをやめますか？ 作業場とブランチは破棄され、元に戻せません。', () => api.taskAbort(id));
+  confirmed(confirm, 'タスクを Discard しますか？ Workspace とブランチは破棄され、元に戻せません。', () => api.taskAbort(id));

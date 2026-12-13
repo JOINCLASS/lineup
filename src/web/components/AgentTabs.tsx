@@ -19,7 +19,7 @@ export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClos
 }) {
   return (
     <div className="agent-tabs">
-      {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>端末</button>}
+      {terminalTabs ?? <button type="button" className={active === null ? 'ghost tab active' : 'ghost tab'} aria-current={active === null ? 'true' : undefined} onClick={() => onSelect(null)}>Terminal</button>}
       {agents.map((a) => (
         <span key={a.id} className={a.id === active ? 'tab active' : 'tab'}>
           <button type="button" className="ghost" aria-current={a.id === active ? 'true' : undefined} onClick={() => onSelect(a.id)}>

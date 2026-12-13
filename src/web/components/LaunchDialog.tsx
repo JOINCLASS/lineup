@@ -18,7 +18,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
         }}
       >
         <label>
-          種別
+          Agent
           <select value={kindId} onChange={(e) => setKindId(e.target.value)}>
             {orderKinds(kinds).map((k) => (
               <option key={k.id} value={k.id} disabled={!k.installed}>

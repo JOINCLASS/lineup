@@ -30,8 +30,8 @@ export function Sidebar({ workspaces, onAdd, route, agents = [] }: { workspaces:
         </ul>
       </nav>
       <div className="sidebar-head">
-        <span>作業場</span>
-        <button type="button" className="primary" onClick={onAdd}>＋作業場</button>
+        <span>Workspace</span>
+        <button type="button" className="primary" onClick={onAdd}>New workspace</button>
       </div>
       <ul>
         {workspaces.map((w) => {

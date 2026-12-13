@@ -38,16 +38,16 @@ export function GitPanel(p: Props) {
       ) : (
         <>
           <div className="git-commit">
-            <input type="text" placeholder="コミットメッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>コミット</button>
+            <input type="text" placeholder="Commit メッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
+            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}>Commit</button>
           </div>
           <p className="meta">ステージ済み {stagedCount} / {p.changes.length}</p>
         </>
       )}
       <div className="git-merge">
-        <button type="button" onClick={p.onMerge}>元ブランチへマージ</button>
+        <button type="button" onClick={p.onMerge}>Merge</button>
         <details className="git-merge-detail">
-          <summary>取り込みの方式</summary>
+          <summary>Merge の方式</summary>
           <label>
             <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
           </label>
@@ -58,7 +58,7 @@ export function GitPanel(p: Props) {
       </div>
       {p.conflicts.length > 0 && (
         <div className="error" role="alert">
-          マージが衝突したため中止しました:
+          Merge が衝突したため中止しました:
           <ul>
             {p.conflicts.map((f) => (
               <li key={f}>{f}</li>
@@ -68,8 +68,8 @@ export function GitPanel(p: Props) {
       )}
       {showRemoteActions(p.caps) && (
         <div className="git-remote">
-          <button type="button" onClick={p.onPush}>push</button>
-          <button type="button" onClick={p.onPr}>PR 作成</button>
+          <button type="button" onClick={p.onPush}>Push</button>
+          <button type="button" onClick={p.onPr}>Create PR</button>
         </div>
       )}
     </section>

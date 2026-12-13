@@ -36,7 +36,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
           <input value={form.branch} onChange={(e) => onChange({ branch: e.target.value })} />
         </label>
         <label>
-          元ブランチ
+          Base branch
           <select value={form.baseBranch} onChange={(e) => onChange({ baseBranch: e.target.value })}>
             {branches.map((b) => (
               <option key={b} value={b}>{b}</option>
@@ -44,7 +44,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
           </select>
         </label>
         <label>
-          準備コマンド（任意・複数行可。未承認の内容は承認されるまで実行しません）
+          Setup command（任意・複数行可。未承認の内容は承認されるまで実行しません）
           <textarea value={form.setupCommands} rows={3} onChange={(e) => onChange({ setupCommands: e.target.value })} />
         </label>
         {error && <p className="error">{error}</p>}
@@ -73,7 +73,7 @@ export function CreateWorkspaceDialog({ api, onCreated, onCancel }: { api: Api; 
   // フォーム内に出したエラーは、右下の通知には重ねて出さない
   const fail = (e: unknown) => setError((e as Error).message);
   return (
-    <Modal title="作業場を作成" onClose={onCancel}>
+    <Modal title="Workspace を作成" onClose={onCancel}>
       <CreateWorkspaceView
         branches={branches}
         form={form}

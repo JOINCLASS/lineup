@@ -13,7 +13,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
   if (!needsApproval(status)) return null;
   return (
     <Modal title="このリポジトリの設定を実行してよいですか" role="alertdialog" className="config-trust-dialog" onClose={onReject}>
-      <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の種別のみ使えます。</p>
+      <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の Agent のみ使えます。</p>
       <ul className="config-trust-commands">
         {status.agents.map((a) => (
           <li key={a.id}>
@@ -22,7 +22,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         ))}
         {setupLines(status.setupCommands).map((c, i) => (
           <li key={`setup-${i}`}>
-            <strong>準備コマンド</strong>: <code>{c}</code>
+            <strong>Setup command</strong>: <code>{c}</code>
           </li>
         ))}
       </ul>
