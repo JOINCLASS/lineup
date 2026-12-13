@@ -1,7 +1,7 @@
 # AI Workbench 画面監査（プロの開発者ツールの水準との差）
 
 - 2026-12-13 デザイン部。CEO の評価「これはプロの UI、UX なのか？」を受けたもの
-- 見たもの: ホーム `.harness/sessions/20261213-093609-09974e/evidence/attempt-002/AC2.png`、作成 `20261213-095010-91cf23/evidence/attempt-001/AC1.png`・`20261213-092547-a32848/…/AC1.compare.png`、Stats `20261213-102223-db22ac/evidence/attempt-002/AC2.png`、設定前の作成 `one-ceo/.company/departments/dev/ai-workbench-review/shots-r5/02-tasknew-before-trust.png`。タスク画面は実際に動いている撮影が無いため、`src/web/components/TaskView.tsx` と `styles.css`（c8bec81 時点）から読んだ
+- 見たもの: ホーム `.harness/sessions/20261213-093609-09974e/evidence/attempt-002/AC2.png`、作成 `20261213-095010-91cf23/evidence/attempt-001/AC1.png`・`20261213-092547-a32848/…/AC1.compare.png`、Stats `20261213-102223-db22ac/evidence/attempt-002/AC2.png`、設定前の作成 外部評価（第5回）のスクリーンショット。タスク画面は実際に動いている撮影が無いため、`src/web/components/TaskView.tsx` と `styles.css`（c8bec81 時点）から読んだ
 - 比べた相手: Linear（一覧の行・グループ・キー操作）、GitHub（Diff・状態の印）、Vercel ダッシュボード（数字の出し方・主ボタン）、Raycast（⌘K・キーのヒント）。真似するのは作法だけで、見た目の複製はしない
 - 前提: 用語を Workspace / Agent / Base branch / Diff / Terminal / Setup command / Merge / Discard に戻すことと、lucide-react のアイコンを入れることは別の改修で進行中。ここではそれ以外を挙げる（重なる所は「→ 別改修」と書く）
 - 優先度: P0＝これが残るとプロに見えない（骨格・毎回目に入る）／P1＝使うたびに困る・製品の目的に効かない／P2＝磨き
