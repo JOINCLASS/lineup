@@ -37,7 +37,7 @@ describe('タスク画面', () => {
     expect(h).toContain('a.ts'); // 変更一覧
     expect(h).toContain('stub-term');
     expect(h).toContain('stub-viewer');
-    for (const b of ['送信', '検証を実行', '完了にする', 'やめる']) expect(h).toContain(b);
+    for (const b of ['送信', '検証を実行', '完了にする', 'Discard']) expect(h).toContain(b);
   });
   test('検証結果が表示される', () => {
     const h = view(task({ verifyResult: { ok: false, output: 'FAIL x', at: '2026-01-01T00:00:00Z' } }));

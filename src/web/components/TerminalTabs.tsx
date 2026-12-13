@@ -12,11 +12,11 @@ export function TerminalTabs({ terminals, active, onSelect, onAdd, onClose }: {
     <span className="terminal-tabs">
       {terminals.map((t, i) => (
         <span key={t.id} className={t.id === active ? 'tab active' : 'tab'}>
-          <button type="button" className="ghost" aria-current={t.id === active ? 'true' : undefined} onClick={() => onSelect(t.id)}>{`端末 ${i + 1}`}</button>{' '}
-          <button type="button" aria-label="端末を閉じる" onClick={() => onClose(t.id)}>閉じる</button>
+          <button type="button" className="ghost" aria-current={t.id === active ? 'true' : undefined} onClick={() => onSelect(t.id)}>{`Terminal ${i + 1}`}</button>{' '}
+          <button type="button" aria-label="Terminal を閉じる" onClick={() => onClose(t.id)}>閉じる</button>
         </span>
       ))}
-      <button type="button" aria-label="端末を追加" onClick={onAdd}>＋</button>
+      <button type="button" aria-label="Terminal を追加" onClick={onAdd}>＋</button>
     </span>
   );
 }

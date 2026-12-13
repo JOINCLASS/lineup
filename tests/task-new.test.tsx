@@ -28,7 +28,7 @@ const view = (o: TaskOptions, form = emptyForm(o, 'main'), error = '') =>
 describe('タスク作成画面', () => {
   test('必須項目と、設定のモデル一覧が種別ごとに表示される', () => {
     const h = view(options());
-    for (const t of ['題名', '指示文', '種類', '種別', 'モデル', '元ブランチ', '検証コマンド', '作成', 'キャンセル']) expect(h).toContain(t);
+    for (const t of ['題名', '指示文', '種類', 'Agent', 'モデル', 'Base branch', '検証コマンド', '作成', 'キャンセル']) expect(h).toContain(t);
     expect(h).toContain('Sonnet');
     expect(h).toContain('Opus');
     expect(h).not.toContain('GPT-5'); // 既定は claude のモデルのみ

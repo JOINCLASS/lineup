@@ -22,12 +22,12 @@ describe('項番 14: 作業場の作成をモーダルにする', () => {
     const html = renderToStaticMarkup(createElement(CreateWorkspaceDialog, { api: {} as never, onCreated: noop, onCancel: noop }));
     expect(html).toContain('modal-backdrop');
     expect(html).toMatch(/role="dialog"[^>]*aria-modal="true"/);
-    expect(html).toContain('作業場を作成');
+    expect(html).toContain('Workspace を作成');
     expect(html).toContain('stack-form');
   });
   test('「＋作業場」はサイドバーにあり、ダッシュボードにはインラインの作成フォームを置かない', () => {
     const side = renderToStaticMarkup(createElement(Sidebar, { workspaces: [], onAdd: noop }));
-    expect(side).toMatch(/<button[^>]*>＋作業場<\/button>/);
+    expect(side).toMatch(/<button[^>]*>New workspace<\/button>/);
     const main = read('src/web/main.tsx');
     expect(main).not.toMatch(/route\.page === 'dashboard' && <CreateWorkspaceDialog/);
     expect(main).toMatch(/\{creating && \(\s*<CreateWorkspaceDialog/);

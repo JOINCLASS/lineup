@@ -109,7 +109,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   // 単体（-t で 1 件だけ）でも動くよう、前のテストが作る状態は各テストの冒頭で整える（済んでいれば何もしない）
   const ensureApp = async () => {
     await page.goto(page.url().startsWith(server.url) ? server.url : `${server.url}?token=${TOKEN}`);
-    await page.getByRole('button', { name: '＋作業場' }).waitFor();
+    await page.getByRole('button', { name: 'New workspace' }).waitFor();
     errors = [];
   };
   const ensureTrusted = async () => {
@@ -123,16 +123,16 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
   it('トークン付きで開くと URL からトークンが消えダッシュボードが表示される', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('button', { name: '＋作業場' }).waitFor();
+    await page.getByRole('button', { name: 'New workspace' }).waitFor();
     await expect.poll(() => page.url(), { timeout: 20_000 }).toBe(server.url);
     expect(page.url()).not.toContain('token');
     // 保持したトークンで API が動いている
-    await page.getByRole('button', { name: '＋作業場' }).waitFor();
+    await page.getByRole('button', { name: 'New workspace' }).waitFor();
     expectNoErrors('ダッシュボード');
   }, STEP);
 
   it('作業場を作成し、未承認設定の承認ダイアログで承認できる', async () => {
-    await page.getByRole('button', { name: '＋作業場' }).click();
+    await page.getByRole('button', { name: 'New workspace' }).click();
     await page.getByLabel('ブランチ名（新規または既存）').fill('feature-e2e');
     await page.getByRole('button', { name: '作成', exact: true }).click();
     // 作成後はその作業場へ移る
@@ -252,8 +252,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     // 件数表示も stage 済みを示すまで待つ（コミットボタンはこの件数で有効になる）
     await page.getByText(/ステージ済み [1-9]/).waitFor();
-    await page.getByPlaceholder('コミットメッセージ').fill('e2e commit');
-    await page.getByRole('button', { name: 'コミット', exact: true }).click();
+    await page.getByPlaceholder('Commit メッセージ').fill('e2e commit');
+    await page.getByRole('button', { name: 'Commit', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
     await expect.poll(() => git(wt, 'log', '--format=%s', '-1'), { timeout: 20_000 }).toBe('e2e commit');
     expectNoErrors('commit');

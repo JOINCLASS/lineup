@@ -48,7 +48,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
   { keys: '⌘S', label: '保存' },
   { keys: '⌘P', label: 'ファイル名で開く' },
   { keys: '⌘⇧F', label: '全体検索' },
-  { keys: '⌘`', label: '端末にフォーカス' },
+  { keys: '⌘`', label: 'Terminal にフォーカス' },
   { keys: '?', label: 'ショートカット一覧' },
   { keys: 'Esc', label: '閉じる' },
 ];

@@ -23,7 +23,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       if (res.status === 409 && typeof b.content === 'string' && typeof b.version === 'string') throw new ConflictError(b.error ?? '衝突', b.content, b.version);
       const conflicts = (b as { conflicts?: unknown }).conflicts;
       if (res.status === 409 && Array.isArray(conflicts)) throw new MergeConflictError(b.error ?? '衝突', conflicts as string[]);
-      if (res.status === 409 && typeof (b as { currentBranch?: unknown }).currentBranch === 'string') throw new BaseBranchMismatchError(b.error ?? 'merge 先が元ブランチと違う');
+      if (res.status === 409 && typeof (b as { currentBranch?: unknown }).currentBranch === 'string') throw new BaseBranchMismatchError(b.error ?? 'merge 先がBase branchと違う');
       if (res.status === 409 && (b as { running?: unknown }).running) throw new RunningError(b.error ?? '稼働中', b.detail);
       throw new ApiError(b.error ?? `HTTP ${res.status}`, b.detail);
     }

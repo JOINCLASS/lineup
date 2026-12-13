@@ -42,7 +42,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
       <div className="modal-actions">
         <button type="button" onClick={onVerify} disabled={busy || closed}>検証を実行</button>
         <button type="button" className="primary" onClick={onComplete} disabled={busy || closed}>完了にする</button>
-        <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}>やめる</button>
+        <button type="button" className="danger" onClick={onAbort} disabled={busy || closed}>Discard</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {v && (
@@ -108,7 +108,7 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
     <Suspense fallback={null}>
       <MonacoDiff path={selected} original={diff.head} modified={diff.working} />
     </Suspense>
-  ) : <p className="empty">変更ファイルを選ぶと差分を表示します</p>;
+  ) : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
     <TaskViewView
