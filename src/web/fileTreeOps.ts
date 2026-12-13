@@ -16,16 +16,16 @@ export async function createFileAt(api: Api, id: string, path: string, loadDir: 
 }
 
 /** 確認 → 削除。キャンセルなら false */
-export async function deleteFileAt(api: Api, id: string, path: string, confirmFn: (m: string) => boolean): Promise<boolean> {
-  if (!confirmFn(`「${path}」を削除しますか？ この操作は元に戻せません。`)) return false;
+export async function deleteFileAt(api: Api, id: string, path: string, confirmFn: (m: string) => boolean | Promise<boolean>): Promise<boolean> {
+  if (!(await confirmFn(`「${path}」を削除しますか？ この操作は元に戻せません。`))) return false;
   await api.deleteFile(id, path);
   return true;
 }
 
 /** 中身の数を取得 → 確認（数を表示）→ 削除。キャンセルなら false */
-export async function deleteFolderAt(api: Api, id: string, path: string, confirmFn: (m: string) => boolean): Promise<boolean> {
+export async function deleteFolderAt(api: Api, id: string, path: string, confirmFn: (m: string) => boolean | Promise<boolean>): Promise<boolean> {
   const { files, folders } = await api.folderSummary(id, path);
-  if (!confirmFn(`フォルダ「${path}」を中身ごと削除しますか？\nファイル ${files} 個・フォルダ ${folders} 個が削除されます。この操作は元に戻せません。`)) return false;
+  if (!(await confirmFn(`フォルダ「${path}」を中身ごと削除しますか？\nファイル ${files} 個・フォルダ ${folders} 個が削除されます。この操作は元に戻せません。`))) return false;
   await api.deleteFolder(id, path);
   return true;
 }

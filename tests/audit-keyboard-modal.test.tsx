@@ -254,3 +254,22 @@ describe('AC2: デザインの決まり・用語・使わないもの（今回�
     expect(added).not.toMatch(/background:\s*#/);
   });
 });
+
+describe('T6: ConfirmDialog', () => {
+  test('alertdialog で Modal を使い（フォーカストラップ・Esc で閉じる）、取り消しと実行の 2 つのボタンを持つ', async () => {
+    const { ConfirmDialog } = await import('../src/web/components/ConfirmDialog');
+    const html = renderToStaticMarkup(createElement(ConfirmDialog, { title: 'Discard', message: '未コミットの変更が失われます', confirmLabel: 'Discard', danger: true, onResult: noop } as never));
+    expect(html).toContain('role="alertdialog"');
+    expect(html).toContain('未コミットの変更が失われます');
+    expect(html).toContain('キャンセル');
+    expect(read('src/web/components/ConfirmDialog.tsx')).toMatch(/<Modal[^>]*onClose/);
+  });
+  test('askConfirm は Promise を返し、結果で解決する', async () => {
+    const { askConfirm, subscribeConfirm } = await import('../src/web/confirmState');
+    let req: { resolve: (v: boolean) => void } | null = null;
+    subscribeConfirm((r) => { req = r; });
+    const p = askConfirm({ title: 't', message: 'm' });
+    req!.resolve(true);
+    expect(await p).toBe(true);
+  });
+});

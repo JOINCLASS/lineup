@@ -4,6 +4,7 @@ import { loadCreateOptions, submitCreate, type CreateForm, type PendingSetup } f
 import type { TrustStatus } from '../types';
 import { notify, SUCCESS } from '../toastState';
 import { Modal } from './Modal';
+import { Select } from './Select';
 import { ConfigTrustView } from './ConfigTrustDialog';
 
 type Api = ReturnType<typeof createApi>;
@@ -37,11 +38,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
         </label>
         <label>
           Base branch
-          <select value={form.baseBranch} onChange={(e) => onChange({ baseBranch: e.target.value })}>
-            {branches.map((b) => (
-              <option key={b} value={b}>{b}</option>
-            ))}
-          </select>
+          <Select value={form.baseBranch} onChange={(v) => onChange({ baseBranch: v })} options={branches.map((b) => ({ value: b, label: b }))} />
         </label>
         <label>
           Setup command（任意・複数行可。未承認の内容は承認されるまで実行しません）

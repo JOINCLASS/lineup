@@ -95,8 +95,8 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
     expect(mainSrc).not.toMatch(/components\/Tabs'|<Tabs\b/);
     expect(css).not.toMatch(/\.tabs\s*\{/);
   });
-  test('.layout は 2 行（ヘッダー・本体）で、横にはみ出さない', () => {
-    expect(rule('.layout')).toMatch(/grid-template:\s*auto 1fr\s*\//);
+  test('.layout は上の帯の無い 1 行（左 240px の欄と本体）で、横にはみ出さない', () => {
+    expect(rule('.layout')).toMatch(/grid-template:\s*1fr\s*\/\s*var\(--sidebar-w\)/);
     expect(rule('.sidebar')).toMatch(/overflow-x:\s*hidden/);
   });
   test('固定の項目が作業場の一覧より前に並び、「並列で試す」「比較」は無い', () => {

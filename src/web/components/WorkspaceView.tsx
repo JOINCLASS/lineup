@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
 import { notify, SUCCESS } from '../toastState';
+import { confirmMessage } from '../confirmState';
 import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
@@ -381,22 +382,22 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     }
   };
 
-  const close = (side: Side, path: string) => {
+  const close = async (side: Side, path: string) => {
     const p = paneOf(side);
     const t = p.tabs.find((x) => x.path === path);
-    if (t && !confirmCloseTab(t)) return;
+    if (t && !(await confirmCloseTab(t))) return;
     p.setTabs((l) => l.filter((x) => x.path !== path));
     if (p.active === path) p.setActive(p.tabs.find((x) => x.path !== path)?.path ?? null);
   };
 
-  const toggleSplit = () => {
+  const toggleSplit = async () => {
     if (!split) {
       setSplit(true);
       return;
     }
     // 解除: 右ペインのタブを左へ寄せる。左に同じファイルがあり未保存なら確認する
     const dupDirty = rightTabs.some((r) => isDirty(r) && tabs.some((l) => l.path === r.path));
-    if (dupDirty && !confirm('右ペインの未保存の変更は破棄されます。分割を解除しますか？')) return;
+    if (dupDirty && !(await confirmMessage('右ペインの未保存の変更は破棄されます。分割を解除しますか？', { confirmLabel: '解除', danger: true }))) return;
     setTabs((l) => rightTabs.reduce((acc, r) => openTab(acc, r), l));
     if (!active) setActive(rightActive);
     setRightTabs([]);
@@ -419,9 +420,9 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   };
 
   const remove = async () => {
-    if (!confirm(`Workspace「${workspace.branch}」を削除しますか？`)) return;
+    if (!(await confirmMessage(`Workspace「${workspace.branch}」を削除しますか？`, { confirmLabel: '削除', danger: true }))) return;
     try {
-      if (await deleteWorkspaceSafely(api, id, (m) => confirm(m))) {
+      if (await deleteWorkspaceSafely(api, id, (m) => confirmMessage(m, { confirmLabel: '停止して削除', danger: true }))) {
         notify.success(SUCCESS.delete);
         onDeleted();
       }
@@ -445,7 +446,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   };
   const deleteFile = async (path: string, isDir = false) => {
     try {
-      const confirmFn = (m: string) => window.confirm(m);
+      const confirmFn = (m: string) => confirmMessage(m, { confirmLabel: '削除', danger: true });
       const done = isDir ? await deleteFolderAt(api, id, path, confirmFn) : await deleteFileAt(api, id, path, confirmFn);
       if (!done) return;
       notify.success(SUCCESS.delete);
@@ -566,7 +567,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
           }
           onPush={() =>
             void act(async () => {
-              const r = await confirmAndRun((m) => window.confirm(m), 'このブランチを送信（push）しますか？', () => api.push(id));
+              const r = await confirmAndRun((m) => confirmMessage(m, { confirmLabel: '送信' }), 'このブランチを送信（push）しますか？', () => api.push(id));
               if (r) notify.success(SUCCESS.push);
             })
           }
@@ -575,7 +576,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
               const title = window.prompt('PR のタイトル');
               if (!title) return;
               const body = window.prompt('PR の本文（任意）') ?? '';
-              await confirmAndRun((m) => window.confirm(m), 'PR を作成しますか？', async () => window.alert((await api.pr(id, title, body)).url));
+              await confirmAndRun((m) => confirmMessage(m, { confirmLabel: '作成' }), 'PR を作成しますか？', async () => window.alert((await api.pr(id, title, body)).url));
             })
           }
         />

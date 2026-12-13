@@ -7,9 +7,12 @@ import { TaskList } from './components/TaskList';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
 import { TaskNew } from './components/TaskNew';
-import type { TaskRow } from './taskListState';
+import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
-import { Header } from './components/Header';
+import { ConfirmHost } from './components/ConfirmHost';
+import { CommandPalette } from './components/CommandPalette';
+import { confirmMessage } from './confirmState';
+import { appKey, isTyping } from './appKeys';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { Sidebar } from './components/Sidebar';
@@ -70,14 +73,17 @@ function App() {
     if (route.page === 'dashboard' && location.pathname !== '/') history.replaceState(null, '', '/');
   }, [route]);
 
+  const go = useCallback(async (path: string, search = '') => {
+    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    if (w.__wbHasUnsaved?.() && path !== location.pathname && !(await confirmMessage('未保存の変更があります。破棄して離れますか？', { confirmLabel: '破棄して離れる', danger: true }))) return;
+    history.pushState(null, '', path + search);
+    setRoute(parseRoute(path, search));
+  }, []);
   const navigate = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a');
     if (!a || !a.closest('.layout') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
-    const w = window as unknown as { __wbHasUnsaved?: () => boolean };
-    if (w.__wbHasUnsaved?.() && a.pathname !== location.pathname && !confirm('未保存の変更があります。破棄して離れますか？')) return;
-    history.pushState(null, '', a.pathname + a.search);
-    setRoute(parseRoute(a.pathname, a.search));
+    void go(a.pathname, a.search);
   };
 
   // リンクのクリックは文書全体で受ける（div に onClick を付けない）
@@ -91,12 +97,43 @@ function App() {
 
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
+  const keyCtx = useRef({ tasks, route, go });
+  keyCtx.current = { tasks, route, go };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const a = appKey(e, isTyping(document.activeElement));
+      if (!a) return;
+      const { tasks: ts, route: r, go: nav } = keyCtx.current;
+      if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen((o) => !o); return; }
+      if (a === 'create') { e.preventDefault(); void nav('/tasks/new'); return; }
+      if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
+      if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
+      const live = liveTasks(ts);
+      const cur = r.page === 'task' ? live.findIndex((t) => t.id === r.id) : -1;
+      if (a === 'next' || a === 'prev') {
+        const next = live[a === 'next' ? Math.min(live.length - 1, cur + 1) : Math.max(0, cur === -1 ? 0 : cur - 1)];
+        if (next) { e.preventDefault(); void nav(taskHref(next.id)); }
+      }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
 
   return (
     <div className="layout">
-      <Header repo={repo} />
       <CompletionToasts />
-      <Sidebar workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
+      <ConfirmHost />
+      {paletteOpen && (
+        <CommandPalette
+          tasks={tasks}
+          onClose={() => setPaletteOpen(false)}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.href) void go(it.href); }}
+        />
+      )}
+      <Sidebar tasks={tasks} workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       {creating && (
         <CreateWorkspaceDialog

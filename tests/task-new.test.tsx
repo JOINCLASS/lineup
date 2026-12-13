@@ -50,7 +50,7 @@ describe('タスク作成画面', () => {
   });
   test('未導入の種別は選択不可で理由が表示される', () => {
     const h = view(options());
-    expect(h).toMatch(/<option value="codex" disabled="">/);
+    expect(h).toMatch(/<li[^>]*role="option"[^>]*aria-disabled="true"[^>]*>Codex/);
     expect(h).toContain('codex コマンドが見つかりません');
   });
   test('allowCustomModel が false ならモデル名の直接入力ができない', () => {

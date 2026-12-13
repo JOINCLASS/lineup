@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
+import { Select } from './Select';
 import { applyRecommendation, emptyForm, modelsFor, recommendText, submitTask, withAgentKind, type TaskForm, type TaskOptions } from '../taskNewState';
 import type { RecommendResult } from '../statsViewState';
 
@@ -29,23 +30,18 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, o
         <label>題名<input name="title" value={form.title} onChange={(e) => set({ title: e.target.value })} /></label>
         <label>指示文<textarea name="prompt" rows={5} value={form.prompt} onChange={(e) => set({ prompt: e.target.value })} /></label>
         <label>種類
-          <select name="kind" value={form.kind} onChange={(e) => set({ kind: e.target.value })}>
-            {options.taskKinds.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
+          <Select name="kind" value={form.kind} onChange={(v) => set({ kind: v })} options={options.taskKinds.map((k) => ({ value: k, label: k }))} />
         </label>
         {recommend && <p className="recommend-line">{recommendText(options, recommend)}</p>}
         <label>Agent
-          <select name="agentKind" value={form.agentKind} onChange={(e) => onChange(withAgentKind(options, form, e.target.value))}>
-            {options.kinds.map((k) => (
-              <option key={k.id} value={k.id} disabled={!k.installed}>{k.label}{k.installed ? '' : `（${k.reason ?? '未導入'}）`}</option>
-            ))}
-          </select>
+          <Select
+            name="agentKind" value={form.agentKind} onChange={(v) => onChange(withAgentKind(options, form, v))}
+            options={options.kinds.map((k) => ({ value: k.id, label: `${k.label}${k.installed ? '' : `（${k.reason ?? '未導入'}）`}`, disabled: !k.installed }))}
+          />
         </label>
         {kind && !kind.installed && <p className="error">{kind.reason ?? '未導入'}</p>}
         <label>モデル
-          <select name="model" value={form.model} onChange={(e) => set({ model: e.target.value })}>
-            {models.map((m) => <option key={m.model} value={m.model}>{m.label}</option>)}
-          </select>
+          <Select name="model" value={form.model} onChange={(v) => set({ model: v })} options={models.map((m) => ({ value: m.model, label: m.label }))} />
         </label>
         {chosen?.description && <p className="hint">{chosen.description}</p>}
         {options.allowCustomModel && (
@@ -54,15 +50,10 @@ export function TaskNewView({ options, branches, form, error, busy, recommend, o
           </label>
         )}
         <label>Base branch
-          <select name="baseBranch" value={form.baseBranch} onChange={(e) => set({ baseBranch: e.target.value })}>
-            {branches.map((b) => <option key={b} value={b}>{b}</option>)}
-          </select>
+          <Select name="baseBranch" value={form.baseBranch} onChange={(v) => set({ baseBranch: v })} options={branches.map((b) => ({ value: b, label: b }))} />
         </label>
         <label>検証コマンド（任意）
-          <select name="verifyCommand" value={form.verifyCommand} onChange={(e) => set({ verifyCommand: e.target.value })}>
-            <option value="">なし</option>
-            {options.verifyCommands.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <Select name="verifyCommand" value={form.verifyCommand} onChange={(v) => set({ verifyCommand: v })} options={[{ value: '', label: 'なし' }, ...options.verifyCommands.map((c) => ({ value: c, label: c }))]} />
         </label>
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
