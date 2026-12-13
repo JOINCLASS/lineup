@@ -10,6 +10,15 @@ export interface VerifyResult {
   /** 出力の末尾 */
   output: string;
   at: string;
+  /** 結果の持ち主（Workspace とタスク）。taskId の無い既存の結果はどのタスクにも紐づけない */
+  workspaceId?: string;
+  taskId?: string;
+}
+
+/** タスク自身の検証結果（taskId・workspaceId が一致するものだけ。無ければ未実行） */
+export function verifyOf(t: Pick<Task, 'id' | 'workspaceId' | 'verifyResult'>): VerifyResult | undefined {
+  const v = t.verifyResult;
+  return v && v.taskId === t.id && v.workspaceId === t.workspaceId ? v : undefined;
 }
 
 export interface Task {
