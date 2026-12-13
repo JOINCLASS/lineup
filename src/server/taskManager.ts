@@ -1,11 +1,10 @@
 // T4: タスクの作成（同時実行上限の判定を含む）と追加指示、種別の導入有無の判定。
 // 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
-import { allowsCliDefault, effectiveModels } from '../shared/models';
+import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
 import type { ModelPrice, Task, TaskMetrics, VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
-import { isValidModelName } from './agentKinds';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import { git } from './git';
@@ -104,8 +103,8 @@ export class TaskManager {
     if (!prompt) throw new TaskError('指示文が必要');
     if (!cfg.taskKinds.includes(input.kind)) throw new TaskError(`不明なタスク種類: ${input.kind}`);
     const cliDefault = input.model === '' || input.model === undefined;
-    if (cliDefault && !allowsCliDefault(input.agentKind)) throw new TaskError('この種別はモデルの指定が必要');
-    if (!cliDefault && !isValidModelName(input.model)) throw new TaskError(`モデル名が不正: ${JSON.stringify(input.model)}（英数字と . _ : / @ + - のみ）`);
+    const mc = checkTaskModel(input.agentKind, input.model);
+    if (!mc.ok) throw new TaskError(mc.reason);
     if (typeof input.baseBranch !== 'string' || !input.baseBranch || input.baseBranch.startsWith('-')) throw new TaskError('元ブランチが不正');
     const listed = cliDefault || effectiveModels(cfg.models).some((m) => m.agentKind === input.agentKind && m.model === input.model);
     if (!listed && !cfg.allowCustomModel) throw new TaskError(`一覧に無いモデルは指定できない: ${input.model}`);

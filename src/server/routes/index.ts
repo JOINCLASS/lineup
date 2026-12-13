@@ -594,7 +594,7 @@ export function defineRoutes(): Route[] {
 const files = d.array(d.text(), true);
 const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/tasks': {
-    body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.string(), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
+    body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.optional(d.text()), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
   },
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()) }) },
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
