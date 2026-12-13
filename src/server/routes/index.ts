@@ -23,6 +23,8 @@ import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../t
 import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
+import { aggregateStats } from '../statsAggregate';
+import { recommend } from '../statsRecommend';
 import { compareTasks, deriveTaskState, type Task } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
@@ -546,6 +548,24 @@ export function defineRoutes(): Route[] {
     const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), changes: await stat(t) })));
     return list.sort(compareTasks);
   });
+  const statsKind = (svc: Services, kind: string | undefined, required: boolean) => {
+    if (kind === undefined || kind === '') {
+      if (required) throw new HttpError('kind は必須です');
+      return undefined;
+    }
+    if (!svc.taskConfig().taskKinds.includes(kind)) throw new HttpError('kind が不正です: ' + kind);
+    return kind;
+  };
+  get('/api/stats/models', '種類×（種別・モデル）ごとの成績の集計（kind で種類を絞り込める）', { kind: 'query: 種類（任意）' }, ({ svc, query }) => {
+    const kind = statsKind(svc, query.kind, false);
+    const rows = aggregateStats(svc.taskStore.list(), svc.taskConfig().stats.minCount);
+    return kind ? rows.filter((r) => r.kind === kind) : rows;
+  });
+  get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類' }, ({ svc, query }) => {
+    const kind = statsKind(svc, query.kind, true)!;
+    const c = svc.taskConfig().stats;
+    return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
+  });
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => {
       const t = svc.taskStore.get(params.id);
@@ -576,6 +596,8 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/tasks': {
     body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.string(), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
   },
+  'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()) }) },
+  'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
   'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },
