@@ -1,11 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
-import { BarChart3, FolderGit2, Plus, Settings } from 'lucide-react';
+import { BarChart3, FolderGit2, Plus, Settings, ShieldCheck } from 'lucide-react';
 import type { TaskRow } from '../taskListState';
 import { stateLabel, taskHref } from '../taskListState';
 import { Modal } from './Modal';
 import { Kbd } from './Kbd';
 
-export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings'; hint?: string }
+export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings' | 'approve'; hint?: string }
 
 const ACTIONS: PaletteItem[] = [
   { key: 'new', group: '操作', label: 'New task', href: '/tasks/new', hint: 'C' },
@@ -15,22 +15,23 @@ const ACTIONS: PaletteItem[] = [
 ];
 
 /** 操作と生きているタスクを、題名・操作名で絞り込む */
-export function paletteItems(tasks: TaskRow[], query: string): PaletteItem[] {
+export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = false): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const hit = (s: string) => !q || s.toLowerCase().includes(q);
   const live = tasks.filter((t) => t.status !== 'completed' && t.status !== 'aborted' && t.status !== 'discarded');
+  const actions = pendingApproval ? [{ key: 'approve', group: '操作', label: '設定を承認', action: 'approve' } as PaletteItem, ...ACTIONS] : ACTIONS;
   return [
-    ...ACTIONS.filter((a) => hit(a.label)),
+    ...actions.filter((a) => hit(a.label)),
     ...live.filter((t) => hit(t.title)).map((t): PaletteItem => ({ key: t.id, group: 'タスク', label: t.title, href: taskHref(t.id), hint: stateLabel(t.state) })),
   ];
 }
 
-const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings } as const;
+const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings, approve: ShieldCheck } as const;
 
-export function CommandPalette({ tasks, onClose, onPick }: { tasks: TaskRow[]; onClose: () => void; onPick: (item: PaletteItem) => void }) {
+export function CommandPalette({ tasks, pendingApproval = false, onClose, onPick }: { tasks: TaskRow[]; pendingApproval?: boolean; onClose: () => void; onPick: (item: PaletteItem) => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
-  const items = paletteItems(tasks, q);
+  const items = paletteItems(tasks, q, pendingApproval);
   const idx = Math.min(active, Math.max(0, items.length - 1));
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(items.length - 1, idx + 1)); }

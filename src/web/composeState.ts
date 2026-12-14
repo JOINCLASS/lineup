@@ -1,0 +1,110 @@
+// 入力欄1つ（設計書 8 章）の純関数。題名の自動生成・種類の推定・Agent · モデルの一覧・開始。
+import type { createApi } from './api';
+import { errorMessage } from './errors';
+import { taskHref } from './taskListState';
+import { modelsFor, type TaskOptions } from './taskNewState';
+import type { StatsRow } from './statsViewState';
+import type { AgentDetection } from './types';
+
+type Api = ReturnType<typeof createApi>;
+
+const TITLE_MAX = 40;
+
+/** 指示の最初の文（最初の「。」「.」「改行」まで）を題名にする。40 文字を超えたら切って「…」 */
+export function titleFromPrompt(prompt: string): string {
+  const first = prompt.trim().split(/[。\n]|\.(?:\s|$)/)[0].trim();
+  const chars = [...first];
+  return chars.length > TITLE_MAX ? `${chars.slice(0, TITLE_MAX).join('')}…` : first;
+}
+
+/** 種類の推定（設計書 8.3）。上から順に当てる。「テストも足す」だけのときは不具合修正を優先する */
+const KIND_RULES: Array<[string, RegExp]> = [
+  // 「失敗する原因を調べて」は直す依頼ではなく調査。調べる言葉が明示されたときだけ最優先
+  ['調査', /調べ|調査|なぜ|確かめ/],
+  ['不具合修正', /直して|直す|修正|バグ|落ちる|エラー|失敗する|\bfix/i],
+  ['テスト追加', /テスト|\btest|再現する/i],
+  ['リファクタ', /まとめる|整理|リファクタ|分ける|重複|refactor/i],
+  ['調査', /調べて|原因|なぜ|確かめて|調査/],
+  ['ドキュメント', /README|ドキュメント|手順|説明を書く|\bdocs?\b/i],
+  ['機能追加', /追加|足して|作って|できるように|対応する/],
+];
+export function inferKind(prompt: string): string | null {
+  return KIND_RULES.find(([, re]) => re.test(prompt))?.[0] ?? null;
+}
+
+interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
+/** 入力欄のキー: ⌘↵ は開始、⌘⇧↵ は開始してタスク画面へ */
+export function composeKey(e: KeyLike): 'start' | 'startOpen' | null {
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return null;
+  return e.shiftKey ? 'startOpen' : 'start';
+}
+
+export interface Draft {
+  prompt: string;
+  kind: string;
+  agentKind: string;
+  model: string;
+  baseBranch: string;
+  verifyCommand: string;
+}
+
+export type StartResult = { ok: true; id: string; href: string; navigate: boolean } | { ok: false; error: string };
+
+/** 開始する。題名は指示の最初の文から作る。navigate が false なら画面は移さない */
+export async function startTask(api: Api, d: Draft, navigate: boolean): Promise<StartResult> {
+  const prompt = d.prompt.trim();
+  if (!prompt) return { ok: false, error: '指示を書いてください' };
+  try {
+    const t = await api.createTask({
+      title: titleFromPrompt(prompt), prompt, kind: d.kind, agentKind: d.agentKind, model: d.model, baseBranch: d.baseBranch,
+      ...(d.verifyCommand ? { verifyCommand: d.verifyCommand } : {}),
+    });
+    return { ok: true, id: t.id, href: taskHref(t.id), navigate };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+export interface AgentChoice {
+  agentKind: string;
+  /** Agent の表示名 */
+  label: string;
+  model: string;
+  /** 一覧に出す名前（model が空なら CLI の既定） */
+  modelLabel: string;
+  count: number | null;
+  passRate: number | null;
+  avgCost: { amount: number; currency: string } | null;
+  insufficient: boolean;
+  recommended: boolean;
+}
+export interface UnusableAgent { id: string; label: string; reason: string; href: string }
+
+/** 使える Agent のモデル（実績つき）と、「設定が要る」群（Agents へ行ける） */
+export function agentChoices(i: {
+  options: TaskOptions;
+  detections: AgentDetection[];
+  stats: StatsRow[];
+  recommended: { agentKind: string; model: string } | null;
+}): { usable: AgentChoice[]; unusable: UnusableAgent[] } {
+  const usable: AgentChoice[] = [];
+  const unusable: UnusableAgent[] = [];
+  for (const k of i.options.kinds) {
+    const det = i.detections.find((d) => d.id === k.id);
+    const label = det?.label ?? k.label;
+    const ok = det ? det.status === 'available' : k.installed;
+    if (!ok) {
+      unusable.push({ id: k.id, label, reason: det?.statusLabel ?? k.reason ?? '未導入', href: `/settings/agents#${k.id}` });
+      continue;
+    }
+    for (const m of modelsFor(i.options, k.id)) {
+      const s = i.stats.find((r) => r.agentKind === k.id && r.model === m.model);
+      usable.push({
+        agentKind: k.id, label, model: m.model, modelLabel: m.model || 'CLI の既定',
+        count: s?.count ?? null, passRate: s?.passRate ?? null, avgCost: s?.avgCost ?? null, insufficient: !!s?.insufficient,
+        recommended: i.recommended?.agentKind === k.id && i.recommended.model === m.model,
+      });
+    }
+  }
+  return { usable, unusable };
+}

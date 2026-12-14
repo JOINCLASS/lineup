@@ -14,8 +14,9 @@ import { TaskManager } from '../src/server/taskManager';
 import { TaskStore } from '../src/server/taskStore';
 import { Workspaces } from '../src/server/workspaces';
 import { StatsView } from '../src/web/components/StatsView';
-import { TaskNewView } from '../src/web/components/TaskNew';
-import { applyRecommendation, emptyForm, modelsFor, recommendText, type TaskOptions } from '../src/web/taskNewState';
+import { Composer } from '../src/web/components/Composer';
+import { agentChoices } from '../src/web/composeState';
+import { modelsFor, type TaskOptions } from '../src/web/taskNewState';
 import type { RecommendResult, StatsRow } from '../src/web/statsViewState';
 import { withDefaults } from './helpers';
 
@@ -95,8 +96,9 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
     const options = (await get(a, '/api/task-options')) as TaskOptions;
     expect(options.models.map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku']);
     expect(modelsFor(options, 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku', '']);
-    const html = renderToStaticMarkup(createElement(TaskNewView, { options, branches: ['main'], form: emptyForm(options, 'main'), error: '', busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
-    for (const s of ['opus', 'sonnet', 'haiku', 'CLI の既定モデル']) expect(html).toContain(s);
+    const choices = agentChoices({ options: { ...options, kinds: [{ id: 'claude', label: 'Claude Code', installed: true }] }, detections: [], stats: [], recommended: null });
+    const html = renderToStaticMarkup(createElement(Composer, { draft: { prompt: '', kind: KIND, agentKind: 'claude', model: 'opus', baseBranch: 'main', verifyCommand: '' }, kindInferred: true, choices, kinds: [KIND], branches: ['main'], verifyCommands: [], busy: false, running: 0, limit: 4, openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {} }));
+    for (const s of ['opus', 'sonnet', 'haiku', 'CLI の既定']) expect(html).toContain(s);
   });
 
   ptyTest('2 つのモデルで複数件完了すると /stats に両方の行が出て、3 件未満に実績不足が出る', async () => {
@@ -113,7 +115,7 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
     expect(html).toContain('実績');
     expect(html).toContain('opus');
     expect(html).toContain('sonnet');
-    expect(html.match(/実績不足/g)).toHaveLength(1);
+    expect(html.match(/badge warn">実績不足/g)).toHaveLength(1);
   });
 
   ptyTest('作成画面で種類を選ぶと基準を満たす安い方が初期選択され、根拠が出る。該当が無い種類では理由が出る', async () => {
@@ -125,17 +127,17 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
     const rec = (await get(a, '/api/stats/recommend?kind=' + encodeURIComponent(KIND))) as RecommendResult;
     expect(rec.recommendation).toMatchObject({ agentKind: 'claude', model: 'sonnet' });
 
-    const form = applyRecommendation(options, { ...emptyForm(options, 'main'), kind: KIND, model: 'opus' }, rec);
-    expect(form.model).toBe('sonnet');
-    const html = renderToStaticMarkup(createElement(TaskNewView, { options, branches: ['main'], form, recommend: rec, error: '', busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
-    expect(html).toContain('recommend-line');
+    const o = { ...options, kinds: [{ id: 'claude', label: 'Claude Code', installed: true }] };
+    const choices = agentChoices({ options: o, detections: [], stats: [], recommended: rec.recommendation });
+    expect(choices.usable.filter((c) => c.recommended)).toEqual([expect.objectContaining({ agentKind: 'claude', model: 'sonnet' })]);
+    const html = renderToStaticMarkup(createElement(Composer, { draft: { prompt: '', kind: KIND, agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: '' }, kindInferred: true, choices, kinds: [KIND], branches: ['main'], verifyCommands: [], busy: false, running: 0, limit: 4, openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {} }));
+    expect(html).toContain('推奨');
     expect(html).toContain('opus'); // 利用者は変更できる（もう一方も選べる）
 
     const none = (await get(a, '/api/stats/recommend?kind=' + encodeURIComponent('機能追加'))) as RecommendResult;
     expect(none.recommendation).toBeNull();
     expect(none.reason).toBeTruthy();
-    expect(applyRecommendation(options, form, none)).toBe(form);
-    expect(recommendText(options, none)).toContain(none.reason!);
+    expect(agentChoices({ options: o, detections: [], stats: [], recommended: none.recommendation }).usable.some((c) => c.recommended)).toBe(false);
   });
 
   test('README と AGENTS.md に実績・/stats・推奨の記述がある', () => {

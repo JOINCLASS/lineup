@@ -1,9 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { TaskNewView } from '../src/web/components/TaskNew';
-import { ApprovalBanner } from '../src/web/components/TaskList';
-import { emptyForm } from '../src/web/taskNewState';
+import { Composer } from '../src/web/components/Composer';
 import { createApi } from '../src/web/api';
 import { CreateWorkspaceView } from '../src/web/components/CreateWorkspaceDialog';
 import { approveSetup, loadCreateOptions, submitCreate } from '../src/web/createDialogState';
@@ -68,7 +66,7 @@ describe('作成ダイアログ', () => {
     const html = renderToStaticMarkup(
       createElement(CreateWorkspaceView, { branches: ['main'], form: { branch: '', baseBranch: 'main', setupCommands: '' }, pending: r.pending, onChange: noop, onSubmit: noop, onApprove: noop, onReject: noop }),
     );
-    expect(html).toContain('このリポジトリの設定を実行してよいですか');
+    expect(html).toContain('設定ファイルの変更を承認しますか');
     expect(html).toContain('echo hi');
     await approveSetup(api, r.pending!);
     const call = f.mock.calls.find((c) => c[0] === '/api/workspaces/w1/setup/approve')!;
@@ -76,25 +74,28 @@ describe('作成ダイアログ', () => {
   });
 });
 
-describe('作成画面の承認帯', () => {
-  test('作成画面の承認帯のボタンでダイアログが開く', () => {
-    const o = { models: [{ agentKind: 'claude', model: 'sonnet', label: 'Sonnet' }], taskKinds: ['不具合修正'], verifyCommands: [], allowCustomModel: false, maxConcurrentTasks: 4, kinds: [{ id: 'claude', label: 'Claude', installed: true }] };
+describe('入力欄の承認待ち', () => {
+  test('検証の選択に「承認待ち」が出て、押すとダイアログが開く', () => {
     const onReview = vi.fn();
-    const props = { options: o, branches: ['main'], form: emptyForm(o, 'main'), error: '', busy: false, pendingAgents: ['mine'], onChange: noop, onSubmit: noop, onCancel: noop, onReviewApproval: onReview };
-    expect(renderToStaticMarkup(createElement(TaskNewView, props))).toContain('内容を見て承認');
-    const find = (n: unknown): { props: { onReview?: () => void } } | null => {
+    const props = {
+      draft: { prompt: '', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: '' },
+      kindInferred: true, choices: { usable: [], unusable: [] }, kinds: ['不具合修正'], branches: ['main'], verifyCommands: [], busy: false, running: 0, limit: 4,
+      openMenu: null, approvalPending: true, onReviewApproval: onReview, onChange: noop, onMenu: noop, onStart: noop,
+    } as never;
+    expect(renderToStaticMarkup(createElement(Composer, props))).toContain('検証: 承認待ち');
+    const find = (n: unknown): { props: { onClick?: () => void; title?: string } } | null => {
       if (!n || typeof n !== 'object') return null;
-      const e = n as { type?: unknown; props?: { children?: unknown } };
-      if (e.type === ApprovalBanner) return e as never;
+      const e = n as { type?: unknown; props?: { children?: unknown; onClick?: unknown } };
+      if (e.type === 'button' && e.props?.onClick === onReview) return e as never;
       for (const k of ([] as unknown[]).concat(e.props?.children ?? [])) {
         const r = find(k);
         if (r) return r;
       }
       return null;
     };
-    const banner = find(TaskNewView(props as never));
-    expect(banner!.props.onReview).toBe(onReview);
-    banner!.props.onReview!();
+    const btn = find(Composer(props));
+    expect(btn).not.toBeNull();
+    btn!.props.onClick!();
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 });

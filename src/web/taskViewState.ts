@@ -66,3 +66,45 @@ export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?
     : 'タスクを Discard しますか？ Workspace とブランチは破棄され、元に戻せません。';
   return confirmed(confirm, [message], () => api.taskAbort(id, opts.dirty ? true : undefined));
 }
+
+/** 競合の帯「Agent に直させる」で追加の指示として送る固定文（利用者入力は連結しない） */
+export const CONFLICT_FIX_PROMPT =
+  'Base branch との競合で Merge できませんでした。競合しているファイルを確認して解消し、コミットしてください。';
+
+/** Diff に最初に開くファイル。選択が有効ならそれ、無ければ先頭 */
+export function firstFile(changes: Array<{ path: string }>, selected: string | null): string | null {
+  if (selected && changes.some((c) => c.path === selected)) return selected;
+  return changes[0]?.path ?? null;
+}
+
+/** 「3分前」形式の相対時刻 */
+export function relativeTime(iso: string, now: number): string {
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return 'たった今';
+  if (s < 3600) return `${Math.floor(s / 60)}分前`;
+  if (s < 86400) return `${Math.floor(s / 3600)}時間前`;
+  return `${Math.floor(s / 86400)}日前`;
+}
+
+/** ホバーで出す現地時刻（2026年12月13日 14:02） */
+export function localTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** パンくずの題名の確定。空は拒否、変わらなければ API を呼ばない */
+export async function renameTask(api: Api, id: string, input: string, current: string): Promise<{ ok: true; title: string; unchanged?: true } | { ok: false; error: string }> {
+  const title = input.trim();
+  if (!title) return { ok: false, error: '題名を入力してください' };
+  if (title === current) return { ok: true, title, unchanged: true };
+  try {
+    const t = await api.taskRename(id, title);
+    return { ok: true, title: t.title ?? title };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}

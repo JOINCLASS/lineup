@@ -1,0 +1,169 @@
+import { Fragment, useState, type ReactNode } from 'react';
+import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search, ShieldCheck } from 'lucide-react';
+import { taskElapsedMs, verifyOf } from '../../shared/task';
+import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
+import { Kbd } from './Kbd';
+
+/** 承認待ちの帯（入力欄の前。見本 home-approval.html の .band.approval） */
+export function ApprovalBand({ onReview }: { onReview?: () => void }) {
+  return (
+    <div className="band approval" role="status">
+      <ShieldCheck className="icon-sm" aria-hidden="true" />
+      <div className="bt"><span className="main-line"><span className="mono">workbench.config.json</span> が変わりました。承認するまで、増えた Agent・モデル・検証コマンドは使えません</span></div>
+      {onReview && <div className="acts"><button type="button" className="btn primary" onClick={onReview}>内容を見て承認</button></div>}
+    </div>
+  );
+}
+
+/** 経過（分単位。1 分未満は秒） */
+export function shortElapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s >= 3600) return `${Math.floor(s / 3600)}時間${Math.floor((s % 3600) / 60)}分`;
+  return s >= 60 ? `${Math.floor(s / 60)}分` : `${s}秒`;
+}
+export const money = (t: TaskRow): string | null => {
+  const c = t.metrics?.cost;
+  return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
+};
+
+function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now: number; agentLabel: (k: string) => string; isNew: boolean; selected: boolean }) {
+  const key = statusKeyOf(t);
+  const v = verifyOf(t) ?? t.verifyResult;
+  const cost = money(t);
+  const cls = ['row', isNew && 'new', selected && 'selected'].filter(Boolean).join(' ');
+  const reasonColor = key === 'conflict' || key === 'stopped' ? { ['--reason-color' as string]: `var(--status-${key})` } : undefined;
+  return (
+    <a className={cls} href={taskHref(t.id)} role="listitem" aria-selected={selected || undefined} data-id={t.id} style={reasonColor}>
+      <TaskStatusIcon state={key} />
+      <span className="title"><span className="t">{t.title}</span>{t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
+      <span className="cell c-kind"><span className="badge">{t.kind}</span></span>
+      <span className="cell agent"><b>{agentLabel(t.agentKind)}</b><span>{t.model ? `· ${t.model}` : '· CLI の既定'}</span></span>
+      {t.changes && t.changes.files > 0 ? (
+        <span className="cell num"><FileDiff className="icon-sm muted" aria-hidden="true" /> {t.changes.files} · <span className="add">+{t.changes.added}</span> <span className="del">−{t.changes.deleted}</span></span>
+      ) : (
+        <span className="cell muted">{key === 'working' || key === 'waiting' ? '—' : '変更なし'}</span>
+      )}
+      {v ? (
+        <span className={`cell verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
+      ) : (
+        <span className="cell muted">—</span>
+      )}
+      <span className="cell r num">{shortElapsed(taskElapsedMs(t, now))}</span>
+      {cost ? <span className="cell r num">{cost}</span> : <span className="cell r num muted" title="費用が取れていません">—</span>}
+    </a>
+  );
+}
+
+function FilterMenu({ label, value, options, onPick }: { label: string; value?: string; options: Array<{ value: string; label: string }>; onPick: (v: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span style={{ position: 'relative' }}>
+      <button type="button" className="btn ghost" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Filter className="icon-sm" aria-hidden="true" />{value ? (options.find((o) => o.value === value)?.label ?? label) : label}
+      </button>
+      {open && (
+        <div className="popover" role="listbox" aria-label={label} style={{ right: 0, top: 'calc(100% + 4px)', width: 220 }}>
+          {[{ value: '', label: 'すべて' }, ...options].map((o) => (
+            <button key={o.value} type="button" role="option" aria-selected={(value ?? '') === o.value} className={`combo${(value ?? '') === o.value ? ' on' : ''}`} onClick={() => { onPick(o.value || undefined); setOpen(false); }}>
+              <span /><span className="name">{o.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+export interface HomeViewProps {
+  tasks: TaskRow[];
+  now: number;
+  agentLabel: (agentKind: string) => string;
+  /** 常設の入力欄（使える Agent が無いときは null） */
+  composer: ReactNode;
+  /** 使える Agent が0のときの案内 */
+  firstRun?: ReactNode;
+  pendingApproval?: boolean;
+  onReviewApproval?: () => void;
+  filter?: HomeFilter;
+  onFilter?: (f: HomeFilter) => void;
+  /** 絞り込みの選択肢 */
+  agentKinds?: string[];
+  taskKinds?: string[];
+  newIds?: string[];
+  selectedId?: string;
+  /** 畳んでいるグループ（既定は Discard 済み） */
+  collapsed?: string[];
+  onToggleGroup?: (state: string) => void;
+  showSearch?: boolean;
+}
+
+/** ホーム（見本 home.html）。状態別グループの一覧と、上の常設入力欄 */
+export function HomeView(p: HomeViewProps) {
+  const filter = p.filter ?? { state: 'all' };
+  const shown = filterTasks(p.tasks, filter);
+  const collapsed = p.collapsed ?? ['discarded'];
+  const count = (state: HomeFilter['state']) => filterTasks(p.tasks, { state }).length;
+  const chip = (state: 'all' | 'active' | 'done', label: string) => (
+    <button type="button" className="chip" aria-pressed={(filter.state ?? 'all') === state} onClick={() => p.onFilter?.({ ...filter, state })}>
+      {label} <span className="n num">{count(state)}</span>
+    </button>
+  );
+  return (
+    <>
+      <header className="page-head">
+        <h1 className="page-title">Tasks</h1>
+        <div className="filters" role="radiogroup" aria-label="絞り込み">
+          {chip('all', 'すべて')}{chip('active', '進行中')}{chip('done', '完了')}
+        </div>
+        <div className="head-actions">
+          <FilterMenu label="Agent" value={filter.agentKind} options={(p.agentKinds ?? []).map((k) => ({ value: k, label: p.agentLabel(k) }))} onPick={(v) => p.onFilter?.({ ...filter, agentKind: v })} />
+          <FilterMenu label="種類" value={filter.kind} options={(p.taskKinds ?? []).map((k) => ({ value: k, label: k }))} onPick={(v) => p.onFilter?.({ ...filter, kind: v })} />
+          {p.showSearch && (
+            <input className="filter-input" name="filter" aria-label="題名で絞り込む" placeholder="題名で絞り込む" autoFocus value={filter.text ?? ''} onChange={(e) => p.onFilter?.({ ...filter, text: e.target.value })} />
+          )}
+          <button type="button" className="btn ghost icon-only" aria-label="題名で絞り込む" title="題名で絞り込む  /" onClick={() => p.onFilter?.({ ...filter, text: filter.text ?? '' })}>
+            <Search className="icon-sm" aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+      {p.firstRun ? (
+        <div className="page-body">{p.firstRun}</div>
+      ) : (
+        <>
+          {p.pendingApproval && <ApprovalBand onReview={p.onReviewApproval} />}
+          <section className="home-compose" aria-label="New task">{p.composer}</section>
+          <div className="page-body" role="list" aria-label="タスク">
+            <div className="list-head">
+              <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span>検証</span><span className="r">経過</span><span className="r">費用</span>
+            </div>
+            {groupTasks(shown).map((g) => {
+              const closed = collapsed.includes(g.state);
+              return (
+                <Fragment key={g.state}>
+                  <div className={`group-head${closed ? ' closed' : ''}`}>
+                    <button type="button" className="group-toggle" aria-expanded={!closed} onClick={() => p.onToggleGroup?.(g.state)}>
+                      <ChevronDown className="icon-sm chev" aria-hidden="true" />
+                      <TaskStatusIcon state={g.state} />{TASK_STATUS[g.state].label}<span className="gcount num">{g.items.length}</span>
+                    </button>
+                  </div>
+                  {!closed && g.items.map((t) => (
+                    <TaskRowView key={t.id} t={t} now={p.now} agentLabel={p.agentLabel} isNew={!!p.newIds?.includes(t.id)} selected={p.selectedId === t.id} />
+                  ))}
+                </Fragment>
+              );
+            })}
+            {shown.length === 0 && <p className="muted" style={{ padding: 'var(--space-6)', margin: 0, fontSize: 'var(--text-base)' }}>{p.tasks.length === 0 ? 'まだタスクがありません。上の欄に指示を書いて ⌘↵ で始めます。' : '条件に合うタスクがありません。'}</p>}
+          </div>
+        </>
+      )}
+      <footer className="list-foot">
+        <span><span className="kbds"><Kbd>J</Kbd><Kbd>K</Kbd></span>移動</span>
+        <span><Kbd>↵</Kbd>開く</span>
+        <span><Kbd>C</Kbd>指示を書く</span>
+        <span><Kbd>/</Kbd>絞り込み</span>
+        <span><span className="kbds"><Kbd>⌘</Kbd><Kbd>K</Kbd></span>コマンド</span>
+      </footer>
+    </>
+  );
+}

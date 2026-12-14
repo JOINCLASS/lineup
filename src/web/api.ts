@@ -1,4 +1,4 @@
-import type { Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
+import type { AgentDetection, Capabilities, AgentKind, AgentSession, Change, DiffResult, RepoInfo, TerminalInfo, TreeEntry, TrustStatus, Workspace } from './types';
 import type { TaskRow } from './taskListState';
 import type { StatsRow, RecommendResult } from './statsViewState';
 import type { VerifyResult } from '../shared/task';
@@ -36,6 +36,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     tasks: () => call<TaskRow[]>('/api/tasks'),
     task: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`),
     taskMessage: (id: string, message: string) => call<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
+    taskRename: (id: string, title: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
     taskVerify: (id: string) => call<VerifyResult>(`/api/tasks/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
     taskComplete: (id: string, acknowledgeUnverified?: boolean) =>
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified ? { body: JSON.stringify({ acknowledgeUnverified: true }) } : {}) }),
@@ -47,6 +48,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
     statsModels: (kind?: string) => call<StatsRow[]>(`/api/stats/models${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
     statsRecommend: (kind: string) => call<RecommendResult>(`/api/stats/recommend?kind=${encodeURIComponent(kind)}`),
+    agentsStatus: () => call<{ agents: AgentDetection[] }>('/api/agents/status'),
+    agentsRescan: () => call<{ agents: AgentDetection[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),

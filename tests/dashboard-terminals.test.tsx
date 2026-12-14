@@ -137,12 +137,12 @@ describe('一覧・数の自動更新', () => {
     listeners['workspace-removed']({ data: '{"id":"w2"}' });
     expect(seen).toEqual(['workspace-added', 'workspace-removed']);
   });
-  test('サイドバーの一覧・数は props に追随する', () => {
+  test('左の欄の Workspaces の件数は props に追随する（一覧は出さない）', () => {
     const one = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()] }));
     const two = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws(), ws({ id: 'w2', branch: 'other', changedCount: 7 })] }));
-    expect(one).not.toContain('other');
-    expect(two).toContain('other');
-    expect(two).toContain('変更 7');
+    expect(one).toContain('Workspaces<span class="count num">1</span>');
+    expect(two).toContain('Workspaces<span class="count num">2</span>');
+    expect(two).not.toContain('other');
   });
 });
 
@@ -156,7 +156,7 @@ describe('基準ブランチの ↑↓', () => {
   });
   test('detached は sha を表示する', () => {
     const w = ws({ detached: true, sha: 'abc1234', ahead: null, behind: null });
-    const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [w] }));
+    const html = renderToStaticMarkup(createElement(Dashboard, { workspaces: [w], agents: [agent()], kinds: [], now: 0 }));
     expect(html).toContain('abc1234');
     expect(baseLabel(w)).toContain('abc1234');
   });
@@ -210,7 +210,7 @@ describe('ホームのタスク一覧への置き換え', () => {
   test('/ はタスク一覧、旧ダッシュボードの端末一覧は /workspaces（作業場の既存画面）に残る', async () => {
     const { readFileSync } = await import('node:fs');
     const main = readFileSync('src/web/main.tsx', 'utf8');
-    expect(main).toMatch(/route\.page === 'dashboard' && <TaskList/);
+    expect(main).toMatch(/route\.page === 'dashboard' && \(\s*<HomeScreen/);
     expect(main).toMatch(/route\.page === 'workspaces' && \(\s*<>\s*<Dashboard /);
   });
 });

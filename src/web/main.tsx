@@ -3,11 +3,11 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { createApi } from './api';
 import { Dashboard } from './components/Dashboard';
-import { TaskList } from './components/TaskList';
+import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
+import { AgentsScreen } from './components/AgentsScreen';
 import { WorkspacesView } from './components/WorkspacesView';
-import { TaskNew } from './components/TaskNew';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
@@ -26,6 +26,7 @@ import { notify } from './toastState';
 import { needsApproval } from './configTrustState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
+import { runningCount } from './sidebarState';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, workspaceHref } from './route';
 import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
@@ -42,6 +43,7 @@ function App() {
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [limit, setLimit] = useState(4);
   // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
   const [loadError, setLoadError] = useState('');
 
@@ -65,6 +67,7 @@ function App() {
   useEffect(() => {
     api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
     api.agentKinds().then(setKinds).catch(() => {});
+    api.taskOptions().then((o) => setLimit(o.maxConcurrentTasks)).catch(() => {});
     api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
     refresh();
     const t = setInterval(refresh, 3000);
@@ -73,20 +76,31 @@ function App() {
     return () => { clearInterval(t); removeEventListener('popstate', pop); };
   }, [refresh]);
 
-  // 未知のパスはダッシュボードへ戻す
+  // 入力欄へフォーカスを渡す合図（C・左の欄の New task・/tasks/new）
+  const [composeSignal, setComposeSignal] = useState(0);
+  // 未知のパスはダッシュボードへ戻す。/tasks/new（廃止）はホームの入力欄へ移す
   useEffect(() => {
-    if (route.page === 'dashboard' && location.pathname !== '/') history.replaceState(null, '', '/');
+    if (route.page !== 'dashboard') return;
+    if (location.pathname !== '/') history.replaceState(null, '', '/');
+    if (route.focusCompose) setComposeSignal((n) => n + 1);
   }, [route]);
 
   const go = useCallback(async (path: string, search = '') => {
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
+    if (path === '/tasks/new') {
+      if (location.pathname !== '/' && w.__wbHasUnsaved?.() && !(await confirmMessage('未保存の変更があります。破棄して離れますか？', { confirmLabel: '破棄して離れる', danger: true }))) return;
+      history.pushState(null, '', '/');
+      setRoute({ page: 'dashboard' });
+      setComposeSignal((n) => n + 1);
+      return;
+    }
     if (w.__wbHasUnsaved?.() && path !== location.pathname && !(await confirmMessage('未保存の変更があります。破棄して離れますか？', { confirmLabel: '破棄して離れる', danger: true }))) return;
     history.pushState(null, '', path + search);
     setRoute(parseRoute(path, search));
   }, []);
   const navigate = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a');
-    if (!a || !a.closest('.layout') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+    if (e.defaultPrevented || !a || !a.closest('.app') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
     void go(a.pathname, a.search);
   };
@@ -111,16 +125,22 @@ function App() {
   keyCtx.current = { tasks, route, go };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return; // 入力欄が自分で処理したキー（⌘↵ の開始など）
       const a = appKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { tasks: ts, route: r, go: nav } = keyCtx.current;
       if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen((o) => !o); return; }
-      if (a === 'create') { e.preventDefault(); void nav('/tasks/new'); return; }
+      if (a === 'create') {
+        // ホームでは入力欄が C を受ける。ほかの画面ではホームの入力欄へ移す
+        if (r.page !== 'dashboard') { e.preventDefault(); void nav('/tasks/new'); }
+        return;
+      }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
       if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
       const live = liveTasks(ts);
       const cur = r.page === 'task' ? live.findIndex((t) => t.id === r.id) : -1;
-      if (a === 'next' || a === 'prev') {
+      // ホームの J/K は一覧が受ける。ここはタスク画面の間の移動だけ
+      if ((a === 'next' || a === 'prev') && r.page === 'task') {
         const next = live[a === 'next' ? Math.min(live.length - 1, cur + 1) : Math.max(0, cur === -1 ? 0 : cur - 1)];
         if (next) { e.preventDefault(); void nav(taskHref(next.id)); }
       }
@@ -130,17 +150,18 @@ function App() {
   }, []);
 
   return (
-    <div className="layout">
+    <div className="app">
       <CompletionToasts />
       <ConfirmHost />
       {paletteOpen && (
         <CommandPalette
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.href) void go(it.href); }}
+          pendingApproval={pendingApproval}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
@@ -161,19 +182,26 @@ function App() {
           }}
         />
       )}
-      <main>
+      <main className="main">
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />}
-        {route.page === 'stats' && <Stats api={api} />}
-        {route.page === 'task-new' && (
-          <TaskNew
+        {route.page === 'dashboard' && (
+          <HomeScreen
             api={api}
-            onReviewApproval={() => setReviewOpen(true)}
+            tasks={tasks}
+            now={now}
+            repoName={repo?.name}
+            running={runningCount(tasks)}
+            limit={limit}
+            pendingApproval={pendingApproval}
             approvalVersion={approvalVersion}
-            onCancel={() => { history.pushState(null, '', '/'); setRoute(parseRoute('/', '')); }}
-            onCreated={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+            focusSignal={composeSignal}
+            onReviewApproval={() => setReviewOpen(true)}
+            go={go}
+            onStarted={refresh}
           />
         )}
+        {route.page === 'stats' && <Stats api={api} />}
+        {route.page === 'settings-agents' && <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} />}
         {route.page === 'task' && (
           <TaskView
             key={route.id}
@@ -185,7 +213,7 @@ function App() {
         )}
         {route.page === 'workspaces' && (
           <>
-          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />
+          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} onAdd={() => setCreating(true)} />
           <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} />
           </>
         )}
@@ -198,6 +226,7 @@ function App() {
               kinds={kinds}
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
+              initialFile={route.file}
               onDeleted={() => {
                 history.pushState(null, '', '/');
                 setRoute(parseRoute('/', ''));

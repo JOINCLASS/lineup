@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 /** 許可する英語（小文字で照合）。理由の無い語は置かない。 */
 export const ALLOWED_ENGLISH: Record<string, string> = {
+  files: 'タスク画面の変更の数字の単位。見本（task-*.html の .figure）の表記に合わせる',
   // コマンド名（利用者がそのまま端末に打つ文字列）
   npm: 'コマンド名。端末にそのまま打つため訳さない（接続断の案内・検証コマンドの例）',
   run: 'コマンド `npm run dev` の一部。端末にそのまま打つため訳さない',
@@ -45,9 +46,31 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   discard: 'FR-1 の表示語（やめる→Discard）',
   replace: 'FR-1 の表示語「Replace all」',
   all: 'FR-1 の表示語「Replace all」',
+  // 初回の案内・入力欄・ホーム（設計 v2。見本 first-run.html・home.html の文言どおり）
+  verifycommands: '設定ファイルの項目名 `verifyCommands`。検証の選択の title に出す（利用者が設定に書く名前）',
+  mac: '製品名（macOS の機種名）。見本 first-run.html の文言',
+  cli: '「Agent の CLI」。見本 first-run.html の文言。Claude Code・Codex CLI などの製品名の一部でもある',
+  claude: 'コマンド名 `claude`。ログインで端末に打つ文字列のため訳さない',
+  codex: 'コマンド名 `codex login`。ログインで端末に打つ文字列のため訳さない',
+  login: 'コマンド `codex login` の引数。端末に打つ文字列のため訳さない',
+  gemini: 'コマンド名 `gemini`。ログインで端末に打つ文字列のため訳さない',
+  agents: '画面名「Settings › Agents」。見本の画面名をそのまま使う',
+  path: '環境変数名 PATH。Agent を探す場所の説明（見本 first-run.html）',
+  opt: 'パス `/opt/homebrew/bin` の一部。探す場所の例示（実体のため訳さない）',
+  homebrew: 'パス `/opt/homebrew/bin` の一部。探す場所の例示（実体のため訳さない）',
+  bin: 'パス `/bin` の一部。探す場所の例示（実体のため訳さない）',
+  usr: 'パス `/usr/local/bin` の一部。探す場所の例示（実体のため訳さない）',
+  local: 'パス `/usr/local/bin`・`~/.local/bin` の一部。探す場所の例示（実体のため訳さない）',
+  version: 'コマンドのオプション名 `--version`。版の確かめ方の説明（見本 agents.html の文言）',
+  aider: '製品名（Agent の CLI）。見本 first-run.html の文言',
+  ollama: '製品名（Agent の CLI）。見本 first-run.html の文言',
+  tasks: '画面名「Tasks」。見本のホームの見出しをそのまま使う',
   // キー表記
+  j: 'ホームの下の帯のキー表記「J K 移動」。キーボードの刻印と同じ表記を使う',
   esc: 'キー表記。キーボードの刻印と同じ表記を使う',
   p: 'キー表記「⌘P」の P。キーボードの刻印と同じ表記を使う',
+  c: '左の欄 New task のキー表記「C」。キーボードの刻印と同じ表記を使う',
+  k: '左の欄の検索ボタンの title「⌘K」の K。キーボードの刻印と同じ表記を使う',
   // 用語表で括弧付き・既存仕様で残す語
   push: '「送信（push）」の併記。用語表で push は括弧付きで残す。ボタン名として既存の操作名のまま',
   stage: '「hunk の stage」。第4版の機能名で、ボタン名 Stage / Unstage は既存テストが固定している',

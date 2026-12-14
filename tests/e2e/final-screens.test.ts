@@ -57,7 +57,7 @@ describe.skipIf(!browser)('e2e: 5画面の総合確認', () => {
       if (m.type() === 'error' && !/favicon/.test(m.location().url ?? '')) errors.push(`console: ${m.text()}`);
     });
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     const st = (await api('/config-trust')) as { required: boolean; approved: boolean; hash: string | null };
     if (st.required && !st.approved) await api('/config-trust', { hash: st.hash });
     created = await api('/tasks', { title: 'final task', prompt: 'do it', kind: '調査', agentKind: 'fake-a', model: '', baseBranch: 'main' });
@@ -92,17 +92,20 @@ describe.skipIf(!browser)('e2e: 5画面の総合確認', () => {
     }
   }, STEP);
 
-  it('入力中は C が効かず、入力欄の外では C で New task へ移る', async () => {
+  it('/tasks/new は / へ移り入力欄にフォーカスする。入力中は C・J・K が効かず、外では C で入力欄へフォーカスする', async () => {
+    const active = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
     await open('/tasks/new');
-    const title = page.getByLabel('題名');
-    await title.waitFor();
-    await title.focus();
+    const input = page.getByLabel('Agent への指示');
+    await input.waitFor();
+    expect(new URL(page.url()).pathname).toBe('/');
+    await expect.poll(active).toBe('Agent への指示');
     await page.keyboard.type('cjk');
-    expect(await title.inputValue()).toBe('cjk');
-    expect(new URL(page.url()).pathname).toBe('/tasks/new');
-    await open('/');
+    expect(await input.inputValue()).toBe('cjk');
+    expect(new URL(page.url()).pathname).toBe('/');
+    await input.fill('');
     await page.locator('body').click({ position: { x: 5, y: 5 } });
+    expect(await active()).not.toBe('Agent への指示');
     await page.keyboard.press('c');
-    await page.waitForURL(/\/tasks\/new$/);
+    await expect.poll(active).toBe('Agent への指示');
   }, STEP);
 });

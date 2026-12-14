@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { File, Folder, FolderOpen, Plus } from 'lucide-react';
 import { treeNav, type TreeNavItem } from '../fileTreeOps';
 import type { TreeEntry } from '../types';
 
@@ -77,12 +78,14 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
           {e.type === 'dir' ? (
             <>
               <button type="button" data-path={e.path} aria-expanded={expanded.has(e.path)} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
-                {expanded.has(e.path) ? '▾' : '▸'} {e.name}
+                {expanded.has(e.path) ? <FolderOpen className="icon-sm" data-icon="folder-open" aria-hidden="true" /> : <Folder className="icon-sm" data-icon="folder" aria-hidden="true" />}
+                {e.name}
               </button>
               {expanded.has(e.path) && list(e.path)}
             </>
           ) : (
             <button type="button" data-path={e.path} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
+              <File className="icon-sm" data-icon="file" aria-hidden="true" />
               {e.name}
             </button>
           )}
@@ -94,7 +97,7 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
     <div className="file-tree" ref={root} onKeyDown={onKeyDown}>
       {onCreate && (
         <button type="button" className="tree-new" onClick={() => onCreate('')}>
-          ＋ 新規ファイル
+          <Plus className="icon-sm" aria-hidden="true" />新規ファイル
         </button>
       )}
       {menu && <FileTreeMenu {...menu} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onClose={() => setMenu(null)} />}

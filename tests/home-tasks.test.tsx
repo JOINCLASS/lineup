@@ -1,152 +1,139 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { isValidElement, type ReactElement, type ReactNode } from 'react';
+import { readFileSync } from 'node:fs';
+import type { ReactElement, ReactNode } from 'react';
 import { describe, expect, test, vi } from 'vitest';
-import { ApprovalBanner, TaskList } from '../src/web/components/TaskList';
-import { sortTasks, shouldReloadTasks, taskHref, stateLabel, type TaskRow } from '../src/web/taskListState';
-import { parseRoute } from '../src/web/route';
-import { connectEvents } from '../src/web/useEvents';
+import { Composer } from '../src/web/components/Composer';
+import { ApprovalBand, HomeView } from '../src/web/components/Home';
+import { FirstRun } from '../src/web/components/FirstRun';
+import { filterTasks, groupTasks, homeKey, shouldReloadTasks, statusKeyOf, taskHref, type TaskRow } from '../src/web/taskListState';
+import { violations, CONTRACT } from './support/structure';
 
 const row = (o: Partial<TaskRow> = {}): TaskRow => ({
   id: 't1', title: '不具合を直す', prompt: 'p', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', workspaceId: 'w1',
   status: 'active', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', state: 'working', ...o,
 });
-const two = [
-  row({ id: 'a', title: '作業中のタスク', state: 'working', updatedAt: '2026-01-02T00:00:00Z' }),
-  row({ id: 'b', title: '要対応のタスク', state: 'attention', agentKind: 'codex', model: 'gpt-5', updatedAt: '2026-01-01T00:00:00Z' }),
+const rows = [
+  row({ id: 'a', title: '作業中のタスク', state: 'working' }),
+  row({ id: 'b', title: '要対応のタスク', state: 'attention', attentionReason: 'コマンドの許可待ち', agentKind: 'gemini', model: 'gemini-2.5-flash' }),
+  row({ id: 'c', title: '競合のタスク', status: 'conflict', state: 'stopped' }),
+  row({ id: 'd', title: '完了のタスク', state: 'done', status: 'completed', changes: { files: 3, added: 42, deleted: 11 }, verifyResult: { ok: true, output: '', at: '' } }),
+  row({ id: 'e', title: '破棄のタスク', state: 'stopped', status: 'discarded' }),
 ];
-const html = (tasks: TaskRow[], pending = false) => renderToStaticMarkup(createElement(TaskList, { tasks, now: Date.parse('2026-01-01T00:10:00Z'), pendingApproval: pending }));
+const labels: Record<string, string> = { claude: 'Claude Code', gemini: 'Gemini CLI' };
+const composer = createElement(Composer, {
+  draft: { prompt: '', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' },
+  kindInferred: true,
+  choices: { usable: [{ agentKind: 'claude', label: 'Claude Code', model: 'sonnet', modelLabel: 'sonnet', count: null, passRate: null, avgCost: null, insufficient: false, recommended: true }], unusable: [] },
+  kinds: ['不具合修正'], branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 1, limit: 4, openMenu: null,
+  onChange: () => {}, onMenu: () => {}, onStart: () => {},
+});
+const home = (o: Record<string, unknown> = {}) =>
+  renderToStaticMarkup(createElement(HomeView, { tasks: rows, now: Date.parse('2026-01-01T00:10:00Z'), agentLabel: (k: string) => labels[k] ?? k, composer, ...o } as never));
 
-describe('ホーム（タスク一覧）', () => {
-  test('2 タスクが状態つき（点＋文字）で並ぶ', () => {
-    const h = html(two);
-    expect(h).toContain('作業中のタスク');
-    expect(h).toContain('要対応のタスク');
-    expect(h).toMatch(/class="mark working"/);
-    expect(h).toMatch(/class="mark attention"/);
-    expect(h).toContain('作業中');
-    expect(h).toContain('要対応');
-    expect(h).toContain('claude / sonnet');
-    expect(h).toContain('New task');
-    expect(h).toContain('href="/tasks/new"');
-  });
-  test('各行に Agent バッジが表示され、未知の Agent でもエラーにならない', () => {
-    const h = html([...two, row({ id: 'u', agentKind: 'mystery' })]);
-    expect((h.match(/class="agent-badge"/g) ?? []).length).toBe(3);
-    expect(h).toContain('var(--agent-claude)');
-    expect(h).toContain('var(--agent-unknown)');
-    expect(h).toMatch(/class="mark working"/);
-    expect(h).toContain('作業中');
-  });
-  test('Agent 列の見出しが（タスクが無くても）表示される', () => {
-    expect(html(two)).toContain('Agent / モデル');
-    expect(html([])).toContain('Agent / モデル');
-  });
-  test('要対応のタスクが最上位に表示される', () => {
-    const h = html(two);
-    expect(h.indexOf('要対応のタスク')).toBeLessThan(h.indexOf('作業中のタスク'));
-    const order = sortTasks([row({ id: 'd', state: 'done' }), row({ id: 's', state: 'stopped' }), row({ id: 'w', state: 'waiting' }), row({ id: 'x', state: 'attention' })]);
-    expect(order.map((t) => t.id)).toEqual(['x', 'w', 's', 'd']);
-  });
-  test('行を押すと /tasks/:id へ遷移する', () => {
-    expect(html(two)).toContain('href="/tasks/b"');
+describe('ホーム', () => {
+  test('状態7種のグループ見出し（件数つき）と行が並ぶ', () => {
+    expect(groupTasks(rows).map((g) => [g.state, g.items.length])).toEqual([['attention', 1], ['conflict', 1], ['working', 1], ['done', 1], ['discarded', 1]]);
+    expect(statusKeyOf(rows[2])).toBe('conflict');
+    expect(statusKeyOf(rows[4])).toBe('discarded');
+    const h = home();
+    expect((h.match(/class="group-head/g) ?? []).length).toBe(5);
+    expect(h).toMatch(/class="gcount num">1</);
+    for (const l of ['要対応', '競合', '作業中', '完了', 'Discard 済み']) expect(h).toContain(l);
+    expect(h).toContain('href="/tasks/b"');
     expect(taskHref('a/b')).toBe('/tasks/a%2Fb');
-    expect(parseRoute('/tasks/b', '')).toEqual({ page: 'task', id: 'b' });
-    expect(parseRoute('/tasks/new', '')).toEqual({ page: 'task-new' });
   });
-  test('変更ファイル数・行数・検証結果が表示される', () => {
-    const h = html([row({ changes: { files: 3, added: 10, deleted: 4 }, verifyResult: { ok: false, output: 'x', at: '2026-01-01T00:05:00Z' } })]);
-    expect(h).toContain('変更 3 ファイル');
-    expect(h).toContain('+10');
-    expect(h).toContain('-4');
-    expect(h).toContain('検証 失敗');
-    expect(html([row({ verifyResult: { ok: true, output: '', at: '' } })])).toContain('検証 成功');
-    expect(html([row()])).not.toContain('検証');
+  test('行は固定列（状態｜題名と理由｜種類｜Agent · モデル｜Diff｜検証｜経過｜費用）で、Agent は表示名', () => {
+    const h = home();
+    expect(h).toContain('class="list-head"');
+    for (const c of ['題名', '種類', 'Agent · モデル', 'Diff', '検証', '経過', '費用']) expect(h).toContain(`>${c}<`);
+    expect(h).toContain('<span class="cell agent"><b>Gemini CLI</b><span>· gemini-2.5-flash</span></span>');
+    expect(h).toContain('コマンドの許可待ち');
+    expect(h).toContain('+42');
+    expect(h).toContain('合格');
   });
-  test('ホームから /stats へのリンクがある', () => {
-    expect(html(two)).toContain('href="/stats"');
-    expect(html([])).toContain('href="/stats"');
+  test('Agent · モデル列は 200px で、はみ出しても切らない（36px 行・貼り付く見出し）', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.row \{[^}]*grid-template-columns: 20px minmax\(0, 1fr\) 96px 200px/);
+    expect(css).toMatch(/--row-h: 36px/);
+    // 旧ダッシュボードのカード用の .cell（背景・枠・余白）を、一覧の行のセルに当てない
+    expect(css).not.toMatch(/^\.cell \{/m);
+    expect(css).toMatch(/\.group-head \{[^}]*position: sticky/);
+    expect(css).toMatch(/\.row \.cell\.agent \{[^}]*overflow: visible[^}]*text-overflow: clip/);
   });
-  test('タスクが無いとき空状態の案内が出る', () => {
-    const h = html([]);
-    expect(h).toContain('タスクがありません');
-    expect(h).toContain('New task');
+  test('絞り込み（すべて/進行中/完了・Agent・種類・題名）', () => {
+    expect(filterTasks(rows, { state: 'all' }).length).toBe(5);
+    expect(filterTasks(rows, { state: 'active' }).map((t) => t.id)).toEqual(['a', 'b', 'c']);
+    expect(filterTasks(rows, { state: 'done' }).map((t) => t.id)).toEqual(['d']);
+    expect(filterTasks(rows, { agentKind: 'gemini' }).map((t) => t.id)).toEqual(['b']);
+    expect(filterTasks(rows, { text: '競合' }).map((t) => t.id)).toEqual(['c']);
+    const h = home();
+    expect(h).toContain('aria-pressed="true"');
+    expect(h).toContain('role="radiogroup"');
   });
-  test('ホームが状態ごとのグループで行を表示する', () => {
-    const h = html(two);
-    expect(h).toMatch(/<section[^>]*class="task-group attention"/);
-    expect(h).toMatch(/<section[^>]*class="task-group working"/);
-    expect(h).not.toMatch(/class="task-group done"/);
+  test('下の帯にキーのヒント、新しい行は row new', () => {
+    const h = home({ newIds: ['a'] });
+    expect(h).toContain('class="list-foot"');
+    for (const t of ['移動', '開く', '指示を書く', '絞り込み', 'コマンド']) expect(h).toContain(t);
+    expect(h).toMatch(/class="row new"[^>]*href="\/tasks\/a"/);
   });
-  test('要対応と入力待ちでアイコンと文言が異なる', () => {
-    const a = html([row({ state: 'attention' })]);
-    const w = html([row({ state: 'waiting' })]);
-    expect(a).toContain('data-icon="attention"');
-    expect(w).toContain('data-icon="waiting"');
-    expect(a).toContain('要対応');
-    expect(w).toContain('入力待ち');
-    expect(a).not.toContain('入力待ち');
+  test('選択中の行に selected が付く', () => {
+    expect(home({ selectedId: 'b' })).toMatch(/class="row selected"[^>]*href="\/tasks\/b"/);
   });
-  test('行に attentionReason が出る', () => {
-    expect(html([row({ state: 'attention', attentionReason: '検証が失敗しました' })])).toContain('検証が失敗しました');
+  test('承認待ちのとき入力欄の前に帯が出る', () => {
+    expect(home({ pendingApproval: true })).toContain('class="band approval"');
+    expect(home()).not.toContain('band approval');
   });
-  test('作業中で費用が取れないタスクは「—」を表示する', () => {
-    expect(html([row({ state: 'working' })])).toMatch(/class="cost">—</);
-    const done = html([row({ state: 'done', metrics: { durationMs: 1, extraPrompts: 0, verifyResult: 'passed', verifyRuns: 1, outcome: 'done', filesChanged: 1, linesAdded: 1, linesDeleted: 0, tokens: null, cost: { amount: 0.5, currency: 'USD' } } })]);
-    expect(done).toContain('0.5');
+  test('構造の約束（ホーム）', () => {
+    const page = `<div class="app"><aside class="sidebar"></aside><main class="main">${home()}</main></div>`;
+    expect(violations(page, CONTRACT['Tasks'])).toEqual([]);
+    // 見本 HTML にも同じ約束が当たる
+    expect(violations(readFileSync('docs/design/mockups/home.html', 'utf8'), CONTRACT['Tasks'])).toEqual([]);
   });
-  test('承認待ちの間ホームに帯が出る', () => {
-    expect(html(two, true)).toContain('class="banner approval"');
-    expect(html(two, false)).not.toContain('class="banner approval"');
-  });
-  test('ホームの承認帯のボタンでダイアログが開く', () => {
-    expect(renderToStaticMarkup(createElement(TaskList, { tasks: two, now: 0, pendingApproval: true, onReviewApproval: () => {} }))).toContain('内容を見て承認');
+  test('承認帯のボタンでダイアログが開く', () => {
     const onReview = vi.fn();
-    const tree = TaskList({ tasks: two, now: 0, pendingApproval: true, onReviewApproval: onReview });
-    type P = { onReview?: () => void; children?: ReactNode };
-    const find = (n: ReactNode): ReactElement<P> | null => {
-      if (!isValidElement(n)) return null;
-      const e = n as ReactElement<P>;
-      if (e.type === ApprovalBanner) return e;
-      for (const k of ([] as ReactNode[]).concat(e.props.children ?? [])) {
-        const r = find(k);
-        if (r) return r;
-      }
-      return null;
-    };
-    const banner = find(tree)!;
-    expect(banner.props.onReview).toBe(onReview);
-    banner.props.onReview!();
+    const tree = ApprovalBand({ onReview }) as ReactElement<{ children: ReactNode[] }>;
+    const acts = (tree.props.children as ReactElement<{ children: ReactElement<{ onClick: () => void }> }>[]).find((c) => c && (c.props as { className?: string }).className === 'acts')!;
+    acts.props.children.props.onClick();
     expect(onReview).toHaveBeenCalledTimes(1);
+    expect(renderToStaticMarkup(createElement(ApprovalBand, { onReview }))).toContain('内容を見て承認');
   });
-  test('状態更新は WebSocket 等のイベントで反映される', () => {
+});
+
+describe('初回の案内', () => {
+  test('使える Agent が0のとき、入力欄の代わりに first-run が出る', () => {
+    const none = home({ composer: null, firstRun: createElement(FirstRun, { agents: [], onRescan: () => {}, onRun: () => {} }) });
+    expect(none).toContain('class="first-run"');
+    expect(none).toContain('使える Agent がまだありません');
+    expect(none).not.toContain('class="composer');
+    expect(home()).not.toContain('first-run');
+  });
+  test('first-run の構造と未導入のコマンド', () => {
+    const agents = [
+      { id: 'claude', label: 'Claude Code', status: 'not-installed', statusLabel: '未導入', installCommand: 'npm install -g @anthropic-ai/claude-code' },
+      { id: 'codex', label: 'Codex CLI', status: 'not-installed', statusLabel: '未導入', installCommand: 'npm install -g @openai/codex' },
+    ] as never;
+    const h = renderToStaticMarkup(createElement(FirstRun, { agents, onRescan: () => {}, onRun: () => {} }));
+    expect(violations(h, [{ selector: '.first-run > h2 + p + .setup-list > .setup-row > .cmd', min: 2 }])).toEqual([]);
+    expect(h).toContain('npm install -g @openai/codex');
+    expect(h).toContain('再検出');
+    expect(h).toContain('href="/settings/agents"');
+  });
+});
+
+describe('キー操作', () => {
+  const k = (key: string, o: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+  test('J/K・Enter・C・/ が動く', () => {
+    expect(homeKey(k('j'), false)).toBe('next');
+    expect(homeKey(k('k'), false)).toBe('prev');
+    expect(homeKey(k('Enter'), false)).toBe('open');
+    expect(homeKey(k('c'), false)).toBe('compose');
+    expect(homeKey(k('/'), false)).toBe('filter');
+  });
+  test('入力中は 1 文字キーを受けない', () => {
+    for (const key of ['j', 'k', 'c', '/', 'Enter']) expect(homeKey(k(key), true)).toBeNull();
+  });
+  test('状態更新は SSE イベントで反映される', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);
-    expect(shouldReloadTasks({ type: 'files-changed', data: { workspaceId: 'w' } })).toBe(true);
-    const ls: Record<string, (m: { data: string }) => void> = {};
-    class ES {
-      addEventListener(t: string, f: (m: { data: string }) => void) {
-        ls[t] = f;
-      }
-      close() {}
-    }
-    const seen: string[] = [];
-    connectEvents((e) => shouldReloadTasks(e) && seen.push(e.type), undefined, ES as never);
-    ls['agent-state']({ data: '{"id":"a","state":"needs-attention"}' });
-    expect(seen).toEqual(['agent-state']);
-    expect(stateLabel('attention')).toBe('要対応');
-  });
-  test('Merge 後も確定した変更量がタスク画面と同じ文言で表示される', () => {
-    const done = row({ state: 'done', status: 'completed', changes: { files: 4, added: 7, deleted: 1 } });
-    const h = html([done]);
-    expect(h).toContain('変更 4 ファイル');
-    expect(h).toContain('+7');
-    expect(h).toContain('-1');
-  });
-  test('discarded は止まったと別の表示になる', () => {
-    const d = row({ id: 'd', status: 'discarded', state: 'stopped', title: '破棄' });
-    const h = html([d, row({ id: 's', state: 'stopped', title: '停止' })]);
-    expect(h).toContain('Discard 済み');
-    expect(h).toContain('止まった');
-    expect(stateLabel('stopped', 'discarded')).toBe('Discard 済み');
   });
 });

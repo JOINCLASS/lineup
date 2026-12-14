@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { createApi } from '../api';
+import { agentChoices, inferKind, startTask, type Draft } from '../composeState';
+import { errorMessage } from '../errors';
+import { appKey, isTyping } from '../appKeys';
+import { filterTasks, groupTasks, homeKey, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import type { TaskOptions } from '../taskNewState';
+import type { StatsRow } from '../statsViewState';
+import { notify } from '../toastState';
+import type { AgentDetection } from '../types';
+import { Composer, type ComposeMenu } from './Composer';
+import { FirstRun } from './FirstRun';
+import { HomeView } from './Home';
+
+type Api = ReturnType<typeof createApi>;
+
+const draftKey = (repo: string) => `lineup.draft.${repo}`;
+
+/** ホーム: 常設の入力欄1つと状態別の一覧。始めても画面は移らない（⌘⇧↵ のときだけ移る） */
+export function HomeScreen({ api, tasks, now, repoName = 'repository', running, limit, pendingApproval, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
+  api: Api;
+  tasks: TaskRow[];
+  now: number;
+  repoName?: string;
+  running: number;
+  limit: number;
+  pendingApproval: boolean;
+  /** 承認が済んだら増える。選択肢を取り直す */
+  approvalVersion?: number;
+  /** 増えたら入力欄へフォーカスする（C・/tasks/new・左の欄の New task） */
+  focusSignal: number;
+  onReviewApproval: () => void;
+  go: (path: string) => void | Promise<void>;
+  onStarted: () => void;
+}) {
+  const [options, setOptions] = useState<TaskOptions | null>(null);
+  const [detections, setDetections] = useState<AgentDetection[] | null>(null);
+  const [branches, setBranches] = useState<{ list: string[]; current?: string }>({ list: [] });
+  const [stats, setStats] = useState<StatsRow[]>([]);
+  const [rec, setRec] = useState<{ agentKind: string; model: string } | null>(null);
+  const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem(draftKey(repoName)) ?? ''; } catch { return ''; } });
+  const [pinnedKind, setPinnedKind] = useState<string | null>(null);
+  const [pinnedAgent, setPinnedAgent] = useState<{ agentKind: string; model: string } | null>(null);
+  const [baseBranch, setBaseBranch] = useState<string | null>(null);
+  const [verify, setVerify] = useState<string | null>(null);
+  const [openMenu, setOpenMenu] = useState<ComposeMenu | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [newIds, setNewIds] = useState<string[]>([]);
+  const [filter, setFilter] = useState<HomeFilter>({ state: 'all' });
+  const [showSearch, setShowSearch] = useState(false);
+  const [selectedId, setSelectedId] = useState<string>();
+  const [collapsed, setCollapsed] = useState<string[]>(['discarded']);
+  const [rescanning, setRescanning] = useState(false);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    Promise.all([api.taskOptions(), api.agentsStatus(), api.branches()])
+      .then(([o, d, b]) => { setOptions(o); setDetections(d.agents); setBranches({ list: b.branches, current: b.current }); })
+      .catch((e: unknown) => notify.error(e));
+  }, [api, approvalVersion]);
+
+  const kind = pinnedKind ?? inferKind(prompt) ?? options?.taskKinds[0] ?? '';
+  useEffect(() => {
+    if (!kind) return;
+    api.statsModels(kind).then(setStats).catch(() => setStats([]));
+    api.statsRecommend(kind).then((r) => setRec(r.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null)).catch(() => setRec(null));
+  }, [api, kind]);
+
+  useEffect(() => { try { if (prompt) localStorage.setItem(draftKey(repoName), prompt); else localStorage.removeItem(draftKey(repoName)); } catch { /* 保存できなくても書ける */ } }, [prompt, repoName]);
+
+  const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
+  const agent = choices && (pinnedAgent ?? choices.usable.find((c) => c.recommended) ?? choices.usable[0] ?? null);
+  const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';
+  const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
+  const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };
+
+  // フォーカスの指示（C・/tasks/new）。入力欄が出てから渡す
+  const ready = !!choices && choices.usable.length > 0;
+  useEffect(() => { if (focusSignal > 0 && ready) textarea.current?.focus(); }, [focusSignal, ready]);
+
+  const start = useCallback(async (open: boolean) => {
+    if (!choices || !prompt.trim()) return;
+    const usable = choices.usable.some((c) => c.agentKind === draft.agentKind && c.model === draft.model);
+    if (!usable) { setOpenMenu('agent'); return; }
+    setBusy(true); setError('');
+    const r = await startTask(api, draft, open);
+    setBusy(false);
+    if (!r.ok) { setError(r.error); return; }
+    setPrompt(''); setPinnedKind(null);
+    setNewIds((ids) => [...ids, r.id]);
+    notify.success('開始しました');
+    onStarted();
+    if (r.navigate) void go(r.href);
+  }, [api, choices, draft, prompt, go, onStarted]);
+
+  const onChange = (p: Partial<Draft>, by?: 'user') => {
+    if (p.prompt !== undefined) setPrompt(p.prompt);
+    if (p.kind !== undefined && by) setPinnedKind(p.kind);
+    if (p.agentKind !== undefined && p.model !== undefined && by) setPinnedAgent({ agentKind: p.agentKind, model: p.model });
+    if (p.baseBranch !== undefined) setBaseBranch(p.baseBranch);
+    if (p.verifyCommand !== undefined) setVerify(p.verifyCommand);
+  };
+
+  const visible = useMemo(() => groupTasks(filterTasks(tasks, filter)).filter((g) => !collapsed.includes(g.state)).flatMap((g) => g.items), [tasks, filter, collapsed]);
+  const keyCtx = useRef({ visible, selectedId, go });
+  keyCtx.current = { visible, selectedId, go };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (appKey(e, false) === 'commandPalette') return;
+      const a = homeKey(e, isTyping(document.activeElement));
+      if (!a) return;
+      const { visible: v, selectedId: sel } = keyCtx.current;
+      if (a === 'compose') { e.preventDefault(); textarea.current?.focus(); return; }
+      if (a === 'filter') { e.preventDefault(); setShowSearch(true); return; }
+      if (a === 'open') {
+        // リンクやボタンにフォーカスがあるときは、その要素の Enter を優先する
+        if (document.activeElement && document.activeElement !== document.body) return;
+        if (sel) { e.preventDefault(); void keyCtx.current.go(taskHref(sel)); }
+        return;
+      }
+      const i = v.findIndex((t) => t.id === sel);
+      const next = v[a === 'next' ? Math.min(v.length - 1, i + 1) : Math.max(0, i === -1 ? 0 : i - 1)];
+      if (next) { e.preventDefault(); setSelectedId(next.id); document.querySelector(`[data-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' }); }
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, []);
+
+  const labels = useMemo(() => new Map([...(options?.kinds ?? []).map((k): [string, string] => [k.id, k.label]), ...(detections ?? []).map((d): [string, string] => [d.id, d.label])]), [options, detections]);
+  const agentLabel = (k: string) => labels.get(k) ?? k;
+  const rescan = async () => {
+    setRescanning(true);
+    try { setDetections((await api.agentsRescan()).agents); } catch (e) { notify.error(errorMessage(e)); }
+    setRescanning(false);
+  };
+  const copy = (c: string) => { void navigator.clipboard?.writeText(c).then(() => notify.success('コピーしました'), () => notify.error('コピーできませんでした')); };
+
+  const noAgent = !!choices && choices.usable.length === 0;
+  return (
+    <HomeView
+      tasks={tasks}
+      now={now}
+      agentLabel={agentLabel}
+      pendingApproval={pendingApproval}
+      onReviewApproval={onReviewApproval}
+      filter={filter}
+      onFilter={(f) => { setFilter(f); if (f.text === undefined) setShowSearch(false); else setShowSearch(true); }}
+      showSearch={showSearch}
+      agentKinds={[...new Set(tasks.map((t) => t.agentKind))]}
+      taskKinds={options?.taskKinds}
+      newIds={newIds}
+      selectedId={selectedId}
+      collapsed={collapsed}
+      onToggleGroup={(s) => setCollapsed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]))}
+      firstRun={noAgent ? <FirstRun agents={detections ?? []} busy={rescanning} onRescan={rescan} onCopy={copy} onRun={(a) => void go(`/settings/agents#${a.id}`)} /> : undefined}
+      composer={
+        choices && options && !noAgent ? (
+          <Composer
+            draft={draft}
+            kindInferred={pinnedKind === null}
+            choices={choices}
+            kinds={options.taskKinds}
+            branches={branches.list}
+            verifyCommands={options.verifyCommands}
+            busy={busy}
+            running={running}
+            limit={limit}
+            openMenu={openMenu}
+            error={error}
+            approvalPending={pendingApproval}
+            onReviewApproval={onReviewApproval}
+            textareaRef={textarea}
+            onChange={onChange}
+            onMenu={setOpenMenu}
+            onStart={(open) => void start(open)}
+          />
+        ) : null
+      }
+    />
+  );
+}

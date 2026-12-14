@@ -36,7 +36,7 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
     errors = [];
     expect(got, `${stage}: ページエラー`).toEqual([]);
   };
-  const nav = () => page.getByRole('navigation', { name: 'メイン' });
+  const nav = () => page.locator('.sidebar');
 
   beforeAll(async () => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-flow-')));
@@ -77,24 +77,37 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
 
   it('ホームを開くとエラー 0 件で、サイドバーの4つの行き先にアイコンがあり現在地が分かる', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     for (const name of ['Tasks', 'Stats', 'Workspaces', 'Settings']) {
-      const item = nav().getByRole(name === 'Settings' ? 'button' : 'link', { name });
+      const item = nav().getByRole('link', { name: new RegExp(`^${name}`) });
       await item.waitFor();
       expect(await item.locator('svg').count(), `${name} のアイコン`).toBeGreaterThan(0);
     }
-    expect(await nav().locator('a[aria-current="page"]').innerText()).toBe('Tasks');
+    expect(await nav().locator('a.nav-item[aria-current="page"]').innerText()).toMatch(/^Tasks/);
     expectNoErrors('ホーム');
   }, STEP);
 
-  it('タスク作成を開き Agent・Base branch のラベルが操作できる', async () => {
-    await page.getByRole('link', { name: /New task/ }).click();
-    await page.getByLabel('Agent').first().waitFor();
-    await page.getByLabel('Base branch').waitFor();
-    await page.getByLabel('題名').fill('e2e task');
-    await page.getByLabel('指示文').fill('do it');
-    expectNoErrors('タスク作成');
-    await page.getByRole('button', { name: '作成', exact: true }).click();
+  it('入力欄に1文を書いて ⌘↵ で開始すると画面は移らず一覧に新しい行が出る。⌘⇧↵ ならタスク画面へ移る', async () => {
+    // 設定由来の Agent（fake-a）を使えるようにする
+    const call = (path: string, body?: unknown) =>
+      fetch(`${server.url}api${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json());
+    const trust = (await call('/config-trust')) as { required: boolean; approved: boolean; hash: string | null };
+    if (trust.required && !trust.approved) await call('/config-trust', { hash: trust.hash });
+    await page.goto(server.url);
+    const input = page.getByLabel('Agent への指示');
+    await input.waitFor();
+    await page.getByRole('button', { name: /Base branch|main/ }).first().waitFor();
+    // Agent · モデルの選択（実績つきの一覧）から fake-a を選ぶ
+    await page.locator('.composer-bar .opt[aria-haspopup="listbox"]').nth(1).click();
+    await page.locator('.popover .combo', { hasText: 'Fake A' }).first().click();
+    await input.fill('e2e task を作る。二文目は題名に入らない');
+    expectNoErrors('入力欄');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.locator('.row', { hasText: 'e2e task を作る' }).waitFor();
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(await input.inputValue()).toBe('');
+    await input.fill('もう1件を書く');
+    await page.keyboard.press('ControlOrMeta+Shift+Enter');
     await page.waitForURL(/\/tasks\/[^/]+$/);
   }, STEP);
 
@@ -108,15 +121,15 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
   }, STEP);
 
   it('Stats を開き戻る導線でホームへ戻れる', async () => {
-    await nav().getByRole('link', { name: 'Stats' }).click();
-    await page.locator('.stats-view').waitFor();
-    await page.getByRole('link', { name: /戻る/ }).click();
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await nav().getByRole('link', { name: /^Stats/ }).click();
+    await page.locator('.stats-wrap').waitFor();
+    await nav().getByRole('link', { name: /^Tasks/ }).click();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     expectNoErrors('Stats');
   }, STEP);
 
   it('Workspace 画面を開くと New workspace が表示されエラー 0 件', async () => {
-    await nav().getByRole('link', { name: 'Workspaces' }).click();
+    await nav().getByRole('link', { name: /^Workspaces/ }).click();
     await page.getByRole('button', { name: 'New workspace' }).waitFor();
     await page.getByRole('button', { name: 'New workspace' }).click();
     await page.getByLabel('Base branch').waitFor();

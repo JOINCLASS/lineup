@@ -1,4 +1,6 @@
+import { CircleCheck, CircleX, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Button } from './Button';
 import { notify, type Notice } from '../toastState';
 
 /** 同時に出す通知の上限（古いものから外れる） */
@@ -10,17 +12,22 @@ export function ToastStack({ notices = [], onDismiss }: { notices?: Notice[]; on
     <div className="toast-stack" aria-live="polite">
       {notices.slice(-MAX_VISIBLE).map((n) => (
         <div key={`n${n.id}`} className={`toast ${n.kind}`} role={n.kind === 'error' ? 'alert' : 'status'}>
-          <span>{n.message}</span>
-          {n.detail && (
-            <details>
-              <summary>詳細を表示</summary>
-              <pre>{n.detail}</pre>
-            </details>
-          )}
+          {n.kind === 'error' ? <CircleX className="icon s-stopped" aria-hidden="true" /> : <CircleCheck className="icon s-done" aria-hidden="true" />}
+          <div>
+            <div className="tt">{n.message}</div>
+            {n.detail && (
+              <div className="td">
+                <details>
+                  <summary>詳細を表示</summary>
+                  <pre>{n.detail}</pre>
+                </details>
+              </div>
+            )}
+          </div>
           {n.kind === 'error' && (
-            <button type="button" className="ghost" onClick={() => onDismiss?.(n.id)}>
-              閉じる
-            </button>
+            <Button variant="icon" aria-label="閉じる" onClick={() => onDismiss?.(n.id)}>
+              <X className="icon" aria-hidden="true" />
+            </Button>
           )}
         </div>
       ))}

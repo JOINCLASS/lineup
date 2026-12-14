@@ -30,23 +30,26 @@ const agent = (o: Partial<AgentSession> = {}): AgentSession => ({ id: 'a1', work
 const count = (s: string, sub: string) => s.split(sub).length - 1;
 /** セレクタが s の規則本体を返す（無ければ空） */
 const rule = (selector: string) => {
-  const m = css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
-  return m?.[1] ?? '';
+  const ms = [...css.matchAll(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))];
+  return ms.map((m) => m[1]).join(' ');
 };
+/** workbench.css（見本の土台）より後ろ＝旧画面用の CSS だけ。旧監査の数値の決まりはここに掛ける */
+const legacyCss = css.split('/* ---- 以下は')[1] ?? css;
+const allRoots = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]).join('\n');
 
 describe('項番 2: デザインの決まりとボタン4種', () => {
   test(':root に余白6段・文字5段・色の役割が入る', () => {
-    const root = css.match(/:root\s*\{([^}]*)\}/)![1];
+    const root = allRoots;
     for (const n of [1, 2, 3, 4, 5, 6]) expect(root).toContain(`--space-${n}:`);
-    for (const c of ['#1e1f22', '#25262a', '#2b2d30', '#32343a', '#393b40', '#d8dade', '#a0a4ad', '#3574f0', '#c94f4f', '#7cb7ff']) expect(root).toContain(c);
+    for (const c of ['#1e1f22', '#25262a', '#2b2d30', '#32343a', '#393b40', '#d8dade', '#a0a4ad', '#3574f0', '#7cb7ff']) expect(root).toContain(c);
     for (const px of [12, 13, 14, 16, 20]) expect(root).toContain(`${px}px`);
   });
   test('余白は 2/6/10/14/20px を使わず、太さは 400 と 600 だけ', () => {
-    const spacing = css.match(/(?:padding|margin|gap)[a-z-]*:[^;}]*/g) ?? [];
+    const spacing = legacyCss.match(/(?:padding|margin|gap)[a-z-]*:[^;}]*/g) ?? [];
     expect(spacing.filter((d) => /(?<![\d.])(2|6|10|14|20)px/.test(d))).toEqual([]);
-    const weights = [...css.matchAll(/font-weight:\s*([^;}]+)/g)].map((m) => m[1].trim());
+    const weights = [...legacyCss.matchAll(/font-weight:\s*([^;}]+)/g)].map((m) => m[1].trim());
     expect(weights.filter((w) => !/^(400|600|var\(--weight-(normal|strong)\))$/.test(w))).toEqual([]);
-    expect(css).not.toMatch(/font-size:\s*(?!var\()(?!(12|13|14|16|20)px)\d+px/);
+    expect(legacyCss).not.toMatch(/font-size:\s*(?!var\()(?!(12|13|14|16|20)px)\d+px/);
   });
   test('button の既定は従で、主・危険・枠なしと :disabled・:focus-visible を全体に定義する', () => {
     const base = rule('button');
@@ -65,8 +68,8 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
   });
   test('承認は主・拒否は従（危険色にしない）', () => {
     const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { required: true, approved: false, hash: 'h', content: null, agents: [], setupCommands: 'npm i' }, onApprove() {}, onReject() {} }));
-    const approve = html.match(/<button[^>]*>承認<\/button>/)![0];
-    const reject = html.match(/<button[^>]*>拒否<\/button>/)![0];
+    const approve = html.match(/<button[^>]*>(?:<svg.*?<\/svg>)?承認する<\/button>/)![0];
+    const reject = html.match(/<button[^>]*>キャンセル<span class="kbd">Esc<\/span><\/button>/)![0];
     expect(approve).toContain('primary');
     expect(reject).not.toContain('primary');
     expect(reject).not.toContain('danger');
@@ -101,27 +104,24 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
   });
   test('固定の項目が作業場の一覧より前に並び、「並列で試す」「比較」は無い', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'dashboard' } }));
-    const i = ['Tasks', 'feat'].map((t) => html.indexOf(t));
+    const i = ['New task', 'Tasks', 'Stats', 'Workspaces', 'Settings'].map((t) => html.indexOf(t));
     expect(i.every((n) => n >= 0)).toBe(true);
     expect([...i].sort((a, b) => a - b)).toEqual(i);
+    expect(html).not.toContain('feat');
     expect(html).not.toContain('並列で試す');
     expect(html).not.toContain('比較');
   });
   test('現在地に aria-current="page" が付き、他には付かない', () => {
-    const two = [ws(), ws({ id: 'w2', branch: 'other' })];
-    const here = renderToStaticMarkup(createElement(Sidebar, { workspaces: two, route: { page: 'workspace', id: 'w2' } }));
+    const here = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'workspaces' } }));
     expect(count(here, 'aria-current="page"')).toBe(1);
-    expect(here).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/workspaces\/w2"|<a[^>]*href="\/workspaces\/w2"[^>]*aria-current="page"/);
-    expect(css).toMatch(/\.sidebar [^{]*\[aria-current="page"\]\s*\{[^}]*background/);
+    expect(here).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/workspaces"|<a[^>]*href="\/workspaces"[^>]*aria-current="page"/);
+    expect(css).toMatch(/\.nav-item\[aria-current="page"\]\s*\{[^}]*background/);
   });
-  test('状態の点（色＋文字）と入力待ちの数が出る', () => {
-    const agents = [agent({ id: 'a1', status: 'running' }), agent({ id: 'a2', status: 'idle' }), agent({ id: 'a3', status: 'idle' })];
-    const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws(), ws({ id: 'w2', branch: 'quiet' })], agents, route: { page: 'dashboard' } }));
-    expect(html).toContain('title="入力待ち"');
-    expect(html).toContain('state-dot idle');
-    expect(html).toMatch(/class="[^"]*badge[^"]*"[^>]*>2</);
-    const quiet = html.slice(html.indexOf('quiet'));
-    expect(quiet).not.toContain('state-dot');
+  test('作業中のタスクには状態の印（色＋形）と文字（title）が出る', () => {
+    const task = { id: 't1', title: '直す', status: 'active', state: 'attention', workspaceId: 'w1', createdAt: '', updatedAt: '' } as never;
+    const html = renderToStaticMarkup(createElement(Sidebar, { tasks: [task], route: { page: 'dashboard' } }));
+    expect(html).toContain('s-attention');
+    expect(html).toContain('title="直す"');
   });
   test('ヘッダーはリポジトリ名だけで、ブランチ名を出さない', () => {
     const html = renderToStaticMarkup(createElement(Header, { repo: { name: 'my-repo', branch: 'main' } }));
@@ -129,12 +129,12 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
     expect(html).not.toContain('main');
     expect(html).not.toContain('⎇');
   });
-  test('ブランチ名が出るのはサイドバーと作業場バーの 2 か所だけ', () => {
+  test('ブランチ名が出るのは作業場バーだけ（左の欄は Workspace の一覧を持たない）', () => {
     const w = ws({ branch: 'uniq-branch' });
     const head = renderToStaticMarkup(createElement(Header, { repo: { name: 'r', branch: 'uniq-branch' } }));
     const side = renderToStaticMarkup(createElement(Sidebar, { workspaces: [w], route: { page: 'workspace', id: 'w1' } }));
     const bar = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: w, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
-    expect(count(head + side + bar, 'uniq-branch')).toBe(2);
+    expect(count(head + side + bar, 'uniq-branch')).toBe(1);
   });
 });
 

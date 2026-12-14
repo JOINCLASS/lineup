@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import type { createApi } from '../api';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../configTrustState';
 import type { TrustStatus } from '../types';
@@ -27,8 +28,19 @@ type Api = ReturnType<typeof createApi>;
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
   return (
-    <Modal title="このリポジトリの設定を実行してよいですか" role="alertdialog" className="config-trust-dialog" onClose={onReject}>
-      <p>このリポジトリの workbench.config.json が次のコマンドを定義しています。承認するまで既定の Agent のみ使えます。</p>
+    <Modal
+      title="設定ファイルの変更を承認しますか"
+      role="alertdialog"
+      className="wide"
+      onClose={onReject}
+      footer={
+        <>
+          <button type="button" className="btn ghost" onClick={onReject}>キャンセル<span className="kbd">Esc</span></button>
+          <button type="button" className="btn primary" onClick={onApprove}><ShieldCheck className="icon-sm" aria-hidden="true" />承認する</button>
+        </>
+      }
+    >
+      <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span className="mono">workbench.config.json</span> が定義しています。承認するまで既定の Agent のみ使えます。</p>
       <div className="config-trust-setting"><strong>{AGENTS_KEY}</strong></div>
       <ul className="config-trust-commands">
         {status.agents.map((a) => (
@@ -49,11 +61,6 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         </div>
       ))}
       {error && <p className="error">{error}</p>}
-      <p className="hint">Esc は拒否として閉じます</p>
-      <div className="modal-actions">
-        <button type="button" onClick={onReject}>拒否</button>
-        <button type="button" className="primary" onClick={onApprove}>承認</button>
-      </div>
     </Modal>
   );
 }

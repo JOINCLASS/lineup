@@ -2,7 +2,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TaskViewView } from '../src/web/components/TaskView';
-import { abortTask, completeTask, runVerify, sendInstruction } from '../src/web/taskViewState';
+import { readFileSync } from 'node:fs';
+import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT } from '../src/web/taskViewState';
+import { appKey } from '../src/web/appKeys';
+import { TASK_RULES, violations, parseHtml, select } from './support/structure';
 import type { TaskRow } from '../src/web/taskListState';
 import { createApi } from '../src/web/api';
 
@@ -15,7 +18,8 @@ const view = (t: TaskRow, extra: Record<string, unknown> = {}) =>
   renderToStaticMarkup(createElement(TaskViewView, {
     task: t, changes: [{ path: 'a.ts', status: 'M', staged: false } as never], selected: null, message: '', busy: false, error: '',
     terminal: createElement('div', { className: 'stub-term' }), viewer: createElement('div', { className: 'stub-viewer' }),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {}, ...extra,
+    now: Date.parse('2026-01-01T00:18:00Z'), onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {}, ...extra,
   }));
 
 const fakeApi = (res: (url: string, init?: RequestInit) => Response) => {
@@ -32,7 +36,7 @@ describe('タスク画面', () => {
     const h = view(task());
     expect(h).toContain('ログイン修正');
     expect(h).toContain('不具合修正');
-    expect(h).toContain('claude / sonnet');
+    expect(h).toContain('claude · sonnet');
     expect(h).toContain('作業中');
     expect(h).toContain('a.ts'); // 変更一覧
     expect(h).toContain('stub-term');
@@ -42,16 +46,95 @@ describe('タスク画面', () => {
   test('Merge ボタンは「Merge」表示で Merge アイコンを使う', () => {
     const h = view(task());
     expect(h).not.toContain('完了にする');
-    expect(h).toMatch(/<button[^>]*class="[^"]*primary[^"]*"[^>]*><svg[^>]*lucide-git-merge[^>]*>.*?<\/svg>Merge<\/button>/);
+    expect(h).toMatch(/<button[^>]*class="btn primary"[^>]*><svg[^>]*lucide-git-merge[^>]*>.*?<\/svg>Merge<\/button>/);
   });
-  test('attentionReason の帯が出る', () => {
+  test('情報欄が320pxで数字4区画を表示する', () => {
+    const h = view(task({ changes: { files: 3, added: 42, deleted: 11 }, extraPrompts: 1 }));
+    expect(select(parseHtml(h), '.task-grid > .info .figures > .figure')).toHaveLength(4);
+    for (const k of ['経過', '費用', '変更', '追加の指示']) expect(h).toContain(`<div class="k">${k}</div>`);
+    expect(h).toContain('うち待ち');
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.task-grid\s*\{[^}]*grid-template-columns:\s*320px/);
+  });
+  test('作業中の費用は「途中」と分かる', () => {
+    expect(view(task({ metrics: { cost: { amount: 0.62, currency: 'USD' } } as never }))).toContain('途中');
+    expect(view(task({ status: 'completed', state: 'done', metrics: { cost: { amount: 0.62, currency: 'USD' } } as never }))).not.toContain('途中');
+  });
+  test('要対応で理由の帯が出て ⌘J で Terminal に移る', () => {
     const h = view(task({ state: 'attention', attentionReason: '権限の確認を待っています' }));
-    expect(h).toContain('task-reason');
+    expect(h).toContain('band attention');
     expect(h).toContain('権限の確認を待っています');
-    expect(view(task())).not.toContain('task-reason');
+    expect(h).toContain('Terminal で答える');
+    expect(h).toMatch(/class="kbd">J</);
+    expect(view(task())).not.toContain('class="band');
+    expect(appKey({ key: 'j', metaKey: true, ctrlKey: false, shiftKey: false }, true)).toBe('terminal');
+    const calls: string[] = [];
+    // 帯のボタンは onFocusTerminal を受け取る（描画側の結線）
+    const el = view(task({ state: 'attention', attentionReason: 'x' }), { onFocusTerminal: () => calls.push('t') });
+    expect(el).toMatch(/<button[^>]*class="btn"[^>]*>Terminal で答える/);
   });
-  test('Workspace リンクが /workspaces を指す', () => {
-    expect(view(task())).toMatch(/<a[^>]*href="\/workspaces"[^>]*>[^<]*Workspace/);
+  test('競合で帯の3操作が動く', async () => {
+    const h = view(task({ status: 'conflict' }));
+    expect(h).toContain('band conflict');
+    expect(h).toContain('Agent に直させる');
+    expect(h).toMatch(/<a[^>]*href="\/workspaces\/w1"[^>]*>[^<]*(<svg[^>]*>.*?<\/svg>)?Workspace で直す/);
+    expect(h).toContain('もう一度 Merge');
+    expect(h).not.toMatch(/>Merge<\/button>/);
+    // Agent に直させる = 固定の指示を追加の指示として送る
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ ok: true })));
+    expect(await sendInstruction(api, 't1', CONFLICT_FIX_PROMPT)).toEqual({ ok: true });
+    expect(calls[0]).toContain('POST /api/tasks/t1/message');
+    expect(CONFLICT_FIX_PROMPT).toContain('競合');
+  });
+  test('最初のファイルの Diff が開いている', () => {
+    expect(firstFile([{ path: 'a.ts' }, { path: 'b.ts' }] as never, null)).toBe('a.ts');
+    expect(firstFile([{ path: 'a.ts' }, { path: 'b.ts' }] as never, 'b.ts')).toBe('b.ts');
+    expect(firstFile([{ path: 'a.ts' }] as never, 'gone.ts')).toBe('a.ts');
+    expect(firstFile([], null)).toBeNull();
+    const h = view(task(), { selected: 'a.ts' });
+    expect(h).toContain('class="ttl mono"');
+    expect(h).toContain('diff-pane');
+  });
+  test('パンくずで題名を編集して確定すると再読込後も保持される', async () => {
+    const h = view(task());
+    expect(h).toContain('class="here title-edit"');
+    expect(h).toContain('ログイン修正');
+    const { api, calls } = fakeApi((_u, init) => new Response(JSON.stringify({ id: 't1', title: JSON.parse(String(init?.body)).title })));
+    expect(await renameTask(api, 't1', '  新しい題名 ', 'ログイン修正')).toEqual({ ok: true, title: '新しい題名' });
+    expect(calls[0]).toBe('PATCH /api/tasks/t1 {"title":"新しい題名"}');
+    expect((await renameTask(api, 't1', '   ', 'x')).ok).toBe(false);
+    expect(await renameTask(api, 't1', 'same', 'same')).toEqual({ ok: true, title: 'same', unchanged: true });
+    expect(calls).toHaveLength(1);
+    const bad = fakeApi(() => new Response(JSON.stringify({ error: '題名が長すぎます' }), { status: 400 }));
+    expect(await renameTask(bad.api, 't1', 'a', 'b')).toMatchObject({ ok: false, error: expect.stringContaining('長すぎ') });
+  });
+  test('検証の相対時刻にホバーで現地時刻が出る', () => {
+    const now = Date.parse('2026-01-01T00:18:00Z');
+    expect(relativeTime('2026-01-01T00:15:00Z', now)).toBe('3分前');
+    expect(relativeTime('2025-12-31T22:18:00Z', now)).toBe('2時間前');
+    expect(relativeTime('2026-01-01T00:17:50Z', now)).toBe('たった今');
+    expect(localTime('2026-01-01T00:15:00Z')).toMatch(/^\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}$/);
+    const h = view(task({ verifyCommand: 'npm test', verifyResult: { ok: false, output: 'x', at: '2026-01-01T00:15:00Z' } as never }));
+    expect(h).toMatch(/<span class="rel-time" title="\d{4}年\d{1,2}月\d{1,2}日 \d{2}:\d{2}">3分前<\/span>/);
+  });
+  test('Workspace のファイルへのリンクが動く', () => {
+    const h = view(task());
+    expect(h).toMatch(/<a[^>]*href="\/workspaces\/w1"[^>]*>.*?Workspace/);
+    expect(h).toMatch(/<li[^>]*>.*?<a[^>]*class="open"[^>]*href="\/workspaces\/w1\?file=a\.ts"/);
+  });
+  test('構造の約束: 4状態の実画面と見本 HTML が同じ項目を満たす', () => {
+    const states: Array<[string, TaskRow]> = [
+      ['working', task()],
+      ['attention', task({ state: 'attention', attentionReason: 'x' })],
+      ['conflict', task({ status: 'conflict' })],
+      ['discarded', task({ status: 'discarded', state: 'stopped', discardedAt: '2026-01-01T00:00:00Z' })],
+    ];
+    for (const [name, t] of states) {
+      const mock = readFileSync(`docs/design/mockups/task-${name}.html`, 'utf8');
+      const rules = TASK_RULES(name);
+      expect(violations(mock, rules), `見本 ${name}`).toEqual([]);
+      expect(violations(`<main class="main">${view(t, { selected: 'a.ts' })}</main>`, rules), `実画面 ${name}`).toEqual([]);
+    }
   });
   test('Discard は未コミットの変更が失われる旨を確認し、了承フラグを送る', async () => {
     const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
@@ -120,24 +203,24 @@ describe('タスク画面', () => {
   });
   test('競合状態のタスク画面に解消手順の文が出る', () => {
     const h = view(task({ status: 'conflict' }));
-    expect(h).toContain('競合を解消してください');
-    expect(h).toContain('再度 Merge');
+    expect(h).toContain('もう一度 Merge');
     expect(h).toContain('Discard');
-    expect(view(task())).not.toContain('競合を解消してください');
+    expect(view(task())).not.toContain('band conflict');
   });
-  test('discarded のタスク画面に Discard 時刻と最後の変更量が出て、止まったとは別の表示になる', () => {
+  test('discarded のタスク画面は Discard 済みの帯と最後の変更量が出て、停止とは別の表示になる', () => {
     const t = task({
-      status: 'discarded', state: 'stopped', discardedAt: '2026-01-02T03:04:05Z',
+      status: 'discarded', state: 'stopped', discardedAt: '2026-01-01T00:08:00Z',
       lastDiff: { filesChanged: 3, linesAdded: 10, linesDeleted: 2, files: ['a.ts'] }, changes: { files: 3, added: 10, deleted: 2 },
     });
     const h = view(t);
     expect(h).toContain('Discard 済み');
-    expect(h).not.toContain('止まった');
-    expect(h).toContain('2026-01-02T03:04:05Z');
-    expect(h).toContain('変更 3 ファイル');
+    expect(h).toContain('band discarded');
+    expect(h).toContain('10分前');
+    expect(h).toContain('指示を複製して書き直す');
     expect(h).toContain('+10');
-    expect(h).not.toContain('Workspace が見つかりません');
-    expect(view(task({ state: 'stopped' }))).toContain('止まった');
+    expect(h).not.toContain('class="diff-pane"');
+    expect(h).not.toContain('検証を実行');
+    expect(view(task({ state: 'stopped' }))).toContain('停止');
   });
   test('変更0件の Merge 確認に「変更がありません」が出る', async () => {
     const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
@@ -150,6 +233,6 @@ describe('タスク画面', () => {
   });
   test('Merge 後（確定値）のタスク画面がホームと同じ変更量を出す', () => {
     const t = task({ status: 'completed', state: 'done', changes: { files: 4, added: 7, deleted: 1 } });
-    expect(view(t)).toContain('変更 4 ファイル');
+    expect(view(t)).toContain('<div class="v">4<small>files</small></div>');
   });
 });

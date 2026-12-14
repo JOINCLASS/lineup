@@ -1,12 +1,12 @@
 import type { AgentSession } from './types';
 
 export type Route =
-  | { page: 'dashboard' }
+  | { page: 'dashboard'; focusCompose?: true }
   | { page: 'workspaces' }
-  | { page: 'task-new' }
   | { page: 'stats' }
+  | { page: 'settings-agents' }
   | { page: 'task'; id: string }
-  | { page: 'workspace'; id: string; tab?: string; agent?: string };
+  | { page: 'workspace'; id: string; tab?: string; agent?: string; file?: string };
 
 export function parseRoute(pathname: string, search: string): Route {
   const q = new URLSearchParams(search);
@@ -17,12 +17,16 @@ export function parseRoute(pathname: string, search: string): Route {
     const agent = q.get('agent');
     if (tab) r.tab = tab;
     if (agent) r.agent = agent;
+    const file = q.get('file');
+    if (file) r.file = file;
     return r;
   }
   if (parts[0] === 'tasks' && parts.length === 2) {
-    return parts[1] === 'new' ? { page: 'task-new' } : { page: 'task', id: decodeURIComponent(parts[1]) };
+    // /tasks/new は廃止。ホームの入力欄へ移す
+    return parts[1] === 'new' ? { page: 'dashboard', focusCompose: true } : { page: 'task', id: decodeURIComponent(parts[1]) };
   }
   if (parts[0] === 'stats' && parts.length === 1) return { page: 'stats' };
+  if (parts[0] === 'settings' && parts[1] === 'agents' && parts.length === 2) return { page: 'settings-agents' };
   if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };
   return { page: 'dashboard' };
 }

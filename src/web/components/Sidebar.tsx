@@ -1,91 +1,100 @@
-import { AlertTriangle, BarChart3, CheckCircle2, FolderGit2, Hourglass, ListTodo, Loader, OctagonX, Plus, Settings } from 'lucide-react';
-import type { TaskState } from '../../shared/task';
-import type { TaskRow } from '../taskListState';
-import { liveTasks, stateLabel, taskHref } from '../taskListState';
-import type { AgentSession, Workspace } from '../types';
+import type { MouseEvent } from 'react';
+import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck } from 'lucide-react';
 import type { Route } from '../route';
-import { workspaceHref } from '../route';
-import { baseLabel } from '../dashboardState';
+import { runningCount, sideGroups, todayCost } from '../sidebarState';
+import { TaskStatusIcon } from '../taskStatus';
+import type { TaskRow } from '../taskListState';
+import { taskHref } from '../taskListState';
+import type { Workspace } from '../types';
 
-const FIXED = [
-  { href: '/', label: 'Tasks', Icon: ListTodo, on: (r: Route) => r.page === 'dashboard' || r.page === 'task' || r.page === 'task-new' },
-  { href: '/stats', label: 'Stats', Icon: BarChart3, on: (r: Route) => r.page === 'stats' },
-  { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, on: (r: Route) => r.page === 'workspaces' },
-];
-
-/** 状態は形（アイコン）＋色＋文字で表す */
-const STATE_ICON: Record<TaskState, typeof Loader> = { attention: AlertTriangle, waiting: Hourglass, working: Loader, stopped: OctagonX, done: CheckCircle2 };
-
-const STATE_LABEL = { running: '動作中', idle: '入力待ち' } as const;
-
-/** 作業場の状態: 入力待ちを優先し、次に動作中。終了だけなら出さない */
-function stateOf(agents: AgentSession[]): { state: 'running' | 'idle'; idle: number } | null {
-  const idle = agents.filter((a) => a.status === 'idle').length;
-  if (idle) return { state: 'idle', idle };
-  return agents.some((a) => a.status === 'running') ? { state: 'running', idle: 0 } : null;
+export interface SidebarProps {
+  tasks?: TaskRow[];
+  /** 件数の表示にだけ使う。一覧は出さない */
+  workspaces?: Workspace[];
+  route?: Route;
+  /** リポジトリ名（リポジトリ切替の表示） */
+  repoName?: string;
+  /** 同時実行の上限（maxConcurrentTasks） */
+  limit?: number;
+  onSettings?: () => void;
+  onSearch?: () => void;
+  /** 設定ファイルが承認待ちのとき「設定の承認待ち」を出す */
+  pendingApproval?: boolean;
+  onReviewApproval?: () => void;
 }
 
-export function Sidebar({ workspaces, onAdd, onSettings, route, agents = [], tasks = [] }: { tasks?: TaskRow[]; workspaces: Workspace[]; onAdd?: () => void; onSettings?: () => void; route?: Route; agents?: AgentSession[] }) {
+/** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch, pendingApproval = false, onReviewApproval }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
+  const running = runningCount(tasks);
+  const cost = todayCost(tasks);
+  const slots = Math.max(1, limit);
+  const nav = [
+    { href: '/', label: 'Tasks', Icon: ListTodo, count: tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
+    { href: '/stats', label: 'Stats', Icon: ChartColumn, count: undefined, on: route?.page === 'stats' },
+    { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaces.length, on: route?.page === 'workspaces' || route?.page === 'workspace' },
+  ];
+  const openSettings = (e: MouseEvent) => {
+    if (!onSettings) return;
+    e.preventDefault();
+    onSettings();
+  };
   return (
-    <aside className="sidebar">
-      <div className="sidebar-brand">Lineup</div>
-      <nav aria-label="メイン">
-        <ul className="sidebar-fixed">
-          {FIXED.map((f) => (
-            <li key={f.href}>
-              <a href={f.href} {...current(!!route && f.on(route))}><f.Icon aria-hidden="true" />{f.label}</a>
-            </li>
-          ))}
-          <li>
-            <button type="button" className="ghost nav-settings" data-nav="settings" onClick={onSettings}><Settings aria-hidden="true" />Settings</button>
-          </li>
-        </ul>
-      </nav>
-      <div className="sidebar-head">
-        <span>実行中のタスク</span>
+    <aside className="sidebar" aria-label="サイドバー">
+      <div className="titlebar">
+        <div className="traffic"><i /><i /><i /></div>
+        <div className="repo-switch">
+          <span className="repo-mark">{repoName.slice(0, 1).toUpperCase()}</span>
+          <span>{repoName}</span>
+          <ChevronDown className="icon-sm muted" aria-hidden="true" />
+        </div>
+        <button type="button" className="btn ghost icon-only" style={{ marginLeft: 'auto' }} title="コマンド ⌘K" aria-label="コマンド" onClick={onSearch}>
+          <Search className="icon" aria-hidden="true" />
+        </button>
       </div>
-      <ul className="sidebar-tasks">
-        {liveTasks(tasks).map((t) => {
-          const Icon = STATE_ICON[t.state] ?? Loader;
-          return (
-            <li key={t.id}>
-              <a href={taskHref(t.id)} title={t.title} {...current(route?.page === 'task' && route.id === t.id)}>
-                <Icon aria-hidden="true" className={`task-state ${t.state}`} />
-                <span className="task-title">{t.title}</span>
-                <span className="sr-only">{stateLabel(t.state)}</span>
+      <div className="side-body">
+        <a className="btn primary md block new-task" href="/tasks/new">
+          <Plus className="icon" aria-hidden="true" />New task<span className="kbd">C</span>
+        </a>
+        {nav.map(({ href, label, Icon, count, on }) => (
+          <a key={href} className="nav-item" href={href} {...current(on)}>
+            <Icon className="icon" aria-hidden="true" />{label}
+            {count !== undefined && <span className="count num">{count}</span>}
+          </a>
+        ))}
+        {pendingApproval && (
+          <button type="button" className="nav-item" data-approve="1" onClick={onReviewApproval} title="設定ファイルの変更を確認して承認します">
+            <ShieldCheck className="icon" aria-hidden="true" />設定の承認待ち<span className="count-pill attn num">1</span>
+          </button>
+        )}
+        {sideGroups(tasks).map((g) => (
+          <div className="side-group" key={g.title}>
+            <div className="side-group-title"><span>{g.title}</span><span className={`count-pill${g.attn ? ' attn' : ''} num`}>{g.items.length}</span></div>
+            {g.items.map(({ task, state }) => (
+              <a key={task.id} className="side-task" href={taskHref(task.id)} title={task.title} {...current(route?.page === 'task' && route.id === task.id)}>
+                <TaskStatusIcon state={state} /><span className="t">{task.title}</span>
               </a>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="sidebar-head">
-        <span>Workspace</span>
-        <button type="button" className="primary" onClick={onAdd}><Plus aria-hidden="true" />New workspace</button>
+            ))}
+          </div>
+        ))}
       </div>
-      <ul>
-        {workspaces.map((w) => {
-          const s = stateOf(agents.filter((a) => a.workspaceId === w.id));
-          return (
-            <li key={w.id}>
-              <a href={workspaceHref(w.id)} {...current(route?.page === 'workspace' && route.id === w.id)}>
-                <span className="ws-line">
-                  <span className="branch">{w.branch}</span>
-                  {s && (
-                    <span className="ws-state">
-                      <span className={`state-dot ${s.state}`} title={STATE_LABEL[s.state]} role="img" aria-label={STATE_LABEL[s.state]} />
-                      {s.idle > 0 && <span className="badge">{s.idle}</span>}
-                    </span>
-                  )}
-                </span>
-                <span className="meta">
-                  変更 {w.changedCount} · {baseLabel(w)}
-                </span>
-              </a>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="side-foot">
+        <div>
+          <div className="capacity">
+            <span>Agent <span className="num">{running} / {limit}</span> 実行中</span>
+            {cost !== null && <span className="num muted">今日 ${cost.toFixed(2)}</span>}
+          </div>
+          <div className="capacity-bar" style={{ ['--slots' as string]: slots }}>
+            {Array.from({ length: slots }, (_, i) => <i key={i} className={i < running ? 'on' : undefined} />)}
+          </div>
+        </div>
+        <div className="side-foot-row">
+          <a className="nav-item" href="/settings/general" style={{ flex: 1 }} onClick={openSettings} {...current(route?.page === 'settings-agents')}>
+            <Settings className="icon" aria-hidden="true" />Settings
+          </a>
+          <span className="kbds" title="ショートカット一覧"><span className="kbd">?</span></span>
+        </div>
+      </div>
     </aside>
   );
 }

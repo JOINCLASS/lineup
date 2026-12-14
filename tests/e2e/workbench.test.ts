@@ -107,9 +107,14 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     return (await res.json()) as T;
   };
   // 単体（-t で 1 件だけ）でも動くよう、前のテストが作る状態は各テストの冒頭で整える（済んでいれば何もしない）
+  // 左の欄に Workspace の一覧は無いので、Workspaces 画面のリンクから開く
+  const openWorkspace = async () => {
+    await page.locator('.sidebar').getByRole('link', { name: /^Workspaces/ }).click();
+    await page.locator('.workspaces-view a', { hasText: 'feature-e2e' }).click();
+  };
   const ensureApp = async () => {
     await page.goto(page.url().startsWith(server.url) ? server.url : `${server.url}?token=${TOKEN}`);
-    await page.getByRole('button', { name: 'New workspace' }).waitFor();
+    await page.locator('.sidebar .new-task').waitFor();
     errors = [];
   };
   const ensureTrusted = async () => {
@@ -123,25 +128,27 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
 
   it('トークン付きで開くと URL からトークンが消えダッシュボードが表示される', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('button', { name: 'New workspace' }).waitFor();
+    await page.locator('.sidebar .new-task').waitFor();
     await expect.poll(() => page.url(), { timeout: 20_000 }).toBe(server.url);
     expect(page.url()).not.toContain('token');
     // 保持したトークンで API が動いている
-    await page.getByRole('button', { name: 'New workspace' }).waitFor();
+    await page.locator('.sidebar .new-task').waitFor();
     expectNoErrors('ダッシュボード');
   }, STEP);
 
   it('作業場を作成し、未承認設定の承認ダイアログで承認できる', async () => {
+    // 左の欄には New workspace を置かない。Workspaces 画面から作る
+    await page.locator('.sidebar').getByRole('link', { name: /^Workspaces/ }).click();
     await page.getByRole('button', { name: 'New workspace' }).click();
     await page.getByLabel('ブランチ名（新規または既存）').fill('feature-e2e');
     await page.getByRole('button', { name: '作成', exact: true }).click();
     // 作成後はその作業場へ移る
     await page.locator('.workspace-view').waitFor();
-    const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
+    const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
     await dlg.waitFor();
     await seesText(dlg, 'fake-a');
     await seesText(dlg, 'fake-b');
-    await dlg.getByRole('button', { name: '承認' }).click();
+    await dlg.getByRole('button', { name: '承認する' }).click();
     await dlg.waitFor({ state: 'hidden' });
     // 承認記録はリポジトリ外のユーザー設定に残る
     expect(readFileSync(join(cfgDir, 'config-trust.json'), 'utf8')).toContain(repo);
@@ -156,7 +163,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await ensureTrusted();
     await ensureWorkspace();
     await ensureApp();
-    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    await openWorkspace();
     await page.locator('.workspace-view').waitFor();
     await page.locator('.tree-item', { hasText: 'README.md' }).click();
     const lines = page.locator('.monaco-editor .view-lines').first();
@@ -227,14 +234,14 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     writeFileSync(cfgFile, JSON.stringify({ ...cfg, agents: [...cfg.agents, { id: 'fake-c', label: 'Fake C', command: 'sh', args: ['-c', 'true'] }] }));
     try {
       await page.goto(server.url);
-      await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+      await openWorkspace();
       await page.locator('.workspace-view').waitFor();
-      const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
+      const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
       await dlg.waitFor();
       await seesText(dlg, 'fake-c');
-      await dlg.getByRole('button', { name: '承認' }).click();
+      await dlg.getByRole('button', { name: '承認する' }).click();
       await dlg.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: '設定' }).click();
+      await page.getByRole('button', { name: '設定', exact: true }).click();
       await page.getByRole('dialog', { name: '設定' }).getByLabel('トークンを保存する').waitFor();
       await page.getByRole('button', { name: '閉じる', exact: true }).click();
       expectNoErrors('作業場・設定の承認ダイアログ');
@@ -244,7 +251,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('作業場で変更を選んで commit できる', async () => {
-    await page.locator('.sidebar a', { hasText: 'feature-e2e' }).click();
+    await openWorkspace();
     await page.locator('.workspace-view').waitFor();
     const row = page.locator('.git-changes li', { hasText: 'README.md' });
     // チェックはサーバーで stage できてから付く（画面の状態は git の状態に従う）ので、押してから付くのを待つ
