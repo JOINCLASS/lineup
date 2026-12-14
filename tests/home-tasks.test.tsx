@@ -82,7 +82,7 @@ describe('ホーム', () => {
     expect(css).toMatch(/\.row \.title \.t \{[^}]*flex: 0 1 auto/);
     expect(css).toMatch(/\.row \.title \.reason \{[^}]*min-width: 0/);
     const h = home({ tasks: [row({ id: 'z', title: '題名そのまま', state: 'attention', attentionReason: 'あ'.repeat(200) })] });
-    expect(h).toContain('<span class="t">題名そのまま</span>');
+    expect(h).toContain('<span class="t" title="題名そのまま">題名そのまま</span>');
   });
   test('選択中の行に selected が付く', () => {
     expect(home({ selectedId: 'b' })).toMatch(/class="row selected"[^>]*href="\/tasks\/b"/);

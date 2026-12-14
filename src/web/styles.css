@@ -726,26 +726,26 @@ h2.sec-h .right { margin-left: auto; }
    ====================================================================== */
 /* 〜1199px: 左の欄を印だけの 72px にする（信号ボタンが左 16〜68px にあるため 56px では入らない） */
 @media (max-width: 1199px) {
-  .app { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
-  .titlebar { padding: 0; }
-  .titlebar .repo-switch, .titlebar .btn { display: none; }
-  .side-body { padding: var(--space-2) 0 0; align-items: center; }
-  .side-body .new-task { width: 40px; height: 32px; padding: 0; justify-content: center; }
-  .side-body .new-task .nl, .side-body .new-task .kbd { display: none; }
-  .nav-item { width: 40px; padding: 0; justify-content: center; height: 32px; }
-  .nav-item .nl, .nav-item .count, .nav-item .count-pill { display: none; }
-  .side-group { width: 40px; margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; align-items: center; gap: 2px; }
-  .side-group-title { display: none; }
-  .side-task { width: 40px; padding: 0; justify-content: center; }
-  .side-task .t { display: none; }
-  .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
-  .side-foot .capacity { justify-content: center; }
-  .side-foot .cap-l, .side-foot .cap-today, .side-foot .kbd-help, .side-foot .conn-line .nl { display: none; }
-  .side-foot .capacity-bar { width: 44px; }
-  .side-foot-row { justify-content: center; }
-  .side-foot-row .nav-item { flex: none !important; }
-  .side-alert { width: 40px; padding: 0; justify-content: center; }
-  .side-alert .nl, .side-alert .kbd { display: none; }
+  .app:not(.side-open) { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .app:not(.side-open) .titlebar { padding: 0; }
+  .app:not(.side-open) .titlebar .repo-switch, .app:not(.side-open) .titlebar .btn { display: none; }
+  .app:not(.side-open) .side-body { padding: var(--space-2) 0 0; align-items: center; }
+  .app:not(.side-open) .side-body .new-task { width: 40px; height: 32px; padding: 0; justify-content: center; }
+  .app:not(.side-open) .side-body .new-task .nl, .app:not(.side-open) .side-body .new-task .kbd { display: none; }
+  .app:not(.side-open) .nav-item { width: 40px; padding: 0; justify-content: center; height: 32px; }
+  .app:not(.side-open) .nav-item .nl, .app:not(.side-open) .nav-item .count, .app:not(.side-open) .nav-item .count-pill { display: none; }
+  .app:not(.side-open) .side-group { width: 40px; margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .app:not(.side-open) .side-group-title { display: none; }
+  .app:not(.side-open) .side-task { width: 40px; padding: 0; justify-content: center; }
+  .app:not(.side-open) .side-task .t { display: none; }
+  .app:not(.side-open) .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
+  .app:not(.side-open) .side-foot .capacity { justify-content: center; }
+  .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
+  .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
+  .app:not(.side-open) .side-foot-row { justify-content: center; }
+  .app:not(.side-open) .side-foot-row .nav-item { flex: none !important; }
+  .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
+  .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }
   /* ホームの列: 状態｜題名（最低 240px）｜Agent · モデル 160｜検証（印だけ）｜経過 */
   .row, .list-head { grid-template-columns: 20px minmax(240px, 1fr) 160px 16px 56px; }
   .row .c-diff, .list-head .c-diff, .row .c-cost, .list-head .c-cost { display: none; }
@@ -760,6 +760,8 @@ h2.sec-h .right { margin-left: auto; }
   .ws-head .c-agent, .ws-row .c-agent, .ws-head .c-time, .ws-row .c-time { display: none; }
   .keys-grid { grid-template-columns: minmax(0, 1fr); }
 }
+/* 1199 以下で [ により開いたとき: 左の欄は 240px の通常表示 */
+@media (max-width: 1199px) { .app.side-open { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); } }
 /* 1200〜1365px は v2 の狭い列（上の @media (max-width: 1365px)）のまま */
 @media (min-width: 1200px) and (max-width: 1365px) {
   .task-grid { grid-template-columns: 300px minmax(0, 1fr); }

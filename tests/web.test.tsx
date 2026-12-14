@@ -6,6 +6,48 @@ import { Header } from '../src/web/components/Header';
 import { Dashboard } from '../src/web/components/Dashboard';
 import { agentHref, parseRoute } from '../src/web/route';
 import { stripAnsi } from '../src/web/format';
+import { readFileSync } from 'node:fs';
+import { HomeView } from '../src/web/components/Home';
+import { agentDisplayName } from '../src/shared/agentNames';
+
+describe('幅・省略・読み込み中（T2）', () => {
+  const long = '非常に長い題名'.repeat(10);
+  const task = { id: 't1', title: long, status: 'active', state: 'working', agentKind: 'claude', kind: 'feature', workspaceId: 'w', createdAt: '', updatedAt: '' } as never;
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  test('題名は最低 240px・末尾省略で、title に全文が入る', () => {
+    const html = renderToStaticMarkup(createElement(HomeView, { tasks: [task], now: 0, agentLabel: (k: string) => k, composer: null }));
+    expect(html).toContain('title="' + long + '"');
+    expect(css).toMatch(/\.row, \.list-head \{ grid-template-columns: 20px minmax\(240px, 1fr\)/);
+    expect(css).toMatch(/\.row \.title \.t \{[^}]*text-overflow: ellipsis/);
+  });
+  test('Agent 表示名は共通の対応表から検出前に出る', () => {
+    expect(agentDisplayName('claude')).toBe('Claude Code');
+    expect(agentDisplayName('codex')).toBe('Codex');
+    expect(agentDisplayName('zzz')).toBe('zzz');
+    const html = renderToStaticMarkup(createElement(HomeView, { tasks: [task], now: 0, agentLabel: agentDisplayName, composer: null }));
+    expect(html).toContain('<b>Claude Code</b>');
+  });
+  test('通信失敗は左の欄の下に出し、トーストにしない', () => {
+    const src = readFileSync('src/web/main.tsx', 'utf8');
+    expect(src).toContain('disconnected=');
+    // 案内の帯は初回の取得が失敗したままのときだけ。取得できたら出さず、骨組みも止めない
+    expect(src).toContain('!loaded && disconnected');
+    expect(src).toContain('loading={!loaded && !disconnected}');
+  });
+  test('読み込み前後で入力欄・列見出しが同じ枠で、骨組みの行は本物と同じ寸法（位置差 4px 未満）', () => {
+    const props = { now: 0, agentLabel: agentDisplayName, composer: createElement('div', { className: 'composer' }) };
+    const loading = renderToStaticMarkup(createElement(HomeView, { ...props, tasks: [], loading: true }));
+    const loaded = renderToStaticMarkup(createElement(HomeView, { ...props, tasks: [task] }));
+    for (const h of [loading, loaded]) {
+      expect(h).toContain('class="page-head"');
+      expect(h).toContain('home-compose');
+      expect(h).toContain('class="list-head"');
+    }
+    expect(loading).toContain('row sk');
+    expect(loading).not.toContain('まだタスクがありません');
+    expect(css).not.toMatch(/\.row\.sk\s*\{[^}]*\b(height|padding)\s*:/);
+  });
+});
 
 const ws = { id: 'abc123', path: '/r', branch: 'feat/x', changedCount: 3, ahead: 1, behind: 0, isMain: false };
 const agent = { id: 'ag1', workspaceId: 'abc123', kindId: 'claude', status: 'idle' as const, exitCode: null, startedAt: 1000, lastOutput: '\x1b[31mhello\x1b[0m\nworld' };
