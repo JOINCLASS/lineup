@@ -172,19 +172,13 @@ export class TaskManager {
   async send(id: string, message: string): Promise<void> {
     const task = this.d.store.get(id);
     if (!task) throw new TaskError('タスクが見つからない', 404);
-    if (task.status !== 'active') throw new TaskError('終了したタスクには送れない', 409);
+    // 競合で止まったタスクも Workspace とエージェントが残るので、「Agent に直させる」の指示を送れる
+    if (task.status !== 'active' && task.status !== 'conflict') throw new TaskError('終了したタスクには送れない', 409);
     if (typeof message !== 'string' || !message.trim()) throw new TaskError('指示が空');
     const s = latestSession(this.d.agents, task.workspaceId);
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
     this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
-  }
-
-  private active(id: string): Task {
-    const task = this.d.store.get(id);
-    if (!task) throw new TaskError('タスクが見つからない', 404);
-    if (task.status !== 'active') throw new TaskError('終了したタスクには実行できない', 409);
-    return task;
   }
 
   /** Merge・Discard の対象: 作業中か、競合で止まっている（Workspace が残っている）タスク */
@@ -197,7 +191,7 @@ export class TaskManager {
 
   /** 承認済み設定に書かれた検証コマンドだけをWorkspaceで実行し、結果を保存する */
   async verify(id: string): Promise<VerifyResult> {
-    const task = this.active(id);
+    const task = this.open(id);
     const cmd = task.verifyCommand;
     if (!cmd) throw new TaskError('このタスクには検証コマンドが無い');
     if (!this.d.config().verifyCommands.includes(cmd)) throw new TaskError('検証コマンドが承認済み設定に無いため実行しない');
