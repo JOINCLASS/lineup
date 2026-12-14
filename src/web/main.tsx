@@ -13,7 +13,8 @@ import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
-import { appKey, isTyping } from './appKeys';
+import { appKey, composeTarget, isTyping } from './appKeys';
+import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { ConfigTrustDialog } from './components/ConfigTrustDialog';
@@ -88,9 +89,7 @@ function App() {
   const go = useCallback(async (path: string, search = '') => {
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
     if (path === '/tasks/new') {
-      if (location.pathname !== '/' && w.__wbHasUnsaved?.() && !(await confirmMessage('未保存の変更があります。破棄して離れますか？', { confirmLabel: '破棄して離れる', danger: true }))) return;
-      history.pushState(null, '', '/');
-      setRoute({ page: 'dashboard' });
+      if (composeTarget(keyCtx.current.route.page) === 'float') { setQuick({ prompt: '' }); return; }
       setComposeSignal((n) => n + 1);
       return;
     }
@@ -119,6 +118,7 @@ function App() {
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [quick, setQuick] = useState<{ prompt: string } | null>(null);
 
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
   const keyCtx = useRef({ tasks, route, go });
@@ -131,8 +131,8 @@ function App() {
       const { tasks: ts, route: r, go: nav } = keyCtx.current;
       if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen((o) => !o); return; }
       if (a === 'create') {
-        // ホームでは入力欄が C を受ける。ほかの画面ではホームの入力欄へ移す
-        if (r.page !== 'dashboard') { e.preventDefault(); void nav('/tasks/new'); }
+        // ホームでは入力欄が C を受ける。ほかの画面では画面を移さず浮かせた入力を開く
+        if (composeTarget(r.page) === 'float') { e.preventDefault(); setQuick({ prompt: '' }); }
         return;
       }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
@@ -158,10 +158,13 @@ function App() {
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+      {quick && (
+        <QuickCompose api={api} initialPrompt={quick.prompt} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
+      )}
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
@@ -209,6 +212,7 @@ function App() {
             id={route.id}
             token={token}
             onLeave={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+            onCompose={(prompt) => setQuick({ prompt })}
           />
         )}
         {route.page === 'workspaces' && (

@@ -255,7 +255,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }
 
 /** /tasks/:id。端末・変更差分・追加の指示・検証・Merge・Discard を既存部品で組み立てる */
-export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; token?: string; onLeave: (href: string) => void }) {
+export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (prompt: string) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -327,7 +327,7 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
       })}
       onFixByAgent={() => void act(() => sendInstruction(api, id, CONFLICT_FIX_PROMPT))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
-      onDuplicate={() => { void navigator.clipboard?.writeText(task.prompt); notify.success('指示をコピーしました'); onLeave('/'); }}
+      onDuplicate={() => onCompose(task.prompt)}
     />
   );
 }

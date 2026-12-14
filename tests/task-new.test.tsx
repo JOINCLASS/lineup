@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
@@ -145,5 +146,27 @@ describe('設定画面の同時実行上限', () => {
     }) as never);
     expect(await saveMaxConcurrent(api, 2)).toBe(2);
     expect(calls[0]).toBe('PUT /api/task-options {"maxConcurrentTasks":2}');
+  });
+});
+
+describe('浮かせた入力欄', () => {
+  test('初期の指示（複製して書き直す）が入力欄に入る', async () => {
+    const { QuickComposeView } = await import('../src/web/components/QuickCompose');
+    const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
+    const h = renderToStaticMarkup(createElement(QuickComposeView, {
+      composerProps: {
+        draft: { prompt: '元の指示です', kind: '', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' },
+        kindInferred: true, choices: c, kinds: options().taskKinds, branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 0, limit: 4,
+        openMenu: null, onChange: () => {}, onMenu: () => {}, onStart: () => {},
+      },
+      onClose: () => {},
+    }));
+    expect(h).toContain('元の指示です');
+    expect(h).toContain('quick-compose');
+  });
+  test('「指示を複製して書き直す」はホームへ移らず入力欄を開く', () => {
+    const src = readFileSync('src/web/components/TaskView.tsx', 'utf8');
+    expect(src).not.toMatch(/onLeave\('\/'\)/);
+    expect(src).toMatch(/onCompose\(task\.prompt\)/);
   });
 });
