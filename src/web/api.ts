@@ -42,6 +42,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified ? { body: JSON.stringify({ acknowledgeUnverified: true }) } : {}) }),
     taskAbort: (id: string, confirmDiscardDirty?: boolean) =>
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/abort`, { method: 'POST', ...(confirmDiscardDirty ? { body: JSON.stringify({ confirmDiscardDirty: true }) } : {}) }),
+    taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),
+    taskConflictFix: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/fix`, { method: 'POST' }),
     taskOptions: () => call<TaskOptions>('/api/task-options'),
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>

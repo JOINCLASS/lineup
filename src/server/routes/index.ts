@@ -632,6 +632,12 @@ export function defineRoutes(): Route[] {
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
     task(async () => view(svc, await svc.tasks.complete(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
   );
+  post('/api/tasks/:id/conflict/prepare', '競合タスクで Base 最新を merge 試行して競合状態にし、競合ファイル名と修復の指示文を返す（指示は送らない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(() => svc.tasks.prepareConflictFix(params.id)),
+  );
+  post('/api/tasks/:id/conflict/fix', '競合タスクを準備し、指示を追加の指示と同じ経路（自動 Yes なし）で Agent へ渡す', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(() => svc.tasks.fixConflictByAgent(params.id)),
+  );
   post('/api/tasks/:id/abort', 'エージェントを止め、Workspaceとブランチを破棄してやめる', { id: 'path: タスク ID', confirmDiscardDirty: 'body: 未コミットの変更を失ってもやめる了承（任意）' }, ({ svc, params, body }) =>
     task(async () => view(svc, await svc.tasks.abort(params.id, { confirmDiscardDirty: body.confirmDiscardDirty === true }))),
   );

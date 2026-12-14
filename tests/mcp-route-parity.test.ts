@@ -37,6 +37,8 @@ const EXCLUDED: Record<string, string> = {
   'POST /api/config-trust': '設定の承認は人間の画面でのみ行う（安全の決まり）。状態の取得は get_config_trust',
   'GET /api/settings': '画面の設定値の取得。MCP から扱う必要が無い（今回の MCP 範囲外）',
   'PUT /api/settings': '画面の設定値の更新。MCP から変更させない（今回の MCP 範囲外）',
+  'POST /api/tasks/:/conflict/prepare': '競合修復の準備は画面の「Workspace で直す」用。MCP は task_send で指示を送れる（今回の MCP 範囲外）',
+  'POST /api/tasks/:/conflict/fix': '競合修復の画面操作（「Agent に直させる」）。MCP は task_send で代替する（今回の MCP 範囲外）',
   'GET /api/task-options': 'タスク作成画面の選択肢。MCP の task_create は値を直接受ける（今回の MCP 範囲外）',
   'PUT /api/task-options': '同時実行上限は画面の設定。MCP から変更させない（今回の MCP 範囲外）',
   'GET /api/workspaces/:/agents': '作業場ごとのエージェント一覧。画面の表示用（今回の MCP 範囲外）',

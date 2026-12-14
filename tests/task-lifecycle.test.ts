@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Agents } from '../src/server/agents';
 import { spawnPty } from '../src/server/pty';
 import { TaskManager } from '../src/server/taskManager';
@@ -293,5 +293,59 @@ describe('Merge 後の後始末・競合・変更量（T3）', () => {
     const done = await tm.complete(t.id);
     expect(done.status).toBe('completed');
     expect(done.cleanupLeftovers).toEqual(expect.arrayContaining([expect.stringContaining('agent')]));
+  });
+});
+
+describe('競合の修復導線', () => {
+  const conflictTask = async (verifyCommand?: string) => {
+    const env = setup();
+    const t = await env.mk(verifyCommand);
+    const w = await env.ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'from-task\n');
+    writeFileSync(join(env.repo, 'a.txt'), 'from-main\n');
+    sh(env.repo, 'commit', '-q', '-am', 'main change');
+    await expect(env.tm.complete(t.id, { acknowledgeUnverified: true })).rejects.toMatchObject({ status: 409 });
+    return { ...env, t, w };
+  };
+
+  ptyTest('merge 試行 API が競合状態にして競合ファイル名を返す', async () => {
+    const { tm, t, w, store } = await conflictTask();
+    const r = await tm.prepareConflictFix(t.id);
+    expect(r.files).toEqual(['a.txt']);
+    expect(sh(w.path, 'diff', '--name-only', '--diff-filter=U').trim()).toBe('a.txt');
+    expect(readFileSync(join(w.path, 'a.txt'), 'utf8')).toContain('<<<<<<<');
+    expect(store.get(t.id)?.conflictFiles).toEqual(['a.txt']);
+  });
+
+  ptyTest('指示文に競合ファイル名・Base branch・検証コマンドが含まれる', async () => {
+    const { tm, t } = await conflictTask('echo hello-verify');
+    const r = await tm.prepareConflictFix(t.id);
+    expect(r.instruction).toContain('a.txt');
+    expect(r.instruction).toContain('main');
+    expect(r.instruction).toContain('echo hello-verify');
+  });
+
+  ptyTest('指示は自動 Yes を送らない既存経路（send → agents.input）で渡される', async () => {
+    const { tm, t, agents } = await conflictTask('echo hello-verify');
+    const input = vi.spyOn(agents, 'input');
+    const r = await tm.fixConflictByAgent(t.id);
+    expect(input).toHaveBeenCalledTimes(1);
+    const sent = input.mock.calls[0][1] as string;
+    expect(sent).toBe(r.instruction + '\r');
+    expect(sent).not.toMatch(/^(y|yes)\r?$/i);
+  });
+
+  ptyTest('Base 取り込み失敗時はエラーにし指示を送らない', async () => {
+    const { tm, t, agents, store } = await conflictTask();
+    store.update(t.id, (x) => ({ ...x, baseBranch: 'no-such-branch' }));
+    const input = vi.spyOn(agents, 'input');
+    await expect(tm.fixConflictByAgent(t.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('Base') });
+    expect(input).not.toHaveBeenCalled();
+  });
+
+  ptyTest('競合でないタスクには使えない', async () => {
+    const { tm, mk } = setup();
+    const t = await mk();
+    await expect(tm.prepareConflictFix(t.id)).rejects.toMatchObject({ status: 409 });
   });
 });
