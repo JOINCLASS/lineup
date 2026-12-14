@@ -121,7 +121,16 @@ function App() {
   const [approvalVersion, setApprovalVersion] = useState(0);
   const [creating, setCreating] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [quick, setQuick] = useState<ComposeInitial | null>(null);
+  // ?compose=1 で開いたときは、最初から浮く入力欄を開く（どの画面でも有効）
+  const [quick, setQuick] = useState<ComposeInitial | null>(() => (new URLSearchParams(location.search).get('compose') === '1' ? { prompt: '' } : null));
+  const closeQuick = useCallback(() => {
+    setQuick(null);
+    const q = new URLSearchParams(location.search);
+    if (q.get('compose') === '1') {
+      q.delete('compose');
+      history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
+    }
+  }, []);
 
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
   const keyCtx = useRef({ tasks, route, go });
@@ -168,7 +177,7 @@ function App() {
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
-        <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
+        <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog
