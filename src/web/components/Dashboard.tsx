@@ -6,8 +6,10 @@ import type { AgentKind, AgentSession, Workspace } from '../types';
 
 const STATUS = { running: '動作中', idle: '入力待ち', 'needs-attention': '要対応' } as const;
 
-export function Dashboard({ workspaces, agents, kinds, now, onAdd }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number; onAdd?: () => void }) {
+export function Dashboard({ workspaces, agents, kinds, now, onAdd, embedded }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number; onAdd?: () => void; embedded?: boolean }) {
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
+  // embedded: 上の帯・空の状態・New workspace は WorkspacesView が持つので、動いている Agent の一覧だけを出す
+  if (cells.length === 0 && embedded) return null;
   if (cells.length === 0)
     return (
       <div className="empty-guide">
@@ -23,7 +25,7 @@ export function Dashboard({ workspaces, agents, kinds, now, onAdd }: { workspace
     );
   return (
     <div className="grid">
-      <div><button type="button" className="btn secondary" onClick={onAdd}>New workspace</button></div>
+      {!embedded && <div><button type="button" className="btn secondary" onClick={onAdd}>New workspace</button></div>}
       {cells.map(({ w, a }) => {
         const label = kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId;
         const status = a.status === 'exited' ? `終了 (${a.exitCode ?? '?'})` : STATUS[a.status];
