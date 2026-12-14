@@ -95,7 +95,7 @@ function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
       };
     }
     if (s.state === 'discarded') return { ...base, status: 'discarded', finishedAt: iso(finished), discardedAt: iso(finished), lastDiff: diffOf(s.files ?? []) };
-    if (s.state === 'conflict') return { ...base, status: 'conflict', finalDiff: diffOf(s.files ?? []) };
+    if (s.state === 'conflict') return { ...base, status: 'conflict', conflictFiles: s.files ?? [], finalDiff: diffOf(s.files ?? []) };
     if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') return { ...base, demoState: s.state };
     return base;
   });

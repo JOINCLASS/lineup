@@ -5,7 +5,7 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { abortTask, completeTask, CONFLICT_FIX_PROMPT, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
@@ -72,7 +72,7 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
   );
 }
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFocusTerminal, onDuplicate }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -91,6 +91,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onAbort: () => void;
   onRename: (title: string) => void;
   onFixByAgent: () => void;
+  onFixInWorkspace?: () => void;
   onFocusTerminal: () => void;
   onDuplicate?: () => void;
 }) {
@@ -136,10 +137,11 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <TaskStatusIcon state="conflict" />
           <div className="bt">
             <span className="main-line">{task.baseBranch} に Merge できませんでした。変更が {task.baseBranch} の変更と競合しています</span>
+            {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。やめるときは Discard。</span>
           </div>
           <div className="acts">
-            <a className="btn" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</a>
+            <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
             <button type="button" className="btn primary" onClick={onFixByAgent} disabled={busy}><Bot className="icon-sm" aria-hidden="true" />Agent に直させる</button>
           </div>
         </div>
@@ -325,7 +327,8 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
         else setError(r.error);
       })}
-      onFixByAgent={() => void act(() => sendInstruction(api, id, CONFLICT_FIX_PROMPT))}
+      onFixByAgent={() => void act(() => fixByAgent(api, id))}
+      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
       onDuplicate={() => onCompose(task.prompt)}
     />

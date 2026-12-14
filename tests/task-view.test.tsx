@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TaskViewView } from '../src/web/components/TaskView';
 import { readFileSync } from 'node:fs';
-import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT } from '../src/web/taskViewState';
+import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT, fixByAgent, fixInWorkspace } from '../src/web/taskViewState';
 import { appKey } from '../src/web/appKeys';
 import { TASK_RULES, violations, parseHtml, select } from './support/structure';
 import type { TaskRow } from '../src/web/taskListState';
@@ -77,7 +77,7 @@ describe('タスク画面', () => {
     const h = view(task({ status: 'conflict' }));
     expect(h).toContain('band conflict');
     expect(h).toContain('Agent に直させる');
-    expect(h).toMatch(/<a[^>]*href="\/workspaces\/w1"[^>]*>[^<]*(<svg[^>]*>.*?<\/svg>)?Workspace で直す/);
+    expect(h).toMatch(/<(a|button)[^>]*>[^<]*(<svg[^>]*>.*?<\/svg>)?Workspace で直す/);
     expect(h).toContain('もう一度 Merge');
     expect(h).not.toMatch(/>Merge<\/button>/);
     // Agent に直させる = 固定の指示を追加の指示として送る
@@ -200,6 +200,25 @@ describe('タスク画面', () => {
     expect(calls).toHaveLength(0);
     expect(await abortTask(api, 't1', () => true)).toEqual({ ok: true, href: '/' });
     expect(calls[0]).toContain('POST /api/tasks/t1/abort');
+  });
+  test('競合の帯にファイル名が表示される', () => {
+    const h = view(task({ status: 'conflict', conflictFiles: ['src/router.ts', 'a.txt'] }));
+    expect(h).toContain('src/router.ts');
+    expect(h).toContain('a.txt');
+  });
+  test('「Workspace で直す」は準備後に競合ファイルを開く', async () => {
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ files: ['src/router.ts'], instruction: 'x' })));
+    const r = await fixInWorkspace(api, 't1', 'w1');
+    expect(calls[0]).toContain('POST /api/tasks/t1/conflict/prepare');
+    expect(r).toEqual({ ok: true, href: '/workspaces/w1?file=src%2Frouter.ts' });
+  });
+  test('Base 取り込み失敗時はエラー帯用のエラーを返し指示を送らない', async () => {
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ error: 'Base の取り込みに失敗' }), { status: 409 }));
+    const r = await fixByAgent(api, 't1');
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Base') });
+    expect(calls.every((c) => !c.includes('/message'))).toBe(true);
+    const r2 = await fixInWorkspace(api, 't1', 'w1');
+    expect(r2.ok).toBe(false);
   });
   test('競合状態のタスク画面に解消手順の文が出る', () => {
     const h = view(task({ status: 'conflict' }));

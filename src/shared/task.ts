@@ -108,6 +108,8 @@ export interface Task {
   mergedAt?: string;
   /** Merge 前に確定した Base との差分 */
   finalDiff?: DiffSummary;
+  /** 競合しているファイル名（conflict の帯に出す）。Merge 失敗時と Base 取り込み試行時に更新 */
+  conflictFiles?: string[];
   /** 変更 0 件で Merge・完了した印 */
   noChanges?: boolean;
   /** Discard 時刻と、その直前に確定した変更量 */
