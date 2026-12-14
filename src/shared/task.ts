@@ -56,6 +56,20 @@ export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt
   return sum;
 }
 
+/** 待ち時間（ms）= 履歴のうち「attention」「waiting」だった区間の和。履歴が無い旧データは null */
+export function taskWaitMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt'>, now: number): number | null {
+  const h = t.stateHistory;
+  if (!h || h.length === 0) return null;
+  let sum = 0;
+  for (let i = 0; i < h.length; i++) {
+    if (h[i].state !== 'attention' && h[i].state !== 'waiting') continue;
+    const start = Date.parse(h[i].at);
+    const next = i + 1 < h.length ? Date.parse(h[i + 1].at) : t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+    if (Number.isFinite(start) && Number.isFinite(next)) sum += Math.max(0, next - start);
+  }
+  return sum;
+}
+
 /** リードタイム（ms）= 作成から Merge まで。Merge 前は null */
 export function taskLeadTimeMs(t: Pick<Task, 'createdAt' | 'mergedAt'>): number | null {
   if (!t.mergedAt) return null;
@@ -147,8 +161,8 @@ export const DEFAULT_STATS_CONFIG: StatsConfig = { minCount: 3, minCompletionRat
 export const CONFLICT_RESOLUTION =
   '競合を解消してください: Workspace を開いて競合を直し（コミットして）から再度 Merge する。または Discard でこのタスクを破棄する。';
 
-/** 一覧の5状態（表示順の並び） */
-export const TASK_STATES = ['attention', 'waiting', 'working', 'stopped', 'done'] as const;
+/** 一覧の状態（表示順の並び）。conflict・discarded は API の state 拡張 */
+export const TASK_STATES = ['attention', 'waiting', 'working', 'stopped', 'conflict', 'done', 'discarded'] as const;
 export type TaskState = (typeof TASK_STATES)[number];
 
 /**
@@ -157,6 +171,8 @@ export type TaskState = (typeof TASK_STATES)[number];
  */
 export function deriveTaskState(agent: AgentStatus | undefined, task: Pick<Task, 'status' | 'demoState'>): TaskState {
   if (task.status === 'completed') return 'done';
+  if (task.status === 'conflict') return 'conflict';
+  if (task.status === 'discarded') return 'discarded';
   if (agent === undefined && task.demoState) return task.demoState;
   switch (agent) {
     case 'needs-attention':

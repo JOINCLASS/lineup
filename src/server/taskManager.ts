@@ -7,6 +7,7 @@ import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPri
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
+import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
 import { diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
@@ -153,6 +154,17 @@ export class TaskManager {
       this.d.store.save(task);
       return task;
     });
+  }
+
+  /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
+  recordAgentState(workspaceId: string, state: AgentStatus): void {
+    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && t.status === 'active');
+    if (!task) return;
+    const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
+    const hist = task.stateHistory ?? [];
+    if (hist.length > 0 && hist[hist.length - 1].state === name) return;
+    const at = new Date().toISOString();
+    this.d.store.update(task.id, (t) => ({ ...t, stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
   }
 
   /** 題名を更新する。空・200 文字超・制御文字（改行含む）は 400、無ければ 404 */

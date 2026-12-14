@@ -111,6 +111,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
   svc.agents.onState = (id, state) => {
     events.emit({ type: 'agent-state', data: { id, state } });
+    const wsId = svc.agents.list().find((a) => a.id === id)?.workspaceId;
+    if (wsId) svc.tasks.recordAgentState(wsId, state);
   };
   svc.agents.onWarning = (id, message) => events.emit({ type: 'agent-warning', data: { id, message } });
   const app = Fastify();
