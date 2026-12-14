@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Settings › Agents — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=settings;task=-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="#">Settings</a>{{icon:chevron-right:icon-sm}}<span class="here">Agents</span></nav>
+    <div class="head-actions">
+      <span class="composer-meta">確かめた時刻 <span class="rel-time" title="2026年12月13日 14:20">2分前</span></span>
+      <button class="btn">{{icon:refresh-cw:icon-sm}}再検出</button>
+    </div>
+  </header>
+  <div class="page-body">
+    <div class="settings">
+      <nav class="subnav" aria-label="設定の区分">
+        <a class="nav-item" href="#">一般</a>
+        <a class="nav-item" href="agents.html" aria-current="page">Agents<span class="count-pill attn num">1</span></a>
+        <a class="nav-item" href="#">タスク</a>
+        <a class="nav-item" href="approve.html">設定ファイル</a>
+        <a class="nav-item" href="#">キー</a>
+      </nav>
+      <div class="settings-body">
+        <div class="settings-intro">
+          <p>Lineup は、この Mac に入っている Agent の CLI を起動して作業させます。使える Agent だけが New task の「Agent · モデル」に出ます。入れたりログインしたりしたら「再検出」を押してください。</p>
+        </div>
+
+        <div class="agent-list" role="list">
+          <div class="agent-head"><span></span><span>Agent</span><span>状態</span><span>版</span><span>見つかった場所</span><span class="r">実績</span></div>
+
+          <div class="agent-item" role="listitem">
+            <div class="agent-row">{{icon:chevron-right:icon-sm chev}}
+              <span class="nm"><b>Claude Code</b><span class="mono">claude</span></span>
+              <span class="status s-done">{{icon:circle-check:icon-sm}}<span class="lbl">使える</span></span>
+              <span class="mono num">2.0.14</span>
+              <span class="loc" title="/Users/me/.local/bin/claude"><bdi>/Users/me/.local/bin/claude</bdi></span>
+              <span class="r num">31 件</span>
+            </div>
+          </div>
+
+          <div class="agent-item" role="listitem" id="codex">
+            <div class="agent-row">{{icon:chevron-down:icon-sm chev}}
+              <span class="nm"><b>Codex CLI</b><span class="mono">codex</span></span>
+              <span class="status s-waiting">{{icon:key-round:icon-sm}}<span class="lbl">ログインが必要</span></span>
+              <span class="mono num">0.46.0</span>
+              <span class="loc" title="/opt/homebrew/bin/codex"><bdi>/opt/homebrew/bin/codex</bdi></span>
+              <span class="r num">12 件</span>
+            </div>
+            <div class="agent-detail">
+              <p><span class="mono">codex login status</span> がログインしていないと返しました。ChatGPT のアカウントか API キーでログインします。</p>
+              <ol class="steps">
+                <li><div>Terminal でログインのコマンドを実行する（ブラウザが開きます）
+                  <div class="cmd"><span class="prompt-mark">$</span><span class="txt">codex login</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div></div></li>
+                <li><div>ブラウザでサインインを終えたら、「再検出」を押す</div></li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="agent-item" role="listitem" id="gemini">
+            <div class="agent-row">{{icon:chevron-right:icon-sm chev}}
+              <span class="nm"><b>Gemini CLI</b><span class="mono">gemini</span></span>
+              <span class="status s-done">{{icon:circle-check:icon-sm}}<span class="lbl">使える</span></span>
+              <span class="mono num">0.9.0</span>
+              <span class="loc" title="/opt/homebrew/bin/gemini"><bdi>/opt/homebrew/bin/gemini</bdi></span>
+              <span class="r num">14 件</span>
+            </div>
+          </div>
+
+          <div class="agent-item" role="listitem">
+            <div class="agent-row">{{icon:chevron-right:icon-sm chev}}
+              <span class="nm"><b>Aider</b><span class="mono">aider</span></span>
+              <span class="st"><span class="status s-neutral">{{icon:circle-help:icon-sm}}<span class="lbl">不明</span></span><span class="st-sub">版を確かめられない</span></span>
+              <span class="muted">—</span>
+              <span class="loc" title="/Users/me/.local/bin/aider"><bdi>/Users/me/.local/bin/aider</bdi></span>
+              <span class="r num">2 件</span>
+            </div>
+          </div>
+
+          <div class="agent-item" role="listitem" id="ollama">
+            <div class="agent-row">{{icon:chevron-down:icon-sm chev}}
+              <span class="nm"><b>Ollama</b><span class="mono">ollama</span></span>
+              <span class="status s-neutral">{{icon:circle-dashed:icon-sm}}<span class="lbl">未導入</span></span>
+              <span class="muted">—</span>
+              <span class="muted">PATH に ollama が見つかりません</span>
+              <span class="r num muted">0 件</span>
+            </div>
+            <div class="agent-detail">
+              <ol class="steps">
+                <li><div>Terminal で入れる（Homebrew を使う場合）
+                  <div class="cmd"><span class="prompt-mark">$</span><span class="txt">brew install ollama</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div></div></li>
+                <li><div>使うモデルを取ってくる
+                  <div class="cmd"><span class="prompt-mark">$</span><span class="txt">ollama pull llama3</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div></div></li>
+                <li><div>「再検出」を押す</div></li>
+              </ol>
+              <a class="link" href="#">{{icon:external-link:icon-sm}}公式の導入手順</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="note-line">{{icon:info:icon-sm}}見つけ方: PATH から各コマンドを探し、<span class="mono">--version</span>（5 秒まで）で版を、ログインを確かめるコマンドがある Agent はその結果で状態を決めます。</div>
+        <div><button class="btn ghost">{{icon:plus:icon-sm}}自作の Agent を workbench.config.json に足す</button></div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

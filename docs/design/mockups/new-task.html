@@ -2,34 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>New task — AI Workbench（モックアップ）</title>
+<title>New task（どの画面からでも C）— Lineup（モックアップ）</title>
 <link rel="stylesheet" href="src/workbench.css">
-<style>
-  .form-wrap { max-width: 1120px; padding: var(--space-8) var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr) 488px; gap: var(--space-8); align-items: start; }
-  .col { display: flex; flex-direction: column; gap: var(--space-5); }
-  .input.title { height: 40px; font-size: var(--text-lg); font-weight: var(--weight-medium); }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
-  .setup-note { display: flex; align-items: flex-start; line-height: 16px; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); }
-  .setup-note .mono { color: var(--text-secondary); }
-  .picker-sub { font-weight: var(--weight-regular); color: var(--text-tertiary); font-size: var(--text-sm); margin-left: auto; }
-  .pick-head, .pick { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px 56px 52px 56px; column-gap: var(--space-3); align-items: center; padding: 0 var(--space-4); }
-  .pick-head { height: 32px; font-size: var(--text-sm); color: var(--text-tertiary); border-bottom: 1px solid var(--border-subtle); }
-  .pick-head .r, .pick .r { text-align: right; }
-  .pick { height: 44px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); }
-  .pick:last-child { border-bottom: 0; }
-  .pick:hover { background: var(--bg-hover); }
-  .pick[aria-checked="true"] { background: var(--accent-subtle); box-shadow: inset 2px 0 0 var(--accent); }
-  .pick[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-  .radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); display: grid; place-items: center; }
-  .pick[aria-checked="true"] .radio { border-color: var(--accent); }
-  .pick[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-  .pick .name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-  .pick .name b { color: var(--text-primary); font-weight: var(--weight-medium); font-size: var(--text-base); }
-  .pick .span3 { grid-column: 4 / 7; text-align: right; }
-  .rule { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); line-height: 18px; }
-  .rule a { color: var(--accent-text); text-decoration: none; }
-  .start-note { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); padding-top: var(--space-1); }
-</style>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
@@ -80,98 +54,59 @@
 <symbol id="i-git-commit-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><line x1="3" x2="9" y1="12" y2="12"/><line x1="15" x2="21" y1="12" y2="12"/></symbol>
 <symbol id="i-circle-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9 9.5a3 2.5 0 016 0c0 2-2 2-3 3.5"/><path d="M12 17h.01"/></symbol>
 <symbol id="i-cpu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></symbol>
+<symbol id="i-octagon-alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16h.01"/><path d="M12 8v4"/><path d="M15.312 2a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586l-4.688-4.688A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2z"/></symbol>
+<symbol id="i-circle-slash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="9" x2="15" y1="15" y2="9"/></symbol>
+<symbol id="i-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="i-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/></symbol>
+<symbol id="i-arrow-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+<symbol id="i-square-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
 <symbol id="s-working" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
 </svg>
-<div class="app">
-<aside class="sidebar" aria-label="サイドバー">
-  <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div>
-    <div class="repo-switch"><span class="repo-mark">S</span><span>sample-app</span><svg class="icon-sm muted" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
-    <button class="btn ghost icon-only" style="margin-left:auto" title="コマンド ⌘K" aria-label="コマンド"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></button>
-  </div>
-  <div class="side-body">
-    <a class="btn primary md block new-task" href="new-task.html"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>New task<span class="kbd">C</span></a>
-    <a class="nav-item" href="home.html"><svg class="icon" aria-hidden="true"><use href="#i-list-todo"/></svg>Tasks<span class="count num">9</span></a>
-    <a class="nav-item" href="stats.html"><svg class="icon" aria-hidden="true"><use href="#i-chart-column"/></svg>Stats</a>
-    <a class="nav-item" href="#"><svg class="icon" aria-hidden="true"><use href="#i-folder-git-2"/></svg>Workspaces<span class="count num">5</span></a>
-    <div class="side-group">
-      <div class="side-group-title"><span>要対応</span><span class="count-pill attn num">2</span></div>
-      <a class="side-task" href="task.html" title="ログイン後のリダイレクトが二重になる"><svg class="icon-sm s-attention" aria-hidden="true"><use href="#i-circle-alert"/></svg><span class="t">ログイン後のリダイレクトが二重になる</span></a><a class="side-task" href="task.html" title="請求書 PDF の日付書式を統一する"><svg class="icon-sm s-waiting" aria-hidden="true"><use href="#i-circle-pause"/></svg><span class="t">請求書 PDF の日付書式を統一する</span></a>
-    </div>
-    <div class="side-group">
-      <div class="side-group-title"><span>作業中</span><span class="count-pill num">2</span></div>
-      <a class="side-task" href="task.html" title="API クライアントの再試行処理を1か所にまとめる"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">API クライアントの再試行処理を1か所にまとめる</span></a><a class="side-task" href="task.html" title="検索 API の単体テストを追加"><svg class="icon-sm s-working" aria-hidden="true"><use href="#s-working"/></svg><span class="t">検索 API の単体テストを追加</span></a>
-    </div>
-  </div>
-  <div class="side-foot">
-    <div>
-      <div class="capacity"><span>Agent <span class="num">4 / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
-      <div class="capacity-bar" style="--slots:6"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
-    </div>
-    <div class="side-foot-row">
-      <a class="nav-item" href="#" style="flex:1"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
-      <span class="kbds" title="ショートカット一覧"><span class="kbd">?</span></span>
-    </div>
-  </div>
-</aside>
-<main class="main">
-  <header class="page-head">
-    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a><svg class="icon-sm" aria-hidden="true"><use href="#i-chevron-right"/></svg><span class="here">New task</span></nav>
-    <div class="head-actions">
-      <button class="btn ghost">キャンセル<span class="kbd">Esc</span></button>
-      <button class="btn primary">Create task<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></button>
-    </div>
-  </header>
-
-  <div class="page-body">
-    <form class="form-wrap" aria-label="新しいタスク">
-      <div class="col">
-        <label class="field"><span class="label">題名</span>
-          <input class="input title" value="ログイン後のリダイレクトが二重になる">
-        </label>
-        <label class="field"><span class="label">指示</span>
-          <textarea class="textarea" rows="9">ログイン済みの状態で /login を開くと、/ への移動が2回起きて履歴が2つ積まれる。1回だけ移動するように直して、再現するテストを追加すること。middleware の判定は変えない。</textarea>
-          <span class="help">Agent にそのまま渡されます</span>
-        </label>
-        <div class="field"><span class="label">種類</span>
-          <div class="segmented" role="radiogroup" aria-label="種類">
-            <button type="button" class="chip" aria-pressed="true">不具合修正</button>
-            <button type="button" class="chip" aria-pressed="false">機能追加</button>
-            <button type="button" class="chip" aria-pressed="false">リファクタ</button>
-            <button type="button" class="chip" aria-pressed="false">テスト追加</button>
-            <button type="button" class="chip" aria-pressed="false">調査</button>
-            <button type="button" class="chip" aria-pressed="false">ドキュメント</button>
-          </div>
-        </div>
-        <div class="two">
-          <div class="field"><span class="label">Base branch</span>
-            <div class="select" role="combobox" aria-expanded="false"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-git-branch"/></svg><span class="val mono">main</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
-          </div>
-          <div class="field"><span class="label">検証コマンド</span>
-            <div class="select" role="combobox" aria-expanded="false"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-list-checks"/></svg><span class="val mono">npm test</span><svg class="icon-sm chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></div>
-          </div>
-        </div>
-        <div class="setup-note"><svg class="icon-sm" aria-hidden="true"><use href="#i-info"/></svg><span>Workspace を作ると Setup command <span class="mono">npm ci</span> を実行します（workbench.config.json）</span></div>
-      </div>
-
-      <div class="col">
-        <section class="panel" aria-label="Agent とモデル">
-          <div class="panel-head">Agent · モデル<span class="picker-sub">不具合修正の実績 · 過去 30 日</span></div>
-          <div class="pick-head"><span></span><span>組み合わせ</span><span class="r">件数</span><span class="r">合格率</span><span class="r">平均時間</span><span class="r">平均費用</span></div>
-          <div role="radiogroup">
-            <div class="pick" role="radio" aria-checked="true"><span class="radio"></span><span class="name"><b>Claude Code</b>sonnet<span class="badge accent">推奨</span></span><span class="r num">9</span><span class="r num">89%</span><span class="r num">12分</span><span class="r num">$0.31</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Claude Code</b>opus</span><span class="r num">6</span><span class="r num">83%</span><span class="r num">16分</span><span class="r num">$0.74</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Codex CLI</b>gpt-5-codex</span><span class="r num">4</span><span class="r num">75%</span><span class="r num">10分</span><span class="r num">$0.22</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Gemini CLI</b>gemini-2.5-pro</span><span class="r num">2</span><span class="span3"><span class="badge warn">実績不足</span></span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Aider</b>deepseek-chat</span><span class="r num">0</span><span class="span3 muted">実績なし</span></div>
-            <div class="pick" role="radio" aria-checked="false" aria-disabled="true"><span class="radio"></span><span class="name"><b>Ollama</b>llama3</span><span class="r"></span><span class="span3 muted">未導入</span></div>
-          </div>
-          <div class="rule">推奨は、3件以上・完了率 80% 以上・検証合格率 80% 以上の組み合わせのうち、平均費用がいちばん低いものです。<a href="stats.html">Stats で見る</a></div>
-        </section>
-        <div class="start-note"><svg class="icon-sm muted" aria-hidden="true"><use href="#i-play"/></svg>作成するとすぐに Agent が始まります（いま <span class="num">4 / 6</span> 実行中）</div>
+<!-- 後ろはタスク画面（作業中）。C を押すと、画面を移らずにこの入力が浮く -->
+<iframe class="mock-behind" src="task-working.html" title="後ろの画面" aria-hidden="true"></iframe>
+<div class="overlay-layer">
+  <div class="quick-compose" role="dialog" aria-modal="true" aria-label="New task">
+    <div class="quick-head"><span class="ttl">New task</span><span>sample-app</span><span class="kbds"><span class="kbd">Esc</span></span></div>
+    <form class="composer">
+      <textarea class="composer-input" rows="3" aria-label="Agent への指示">検索 API のページ送りで、最後のページが空の配列で返るのを直して。件数がちょうど割り切れるときに起きる</textarea>
+      <div class="composer-bar">
+        <button type="button" class="opt kind inferred" title="指示から推定しました。押すと変えられます"><svg class="icon-sm" aria-hidden="true"><use href="#i-tag"/></svg>不具合修正<svg class="chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+        <button type="button" class="opt" aria-expanded="true" aria-haspopup="listbox"><svg class="icon-sm" aria-hidden="true"><use href="#i-bot"/></svg><b>Claude Code</b>· sonnet<span class="badge accent">推奨</span><svg class="chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+        <button type="button" class="opt" title="Base branch（今のブランチ）"><svg class="icon-sm" aria-hidden="true"><use href="#i-git-branch"/></svg><span class="mono">main</span><svg class="chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+        <span class="opt static" title="検証コマンド（承認済み）"><svg class="icon-sm" aria-hidden="true"><use href="#i-list-checks"/></svg><span class="mono">npm test</span></span>
+        <span class="spacer"></span>
+        <span class="composer-meta"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>開始</span>
+        <button type="submit" class="btn primary icon-only composer-send" aria-label="開始"><svg class="icon-sm" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
       </div>
     </form>
+    <div class="quick-foot">
+      <span><svg class="icon-sm" aria-hidden="true"><use href="#i-play"/></svg>開始するとすぐに Agent が動きます（いま <span class="num">5 / 6</span> 実行中）</span>
+      <span style="margin-left:auto"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span>開始して開く</span>
+    </div>
+
+    <!-- Agent · モデルの一覧（1つの表。種類の実績・推奨の札・使えない Agent への案内） -->
+    <div class="popover" role="listbox" aria-label="Agent · モデル" style="left: 104px; top: 176px; width: 480px;">
+      <div class="pop-search"><svg class="icon-sm" aria-hidden="true"><use href="#i-search"/></svg>Agent · モデルを探す</div>
+      <div class="pop-group">不具合修正の実績<span class="r">過去 30 日</span></div>
+      <div class="combo-head"><span></span><span>Agent · モデル</span><span class="r">件数</span><span class="r">合格率</span><span class="r">平均費用</span></div>
+      <div class="combo on" role="option" aria-selected="true"><svg class="icon-sm check" aria-hidden="true"><use href="#i-check"/></svg><span class="name"><b>Claude Code</b>· sonnet<span class="badge accent">推奨</span></span><span class="r">9</span><span class="r">89%</span><span class="r">$0.31</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Claude Code</b>· opus</span><span class="r">6</span><span class="r">83%</span><span class="r">$0.74</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Claude Code</b>· haiku</span><span class="r">3</span><span class="r">67%</span><span class="r">$0.05</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Gemini CLI</b>· gemini-2.5-flash</span><span class="r">3</span><span class="r">100%</span><span class="r muted">不明</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Gemini CLI</b>· gemini-2.5-pro</span><span class="r">2</span><span class="span3" style="grid-column:4/6"><span class="badge warn">実績不足</span></span></div>
+      <div class="pop-group">使うには設定が要る</div>
+      <div class="combo off" role="option" aria-disabled="true"><span></span><span class="name"><b>Codex CLI</b>· gpt-5-codex</span><span class="span3">ログインが必要<a class="link" href="agents.html#codex">設定<svg class="icon-sm" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></span></div>
+      <div class="combo off" role="option" aria-disabled="true"><span></span><span class="name"><b>Ollama</b>· llama3</span><span class="span3">未導入<a class="link" href="agents.html#ollama">設定<svg class="icon-sm" aria-hidden="true"><use href="#i-arrow-right"/></svg></a></span></div>
+      <div class="pop-foot">推奨は、3 件以上・完了率 80% 以上・検証合格率 80% 以上のうち平均費用がいちばん低い組み合わせ。<a href="stats.html">Stats で見る</a></div>
+    </div>
   </div>
-</main>
 </div>
 </body>
 </html>

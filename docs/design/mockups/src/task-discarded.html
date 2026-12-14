@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>キャッシュの無効化漏れを直す — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=none;task=-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<button class="here title-edit" title="題名を直す（指示から自動で作りました）"><span class="t">キャッシュの無効化漏れを直す</span>{{icon:pencil:icon-sm pen}}</button></nav>
+    <span class="status s-discarded">{{status:discarded}}<span class="lbl">Discard 済み</span></span>
+    <div class="head-actions">
+      <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
+    </div>
+  </header>
+  <div class="band discarded" role="status">
+    {{status:discarded}}
+    <div class="bt"><span class="main-line">このタスクは <span class="rel-time" title="2026年12月13日 12:20">2時間前</span> に Discard しました。Workspace とブランチは削除済みです</span></div>
+    <div class="acts"><button class="btn">{{icon:copy:icon-sm}}指示を複製して書き直す</button></div>
+  </div>
+  <div class="task-grid">
+    <aside class="info" aria-label="タスクの情報">
+      <section class="sec">
+        <h2 class="sec-title">指示</h2>
+        <p class="prompt">商品を更新したときに、一覧のキャッシュだけ消えて詳細のキャッシュが残る。更新・削除のどちらでも、関係するキャッシュの鍵をすべて消すように直す。</p>
+        <a class="more" href="#">すべて表示</a>
+      </section>
+      <section class="sec">
+        <div class="figures">
+          <div class="figure"><div class="k">経過</div><div class="v">23分</div><div class="s">うち待ち 4分</div></div>
+          <div class="figure"><div class="k">費用</div><div class="v">$0.41</div><div class="s">入力 133k · 出力 15k</div></div>
+          <div class="figure"><div class="k">変更</div><div class="v">2<small>files</small></div><div class="s"><span class="add">+31</span> <span class="del">−4</span></div></div>
+          <div class="figure"><div class="k">追加の指示</div><div class="v">2<small>回</small></div></div>
+        </div>
+      </section>
+      <section class="sec">
+        <dl class="dl">
+          <dt>種類</dt><dd><span class="badge">不具合修正</span></dd>
+          <dt>Agent</dt><dd>{{icon:bot:icon-sm muted}}Claude Code · haiku</dd>
+          <dt>Base branch</dt><dd>{{icon:git-branch:icon-sm muted}}<span class="mono">main</span></dd>
+          <dt>Workspace</dt><dd><span class="mono ell muted">task/cache-invalidation</span><span class="muted" style="flex:none">削除済み</span></dd>
+          <dt>Setup</dt><dd>{{icon:circle-check:icon-sm s-done}}<span class="mono">npm ci</span></dd>
+          <dt>作成</dt><dd><span class="rel-time" title="2026年12月13日 14:02">3時間前</span></dd>
+        </dl>
+      </section>
+      <section class="sec">
+        <h2 class="sec-title">検証<span class="status s-stopped">{{icon:circle-x:icon-sm}}失敗</span><span class="rel-time" title="2026年12月13日 12:14">2時間前</span></h2>
+        <div class="mono secondary">npm test</div>
+        <div class="verify-box"><span class="del">✕</span> cache.test.ts › 詳細の鍵も消す
+Tests: 1 failed, 23 passed</div>
+      </section>
+      <section class="sec">
+        <h2 class="sec-title">Diff<span class="muted num">2 files · <span class="add">+31</span> <span class="del">−4</span></span></h2>
+        <ul class="files gone">
+          <li><span class="fs m">M</span><span class="path"><bdi><span>src/cache/</span><b>invalidate.ts</b></bdi></span><span class="num add">+22</span><span class="num del">−4</span></li><li><span class="fs a">A</span><span class="path"><bdi><span>tests/cache/</span><b>invalidate.test.ts</b></bdi></span><span class="num add">+9</span><span class="num muted">−0</span></li>
+        </ul><p class="help" style="margin:var(--space-2) 0 0">Workspace を削除したため、ファイルは開けません</p>
+      </section>
+    </aside>
+    <div class="work" style="grid-template-rows: minmax(0, 1fr)">
+      <div class="pane-empty">
+        <div class="empty">
+          <h3>Diff と Terminal はありません</h3>
+          <p>Discard で Workspace <span class="mono">task/cache-invalidation</span> を削除しました。左の数字と検証の結果は Stats の実績に残ります。</p>
+          <p>同じ指示を別の Agent · モデルで試すときは「指示を複製して書き直す」を押します。入力欄に指示が入り、種類も同じものが選ばれます。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

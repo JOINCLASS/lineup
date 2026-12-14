@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>設定の承認 — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<!-- 後ろはホーム（承認待ちの帯）。帯の「内容を見て承認」・左の欄の「設定の承認待ち」・⌘K の「設定を承認」・New task の案内のどれからでも同じダイアログが開く -->
+<iframe class="mock-behind" src="home-approval.html" title="後ろの画面" aria-hidden="true"></iframe>
+<div class="overlay-layer" style="padding-top:120px">
+  <div class="dialog wide" role="alertdialog" aria-modal="true" aria-labelledby="ap-title">
+    <div class="dialog-body">
+      <h2 id="ap-title">設定ファイルの変更を承認しますか</h2>
+      <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span class="mono">workbench.config.json</span>（前回の承認から 3 か所の変更）。</p>
+      <div class="change-list">
+        <div class="change-group"><span class="k">検証コマンド</span>
+          <div class="change"><span class="mk add">+</span>npm run test:e2e<span class="why">New task の検証に使えるようになります</span></div>
+          <div class="change"><span class="mk muted"> </span><span class="secondary">npm test</span><span class="why">変更なし</span></div>
+        </div>
+        <div class="change-group"><span class="k">モデル</span>
+          <div class="change"><span class="mk add">+</span>Gemini CLI · gemini-2.5-flash-lite</div>
+        </div>
+        <div class="change-group"><span class="k">Setup command</span>
+          <div class="change"><span class="mk del">−</span><span class="del">npm ci</span></div>
+          <div class="change"><span class="mk add">+</span>pnpm install --frozen-lockfile<span class="why">Workspace を作るたびに実行</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="dialog-foot">
+      <button class="btn ghost left">{{icon:file-text:icon-sm}}ファイル全体を見る</button>
+      <button class="btn ghost">キャンセル<span class="kbd">Esc</span></button>
+      <button class="btn primary">{{icon:shield-check:icon-sm}}承認する</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

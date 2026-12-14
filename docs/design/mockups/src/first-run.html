@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>初回（Agent が見つからない）— Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=tasks;task=;empty=1-->
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Tasks</h1>
+  </header>
+  <div class="page-body">
+    <section class="first-run" aria-labelledby="fr-title">
+      <h2 id="fr-title">使える Agent がまだありません</h2>
+      <p>Lineup は、この Mac に入っている Agent の CLI に作業させます。下のどれか1つを入れてログインすると、この画面の上に指示を書く欄が出て、すぐに始められます。</p>
+
+      <div class="setup-list" role="list">
+        <div class="setup-row" role="listitem">
+          <div class="nm"><b>Claude Code</b><span class="status s-neutral">{{icon:circle-dashed:icon-sm}}<span class="lbl">未導入</span></span></div>
+          <div class="cmd"><span class="prompt-mark">$</span><span class="txt">npm install -g @anthropic-ai/claude-code</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button></div>
+          <div class="acts"><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div>
+        </div>
+        <div class="setup-row" role="listitem">
+          <div class="nm"><b>Codex CLI</b><span class="status s-neutral">{{icon:circle-dashed:icon-sm}}<span class="lbl">未導入</span></span></div>
+          <div class="cmd"><span class="prompt-mark">$</span><span class="txt">npm install -g @openai/codex</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button></div>
+          <div class="acts"><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div>
+        </div>
+        <div class="setup-row" role="listitem">
+          <div class="nm"><b>Gemini CLI</b><span class="status s-neutral">{{icon:circle-dashed:icon-sm}}<span class="lbl">未導入</span></span></div>
+          <div class="cmd"><span class="prompt-mark">$</span><span class="txt">npm install -g @google/gemini-cli</span><button class="btn ghost sm">{{icon:copy:icon-sm}}コピー</button></div>
+          <div class="acts"><button class="btn sm">{{icon:square-terminal:icon-sm}}Terminal で実行</button></div>
+        </div>
+      </div>
+
+      <p style="font-size:var(--text-base);line-height:var(--leading-base)">入れたら、一度その Agent を Terminal で起動してログインします（<span class="inline-code">claude</span>・<span class="inline-code">codex login</span>・<span class="inline-code">gemini</span>）。終わったら「再検出」を押してください。</p>
+
+      <div class="rowx" style="display:flex;gap:var(--space-2)">
+        <button class="btn primary md">{{icon:refresh-cw:icon-sm}}再検出</button>
+        <a class="btn ghost md" href="agents.html">Settings › Agents で詳しく見る</a>
+      </div>
+      <div class="note-line">{{icon:info:icon-sm}}探した場所: PATH（/opt/homebrew/bin · /usr/local/bin · ~/.local/bin ほか）。Aider・Ollama・自作の Agent は Settings › Agents から。</div>
+    </section>
+  </div>
+</main>
+</div>
+</body>
+</html>

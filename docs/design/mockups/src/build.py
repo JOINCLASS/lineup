@@ -1,7 +1,9 @@
 """モックアップの組み立て: src/*.html の <!--ICONS--> と <!--SIDEBAR:...--> を差し込み、mockups/ に書き出す。
 
-使い方: python3 build.py
-SIDEBAR の書き方: <!--SIDEBAR:nav=tasks;task=A-->（nav は tasks/stats/workspaces/none、task は現在開いているタスクの記号）
+使い方: python3 build.py（描画は render.mjs）
+SIDEBAR の書き方: <!--SIDEBAR:nav=tasks;task=A;approval=1;empty=1-->
+  nav は tasks/stats/workspaces/settings/none、task は開いているタスクの記号、
+  approval=1 で設定の承認待ちの行を出す、empty=1 で動いているタスク 0 件（初回）
 """
 import re
 from pathlib import Path
@@ -22,6 +24,8 @@ STATUS_ICON = {
     "attention": "i-circle-alert",
     "stopped": "i-circle-stop",
     "done": "i-circle-check",
+    "conflict": "i-triangle-alert",
+    "discarded": "i-circle-slash",
 }
 
 
@@ -36,22 +40,40 @@ def status_icon(state):
 # サイドバーの「動いている Agent」（実行上限 6 なので最大 6 行）
 LIVE = [
     ("attention", "A", "ログイン後のリダイレクトが二重になる"),
+    ("conflict", "E", "README の手順を Node 22 に合わせる"),
     ("waiting", "B", "請求書 PDF の日付書式を統一する"),
     ("working", "C", "API クライアントの再試行処理を1か所にまとめる"),
     ("working", "D", "検索 API の単体テストを追加"),
 ]
 
 
-def sidebar(nav, task):
+def sidebar(nav, task, approval=False, empty=False):
     def cur(on):
         return ' aria-current="page"' if on else ""
 
     def item(state, key, title):
         return f'<a class="side-task" href="task.html"{cur(task == key)} title="{title}">{status_icon(state)}<span class="t">{title}</span></a>'
 
-    needs = "".join(item(*t) for t in LIVE if t[0] in ("attention", "waiting"))
-    working = "".join(item(*t) for t in LIVE if t[0] == "working")
-    slots = "".join('<i class="on"></i>' if i < len(LIVE) else "<i></i>" for i in range(6))
+    live = [] if empty else LIVE
+    need_list = [t for t in live if t[0] in ("attention", "conflict", "waiting")]
+    work_list = [t for t in live if t[0] == "working"]
+    needs = "".join(item(*t) for t in need_list)
+    working = "".join(item(*t) for t in work_list)
+    slots = "".join('<i class="on"></i>' if i < len(live) else "<i></i>" for i in range(6))
+    groups = ""
+    if need_list:
+        groups += f"""<div class="side-group">
+      <div class="side-group-title"><span>要対応</span><span class="count-pill attn num">{len(need_list)}</span></div>
+      {needs}
+    </div>"""
+    if work_list:
+        groups += f"""<div class="side-group">
+      <div class="side-group-title"><span>作業中</span><span class="count-pill num">{len(work_list)}</span></div>
+      {working}
+    </div>"""
+    alert = f'<a class="side-alert" href="approve.html">{icon("shield-check", "icon-sm")}設定の承認待ち<span class="kbd" style="margin-left:auto">1</span></a>' if approval else ""
+    today = "" if empty else '<span class="num muted">今日 $2.30</span>'
+    counts = ("", "") if empty else ('<span class="count num">12</span>', '<span class="count num">5</span>')
     return f"""<aside class="sidebar" aria-label="サイドバー">
   <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div>
     <div class="repo-switch"><span class="repo-mark">S</span><span>sample-app</span>{icon("chevron-down", "icon-sm muted")}</div>
@@ -59,25 +81,19 @@ def sidebar(nav, task):
   </div>
   <div class="side-body">
     <a class="btn primary md block new-task" href="new-task.html">{icon("plus")}New task<span class="kbd">C</span></a>
-    <a class="nav-item" href="home.html"{cur(nav == "tasks")}>{icon("list-todo")}Tasks<span class="count num">9</span></a>
+    <a class="nav-item" href="home.html"{cur(nav == "tasks")}>{icon("list-todo")}Tasks{counts[0]}</a>
     <a class="nav-item" href="stats.html"{cur(nav == "stats")}>{icon("chart-column")}Stats</a>
-    <a class="nav-item" href="#"{cur(nav == "workspaces")}>{icon("folder-git-2")}Workspaces<span class="count num">5</span></a>
-    <div class="side-group">
-      <div class="side-group-title"><span>要対応</span><span class="count-pill attn num">2</span></div>
-      {needs}
-    </div>
-    <div class="side-group">
-      <div class="side-group-title"><span>作業中</span><span class="count-pill num">2</span></div>
-      {working}
-    </div>
+    <a class="nav-item" href="#"{cur(nav == "workspaces")}>{icon("folder-git-2")}Workspaces{counts[1]}</a>
+    {groups}
   </div>
   <div class="side-foot">
+    {alert}
     <div>
-      <div class="capacity"><span>Agent <span class="num">{len(LIVE)} / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
+      <div class="capacity"><span>Agent <span class="num">{len(live)} / 6</span> 実行中</span>{today}</div>
       <div class="capacity-bar" style="--slots:6">{slots}</div>
     </div>
     <div class="side-foot-row">
-      <a class="nav-item" href="#" style="flex:1">{icon("settings")}Settings</a>
+      <a class="nav-item" href="agents.html" style="flex:1"{cur(nav == "settings")}>{icon("settings")}Settings</a>
       <span class="kbds" title="ショートカット一覧"><span class="kbd">?</span></span>
     </div>
   </div>
@@ -90,7 +106,7 @@ def render(path):
 
     def side(m):
         opts = dict(kv.split("=") for kv in m.group(1).split(";"))
-        return sidebar(opts.get("nav", "none"), opts.get("task", ""))
+        return sidebar(opts.get("nav", "none"), opts.get("task", ""), opts.get("approval") == "1", opts.get("empty") == "1")
 
     html = re.sub(r"<!--SIDEBAR:([^>]*)-->", side, html)
     html = re.sub(r"\{\{status:(\w+)\}\}", lambda m: status_icon(m.group(1)), html)
@@ -100,4 +116,5 @@ def render(path):
 
 
 for p in sorted(SRC.glob("*.html")):
-    render(p)
+    if not p.name.startswith("_"):
+        render(p)

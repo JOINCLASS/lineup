@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Tasks（設定の承認待ち）— Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=tasks;task=;approval=1-->
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Tasks</h1>
+    <div class="filters" role="radiogroup" aria-label="絞り込み">
+      <button class="chip" aria-pressed="true">すべて <span class="n num">12</span></button>
+      <button class="chip" aria-pressed="false">進行中 <span class="n num">6</span></button>
+      <button class="chip" aria-pressed="false">完了 <span class="n num">4</span></button>
+    </div>
+    <div class="head-actions">
+      <button class="btn ghost">{{icon:filter:icon-sm}}Agent</button>
+      <button class="btn ghost">{{icon:filter:icon-sm}}種類</button>
+      <button class="btn ghost icon-only" aria-label="題名で絞り込む" title="題名で絞り込む  /">{{icon:search:icon-sm}}</button>
+    </div>
+  </header>
+
+  <div class="band approval" role="status">
+    {{icon:shield-check:icon-sm}}
+    <div class="bt"><span class="main-line"><span class="mono">workbench.config.json</span> が変わりました。承認するまで、増えた Agent・モデル・検証コマンドは使えません</span></div>
+    <div class="acts"><button class="btn primary">内容を見て承認</button></div>
+  </div>
+
+  <!-- New task: 入力欄1つ。⌘↵ で開始し、画面は移らない -->
+  <section class="home-compose" aria-label="New task">
+    <form class="composer focused">
+      <textarea class="composer-input" rows="2" aria-label="Agent への指示" placeholder="Agent への指示を書く。⌘↵ で開始">請求先 API のレスポンスが null のとき CSV 出力が落ちるのを直して。再現するテストも足す</textarea>
+      <div class="composer-bar">
+        <button type="button" class="opt kind inferred" aria-haspopup="listbox" title="指示から推定しました。押すと変えられます">{{icon:tag:icon-sm}}不具合修正{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" aria-haspopup="listbox">{{icon:bot:icon-sm}}<b>Claude Code</b>· sonnet<span class="badge accent">推奨</span>{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" aria-haspopup="listbox" title="Base branch（今のブランチ）">{{icon:git-branch:icon-sm}}<span class="mono">main</span>{{icon:chevron-down:chev}}</button>
+        <span class="opt static" title="検証コマンド（承認済みの verifyCommands の先頭）">{{icon:list-checks:icon-sm}}<span class="mono">npm test</span></span>
+        <span class="spacer"></span>
+        <span class="composer-meta">Agent <span class="num">5 / 6</span> 実行中</span>
+        <span class="composer-meta"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>開始</span>
+        <button type="submit" class="btn primary icon-only composer-send" aria-label="開始">{{icon:arrow-up:icon-sm}}</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="page-body" role="list" aria-label="タスク">
+    <div class="list-head">
+      <span></span><span>題名</span><span class="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span>検証</span><span class="r">経過</span><span class="r">費用</span>
+    </div>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:attention}}要対応<span class="gcount num">1</span></div>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:attention}}
+      <span class="title"><span class="t">ログイン後のリダイレクトが二重になる</span><span class="reason">コマンドの許可待ち</span></span>
+      <span class="cell c-kind"><span class="badge">不具合修正</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· opus</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 3 · <span class="add">+42</span> <span class="del">−11</span></span>
+      <span class="cell verify s-stopped">{{icon:circle-x:icon-sm}}失敗</span>
+      <span class="cell r num">18分</span>
+      <span class="cell r num">$0.62</span>
+    </a>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:conflict}}競合<span class="gcount num">1</span></div>
+    <a class="row" href="task-conflict.html" role="listitem" style="--reason-color: var(--status-conflict)">
+      {{status:conflict}}
+      <span class="title"><span class="t">README の手順を Node 22 に合わせる</span><span class="reason">README.md で競合</span></span>
+      <span class="cell c-kind"><span class="badge">ドキュメント</span></span>
+      <span class="cell agent"><b>Gemini CLI</b><span>· gemini-2.5-flash</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 2 · <span class="add">+14</span> <span class="del">−9</span></span>
+      <span class="cell verify s-done">{{icon:circle-check:icon-sm}}合格</span>
+      <span class="cell r num">7分</span>
+      <span class="cell r num muted" title="gemini-2.5-flash の単価が未設定">—</span>
+    </a>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:waiting}}入力待ち<span class="gcount num">1</span></div>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:waiting}}
+      <span class="title"><span class="t">請求書 PDF の日付書式を統一する</span></span>
+      <span class="cell c-kind"><span class="badge">機能追加</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 5 · <span class="add">+128</span> <span class="del">−36</span></span>
+      <span class="cell muted">—</span>
+      <span class="cell r num">9分</span>
+      <span class="cell r num">$0.31</span>
+    </a>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:working}}作業中<span class="gcount num">2</span></div>
+    <a class="row selected" href="task-working.html" role="listitem" aria-selected="true">
+      {{status:working}}
+      <span class="title"><span class="t">API クライアントの再試行処理を1か所にまとめる</span></span>
+      <span class="cell c-kind"><span class="badge">リファクタ</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 8 · <span class="add">+210</span> <span class="del">−174</span></span>
+      <span class="cell muted">—</span>
+      <span class="cell r num">6分</span>
+      <span class="cell r num">$0.27</span>
+    </a>
+    <a class="row" href="task-working.html" role="listitem">
+      {{status:working}}
+      <span class="title"><span class="t">検索 API の単体テストを追加</span></span>
+      <span class="cell c-kind"><span class="badge">テスト追加</span></span>
+      <span class="cell agent"><b>Gemini CLI</b><span>· gemini-2.5-pro</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 2 · <span class="add">+96</span> <span class="muted">−0</span></span>
+      <span class="cell muted">—</span>
+      <span class="cell r num">4分</span>
+      <span class="cell r num">$0.09</span>
+    </a>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:stopped}}停止<span class="gcount num">1</span></div>
+    <a class="row" href="task-attention.html" role="listitem" style="--reason-color: var(--status-stopped)">
+      {{status:stopped}}
+      <span class="title"><span class="t">Webhook の署名検証が失敗する原因を調べる</span><span class="reason">終了コード 1</span></span>
+      <span class="cell c-kind"><span class="badge">調査</span></span>
+      <span class="cell agent"><b>Aider</b><span>· deepseek-chat</span></span>
+      <span class="cell muted">変更なし</span>
+      <span class="cell muted">—</span>
+      <span class="cell r num">23分</span>
+      <span class="cell r num">$0.05</span>
+    </a>
+
+    <div class="group-head">{{icon:chevron-down:icon-sm chev}}{{status:done}}完了<span class="gcount num">4</span></div>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:done}}
+      <span class="title"><span class="t">CSV 出力に請求先の列を追加</span></span>
+      <span class="cell c-kind"><span class="badge">機能追加</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 4 · <span class="add">+88</span> <span class="del">−12</span></span>
+      <span class="cell verify s-done">{{icon:circle-check:icon-sm}}合格</span>
+      <span class="cell r num">14分</span>
+      <span class="cell r num">$0.41</span>
+    </a>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:done}}
+      <span class="title"><span class="t">日付ユーティリティのタイムゾーンのずれを直す</span></span>
+      <span class="cell c-kind"><span class="badge">不具合修正</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 2 · <span class="add">+24</span> <span class="del">−9</span></span>
+      <span class="cell verify s-done">{{icon:circle-check:icon-sm}}合格</span>
+      <span class="cell r num">11分</span>
+      <span class="cell r num">$0.34</span>
+    </a>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:done}}
+      <span class="title"><span class="t">認証ミドルウェアの重複を削除</span></span>
+      <span class="cell c-kind"><span class="badge">リファクタ</span></span>
+      <span class="cell agent"><b>Codex CLI</b><span>· gpt-5-codex</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 3 · <span class="add">+31</span> <span class="del">−57</span></span>
+      <span class="cell verify s-done">{{icon:circle-check:icon-sm}}合格</span>
+      <span class="cell r num">8分</span>
+      <span class="cell r num">$0.19</span>
+    </a>
+    <a class="row" href="task-attention.html" role="listitem">
+      {{status:done}}
+      <span class="title"><span class="t">README のバッジを整理</span></span>
+      <span class="cell c-kind"><span class="badge">ドキュメント</span></span>
+      <span class="cell agent"><b>Claude Code</b><span>· haiku</span></span>
+      <span class="cell num">{{icon:file-diff:icon-sm muted}} 1 · <span class="add">+18</span> <span class="del">−6</span></span>
+      <span class="cell verify s-done">{{icon:circle-check:icon-sm}}合格</span>
+      <span class="cell r num">3分</span>
+      <span class="cell r num">$0.02</span>
+    </a>
+
+    <div class="group-head closed">{{icon:chevron-down:icon-sm chev}}{{status:discarded}}Discard 済み<span class="gcount num">2</span></div>
+  </div>
+
+  <footer class="list-foot">
+    <span><span class="kbds"><span class="kbd">J</span><span class="kbd">K</span></span>移動</span>
+    <span><span class="kbd">↵</span>開く</span>
+    <span><span class="kbd">C</span>指示を書く</span>
+    <span><span class="kbd">/</span>絞り込み</span>
+    <span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>コマンド</span>
+    <span class="note">画面のデータは架空です</span>
+  </footer>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>%%TITLE%% — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=none;task=%%KEY%%-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<button class="here title-edit" title="題名を直す（指示から自動で作りました）"><span class="t">%%TITLE%%</span>{{icon:pencil:icon-sm pen}}</button></nav>
+    <span class="status s-%%STATE%%">{{status:%%STATE%%}}<span class="lbl">%%STATE_LABEL%%</span></span>
+    <div class="head-actions">
+%%HEAD_ACTIONS%%
+    </div>
+  </header>
+%%BAND%%
+  <div class="task-grid">
+    <aside class="info" aria-label="タスクの情報">
+      <section class="sec">
+        <h2 class="sec-title">指示</h2>
+        <p class="prompt">%%PROMPT%%</p>
+        <a class="more" href="#">すべて表示</a>
+      </section>
+      <section class="sec">
+        <div class="figures">
+%%FIGURES%%
+        </div>
+      </section>
+      <section class="sec">
+        <dl class="dl">
+%%DETAILS%%
+        </dl>
+      </section>
+%%VERIFY%%
+%%FILES%%
+    </aside>
+%%WORK%%
+  </div>
+</main>
+</div>
+</body>
+</html>

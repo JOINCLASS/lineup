@@ -2,98 +2,49 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>New task — AI Workbench（モックアップ）</title>
+<title>New task（どの画面からでも C）— Lineup（モックアップ）</title>
 <link rel="stylesheet" href="src/workbench.css">
-<style>
-  .form-wrap { max-width: 1120px; padding: var(--space-8) var(--space-6); display: grid; grid-template-columns: minmax(0, 1fr) 488px; gap: var(--space-8); align-items: start; }
-  .col { display: flex; flex-direction: column; gap: var(--space-5); }
-  .input.title { height: 40px; font-size: var(--text-lg); font-weight: var(--weight-medium); }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
-  .setup-note { display: flex; align-items: flex-start; line-height: 16px; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); }
-  .setup-note .mono { color: var(--text-secondary); }
-  .picker-sub { font-weight: var(--weight-regular); color: var(--text-tertiary); font-size: var(--text-sm); margin-left: auto; }
-  .pick-head, .pick { display: grid; grid-template-columns: 16px minmax(0, 1fr) 40px 56px 52px 56px; column-gap: var(--space-3); align-items: center; padding: 0 var(--space-4); }
-  .pick-head { height: 32px; font-size: var(--text-sm); color: var(--text-tertiary); border-bottom: 1px solid var(--border-subtle); }
-  .pick-head .r, .pick .r { text-align: right; }
-  .pick { height: 44px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); }
-  .pick:last-child { border-bottom: 0; }
-  .pick:hover { background: var(--bg-hover); }
-  .pick[aria-checked="true"] { background: var(--accent-subtle); box-shadow: inset 2px 0 0 var(--accent); }
-  .pick[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
-  .radio { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--text-tertiary); display: grid; place-items: center; }
-  .pick[aria-checked="true"] .radio { border-color: var(--accent); }
-  .pick[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-  .pick .name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
-  .pick .name b { color: var(--text-primary); font-weight: var(--weight-medium); font-size: var(--text-base); }
-  .pick .span3 { grid-column: 4 / 7; text-align: right; }
-  .rule { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); line-height: 18px; }
-  .rule a { color: var(--accent-text); text-decoration: none; }
-  .start-note { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); padding-top: var(--space-1); }
-</style>
 </head>
 <body>
 <!--ICONS-->
-<div class="app">
-<!--SIDEBAR:nav=none;task=-->
-<main class="main">
-  <header class="page-head">
-    <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<span class="here">New task</span></nav>
-    <div class="head-actions">
-      <button class="btn ghost">キャンセル<span class="kbd">Esc</span></button>
-      <button class="btn primary">Create task<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></button>
-    </div>
-  </header>
-
-  <div class="page-body">
-    <form class="form-wrap" aria-label="新しいタスク">
-      <div class="col">
-        <label class="field"><span class="label">題名</span>
-          <input class="input title" value="ログイン後のリダイレクトが二重になる">
-        </label>
-        <label class="field"><span class="label">指示</span>
-          <textarea class="textarea" rows="9">ログイン済みの状態で /login を開くと、/ への移動が2回起きて履歴が2つ積まれる。1回だけ移動するように直して、再現するテストを追加すること。middleware の判定は変えない。</textarea>
-          <span class="help">Agent にそのまま渡されます</span>
-        </label>
-        <div class="field"><span class="label">種類</span>
-          <div class="segmented" role="radiogroup" aria-label="種類">
-            <button type="button" class="chip" aria-pressed="true">不具合修正</button>
-            <button type="button" class="chip" aria-pressed="false">機能追加</button>
-            <button type="button" class="chip" aria-pressed="false">リファクタ</button>
-            <button type="button" class="chip" aria-pressed="false">テスト追加</button>
-            <button type="button" class="chip" aria-pressed="false">調査</button>
-            <button type="button" class="chip" aria-pressed="false">ドキュメント</button>
-          </div>
-        </div>
-        <div class="two">
-          <div class="field"><span class="label">Base branch</span>
-            <div class="select" role="combobox" aria-expanded="false">{{icon:git-branch:icon-sm muted}}<span class="val mono">main</span>{{icon:chevron-down:icon-sm chev}}</div>
-          </div>
-          <div class="field"><span class="label">検証コマンド</span>
-            <div class="select" role="combobox" aria-expanded="false">{{icon:list-checks:icon-sm muted}}<span class="val mono">npm test</span>{{icon:chevron-down:icon-sm chev}}</div>
-          </div>
-        </div>
-        <div class="setup-note">{{icon:info:icon-sm}}<span>Workspace を作ると Setup command <span class="mono">npm ci</span> を実行します（workbench.config.json）</span></div>
-      </div>
-
-      <div class="col">
-        <section class="panel" aria-label="Agent とモデル">
-          <div class="panel-head">Agent · モデル<span class="picker-sub">不具合修正の実績 · 過去 30 日</span></div>
-          <div class="pick-head"><span></span><span>組み合わせ</span><span class="r">件数</span><span class="r">合格率</span><span class="r">平均時間</span><span class="r">平均費用</span></div>
-          <div role="radiogroup">
-            <div class="pick" role="radio" aria-checked="true"><span class="radio"></span><span class="name"><b>Claude Code</b>sonnet<span class="badge accent">推奨</span></span><span class="r num">9</span><span class="r num">89%</span><span class="r num">12分</span><span class="r num">$0.31</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Claude Code</b>opus</span><span class="r num">6</span><span class="r num">83%</span><span class="r num">16分</span><span class="r num">$0.74</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Codex CLI</b>gpt-5-codex</span><span class="r num">4</span><span class="r num">75%</span><span class="r num">10分</span><span class="r num">$0.22</span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Gemini CLI</b>gemini-2.5-pro</span><span class="r num">2</span><span class="span3"><span class="badge warn">実績不足</span></span></div>
-            <div class="pick" role="radio" aria-checked="false"><span class="radio"></span><span class="name"><b>Aider</b>deepseek-chat</span><span class="r num">0</span><span class="span3 muted">実績なし</span></div>
-            <div class="pick" role="radio" aria-checked="false" aria-disabled="true"><span class="radio"></span><span class="name"><b>Ollama</b>llama3</span><span class="r"></span><span class="span3 muted">未導入</span></div>
-          </div>
-          <div class="rule">推奨は、3件以上・完了率 80% 以上・検証合格率 80% 以上の組み合わせのうち、平均費用がいちばん低いものです。<a href="stats.html">Stats で見る</a></div>
-        </section>
-        <div class="start-note">{{icon:play:icon-sm muted}}作成するとすぐに Agent が始まります（いま <span class="num">4 / 6</span> 実行中）</div>
+<!-- 後ろはタスク画面（作業中）。C を押すと、画面を移らずにこの入力が浮く -->
+<iframe class="mock-behind" src="task-working.html" title="後ろの画面" aria-hidden="true"></iframe>
+<div class="overlay-layer">
+  <div class="quick-compose" role="dialog" aria-modal="true" aria-label="New task">
+    <div class="quick-head"><span class="ttl">New task</span><span>sample-app</span><span class="kbds"><span class="kbd">Esc</span></span></div>
+    <form class="composer">
+      <textarea class="composer-input" rows="3" aria-label="Agent への指示">検索 API のページ送りで、最後のページが空の配列で返るのを直して。件数がちょうど割り切れるときに起きる</textarea>
+      <div class="composer-bar">
+        <button type="button" class="opt kind inferred" title="指示から推定しました。押すと変えられます">{{icon:tag:icon-sm}}不具合修正{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" aria-expanded="true" aria-haspopup="listbox">{{icon:bot:icon-sm}}<b>Claude Code</b>· sonnet<span class="badge accent">推奨</span>{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" title="Base branch（今のブランチ）">{{icon:git-branch:icon-sm}}<span class="mono">main</span>{{icon:chevron-down:chev}}</button>
+        <span class="opt static" title="検証コマンド（承認済み）">{{icon:list-checks:icon-sm}}<span class="mono">npm test</span></span>
+        <span class="spacer"></span>
+        <span class="composer-meta"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>開始</span>
+        <button type="submit" class="btn primary icon-only composer-send" aria-label="開始">{{icon:arrow-up:icon-sm}}</button>
       </div>
     </form>
+    <div class="quick-foot">
+      <span>{{icon:play:icon-sm}}開始するとすぐに Agent が動きます（いま <span class="num">5 / 6</span> 実行中）</span>
+      <span style="margin-left:auto"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span>開始して開く</span>
+    </div>
+
+    <!-- Agent · モデルの一覧（1つの表。種類の実績・推奨の札・使えない Agent への案内） -->
+    <div class="popover" role="listbox" aria-label="Agent · モデル" style="left: 104px; top: 176px; width: 480px;">
+      <div class="pop-search">{{icon:search:icon-sm}}Agent · モデルを探す</div>
+      <div class="pop-group">不具合修正の実績<span class="r">過去 30 日</span></div>
+      <div class="combo-head"><span></span><span>Agent · モデル</span><span class="r">件数</span><span class="r">合格率</span><span class="r">平均費用</span></div>
+      <div class="combo on" role="option" aria-selected="true">{{icon:check:icon-sm check}}<span class="name"><b>Claude Code</b>· sonnet<span class="badge accent">推奨</span></span><span class="r">9</span><span class="r">89%</span><span class="r">$0.31</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Claude Code</b>· opus</span><span class="r">6</span><span class="r">83%</span><span class="r">$0.74</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Claude Code</b>· haiku</span><span class="r">3</span><span class="r">67%</span><span class="r">$0.05</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Gemini CLI</b>· gemini-2.5-flash</span><span class="r">3</span><span class="r">100%</span><span class="r muted">不明</span></div>
+      <div class="combo" role="option"><span></span><span class="name"><b>Gemini CLI</b>· gemini-2.5-pro</span><span class="r">2</span><span class="span3" style="grid-column:4/6"><span class="badge warn">実績不足</span></span></div>
+      <div class="pop-group">使うには設定が要る</div>
+      <div class="combo off" role="option" aria-disabled="true"><span></span><span class="name"><b>Codex CLI</b>· gpt-5-codex</span><span class="span3">ログインが必要<a class="link" href="agents.html#codex">設定{{icon:arrow-right:icon-sm}}</a></span></div>
+      <div class="combo off" role="option" aria-disabled="true"><span></span><span class="name"><b>Ollama</b>· llama3</span><span class="span3">未導入<a class="link" href="agents.html#ollama">設定{{icon:arrow-right:icon-sm}}</a></span></div>
+      <div class="pop-foot">推奨は、3 件以上・完了率 80% 以上・検証合格率 80% 以上のうち平均費用がいちばん低い組み合わせ。<a href="stats.html">Stats で見る</a></div>
+    </div>
   </div>
-</main>
 </div>
 </body>
 </html>

@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<title>部品と状態 — AI Workbench（モックアップ）</title>
+<title>部品と状態 — Lineup（モックアップ）</title>
 <link rel="stylesheet" href="src/workbench.css">
 <style>
   body { background: var(--bg-canvas); }
@@ -44,28 +44,30 @@
       <button class="btn primary md">{{icon:plus:icon-sm}}New task<span class="kbd">C</span></button>
       <button class="btn danger-solid">Discard する</button>
       <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
-      <button class="btn primary" disabled>Create task</button>
+      <button class="btn primary icon-only" aria-label="開始" disabled>{{icon:arrow-up:icon-sm}}</button>
     </div>
   </section>
 
   <section class="spec">
     <h2>入力と選択</h2>
     <p class="cap">高さ 32px。フォーカスは枠の色＋3px の薄い輪</p>
-    <label class="field"><span class="label">題名</span><input class="input" placeholder="何をしてほしいかを短く"></label>
-    <label class="field"><span class="label">題名（フォーカス）</span><input class="input" value="ログイン後のリダイレクト" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-subtle)"></label>
+    <label class="field"><span class="label">ファイルを探す</span><input class="input" placeholder="パスの一部を入力"></label>
+    <label class="field"><span class="label">題名を直す（フォーカス）</span><input class="input" value="ログイン後のリダイレクト" style="border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-subtle)"></label>
     <label class="field error"><span class="label">Base branch</span><input class="input mono" value="mian">
       <span class="field-error">{{icon:circle-alert:icon-sm}}ブランチ mian はありません</span></label>
   </section>
 
   <section class="spec">
     <h2>状態とバッジ</h2>
-    <p class="cap">状態は「形の違うアイコン＋色＋文字」。色だけで区別しない</p>
+    <p class="cap">7 つの状態は全画面で同じ印（一覧・左の欄・タスク画面・Terminal のタブ・⌘K）。色だけで区別しない</p>
     <div class="rowx" style="gap:var(--space-4)">
       <span class="status s-attention">{{status:attention}}<span class="lbl">要対応</span></span>
       <span class="status s-waiting">{{status:waiting}}<span class="lbl">入力待ち</span></span>
       <span class="status s-working">{{status:working}}<span class="lbl">作業中</span></span>
       <span class="status s-stopped">{{status:stopped}}<span class="lbl">停止</span></span>
       <span class="status s-done">{{status:done}}<span class="lbl">完了</span></span>
+      <span class="status s-conflict">{{status:conflict}}<span class="lbl">競合</span></span>
+      <span class="status s-discarded">{{status:discarded}}<span class="lbl">Discard 済み</span></span>
     </div>
     <div class="rowx">
       <span class="badge">不具合修正</span><span class="badge accent">推奨</span><span class="badge warn">実績不足</span>
@@ -84,8 +86,7 @@
     <div class="frame"><div class="frame-in">
       <div class="empty">
         <h3>まだタスクがありません</h3>
-        <p>題名と指示を書くと、Agent が専用の Workspace で作業を始めます。いくつでも同時に動かせます。</p>
-        <div class="rowx"><a class="btn primary md">{{icon:plus:icon-sm}}New task<span class="kbd">C</span></a><a class="btn md ghost">Stats を見る</a></div>
+        <p>上の欄に指示を書いて ⌘↵ を押すと、Agent が専用の Workspace で作業を始めます。題名と種類は指示から自動で付き、あとで直せます。</p>
       </div>
     </div></div>
   </section>
@@ -94,7 +95,8 @@
     <h2>キーボード操作</h2>
     <p class="cap">? で一覧を開く。ボタンの中にも同じ表記を出す</p>
     <div class="keys">
-      <span>New task</span><span class="kbds"><span class="kbd">C</span></span>
+      <span>指示を書く（New task）</span><span class="kbds"><span class="kbd">C</span></span>
+      <span>開始 / 開始して開く</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span> <span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span>
       <span>コマンド</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>
       <span>一覧の移動 / 開く</span><span class="kbds"><span class="kbd">J</span><span class="kbd">K</span><span class="kbd">↵</span></span>
       <span>Terminal へ移る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">J</span></span>
@@ -117,13 +119,14 @@
   <section class="spec">
     <h2>エラー</h2>
     <p class="cap">何が起きたか（日本語）＋次の手。原文は折りたたむ</p>
-    <div class="banner">{{icon:triangle-alert:icon-sm s-stopped}}<span class="bt">タスクの一覧を読み込めませんでした</span><button class="btn">{{icon:refresh-cw:icon-sm}}再試行</button></div>
+    <div class="banner">{{icon:octagon-alert:icon-sm s-stopped}}<span class="bt">タスクの一覧を読み込めませんでした</span><button class="btn">{{icon:refresh-cw:icon-sm}}再試行</button></div>
     <div class="secondary" style="font-size:var(--text-sm);display:flex;gap:6px;align-items:center">{{icon:chevron-right:icon-sm}}詳細を表示</div>
   </section>
 
   <section class="spec">
     <h2>トースト</h2>
     <p class="cap">右下。成功は 4 秒で消える。失敗は閉じるまで残る</p>
+    <div class="toast">{{icon:play:icon s-working}}<div style="flex:1;min-width:0"><div class="tt">開始しました</div><div class="td" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">検索 API のページ送りの不具合</div></div><button class="btn sm">開く<span class="kbd">↵</span></button></div>
     <div class="toast">{{icon:circle-check:icon s-done}}<div style="flex:1"><div class="tt">Merge しました</div><div class="td mono">task/login-redirect-twice → main</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
     <div class="toast">{{icon:circle-x:icon s-stopped}}<div style="flex:1"><div class="tt">Discard できませんでした</div><div class="td">Workspace を削除できません。詳細を表示</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
   </section>
@@ -144,9 +147,9 @@
   <section class="spec">
     <h2>コマンド（⌘K）</h2>
     <div class="palette">
-      <div class="palette-input">{{icon:search}}タスク・ファイル・操作を探す</div>
+      <div class="palette-input" style="color:var(--text-primary)">{{icon:search}}README のリンク切れを直す</div>
       <div class="pal-group">操作</div>
-      <div class="pal-item on">{{icon:plus:icon-sm}}New task<span class="kbds"><span class="kbd">C</span></span></div>
+      <div class="pal-item on">{{icon:plus:icon-sm}}「README のリンク切れを直す」で開始<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></div>
       <div class="pal-item">{{icon:chart-column:icon-sm}}Stats を開く<span class="kbds"><span class="kbd">G</span><span class="kbd">S</span></span></div>
       <div class="pal-group">タスク</div>
       <div class="pal-item">{{status:attention}}ログイン後のリダイレクトが二重になる</div>
