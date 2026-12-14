@@ -237,6 +237,38 @@ describe('Merge 後の後始末・競合・変更量（T3）', () => {
     expect(r.lastDiff).toBeDefined();
   });
 
+  ptyTest('Agent が commit 済み＋未 commit の変更でも finalDiff に両方入る', async () => {
+    const { tm, mk, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'edited\n');
+    sh(w.path, 'commit', '-q', '-am', 'agent commit');
+    writeFileSync(join(w.path, 'fresh.txt'), 'u\n');
+    const done = await tm.complete(t.id);
+    expect(done.finalDiff?.files).toEqual(['a.txt', 'fresh.txt']);
+  });
+
+  ptyTest('Merge 直前に finalDiff が保存される（競合で失敗しても残る）', async () => {
+    const { tm, mk, store, ws, repo } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'from-task\n');
+    writeFileSync(join(repo, 'a.txt'), 'from-main\n');
+    sh(repo, 'commit', '-q', '-am', 'main change');
+    await tm.complete(t.id).catch(() => undefined);
+    expect(store.get(t.id)?.finalDiff?.files).toEqual(['a.txt']);
+  });
+
+  ptyTest('Discard でも finalDiff が保存される', async () => {
+    const { tm, mk, store, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'x.txt'), 'x\n');
+    const r = await tm.abort(t.id, { confirmDiscardDirty: true });
+    expect(r.finalDiff?.files).toEqual(['x.txt']);
+    expect(store.get(t.id)?.finalDiff?.files).toEqual(['x.txt']);
+  });
+
   ptyTest('変更0件の Merge は変更なし完了として記録される', async () => {
     const { tm, mk } = setup();
     const t = await mk();

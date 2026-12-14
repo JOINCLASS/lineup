@@ -546,7 +546,8 @@ export function defineRoutes(): Route[] {
   );
   /** 変更量と変更ファイル一覧。確定済み（Merge 後・Discard 後）は保存値、作業中は Base との現在の差分。ホームと詳細で同じ関数を使う */
   const taskChanges = async (t: Task, cwd: string | undefined): Promise<{ changes?: { files: number; added: number; deleted: number }; changedFiles: string[] }> => {
-    const fixed = t.finalDiff ?? t.lastDiff;
+    // 競合中は Workspace が生きていて作業が続くので、Merge 前に保存した値ではなく現在の merge-base 差分を出す
+    const fixed = t.status === 'conflict' ? undefined : (t.finalDiff ?? t.lastDiff);
     if (fixed) {
       const c = fixed.filesChanged == null ? undefined : { files: fixed.filesChanged, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 };
       return { ...(c ? { changes: c } : {}), changedFiles: fixed.files };

@@ -108,6 +108,18 @@ describe('T5: タスク詳細 API の拡充', () => {
     expect(d.verification.atLocal).toBe(new Date(verifyAt).toLocaleString());
   });
 
+  test('finalDiff 無しの既存の完了・Discard 済みタスクでも壊れず差分なしを返す', async () => {
+    const { get } = await seeded([
+      { id: 'o1', status: 'completed', createdAt: '2026-03-04T05:00:00.000Z', finishedAt: '2026-03-04T05:10:00.000Z' },
+      { id: 'o2', status: 'discarded', createdAt: '2026-03-04T05:00:00.000Z', finishedAt: '2026-03-04T05:10:00.000Z' },
+    ]);
+    for (const id of ['o1', 'o2']) {
+      const d = await get(id);
+      expect(d.changedFiles).toEqual([]);
+      expect(d.changes).toBeUndefined();
+    }
+  });
+
   test('検証が未実行なら verification は null', async () => {
     const { get } = await seeded([{ id: 'n1', createdAt: new Date().toISOString() }]);
     const d = await get('n1');
@@ -324,5 +336,40 @@ describe('T4: タスク題名の更新 API', () => {
   test('存在しない id は 404', async () => {
     const { patch } = await seededOne();
     expect((await patch('nope', { title: 'x' })).statusCode).toBe(404);
+  });
+});
+
+describe('E3-T1: merge-base 基準の changedFiles', () => {
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'ignore' });
+  async function withTask() {
+    const { repo, call } = await start();
+    const t = (await call('POST', '/api/tasks', body())).json();
+    const ws = ((await call('GET', '/api/workspaces')).json() as Array<{ id: string; path: string }>).find((w) => w.id === t.workspaceId)!;
+    return { repo, call, t, ws };
+  }
+  ptyTest('Workspace で git commit -am 後も changedFiles に出る。未 commit も含まれ、一覧と同じ', async () => {
+    const { call, t, ws } = await withTask();
+    writeFileSync(join(ws.path, 'README.md'), 'changed\n');
+    git(ws.path, 'commit', '-q', '-am', 'x');
+    writeFileSync(join(ws.path, 'wip.txt'), 'w\n');
+    const d = (await call('GET', `/api/tasks/${t.id}`)).json();
+    expect(d.changedFiles).toEqual(['README.md', 'wip.txt']);
+    const row = (await call('GET', '/api/tasks')).json().find((x: { id: string }) => x.id === t.id);
+    expect(row.changedFiles).toEqual(d.changedFiles);
+    const diff = (await call('GET', `/api/workspaces/${ws.id}/diff?base=main`)).json();
+    expect(JSON.stringify(diff)).toContain('changed');
+  });
+  ptyTest('競合中は Merge 前に保存した差分ではなく現在の merge-base 差分を返す', async () => {
+    const { repo, call, t, ws } = await withTask();
+    writeFileSync(join(ws.path, 'README.md'), 'task\n');
+    git(ws.path, 'commit', '-q', '-am', 'x');
+    writeFileSync(join(repo, 'README.md'), 'main\n');
+    git(repo, 'commit', '-q', '-am', 'main');
+    const r = await call('POST', `/api/tasks/${t.id}/complete`, { acknowledgeUnverified: true });
+    expect(r.statusCode).toBe(409);
+    writeFileSync(join(ws.path, 'later.txt'), 'l\n');
+    const d = (await call('GET', `/api/tasks/${t.id}`)).json();
+    expect(d.status).toBe('conflict');
+    expect(d.changedFiles).toEqual(['README.md', 'later.txt']);
   });
 });

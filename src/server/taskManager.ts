@@ -340,6 +340,7 @@ export class TaskManager {
         finishedAt: now,
         discardedAt: now,
         lastDiff,
+        finalDiff: lastDiff,
         metrics,
         stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
       }))!;
