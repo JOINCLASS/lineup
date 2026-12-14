@@ -11,7 +11,7 @@ import { startServer } from '../src/server/start';
 import { buildWeb } from '../tests/e2e/buildWeb';
 
 const TOKEN = 'screenshot-token-0123456789';
-const out = resolve('docs/screenshots');
+const out = resolve(process.env.SCREENSHOT_OUT ?? 'docs/screenshots'); // テストは一時フォルダに出す（作業ツリーを汚さない）
 const mockups = resolve('docs/design/mockups');
 const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'lineup-shot-')));
 mkdirSync(out, { recursive: true });
