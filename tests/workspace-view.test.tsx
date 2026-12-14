@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { parseRoute } from '../src/web/route';
+import { parseRoute, workspaceHref } from '../src/web/route';
 import { createApi } from '../src/web/api';
 import { FileTree } from '../src/web/components/FileTree';
 import { EditorTabs } from '../src/web/components/EditorTabs';
@@ -27,9 +27,10 @@ describe('ファイルの木', () => {
         onOpen() {},
       }),
     );
-    expect(html).toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*node_modules/);
-    expect(html).toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*dist\.js/);
-    expect(html).not.toMatch(/class="[^"]*ignored[^"]*"[^>]*>[^<]*a\.ts/);
+    const ic = '(?:<svg[^>]*>(?:(?!</svg>)[\\s\\S])*</svg>)?';
+    expect(html).toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*node_modules`));
+    expect(html).toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*dist\\.js`));
+    expect(html).not.toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*a\\.ts`));
     expect(html).not.toContain('xyz');
   });
   test('展開で初めて子を取得する（遅延読み込み）', async () => {
@@ -201,5 +202,42 @@ describe('/workspaces 一覧（T9）', () => {
     expect(html).toContain('Discard 済み');
     expect(html).toContain('href="/tasks/a"');
     expect(html).toContain('feat/live');
+  });
+});
+
+describe('ファイル木のアイコン化と Workspace カード（T8）', () => {
+  const entries = {
+    '': [
+      { name: 'src', path: 'src', type: 'dir' as const, ignored: false },
+      { name: 'open', path: 'open', type: 'dir' as const, ignored: false },
+      { name: 'a.ts', path: 'a.ts', type: 'file' as const, ignored: false },
+    ],
+    open: [{ name: 'b.ts', path: 'open/b.ts', type: 'file' as const, ignored: false }],
+  };
+  const render = (expanded: string[], onCreate?: () => void) =>
+    renderToStaticMarkup(createElement(FileTree, { entries, expanded: new Set(['', ...expanded]), onToggle() {}, onOpen() {}, onCreate }));
+  test('▸・▾・＋ の文字が 0 件', () => {
+    expect(render(['open'], () => {})).not.toMatch(/[▸▾＋]/);
+  });
+  test('アイコンで展開状態を示す', () => {
+    const html = render(['open']);
+    expect(html).toContain('data-icon="folder-open"');
+    expect(html).toContain('data-icon="folder"');
+    expect(html).toContain('data-icon="file"');
+  });
+  test('Workspace カードにタスク題名が出る', async () => {
+    const { WorkspacesView } = await import('../src/web/components/WorkspacesView');
+    const html = renderToStaticMarkup(
+      createElement(WorkspacesView, {
+        workspaces: [{ id: 'w1', branch: 'feat/x' }] as never,
+        tasks: [{ id: 'a', title: '題名のテスト', kind: 'x', agentKind: 'claude', model: '', workspaceId: 'w1', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'working', status: 'active' }] as never,
+      }),
+    );
+    expect(html).toMatch(/class="[^"]*ws-card[^"]*"/);
+    expect(html).toContain('題名のテスト');
+  });
+  test('タスク画面からのリンクで該当 Workspace のファイルが開く', () => {
+    const href = `${workspaceHref('w1')}?file=${encodeURIComponent('src/a b.ts')}`;
+    expect(parseRoute(href.split('?')[0], href.slice(href.indexOf('?')))).toMatchObject({ page: 'workspace', id: 'w1', file: 'src/a b.ts' });
   });
 });
