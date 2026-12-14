@@ -1,11 +1,12 @@
-export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal';
+export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
 /** 画面全体のキー。入力中（typing）は 1 文字キーと Enter を無効にし、⌘/Ctrl 付きだけ受ける */
 export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   const k = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
-    if (k === 'k') return 'commandPalette';
+    if (k === 'k') return 'create';
+    if (e.key === ',' && e.metaKey) return 'settings';
     if (k === 'j') return 'terminal';
     if (e.key === 'Enter') return 'submit';
     return null;
@@ -14,13 +15,14 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   if (k === 'j') return 'next';
   if (k === 'k') return 'prev';
   if (k === 'c') return 'create';
+  if (e.key === '[') return 'sidebar';
   if (e.key === 'Enter') return 'open';
   return null;
 }
 
 /** C・New task で入力欄を出す方法。ホームは入力欄へフォーカス、ほかの画面は画面を移さず浮かせる */
-export function composeTarget(page: string): 'focus' | 'float' {
-  return page === 'dashboard' ? 'focus' : 'float';
+export function composeTarget(_page: string): 'float' {
+  return 'float';
 }
 
 /** フォーカスが入力欄・選択・編集領域にあるか */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
+import { agentDisplayName } from '../../shared/agentNames';
 import { agentChoices, inferKind, startTask, type Draft } from '../composeState';
 import { errorMessage } from '../errors';
 import { appKey, isTyping } from '../appKeys';
@@ -17,7 +18,7 @@ type Api = ReturnType<typeof createApi>;
 const draftKey = (repo: string) => `lineup.draft.${repo}`;
 
 /** ホーム: 常設の入力欄1つと状態別の一覧。始めても画面は移らない（⌘⇧↵ のときだけ移る） */
-export function HomeScreen({ api, tasks, now, repoName = 'repository', running, limit, pendingApproval, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
+export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, limit, pendingApproval, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
   api: Api;
   tasks: TaskRow[];
   now: number;
@@ -29,6 +30,8 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
   approvalVersion?: number;
   /** 増えたら入力欄へフォーカスする（C・/tasks/new・左の欄の New task） */
   focusSignal: number;
+  /** 初回の取得前（行を骨組みにする） */
+  loading?: boolean;
   onReviewApproval: () => void;
   go: (path: string) => void | Promise<void>;
   onStarted: () => void;
@@ -108,7 +111,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
   keyCtx.current = { visible, selectedId, go };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (appKey(e, false) === 'commandPalette') return;
+      if (appKey(e, false) === 'create') return; // C・⌘K は画面全体が浮く入力欄で受ける
       const a = homeKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { visible: v, selectedId: sel } = keyCtx.current;
@@ -129,7 +132,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
   }, []);
 
   const labels = useMemo(() => new Map([...(options?.kinds ?? []).map((k): [string, string] => [k.id, k.label]), ...(detections ?? []).map((d): [string, string] => [d.id, d.label])]), [options, detections]);
-  const agentLabel = (k: string) => labels.get(k) ?? k;
+  const agentLabel = (k: string) => labels.get(k) ?? agentDisplayName(k);
   const rescan = async () => {
     setRescanning(true);
     try { const r = await api.agentsRescan(); setDetections(r.agents); setSearched(r.searched); } catch (e) { notify.error(errorMessage(e)); }
@@ -141,6 +144,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
   return (
     <HomeView
       tasks={tasks}
+      loading={loading}
       now={now}
       agentLabel={agentLabel}
       pendingApproval={pendingApproval}

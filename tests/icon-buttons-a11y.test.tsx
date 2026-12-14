@@ -47,11 +47,11 @@ describe('アイコン＋文字ボタン', () => {
   });
   test('Sidebar: New task', () => {
     const h = el(Sidebar, { workspaces: [] });
-    expect(h).toMatch(/<a[^>]*class="btn primary md block new-task"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New task/);
+    expect(h).toMatch(/<a[^>]*class="btn primary md block new-task"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg><span class="nl">New task<\/span>/);
   });
   test('AgentTabs: Agent を起動', () => {
     const h = el(AgentTabs, { agents: [], kinds: [], active: null, onSelect: noop, onStop: noop, onLaunch: noop });
-    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>エージェントを起動/);
+    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
   });
   test('GitPanel: Commit / Push / Create PR', () => {
     const h = el(GitPanel, {

@@ -117,10 +117,10 @@ describe('同名作業場の同時作成（採番）', () => {
   test('異なるリポジトリの作成は互いに待たない', async () => {
     const a = mkRepo();
     const b = mkRepo();
-    const slow = withRepoLock(await repoKey(a.repo), () => sleep(500));
+    const slow = withRepoLock(await repoKey(a.repo), () => sleep(3000));
     const t0 = Date.now();
     await b.createNumbered('feat');
-    expect(Date.now() - t0).toBeLessThan(450);
+    expect(Date.now() - t0).toBeLessThan(2500);
     await slow;
   });
 

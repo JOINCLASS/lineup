@@ -61,7 +61,7 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
     expect(rule('button.ghost')).toMatch(/background:\s*transparent/);
     expect(rule('button:disabled')).toMatch(/opacity:\s*\.4/);
     expect(rule('button:disabled')).toContain('not-allowed');
-    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid #7cb7ff[^}]*outline-offset:\s*2px/);
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid var\(--focus-ring\)[^}]*outline-offset:\s*2px/);
   });
   test('.danger は領域ごとの上書きでなく全体の 1 定義', () => {
     expect(css).not.toMatch(/\.(ws-bar|agent-tabs)\s+\.danger/);

@@ -1,5 +1,5 @@
-import { FolderOpen } from 'lucide-react';
 import { elapsed } from '../format';
+import { agentDisplayName } from '../../shared/agentNames';
 import { stateLabel, taskHref, type TaskRow } from '../taskListState';
 import { workspaceHref } from '../route';
 import type { Workspace } from '../types';
@@ -11,51 +11,62 @@ function wsStatus(t: TaskRow): { label: string; cls: string } {
   return { label: stateLabel(t.state), cls: t.state };
 }
 
-/** /workspaces: 完了・Discard 済みを含む Workspace の一覧 */
+/** /workspaces: 完了・Discard 済みを含む Workspace の表（名前・状態・変更数・ブランチ・Agent・経過） */
 export function WorkspacesView({ workspaces, tasks, now = Date.now() }: { workspaces: Workspace[]; tasks: TaskRow[]; now?: number }) {
   const linked = new Set(tasks.map((t) => t.workspaceId));
   const orphans = workspaces.filter((w) => !linked.has(w.id));
-  const branchOf = (id: string) => workspaces.find((w) => w.id === id)?.branch;
+  const byId = (id: string) => workspaces.find((w) => w.id === id);
+  const empty = tasks.length === 0 && orphans.length === 0;
   return (
     <section className="workspaces-view">
       <div className="task-list-head">
         <h2>Workspaces</h2>
-        <a className="button" href="/">ホームへ戻る</a>
       </div>
-      {tasks.length === 0 && orphans.length === 0 ? (
+      {empty ? (
         <div className="empty-guide"><p className="empty">Workspace がありません</p></div>
       ) : (
-        <ul className="ws-cards">
-          {tasks.map((t) => {
-            const s = wsStatus(t);
-            const branch = branchOf(t.workspaceId);
-            const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
-            return (
-              <li key={t.id} className="ws-card">
-                <a className="ws-card-title" href={taskHref(t.id)}>{t.title}</a>
-                <div className="ws-card-meta">
-                  <span className={`mark ${s.cls}`}>●</span> {s.label}
-                  <span className="mono">
-                    <FolderOpen className="icon-sm" aria-hidden="true" />
-                    {branch && t.status === 'active' ? <a href={workspaceHref(t.workspaceId)}>{branch}</a> : branch ?? t.workspaceId}
-                  </span>
-                  <span>{t.agentKind} · {t.model || 'CLI の既定'}</span>
-                  <span>{elapsed(Date.parse(t.createdAt), end)}</span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {orphans.length > 0 && (
-        <>
-          <h3>タスクの無い Workspace</h3>
-          <ul className="ws-list">
+        <table className="ws-table">
+          <thead>
+            <tr>
+              <th scope="col">名前</th>
+              <th scope="col">状態</th>
+              <th scope="col" className="num">変更数</th>
+              <th scope="col">ブランチ</th>
+              <th scope="col">Agent</th>
+              <th scope="col" className="num">経過</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tasks.map((t) => {
+              const s = wsStatus(t);
+              const ws = byId(t.workspaceId);
+              const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+              const count = t.changes?.files ?? ws?.changedCount ?? 0;
+              return (
+                <tr key={t.id}>
+                  <td className="ws-name"><a href={taskHref(t.id)} title={t.title}>{t.title}</a></td>
+                  <td><span className={`mark ${s.cls}`}>●</span> {s.label}</td>
+                  <td className="num">{count}</td>
+                  <td className="mono">
+                    {ws && t.status === 'active' ? <a href={workspaceHref(ws.id)}>{ws.branch}</a> : ws?.branch ?? t.workspaceId}
+                  </td>
+                  <td>{agentDisplayName(t.agentKind)}</td>
+                  <td className="num">{elapsed(Date.parse(t.createdAt), end)}</td>
+                </tr>
+              );
+            })}
             {orphans.map((w) => (
-              <li key={w.id}><a href={workspaceHref(w.id)}>{w.branch}</a></li>
+              <tr key={w.id}>
+                <td className="ws-name"><a href={workspaceHref(w.id)} title={w.branch}>{w.branch}</a></td>
+                <td>タスクなし</td>
+                <td className="num">{w.changedCount}</td>
+                <td className="mono">{w.branch}</td>
+                <td>—</td>
+                <td className="num">—</td>
+              </tr>
             ))}
-          </ul>
-        </>
+          </tbody>
+        </table>
       )}
     </section>
   );

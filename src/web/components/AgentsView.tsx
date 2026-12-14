@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, Copy, ExternalLink, Info, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { agentDocs, agentNote, agentSteps } from '../agentsState';
 import type { AgentDetection } from '../types';
 import type { ModelOption } from '../taskNewState';
@@ -34,6 +35,8 @@ export interface AgentsViewProps {
   /** 確かめた時刻の表示（相対・現地時刻） */
   checked?: { rel: string; title: string };
   busy?: boolean;
+  /** Settings の左の区分（SettingsNav） */
+  nav?: ReactNode;
   onRescan: () => void;
   onCopy: (command: string) => void;
   /** 固定のコマンドだけを渡す */
@@ -41,8 +44,7 @@ export interface AgentsViewProps {
 }
 
 /** Settings › Agents（見本 agents.html）。状態・場所・版・実績、導入とログインのコマンド、再検出 */
-export function AgentsView({ agents, models, hiddenModels, counts = {}, checked, busy, onRescan, onCopy, onRun }: AgentsViewProps) {
-  const attn = agents.filter((a) => a.status === 'login-required').length;
+export function AgentsView({ agents, models, hiddenModels, counts = {}, checked, busy, nav, onRescan, onCopy, onRun }: AgentsViewProps) {
   return (
     <>
       <header className="page-head">
@@ -54,13 +56,7 @@ export function AgentsView({ agents, models, hiddenModels, counts = {}, checked,
       </header>
       <div className="page-body">
         <div className="settings">
-          <nav className="subnav" aria-label="設定の区分">
-            <a className="nav-item" href="/">一般</a>
-            <a className="nav-item" href="/settings/agents" aria-current="page">Agents{attn > 0 && <span className="count-pill attn num">{attn}</span>}</a>
-            <a className="nav-item" href="/">タスク</a>
-            <a className="nav-item" href="/">設定ファイル</a>
-            <a className="nav-item" href="/">キー</a>
-          </nav>
+          {nav}
           <div className="settings-body">
             <div className="settings-intro">
               <p>Lineup は、この Mac に入っている Agent の CLI を起動して作業させます。使える Agent だけが New task の「Agent · モデル」に出ます。入れたりログインしたりしたら「再検出」を押してください。</p>

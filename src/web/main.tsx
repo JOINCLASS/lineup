@@ -6,17 +6,18 @@ import { Dashboard } from './components/Dashboard';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
-import { AgentsScreen } from './components/AgentsScreen';
+import { SettingsScreen } from './components/SettingsScreen';
+import { ApprovalBanner } from './components/ApprovalBanner';
 import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
-import { appKey, composeTarget, isTyping } from './appKeys';
+import { appKey, isTyping } from './appKeys';
+import type { ComposeInitial } from './composeState';
 import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
-import { SettingsDialog } from './components/SettingsDialog';
 import { ConfigTrustDialog } from './components/ConfigTrustDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -25,6 +26,7 @@ import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
 import { needsApproval, reloadLimit } from './configTrustState';
+import { showApprovalBand } from './settingsState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { runningCount } from './sidebarState';
@@ -45,8 +47,11 @@ function App() {
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
   const [limit, setLimit] = useState(4);
-  // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
+  // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
+  const [disconnected, setDisconnected] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [sideOpen, setSideOpen] = useState(false);
 
   const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
@@ -55,9 +60,9 @@ function App() {
         // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
         notifyTransitions(agentTransitions(prevStates.current, a));
         prevStates.current = new Map(a.map((x) => [x.id, x.status]));
-        setWorkspaces(w); setAgents(a); setTasks(t); setNow(Date.now()); setLoadError('');
+        setWorkspaces(w); setAgents(a); setTasks(t); setNow(Date.now()); setDisconnected(false); setLoaded(true);
       })
-      .catch((e: unknown) => setLoadError(errorMessage(e)));
+      .catch((e: unknown) => { setDisconnected(true); setLoadError(errorMessage(e)); });
   }, []);
 
   // 未捕捉の Promise 拒否・error も画面に出す
@@ -89,8 +94,7 @@ function App() {
   const go = useCallback(async (path: string, search = '') => {
     const w = window as unknown as { __wbHasUnsaved?: () => boolean };
     if (path === '/tasks/new') {
-      if (composeTarget(keyCtx.current.route.page) === 'float') { setQuick({ prompt: '' }); return; }
-      setComposeSignal((n) => n + 1);
+      setQuick((q) => q ?? { prompt: '' });
       return;
     }
     if (w.__wbHasUnsaved?.() && path !== location.pathname && !(await confirmMessage('未保存の変更があります。破棄して離れますか？', { confirmLabel: '破棄して離れる', danger: true }))) return;
@@ -116,9 +120,8 @@ function App() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [approvalVersion, setApprovalVersion] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [quick, setQuick] = useState<{ prompt: string } | null>(null);
+  const [quick, setQuick] = useState<ComposeInitial | null>(null);
 
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
   const keyCtx = useRef({ tasks, route, go });
@@ -129,12 +132,14 @@ function App() {
       const a = appKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { tasks: ts, route: r, go: nav } = keyCtx.current;
-      if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen((o) => !o); return; }
       if (a === 'create') {
-        // ホームでは入力欄が C を受ける。ほかの画面では画面を移さず浮かせた入力を開く
-        if (composeTarget(r.page) === 'float') { e.preventDefault(); setQuick({ prompt: '' }); }
+        // 全画面で、URL を変えず浮かせた入力を開く（開いていれば何もしない）
+        e.preventDefault();
+        setQuick((q) => q ?? { prompt: '' });
         return;
       }
+      if (a === 'sidebar') { setSideOpen((o) => !o); return; }
+      if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
       if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
       const live = liveTasks(ts);
@@ -150,7 +155,7 @@ function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
       {paletteOpen && (
@@ -158,14 +163,13 @@ function App() {
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
-        <QuickCompose api={api} initialPrompt={quick.prompt} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
+        <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
       )}
-      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
           api={api}
@@ -186,11 +190,14 @@ function App() {
         />
       )}
       <main className="main">
-        {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {/* 初回の取得が失敗したままのときだけ、原因と再読み込みの案内を出す（以後の切断は左の欄の下の表示のみ） */}
+        {!loaded && disconnected && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {showApprovalBand(route, pendingApproval) && <ApprovalBanner onReview={() => setReviewOpen(true)} />}
         {route.page === 'dashboard' && (
           <HomeScreen
             api={api}
             tasks={tasks}
+            loading={!loaded && !disconnected}
             now={now}
             repoName={repo?.name}
             running={runningCount(tasks)}
@@ -204,7 +211,9 @@ function App() {
           />
         )}
         {route.page === 'stats' && <Stats api={api} />}
-        {route.page === 'settings-agents' && <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} />}
+        {route.page === 'settings' && (
+          <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+        )}
         {route.page === 'task' && (
           <TaskView
             key={route.id}
@@ -212,7 +221,7 @@ function App() {
             id={route.id}
             token={token}
             onLeave={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
-            onCompose={(prompt) => setQuick({ prompt })}
+            onCompose={(d) => setQuick(d)}
           />
         )}
         {route.page === 'workspaces' && (
@@ -231,6 +240,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
+              onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');
                 setRoute(parseRoute('/', ''));

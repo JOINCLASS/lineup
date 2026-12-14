@@ -163,8 +163,8 @@ describe('T6: 共通部品・キー操作', () => {
   test('⌘K で CommandPalette が開く', async () => {
     const { appKey } = await import('../src/web/appKeys');
     const k = (key: string, o: Record<string, boolean> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
-    expect(appKey(k('k', { metaKey: true }), false)).toBe('commandPalette');
-    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('commandPalette');
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('create');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('create');
     const { CommandPalette, paletteItems } = await import('../src/web/components/CommandPalette');
     const items = paletteItems([{ id: 't1', title: '認証を直す', state: 'working' } as never], '認証');
     expect(items.map((i) => i.label)).toEqual(['認証を直す']);
@@ -203,6 +203,31 @@ describe('T1: workbench.css 土台と共通部品', () => {
       expect(css, c).toContain(`${c} {`);
     }
     expect(css).toContain('workbench');
+  });
+  test('v3 の変数定義（--rail-w・--syntax-*・--term-fg・--selection）が含まれ v2 の見出しではない', () => {
+    for (const v of ['--rail-w', '--syntax-keyword', '--term-fg', '--selection']) expect(css, v).toContain(`${v}:`);
+    expect(css).toContain('画面設計 v3');
+    expect(css).not.toContain('画面設計 v2');
+    expect(css).toContain('.btn.primary[disabled]');
+  });
+  test('旧規則 main { padding:16px } が存在しない', () => {
+    expect(css).not.toMatch(/^main\s*\{[^}]*padding:\s*(16px|var\(--space-4\))/m);
+    expect(css).not.toMatch(/^main:has\(\.workspace-view\)\s*\{[^}]*padding:\s*0/m);
+  });
+  test('v2 の旧規則（.row .c-kind の枠付き札・.fs.u・main:has の padding）が残っていない', () => {
+    expect(css).not.toMatch(/^\.row \.c-kind \.badge/m);
+    expect(css).not.toMatch(/^\.row \.c-kind \{ min-width/m);
+    expect(css).not.toMatch(/^\.fs\.u\b/m);
+    expect(css.match(/^\.row \.c-kind \{/gm)).toHaveLength(1);
+    expect(css).toMatch(/^\.row \.c-kind \{ color: var\(--text-secondary\); \}/m);
+  });
+  test('フォーカスの輪は outline 2px・変数色で定義されている', () => {
+    expect(css).toMatch(/^:focus-visible\s*\{\s*outline:\s*2px solid var\(--focus-ring\);/m);
+    expect(css).not.toMatch(/:focus-visible\s*\{[^}]*#7cb7ff/);
+  });
+  test('入力を内包する枠は外枠のみに輪が付く', () => {
+    expect(css).toMatch(/\.composer-input:focus-visible[^{]*\{\s*outline:\s*none;/);
+    expect(css).toMatch(/\.composer:focus-within[^{]*\{[^}]*box-shadow/);
   });
   test('状態7種が1つの対応表からアイコン・色・文言を返す', async () => {
     const { TASK_STATUS, TASK_STATUS_ORDER, taskStatusOf } = await import('../src/web/taskStatus');

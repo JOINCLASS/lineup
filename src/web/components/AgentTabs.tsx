@@ -36,9 +36,9 @@ export function AgentTabs({ agents, kinds = [], active, onSelect, onStop, onClos
         </span>
       ))}
       {agents.length === 0 ? (
-        <button type="button" className="primary" onClick={onLaunch}><Play aria-hidden="true" />エージェントを起動</button>
+        <button type="button" className="primary" onClick={onLaunch}><Play aria-hidden="true" />Agent を起動</button>
       ) : (
-        <button type="button" onClick={onLaunch}>＋エージェント</button>
+        <button type="button" onClick={onLaunch}>＋ Agent</button>
       )}
     </div>
   );

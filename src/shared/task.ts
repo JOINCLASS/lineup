@@ -116,6 +116,8 @@ export interface Task {
   discardedAt?: string;
   /** LINEUP_DEMO 見本だけが使う。生きたエージェントが無いときの一覧の状態（要対応・入力待ち・作業中を見せるため） */
   demoState?: 'attention' | 'waiting' | 'working';
+  /** LINEUP_DEMO 見本だけが使う。擬似の Agent 出力（行ごと） */
+  demoOutput?: string[];
   lastDiff?: DiffSummary;
   /** Merge 成功後の後始末で消せなかった残存物（無ければ空か未設定） */
   cleanupLeftovers?: string[];

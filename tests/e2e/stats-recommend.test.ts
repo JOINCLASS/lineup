@@ -64,9 +64,10 @@ describe.skipIf(!browser)('e2e: Stats の推奨と console error', () => {
     expect(text).not.toContain('推奨なし');
     expect(text).toContain('Claude Code');
     expect(text).toContain('sonnet');
-    // 散布図の推奨の点（選択中の種類は件数の最も多い 不具合修正）
-    const scatter = (await page.locator('svg.scatter').textContent()) ?? '';
-    expect(scatter).toMatch(/Claude Code · sonnet\s*3件 · 推奨/);
+    // 選択中の種類（件数の最も多い 不具合修正）は組み合わせが 1 つなので、図は出さず 1 文で示す
+    expect(await page.locator('svg.scatter').count()).toBe(0);
+    const one = (await page.locator('.chart-one').textContent()) ?? '';
+    expect(one).toMatch(/Claude Code · sonnet だけ.*3件/);
   }, 60_000);
 
   it('全画面で console error・404 が 0 件', async () => {

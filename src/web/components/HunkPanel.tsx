@@ -6,9 +6,11 @@ interface Props {
   error: string;
   onStage: (file: DiffFile, hunk: DiffHunk) => void;
   onUnstage: (file: DiffFile, hunk: DiffHunk) => void;
+  /** 未 stage の塊を作業ツリーから取り消す */
+  onRevert?: (file: DiffFile, hunk: DiffHunk) => void;
 }
 
-function Section({ title, files, op, onClick }: { title: string; files: DiffFile[]; op: 'stage' | 'unstage'; onClick: (f: DiffFile, h: DiffHunk) => void }) {
+function Section({ title, files, op, onClick, onRevert }: { title: string; files: DiffFile[]; op: 'stage' | 'unstage'; onClick: (f: DiffFile, h: DiffHunk) => void; onRevert?: (f: DiffFile, h: DiffHunk) => void }) {
   if (files.length === 0) return null;
   const label = op === 'stage' ? 'Stage' : 'Unstage';
   return (
@@ -30,6 +32,11 @@ function Section({ title, files, op, onClick }: { title: string; files: DiffFile
                 <button type="button" disabled={!!f.disabledReason} title={f.disabledReason ?? undefined} onClick={() => onClick(f, h)}>
                   {label}
                 </button>
+                {op === 'stage' && onRevert && (
+                  <button type="button" className="danger" disabled={!!f.disabledReason} title={f.disabledReason ?? '作業ツリーのこの塊を元に戻す'} onClick={() => onRevert(f, h)}>
+                    取り消す
+                  </button>
+                )}
               </div>
               <pre className="hunk-body">{h.body.slice(h.header.length + 1)}</pre>
             </div>
@@ -47,7 +54,7 @@ export function HunkPanel(p: Props) {
       {p.error && (
         <div className="error" role="alert">{p.error}</div>
       )}
-      <Section title="未 stage の変更" files={p.unstaged} op="stage" onClick={p.onStage} />
+      <Section title="未 stage の変更" files={p.unstaged} op="stage" onClick={p.onStage} onRevert={p.onRevert} />
       <Section title="stage 済みの変更" files={p.staged} op="unstage" onClick={p.onUnstage} />
     </div>
   );

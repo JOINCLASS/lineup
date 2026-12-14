@@ -4,7 +4,9 @@ export interface ConfirmRequest {
   message: string;
   confirmLabel?: string;
   danger?: boolean;
-  resolve: (ok: boolean) => void;
+  /** 第 3 の選択肢（例: 検証を実行）。押すと 'extra' で解決する */
+  extraLabel?: string;
+  resolve: (ok: boolean | 'extra') => void;
 }
 export type ConfirmOptions = Omit<ConfirmRequest, 'resolve'>;
 
@@ -14,8 +16,12 @@ export function subscribeConfirm(fn: (r: ConfirmRequest) => void): () => void {
   return () => { if (listener === fn) listener = null; };
 }
 /** 確認を出して結果を待つ。表示先が無ければ実行しない（false） */
-export function askConfirm(o: ConfirmOptions): Promise<boolean> {
+export function askConfirm(o: ConfirmOptions): Promise<boolean | 'extra'> {
   return new Promise((resolve) => (listener ? listener({ ...o, resolve }) : resolve(false)));
 }
 /** 状態関数へ渡す確認関数（メッセージだけ） */
-export const confirmMessage = (message: string, o: Partial<ConfirmOptions> = {}) => askConfirm({ title: '確認', message, ...o });
+export function confirmMessage(message: string, o?: Partial<Omit<ConfirmOptions, 'extraLabel'>>): Promise<boolean>;
+export function confirmMessage(message: string, o: Partial<ConfirmOptions>): Promise<boolean | 'extra'>;
+export function confirmMessage(message: string, o: Partial<ConfirmOptions> = {}): Promise<boolean | 'extra'> {
+  return askConfirm({ title: '確認', message, ...o });
+}

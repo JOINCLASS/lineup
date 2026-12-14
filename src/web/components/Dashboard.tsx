@@ -10,11 +10,11 @@ export function Dashboard({ workspaces, agents, kinds, now, onAdd }: { workspace
   if (cells.length === 0)
     return (
       <div className="empty-guide">
-        <p className="empty">動作中のエージェントはありません。次の行動を選んでください</p>
+        <p className="empty">Agent は動いていません</p>
         <ul>
           <li>
             {workspaces.length === 0 ? 'Workspace がまだありません。' : ''}
-            「New workspace」で<strong>Workspace を作成</strong>し、エージェントを起動する
+            「New workspace」で<strong>Workspace を作成</strong>し、Agent を起動する
           </li>
         </ul>
         <button type="button" className="btn secondary" onClick={onAdd}>New workspace</button>

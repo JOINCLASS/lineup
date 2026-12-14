@@ -41,6 +41,14 @@ export function composeKey(e: KeyLike): 'start' | 'startOpen' | null {
   return e.shiftKey ? 'startOpen' : 'start';
 }
 
+/** 浮く入力欄を開くときの初期値 */
+export interface ComposeInitial { prompt: string; kind?: string; baseBranch?: string }
+
+/** 「指示を複製して書き直す」: 指示・種類・Base branch を引き継ぐ */
+export function duplicateDraft(t: { prompt: string; kind: string; baseBranch: string }): ComposeInitial {
+  return { prompt: t.prompt, kind: t.kind, baseBranch: t.baseBranch };
+}
+
 export interface Draft {
   prompt: string;
   kind: string;

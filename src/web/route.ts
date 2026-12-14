@@ -1,10 +1,13 @@
 import type { AgentSession } from './types';
 
+export const SETTINGS_SECTIONS = ['general', 'agents', 'tasks', 'config-files', 'keys'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+
 export type Route =
   | { page: 'dashboard'; focusCompose?: true }
   | { page: 'workspaces' }
   | { page: 'stats' }
-  | { page: 'settings-agents' }
+  | { page: 'settings'; section: SettingsSection }
   | { page: 'task'; id: string }
   | { page: 'workspace'; id: string; tab?: string; agent?: string; file?: string };
 
@@ -26,7 +29,11 @@ export function parseRoute(pathname: string, search: string): Route {
     return parts[1] === 'new' ? { page: 'dashboard', focusCompose: true } : { page: 'task', id: decodeURIComponent(parts[1]) };
   }
   if (parts[0] === 'stats' && parts.length === 1) return { page: 'stats' };
-  if (parts[0] === 'settings' && parts[1] === 'agents' && parts.length === 2) return { page: 'settings-agents' };
+  if (parts[0] === 'settings' && parts.length <= 2) {
+    // 旧い /settings/config は設定ファイルの区分へ。/settings・未知の区分は一般へ
+    const s = parts[1] === 'config' ? 'config-files' : parts[1];
+    return { page: 'settings', section: (SETTINGS_SECTIONS as readonly string[]).includes(s ?? '') ? (s as SettingsSection) : 'general' };
+  }
   if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };
   return { page: 'dashboard' };
 }

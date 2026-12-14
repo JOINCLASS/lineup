@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { buildMonacoTheme, buildXtermTheme, THEME_NAME } from '../src/web/themes';
 import { createGetWorker, disposeDiffEditor } from '../src/web/monacoWorkers';
 
 const make = (name: string) =>
@@ -56,5 +57,43 @@ describe('DiffEditor の破棄', () => {
       dispose: () => {},
     };
     expect(() => disposeDiffEditor(ed as never)).not.toThrow();
+  });
+});
+
+const vars: Record<string, string> = {
+  '--bg-canvas': '#131417',
+  '--bg-inset': '#0b0c0e',
+  '--bg-hover': '#1c1e22',
+  '--bg-active': '#23252a',
+  '--text-primary': '#e8e9ec',
+  '--text-tertiary': '#8d919a',
+  '--accent': '#2f6be8',
+  '--accent-text': '#8ab0ff',
+  '--border': '#2a2c31',
+  '--diff-add': '#4cc38a',
+  '--diff-del': '#f0717a',
+  '--status-attention': '#f2884b',
+  '--status-working': '#4ea1ff',
+  '--status-waiting': '#e5b54a',
+  '--status-conflict': '#b58cf5',
+  '--status-done': '#3fb27f',
+  '--status-stopped': '#ec5a60',
+};
+describe('テーマの生成', () => {
+  test('色変数から lineup-dark が生成され vs-dark を使わない', () => {
+    const t = buildMonacoTheme((k) => vars[k] ?? '');
+    expect(THEME_NAME).toBe('lineup-dark');
+    expect(THEME_NAME).not.toBe('vs-dark');
+    expect(t.colors['editor.background']).toBe('#131417');
+    expect(t.colors['editor.foreground']).toBe('#e8e9ec');
+    expect(t.colors['diffEditor.insertedTextBackground']).toMatch(/^#4cc38a/i);
+    expect(t.colors['diffEditor.removedTextBackground']).toMatch(/^#f0717a/i);
+  });
+  test('xterm テーマが色変数から生成される', () => {
+    const t = buildXtermTheme((k) => vars[k] ?? '');
+    expect(t.background).toBe('#0b0c0e');
+    expect(t.foreground).toBe('#e8e9ec');
+    expect(t.green).toBe('#3fb27f');
+    expect(t.red).toBe('#ec5a60');
   });
 });

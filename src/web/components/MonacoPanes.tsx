@@ -1,6 +1,7 @@
 import '../monacoSetup';
 import { DiffEditor, Editor } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
+import { THEME_NAME } from '../themes';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
 
 interface CodeProps {
@@ -41,7 +42,7 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
   return (
     <Editor
       height="100%"
-      theme="vs-dark"
+      theme={THEME_NAME}
       path={modelKey ?? path}
       value={value}
       options={{ automaticLayout: true }}
@@ -89,7 +90,7 @@ export function MonacoDiff({
         mod.onDidChangeModelContent(() => onChangeRef.current?.(mod.getValue()));
       }}
       height="100%"
-      theme="vs-dark"
+      theme={THEME_NAME}
       original={original}
       modified={modified}
       originalModelPath={path && `head:${path}`}

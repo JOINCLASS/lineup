@@ -18,7 +18,6 @@ import { FileTree } from '../src/web/components/FileTree';
 import { GitPanel } from '../src/web/components/GitPanel';
 import { LaunchDialog } from '../src/web/components/LaunchDialog';
 import { Modal } from '../src/web/components/Modal';
-import { SettingsDialog } from '../src/web/components/SettingsDialog';
 import { ShortcutHelp } from '../src/web/components/ShortcutHelp';
 import { TerminalTabs } from '../src/web/components/TerminalTabs';
 import { approveSetup, submitCreate } from '../src/web/createDialogState';
@@ -103,7 +102,7 @@ describe('項番 8: ショートカットは window で受け、操作部品は 
     for (const [name, src] of COMPONENTS) expect(src, name).not.toMatch(/<(span|div|a|li)\b[^>]*onClick/);
   });
   test('button の :focus-visible が全体に定義されている', () => {
-    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid #7cb7ff/);
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid var\(--focus-ring\)/);
   });
 });
 
@@ -138,23 +137,20 @@ describe('項番 9: モーダル部品は 1 つ', () => {
     expect(src).toMatch(/e\.target === e\.currentTarget/);
   });
   test('承認・設定・ショートカット一覧・エージェント起動が Modal を使う', () => {
-    const settings = renderToStaticMarkup(createElement(SettingsDialog, { api: createApi((async () => new Response('{}')) as never), open: true, onClose: noop }));
-    expect(settings).toContain('aria-modal="true"');
-    expect(settings).toContain('設定');
     const help = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: noop }));
     expect(help).toContain('aria-modal="true"');
     const launch = renderToStaticMarkup(createElement(LaunchDialog, { kinds: [{ id: 'c', label: 'C', installed: true } as never], onLaunch: noop, onCancel: noop }));
     expect(launch).toContain('aria-modal="true"');
-    expect(launch).toMatch(/<h2[^>]*>エージェントを起動<\/h2>/);
+    expect(launch).toMatch(/<h2[^>]*>Agent を起動<\/h2>/);
     const trust = renderToStaticMarkup(createElement(ConfigTrustView, { status: { required: true, approved: false, hash: 'h', content: null, agents: [], setupCommands: 'npm i' }, onApprove: noop, onReject: noop }));
     expect(trust).toContain('aria-modal="true"');
-    for (const f of ['ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).toContain('<Modal');
+    for (const f of ['ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).toContain('<Modal');
   });
   test('承認の Esc は拒否扱い（Modal の onClose に onReject を渡す）', () => {
     expect(read('src/web/components/ConfigTrustDialog.tsx')).toMatch(/<Modal[^>]*onClose=\{onReject\}/);
   });
   test('ダイアログの外側クリックは onClick の div でなく Modal に集約する', () => {
-    for (const f of ['ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<div[^>]*onClick/);
+    for (const f of ['ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<div[^>]*onClick/);
   });
   test('LaunchDialog は端末を押し下げない（WorkspaceView は terminal-area の中に差し込まない）', () => {
     expect(css).toMatch(/\.modal-backdrop\s*\{[^}]*position:\s*fixed/);
@@ -208,7 +204,7 @@ describe('項番 10: 設定の承認ダイアログ', () => {
 
 describe('使わないもの', () => {
   test('モーダルの閉じるボタン以外に、クリックする span/div を増やさない', () => {
-    for (const f of ['Modal', 'ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<(span)[^>]*onClick/);
+    for (const f of ['Modal', 'ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<(span)[^>]*onClick/);
   });
   test('用語表の英語がダイアログに単独で出ない・ID を出さない', () => {
     const help = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: noop }));
@@ -223,7 +219,7 @@ describe('使わないもの', () => {
 });
 
 describe('AC2: デザインの決まり・用語・使わないもの（今回触った部品）', () => {
-  const touched = ['Modal', 'ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog', 'FileTree', 'ChangesList', 'AgentTabs', 'TerminalTabs'].map((n) => [n, read(`src/web/components/${n}.tsx`)] as const);
+  const touched = ['Modal', 'ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog', 'FileTree', 'ChangesList', 'AgentTabs', 'TerminalTabs'].map((n) => [n, read(`src/web/components/${n}.tsx`)] as const);
   const added = ['.tree-item', '.change-name', '.config-trust-commands code', '.modal h2', '.modal-actions', '.modal .hint', '.modal']
     .map((sel) => css.split('\n').filter((l) => l.startsWith(`${sel} {`)).join('\n'))
     .join('\n');
@@ -281,7 +277,7 @@ describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
     expect(composeTarget('task')).toBe('float');
     expect(composeTarget('stats')).toBe('float');
     expect(composeTarget('workspace')).toBe('float');
-    expect(composeTarget('dashboard')).toBe('focus');
+    expect(composeTarget('dashboard')).toBe('float');
   });
   test('main は C でホームへ移らない', () => {
     const src = read('src/web/main.tsx');
@@ -293,5 +289,41 @@ describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
     const items = paletteItems([], 'ログインのバグを直して', false, true);
     expect(items[0]).toMatchObject({ key: 'start', label: '「ログインのバグを直して」で開始', action: 'compose', prompt: 'ログインのバグを直して' });
     expect(paletteItems([], '', false, true).some((i) => i.key === 'start')).toBe(false);
+  });
+});
+
+describe('浮く入力欄のキー操作（FR-1）', () => {
+  const k = (key: string, o: Record<string, unknown> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+  test('C と ⌘K はどちらも入力欄を開く（URL は変えない）', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    expect(appKey(k('c'), false)).toBe('create');
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('create');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('create');
+    expect(readFileSync('src/web/main.tsx', 'utf8')).not.toMatch(/pushState\([^)]*quick/);
+  });
+  test('Esc は閉じるが IME 変換中は閉じない', () => {
+    expect(modalKey(k('Escape'), 3, 1)).toEqual({ type: 'close' });
+    expect(modalKey(k('Escape', { isComposing: true }), 3, 1)).toBeNull();
+    expect(modalKey(k('Escape', { keyCode: 229 }), 3, 1)).toBeNull();
+  });
+  test('↑↓ で選択が移動し端で止まる', async () => {
+    const { listKey } = await import('../src/web/modalState');
+    expect(listKey(k('ArrowDown'), 3, 0)).toBe(1);
+    expect(listKey(k('ArrowDown'), 3, 2)).toBe(2);
+    expect(listKey(k('ArrowUp'), 3, 2)).toBe(1);
+    expect(listKey(k('ArrowUp'), 3, 0)).toBe(0);
+    expect(listKey(k('ArrowDown'), 3, -1)).toBe(0);
+    expect(listKey(k('a'), 3, 0)).toBeNull();
+    expect(listKey(k('ArrowDown'), 0, -1)).toBeNull();
+  });
+  test('Tab でフォーカスが移る（末尾から先頭へ巡回）', () => {
+    expect(modalKey(k('Tab'), 4, 3)).toEqual({ type: 'focus', index: 0 });
+    expect(modalKey(k('Tab'), 4, 1)).toBeNull();
+  });
+  test('外クリックで閉じる', async () => {
+    const { QuickComposeView } = await import('../src/web/components/QuickCompose');
+    const html = renderToStaticMarkup(createElement(QuickComposeView, { composerProps: null, onClose: () => {} }));
+    expect(html).toContain('overlay-layer');
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/e\.target === e\.currentTarget/);
   });
 });

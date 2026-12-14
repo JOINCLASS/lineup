@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Composer } from '../src/web/components/Composer';
-import { TaskLimitView } from '../src/web/components/SettingsDialog';
+import { TaskLimitView } from '../src/web/components/SettingsScreen';
 import { agentChoices, composeKey, inferKind, startTask, titleFromPrompt, type Draft } from '../src/web/composeState';
 import { saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
@@ -167,6 +167,6 @@ describe('浮かせた入力欄', () => {
   test('「指示を複製して書き直す」はホームへ移らず入力欄を開く', () => {
     const src = readFileSync('src/web/components/TaskView.tsx', 'utf8');
     expect(src).not.toMatch(/onLeave\('\/'\)/);
-    expect(src).toMatch(/onCompose\(task\.prompt\)/);
+    expect(src).toMatch(/onCompose\(duplicateDraft\(task\)\)/);
   });
 });

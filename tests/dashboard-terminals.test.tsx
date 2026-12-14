@@ -140,8 +140,8 @@ describe('一覧・数の自動更新', () => {
   test('左の欄の Workspaces の件数は props に追随する（一覧は出さない）', () => {
     const one = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()] }));
     const two = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws(), ws({ id: 'w2', branch: 'other', changedCount: 7 })] }));
-    expect(one).toContain('Workspaces<span class="count num">1</span>');
-    expect(two).toContain('Workspaces<span class="count num">2</span>');
+    expect(one).toContain('Workspaces</span><span class="count num">1</span>');
+    expect(two).toContain('Workspaces</span><span class="count num">2</span>');
     expect(two).not.toContain('other');
   });
 });

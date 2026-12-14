@@ -54,7 +54,7 @@ describe('ホーム', () => {
   });
   test('Agent · モデル列は 200px で、はみ出しても切らない（36px 行・貼り付く見出し）', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');
-    expect(css).toMatch(/\.row \{[^}]*grid-template-columns: 20px minmax\(0, 1fr\) 112px 200px/);
+    expect(css).toMatch(/\.row \{[^}]*grid-template-columns: 20px minmax\(0, 1fr\) 96px 200px/);
     expect(css).toMatch(/--row-h: 36px/);
     // 旧ダッシュボードのカード用の .cell（背景・枠・余白）を、一覧の行のセルに当てない
     expect(css).not.toMatch(/^\.cell \{/m);
@@ -79,10 +79,10 @@ describe('ホーム', () => {
   });
   test('理由が長くても題名は切れない（理由のほうが縮む）', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');
-    expect(css).toMatch(/\.row \.title \.t \{[^}]*flex: 0 0 auto/);
+    expect(css).toMatch(/\.row \.title \.t \{[^}]*flex: 0 1 auto/);
     expect(css).toMatch(/\.row \.title \.reason \{[^}]*min-width: 0/);
     const h = home({ tasks: [row({ id: 'z', title: '題名そのまま', state: 'attention', attentionReason: 'あ'.repeat(200) })] });
-    expect(h).toContain('<span class="t">題名そのまま</span>');
+    expect(h).toContain('<span class="t" title="題名そのまま">題名そのまま</span>');
   });
   test('選択中の行に selected が付く', () => {
     expect(home({ selectedId: 'b' })).toMatch(/class="row selected"[^>]*href="\/tasks\/b"/);
