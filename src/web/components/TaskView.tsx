@@ -157,7 +157,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="bt">
             <span className="main-line">{task.baseBranch} に Merge できませんでした。変更が {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
-            <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。やめるときは Discard。</span>
+            <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
@@ -205,7 +205,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               {!closed && v && <button type="button" className="btn ghost sm act" onClick={onVerify} disabled={busy}><RefreshCw className="icon-sm" aria-hidden="true" />再実行</button>}
             </h2>
             {task.verifyCommand && <div className="mono secondary">{task.verifyCommand}</div>}
-            {v ? <div className="verify-box">{v.output}</div> : <p className="help">未実行です</p>}
+            {v ? <div className="verify-box">{v.output}</div> : <p className="help">検証は未実行</p>}
           </section>
           <section className="sec">
             <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} files · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
@@ -344,7 +344,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     <TaskViewView
       task={task} changes={changes} selected={current} message={message} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
-      terminal={task.agentId ? <XTerm key={task.agentId} path={`/ws/agent/${task.agentId}`} token={token} /> : <p className="empty">エージェントは動いていません</p>}
+      terminal={task.agentId ? <XTerm key={task.agentId} path={`/ws/agent/${task.agentId}`} token={token} /> : <p className="empty">Agent は動いていません</p>}
       viewer={viewer}
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}

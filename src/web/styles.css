@@ -1178,3 +1178,10 @@ button.primary:hover { background: var(--accent-hover); }
 .ws-card-title { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--font-xs); color: var(--text-sub); }
 .tree-item .icon-sm, .tree-new .icon-sm, .ws-card-meta .icon-sm { vertical-align: -2px; margin-right: var(--space-1); }
+.chart-one { margin: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); color: var(--text-secondary); font-size: var(--text-base); text-wrap: pretty; }
+/* Stats: 狭い列で見出しが表に重ならない・1 文が枠に収まる */
+.split > section { min-width: 0; }
+h2.sec-h { flex-wrap: wrap; white-space: normal; row-gap: 0; }
+h2.sec-h .sub { white-space: normal; min-width: 0; }
+.split .tbl-wrap { overflow-x: auto; }
+.chart-one { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: 0; overflow: visible; line-height: var(--leading-base, 1.6); box-sizing: border-box; }

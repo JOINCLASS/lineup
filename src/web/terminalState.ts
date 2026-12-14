@@ -12,7 +12,7 @@ export async function ensureTerminals(api: Pick<Api, 'terminals' | 'addTerminal'
   return list.length ? list : [await api.addTerminal(workspaceId)];
 }
 
-export const STOP_DELETE_MESSAGE = '稼働中のエージェント・Terminal があります。止めて削除しますか？';
+export const STOP_DELETE_MESSAGE = '稼働中の Agent・Terminal があります。止めて削除しますか？';
 
 /** 作業場を削除する。稼働中で 409 のときは確認し、承認されたら force=stop で止めて削除。削除したら true */
 export async function deleteWorkspaceSafely(api: Pick<Api, 'deleteWorkspace'>, id: string, ask: (message: string) => boolean | Promise<boolean>): Promise<boolean> {

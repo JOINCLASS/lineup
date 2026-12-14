@@ -25,7 +25,7 @@ import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../t
 import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
-import { aggregateOverall, aggregateStats } from '../statsAggregate';
+import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
 import { computeTokenUsage } from '../tokenUsage';
 import { recommend } from '../statsRecommend';
 import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task } from '../../shared/task';
@@ -601,9 +601,11 @@ export function defineRoutes(): Route[] {
     if (!svc.taskConfig().taskKinds.includes(kind)) throw new HttpError('kind が不正です: ' + kind);
     return kind;
   };
-  get('/api/stats/models', '種類×（種別・モデル）ごとの成績の集計（kind で種類を絞り込める）', { kind: 'query: 種類（任意）' }, ({ svc, query }) => {
+  get('/api/stats/models', '種類×（種別・モデル）ごとの成績の集計（kind で種類を絞り込める）', { kind: 'query: 種類（任意）', days: 'query: 直近の日数（任意。無ければ全期間）' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, false);
-    const tasks = svc.taskStore.list();
+    const days = query.days ? Number(query.days) : null;
+    if (days != null && !(Number.isInteger(days) && days > 0)) throw new HttpError('days が不正です: ' + query.days);
+    const tasks = filterByPeriod(svc.taskStore.list(), days);
     const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
@@ -667,7 +669,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/tasks': {
     body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.optional(d.text()), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
   },
-  'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()) }) },
+  'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()), days: d.optional(d.text()) }) },
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
   'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },

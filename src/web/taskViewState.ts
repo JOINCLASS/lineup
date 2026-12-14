@@ -45,7 +45,7 @@ type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyRes
 export function unverifiedReason(task?: VerifyTask): string | null {
   if (!task?.verifyCommand) return null;
   const v = verifyOf(task);
-  if (!v) return '検証が未実行です。';
+  if (!v) return '検証は未実行。';
   return v.ok ? null : '検証が不合格です。';
 }
 

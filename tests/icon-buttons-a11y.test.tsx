@@ -51,7 +51,7 @@ describe('アイコン＋文字ボタン', () => {
   });
   test('AgentTabs: Agent を起動', () => {
     const h = el(AgentTabs, { agents: [], kinds: [], active: null, onSelect: noop, onStop: noop, onLaunch: noop });
-    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>エージェントを起動/);
+    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
   });
   test('GitPanel: Commit / Push / Create PR', () => {
     const h = el(GitPanel, {
