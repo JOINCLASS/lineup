@@ -899,3 +899,8 @@ button.primary:hover { background: var(--accent-hover); }
 .term-out > .xterm, .term-out > div { min-height: 0; flex: 1; }
 .term .composer.reply { margin: var(--space-2) var(--space-3); }
 .toast pre { margin: var(--space-1) 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: var(--font-xs); color: var(--text-sub); }
+.ws-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-3); }
+.ws-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: 8px; background: var(--bg-panel); }
+.ws-card-title { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--font-xs); color: var(--text-sub); }
+.tree-item .icon-sm, .tree-new .icon-sm, .ws-card-meta .icon-sm { vertical-align: -2px; margin-right: var(--space-1); }

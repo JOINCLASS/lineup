@@ -57,8 +57,9 @@ describe('項番 8: ショートカットは window で受け、操作部品は 
   test('木のファイル・フォルダは button で、Tab で届く（tabIndex を負にしない）', () => {
     const html = renderToStaticMarkup(createElement(FileTree, { entries, expanded: new Set(['', 'src']), onToggle: noop, onOpen: noop }));
     expect(html).not.toMatch(/<div[^>]*class="tree-item/);
-    expect(html).toMatch(/<button[^>]*class="[^"]*tree-item[^"]*"[^>]*>[^<]*README\.md/);
-    expect(html).toMatch(/<button[^>]*class="[^"]*tree-item[^"]*"[^>]*aria-expanded="true"[^>]*>[^<]*src|<button[^>]*aria-expanded="true"[^>]*class="[^"]*tree-item[^"]*"[^>]*>[^<]*src/);
+    const ic = '(?:<svg[\\s\\S]*?</svg>)?';
+    expect(html).toMatch(new RegExp(`<button[^>]*class="[^"]*tree-item[^"]*"[^>]*>${ic}[^<]*README\\.md`));
+    expect(html).toMatch(new RegExp(`<button[^>]*class="[^"]*tree-item[^"]*"[^>]*aria-expanded="true"[^>]*>${ic}[^<]*src|<button[^>]*aria-expanded="true"[^>]*class="[^"]*tree-item[^"]*"[^>]*>${ic}[^<]*src`));
     expect(html).not.toContain('tabindex="-1"');
   });
   test('木は ↑↓ で移動し、→ で開き、← で閉じるか親へ戻る', () => {
