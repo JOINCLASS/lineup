@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DiffSummary, Task, TaskMetrics, TaskState } from '../shared/task';
+import type { AgentDetection } from './agentDetect';
 import { TaskStore } from './taskStore';
 import { workspaceId } from './workspaces';
 
@@ -216,4 +217,20 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   for (const t of tasks) store.save(t);
   const states = new Map(ALL_SPECS.map((s, i) => [tasks[i].id, s.state]));
   return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, stateOf: (id) => states.get(id) ?? 'stopped' };
+}
+
+/** 見本データの Agents 検出結果。Claude Code・Codex CLI・Gemini CLI を「使える」にする（実機の PATH に依らない） */
+const DEMO_AVAILABLE = new Set(['claude', 'codex', 'gemini']);
+export function demoAgentDetections(kinds: Array<{ id: string; label: string; command: string }>): AgentDetection[] {
+  return kinds.map((k) => {
+    const ok = DEMO_AVAILABLE.has(k.id);
+    return {
+      id: k.id, label: k.label, command: k.command,
+      path: ok ? `/usr/local/bin/${k.command}` : null,
+      version: ok ? '1.0.0' : null,
+      status: ok ? 'available' : 'not-installed',
+      statusLabel: ok ? '使える' : '未導入',
+      installCommand: null,
+    };
+  });
 }

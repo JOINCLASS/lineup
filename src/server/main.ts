@@ -17,6 +17,7 @@ try {
   const demo = loadLineupDemo({ dev, env: shot ? { ...process.env, LINEUP_DEMO: '1' } : process.env });
   if (demo) {
     process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    process.env.LINEUP_DEMO_AGENTS = '1'; // Agents の検出結果を見本（3種が使える）にする
     Object.assign(process.env, demo.terminalEnv);
   }
   // 画面撮影用（トークンなしの dev）に限り、タスクが無ければサンプルを 1 件用意する
