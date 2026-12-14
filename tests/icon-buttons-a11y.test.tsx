@@ -45,9 +45,9 @@ describe('アイコン＋文字ボタン', () => {
     expect(h).toMatch(/<a class="primary button"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New task/);
     expect(h).toMatch(/<a class="button" href="\/stats"><svg/);
   });
-  test('Sidebar: New workspace', () => {
-    const h = el(Sidebar, { workspaces: [], onAdd: noop });
-    expect(h).toMatch(/<button[^>]*class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New workspace/);
+  test('Sidebar: New task', () => {
+    const h = el(Sidebar, { workspaces: [] });
+    expect(h).toMatch(/<a[^>]*class="btn primary md block new-task"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New task/);
   });
   test('AgentTabs: Agent を起動', () => {
     const h = el(AgentTabs, { agents: [], kinds: [], active: null, onSelect: noop, onStop: noop, onLaunch: noop });

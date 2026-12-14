@@ -5,7 +5,7 @@ import type { AgentKind, AgentSession, Workspace } from '../types';
 
 const STATUS = { running: '動作中', idle: '入力待ち', 'needs-attention': '要対応' } as const;
 
-export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number }) {
+export function Dashboard({ workspaces, agents, kinds, now, onAdd }: { workspaces: Workspace[]; agents: AgentSession[]; kinds: AgentKind[]; now: number; onAdd?: () => void }) {
   const cells = workspaces.flatMap((w) => agents.filter((a) => a.workspaceId === w.id).map((a) => ({ w, a })));
   if (cells.length === 0)
     return (
@@ -14,13 +14,15 @@ export function Dashboard({ workspaces, agents, kinds, now }: { workspaces: Work
         <ul>
           <li>
             {workspaces.length === 0 ? 'Workspace がまだありません。' : ''}
-            サイドバーの「New workspace」で<strong>Workspace を作成</strong>し、エージェントを起動する
+            「New workspace」で<strong>Workspace を作成</strong>し、エージェントを起動する
           </li>
         </ul>
+        <button type="button" className="btn secondary" onClick={onAdd}>New workspace</button>
       </div>
     );
   return (
     <div className="grid">
+      <div><button type="button" className="btn secondary" onClick={onAdd}>New workspace</button></div>
       {cells.map(({ w, a }) => {
         const label = kinds.find((k) => k.id === a.kindId)?.label ?? a.kindId;
         const status = a.status === 'exited' ? `終了 (${a.exitCode ?? '?'})` : STATUS[a.status];
