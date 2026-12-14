@@ -36,6 +36,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     tasks: () => call<TaskRow[]>('/api/tasks'),
     task: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`),
     taskMessage: (id: string, message: string) => call<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
+    taskRename: (id: string, title: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
     taskVerify: (id: string) => call<VerifyResult>(`/api/tasks/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
     taskComplete: (id: string, acknowledgeUnverified?: boolean) =>
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified ? { body: JSON.stringify({ acknowledgeUnverified: true }) } : {}) }),

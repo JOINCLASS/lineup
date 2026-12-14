@@ -223,6 +223,7 @@ function App() {
               kinds={kinds}
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
+              initialFile={route.file}
               onDeleted={() => {
                 history.pushState(null, '', '/');
                 setRoute(parseRoute('/', ''));

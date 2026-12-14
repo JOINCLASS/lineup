@@ -103,6 +103,26 @@ export const CONTRACT: Record<string, Rule[]> = {
     { selector: '.main > .page-head', min: 1 },
   ],
 };
+/** タスク画面（設計書 14 章）。状態ごとに足すもの: Diff と Terminal は Discard 済みには無い */
+export const TASK_RULES = (state: string): Rule[] => [
+  { selector: '.main > .page-head > .crumb > .here.title-edit', min: 1, max: 1 },
+  { selector: '.page-head > .status', min: 1, max: 1 },
+  { selector: '.page-head > .head-actions', min: 1, max: 1 },
+  { selector: '.main > .task-grid > .info', min: 1, max: 1 },
+  { selector: '.task-grid > .work', min: 1, max: 1 },
+  { selector: '.info .figures > .figure', min: 4, max: 4 },
+  { selector: '.info .sec-title', min: 3 },
+  ...(state === 'attention' || state === 'conflict' || state === 'discarded' ? [{ selector: `.main > .band.${state} > .acts`, min: 1, max: 1 }] : [{ selector: '.main > .band', max: 0 }]),
+  ...(state === 'discarded'
+    ? [{ selector: '.work .diff-pane', max: 0 }]
+    : [
+        { selector: '.work > .diff-pane > .pane-head', min: 1, max: 1 },
+        { selector: '.work > .term > .pane-head', min: 1, max: 1 },
+        { selector: '.work > .term > .composer.reply > .composer-input', min: 1, max: 1 },
+        { selector: '.term > .composer.reply > .composer-bar', min: 1, max: 1 },
+      ]),
+];
+
 /** 見本・実画面のどちらにも共通で当てる項目（全画面の表） */
 export const COMMON_RULES: Rule[] = [...CONTRACT['左の欄'], ...CONTRACT['全体']];
 

@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest';
 
 /** 許可する英語（小文字で照合）。理由の無い語は置かない。 */
 export const ALLOWED_ENGLISH: Record<string, string> = {
+  files: 'タスク画面の変更の数字の単位。見本（task-*.html の .figure）の表記に合わせる',
   // コマンド名（利用者がそのまま端末に打つ文字列）
   npm: 'コマンド名。端末にそのまま打つため訳さない（接続断の案内・検証コマンドの例）',
   run: 'コマンド `npm run dev` の一部。端末にそのまま打つため訳さない',

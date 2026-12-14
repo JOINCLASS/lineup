@@ -34,13 +34,15 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, initialAgent }: {
+export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, initialAgent, initialFile }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
   kinds?: AgentKind[];
   token?: string;
   initialAgent?: string;
+  /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
+  initialFile?: string;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -252,6 +254,11 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
     (right ? setRightActive : setActive)(path);
     if (line) setRevealLine((r) => ({ path, n: line, seq: (r?.seq ?? 0) + 1 }));
   };
+
+  useEffect(() => {
+    if (initialFile) void open(initialFile).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, initialFile]);
 
   const runSearch = async () => {
     if (!searchQ) return;
