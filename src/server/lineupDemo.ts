@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DiffSummary, Task, TaskMetrics, TaskState } from '../shared/task';
+import type { AgentDetection } from './agentDetect';
 import { TaskStore } from './taskStore';
 import { workspaceId } from './workspaces';
 
@@ -57,9 +58,21 @@ const HISTORY_GROUPS: Array<{ kind: string; agentKind: string; model: string; pa
 ];
 
 const HISTORY_TITLES: Record<string, string[]> = {
-  不具合修正: ['フォームの二重送信を防ぐ', '日付表示のずれを直す', 'ログアウト後の画面残りを直す', 'CSV 出力の文字化けを直す', '検索の空入力で落ちる不具合', 'タイムアウト時の再試行を直す'],
-  機能追加: ['ダークモードの切替を追加', 'CSV インポートを追加', '通知の既読管理を追加', 'ショートカット一覧を追加', 'エクスポート形式の選択を追加', '最近開いた項目の表示を追加'],
-  リファクタ: ['ユーティリティ関数の整理', '型定義の重複を解消', 'ストアの分割', 'エラー処理の共通化', 'テストヘルパの切り出し', '設定読み込みの整理'],
+  不具合修正: [
+    'フォームの二重送信を防ぐ', '日付表示のずれを直す', 'ログアウト後の画面残りを直す', 'CSV 出力の文字化けを直す', '検索の空入力で落ちる不具合', 'タイムアウト時の再試行を直す',
+    'プロフィール画像が更新されない', '一覧のソート順が戻る不具合', '長い題名がはみ出す表示崩れ', '通貨の丸め誤差を直す', 'セッション切れ後の無限読み込み', 'タイムゾーン違いで日付が前日になる',
+    'パスワード再設定メールが届かない', '空のリストで集計が NaN になる', 'ファイル名の大文字小文字で保存に失敗', 'スクロール位置が復元されない',
+  ],
+  機能追加: [
+    'ダークモードの切替を追加', 'CSV インポートを追加', '通知の既読管理を追加', 'ショートカット一覧を追加', 'エクスポート形式の選択を追加', '最近開いた項目の表示を追加',
+    '一覧の絞り込み条件を保存', 'ドラッグでの並べ替えを追加', '多言語対応の下準備', 'タグ付け機能を追加', '変更履歴の表示を追加', '入力内容の下書き保存を追加',
+    'コマンドパレットを追加', 'お気に入り登録を追加', '印刷用レイアウトを追加', '一括削除の取り消しを追加',
+  ],
+  リファクタ: [
+    'ユーティリティ関数の整理', '型定義の重複を解消', 'ストアの分割', 'エラー処理の共通化', 'テストヘルパの切り出し', '設定読み込みの整理',
+    'API 層の命名をそろえる', '未使用の export を削除', '日付処理を1か所に集約', 'ログ出力の形式を統一', 'フォーム検証の共通化', 'コンポーネントの props 整理',
+    '定数ファイルの再編', '非同期処理を async/await に統一', 'ルート定義の分割', 'キャッシュ層の責務を整理',
+  ],
 };
 
 function historySpecs(): Spec[] {
@@ -73,7 +86,7 @@ function historySpecs(): Spec[] {
       // 費用は組合せの平均の ±15% に振る
       const cost = Math.round(g.cost * (j % 2 === 0 ? 1.15 : 0.85) * 100) / 100;
       out.push({
-        title: `${titles[(n - 1) % titles.length]}（${n}）`,
+        title: titles[(n - 1) % titles.length],
         kind: g.kind,
         agentKind: g.agentKind,
         model: g.model,
@@ -216,4 +229,20 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   for (const t of tasks) store.save(t);
   const states = new Map(ALL_SPECS.map((s, i) => [tasks[i].id, s.state]));
   return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, stateOf: (id) => states.get(id) ?? 'stopped' };
+}
+
+/** 見本データの Agents 検出結果。Claude Code・Codex CLI・Gemini CLI を「使える」にする（実機の PATH に依らない） */
+const DEMO_AVAILABLE = new Set(['claude', 'codex', 'gemini']);
+export function demoAgentDetections(kinds: Array<{ id: string; label: string; command: string }>): AgentDetection[] {
+  return kinds.map((k) => {
+    const ok = DEMO_AVAILABLE.has(k.id);
+    return {
+      id: k.id, label: k.label, command: k.command,
+      path: ok ? `/usr/local/bin/${k.command}` : null,
+      version: ok ? '1.0.0' : null,
+      status: ok ? 'available' : 'not-installed',
+      statusLabel: ok ? '使える' : '未導入',
+      installCommand: null,
+    };
+  });
 }

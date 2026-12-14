@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
-import { agentDisplayName, elapsedText } from '../../shared/format';
+import { elapsedText } from '../../shared/format';
+import { agentDisplayName } from '../../shared/agentNames';
 import { statusKeyOf, taskHref, type TaskRow } from '../taskListState';
 import { StatusBadge, type TaskStatusKey } from '../taskStatus';
 import { workspaceHref } from '../route';
 import type { Workspace } from '../types';
+import { visibleWorkspaces } from '../workspaceCount';
 
 /** タスクの記録と状態から、Workspace の状態（共通の状態の部品の key）を決める */
 function wsStatus(t: TaskRow): TaskStatusKey {
@@ -21,10 +23,9 @@ function taskBranch(t: TaskRow, ws?: Workspace): string {
 
 /** /workspaces: 完了・Discard 済みを含む Workspace の表（名前・状態・変更数・ブランチ・Agent・経過） */
 export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, agentGrid }: { workspaces: Workspace[]; tasks: TaskRow[]; now?: number; onAdd?: () => void; agentGrid?: ReactNode }) {
-  const linked = new Set(tasks.map((t) => t.workspaceId));
-  const orphans = workspaces.filter((w) => !linked.has(w.id));
+  const { tasks: liveRows, orphans } = visibleWorkspaces(workspaces, tasks);
   const byId = (id: string) => workspaces.find((w) => w.id === id);
-  const total = tasks.length + orphans.length;
+  const total = liveRows.length + orphans.length;
   const add = (
     <button type="button" className="btn primary" onClick={onAdd}>
       <Plus className="icon-sm" aria-hidden="true" />New workspace
@@ -58,7 +59,7 @@ export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, age
               </tr>
             </thead>
             <tbody>
-              {tasks.map((t) => {
+              {liveRows.map((t) => {
                 const ws = byId(t.workspaceId);
                 const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
                 const count = t.changes?.files ?? ws?.changedCount ?? 0;

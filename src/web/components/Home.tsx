@@ -4,6 +4,7 @@ import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { Kbd } from './Kbd';
+import { elapsedText } from '../../shared/format';
 
 /** 承認待ちの帯（入力欄の前。見本 home-approval.html の .band.approval） */
 export function ApprovalBand({ onReview }: { onReview?: () => void }) {
@@ -16,12 +17,6 @@ export function ApprovalBand({ onReview }: { onReview?: () => void }) {
   );
 }
 
-/** 経過（分単位。1 分未満は秒） */
-export function shortElapsed(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s >= 3600) return `${Math.floor(s / 3600)}時間${Math.floor((s % 3600) / 60)}分`;
-  return s >= 60 ? `${Math.floor(s / 60)}分` : `${s}秒`;
-}
 export const money = (t: TaskRow): string | null => {
   const c = t.cost ?? t.metrics?.cost;
   return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
@@ -52,7 +47,7 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
       ) : (
         <span className="cell c-verify muted">—</span>
       )}
-      <span className="cell r num">{shortElapsed(taskElapsedMs(t, now))}</span>
+      <span className="cell r num">{elapsedText(taskElapsedMs(t, now))}</span>
       {cost ? <span className="cell r num">{cost}</span> : <span className="cell r num muted" title="費用が取れていません">—</span>}
     </a>
   );

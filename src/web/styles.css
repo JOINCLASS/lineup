@@ -215,7 +215,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .group-head { display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-6); background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); position: sticky; top: 0; }
 .group-head .chev { color: var(--text-tertiary); }
 .group-head .gcount { color: var(--text-tertiary); font-weight: var(--weight-regular); }
-.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 72px 64px 64px; align-items: center; column-gap: var(--space-4); height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); text-decoration: none; }
+.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; align-items: center; column-gap: var(--space-4); height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); text-decoration: none; }
 .row:hover { background: var(--bg-hover); }
 .row.selected { background: var(--bg-active); box-shadow: inset 2px 0 0 var(--accent); }
 .row .title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
@@ -226,7 +226,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .agent { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .agent b { font-weight: var(--weight-medium); color: var(--text-primary); }
 .verify { display: inline-flex; align-items: center; gap: 4px; }
-.list-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 72px 64px 64px; column-gap: var(--space-4); align-items: center; height: 32px; padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
+.list-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; column-gap: var(--space-4); align-items: center; height: 32px; padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
 .list-head .r { text-align: right; }
 .list-head > span { white-space: nowrap; overflow: hidden; }
 .more-row { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); }
@@ -261,7 +261,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* 本文が狭いとき（窓 1366px 未満）は一覧の「種類」の列を隠し、題名と理由に幅を回す */
 @media (max-width: 1365px) {
-  .row, .list-head { grid-template-columns: 20px minmax(0, 1fr) 200px 120px 64px 56px 64px; }
+  .row, .list-head { grid-template-columns: 20px minmax(0, 1fr) 200px 120px 64px 88px 64px; }
   .row .c-kind, .list-head .c-kind { display: none; }
 }
 
@@ -307,8 +307,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .home-compose { flex: none; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
-.overlay-layer { position: fixed; inset: 0; background: transparent; display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
-.quick-compose { width: 640px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
+.overlay-layer { position: fixed; inset: 0; z-index: 60; background: transparent; display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+.quick-compose { flex: none; width: 640px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
 .quick-compose .composer-bar { padding: var(--space-1) var(--space-3) var(--space-3); }
@@ -517,7 +517,6 @@ h2.sec-h .right { margin-left: auto; }
 
 /* 本文が狭いとき（窓 1366px 未満） */
 @media (max-width: 1365px) {
-  .quick-compose { width: 640px; }
   .agent-head, .agent-row { grid-template-columns: 16px 164px 140px 80px minmax(0, 1fr) 72px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
@@ -593,7 +592,7 @@ h2.sec-h .right { margin-left: auto; }
 
 /* ---------- 設定の部品（切り替え・数の入力・ラジオ） ---------- */
 .switch { position: relative; width: 32px; height: 18px; flex: none; border-radius: 9px; background: var(--border-strong); border: 0; padding: 0; cursor: pointer; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-primary); }
+.switch::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-primary); }
 .num-field { width: 72px; text-align: right; }
 .set-row .num-wrap { flex-direction: column; align-items: flex-end; gap: var(--space-1); }
 .token-persist-setting > .field-error { padding: 0 var(--space-4) var(--space-3); }
@@ -751,6 +750,7 @@ h2.sec-h .right { margin-left: auto; }
   .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
   .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
   .app:not(.side-open) .side-foot-row { justify-content: center; }
+  .app:not(.side-open) .side-foot-row .brand, .app:not(.side-open) .side-foot-row .kbds { display: none; }
   .app:not(.side-open) .side-foot-row .nav-item { flex: none !important; }
   .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }

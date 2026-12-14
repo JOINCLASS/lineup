@@ -5,6 +5,7 @@ import { TaskStatusIcon } from '../taskStatus';
 import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
 import type { Workspace } from '../types';
+import { workspaceCount } from '../workspaceCount';
 
 export interface SidebarProps {
   tasks?: TaskRow[];
@@ -34,7 +35,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   const nav = [
     { href: '/', label: 'Tasks', Icon: ListTodo, count: tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
     { href: '/stats', label: 'Stats', Icon: ChartColumn, count: undefined, on: route?.page === 'stats' },
-    { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaces.length, on: route?.page === 'workspaces' || route?.page === 'workspace' },
+    { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaceCount(workspaces, tasks), on: route?.page === 'workspaces' || route?.page === 'workspace' },
   ];
   return (
     <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
@@ -89,7 +90,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
           <div className="conn-line" role="status" title="接続が切れました · 再接続中" aria-label="接続が切れました · 再接続中"><WifiOff className="icon-sm" aria-hidden="true" /><span className="nl">接続が切れました · 再接続中</span></div>
         )}
         <div className="side-foot-row">
-          <a className="nav-item" href="/settings/general" title="Settings  ⌘," style={{ flex: 1 }} {...current(route?.page === 'settings')}>
+          <a className="nav-item" href="/settings/general" title="Settings  ⌘," aria-label="Settings" style={{ flex: 1 }} {...current(route?.page === 'settings')}>
             <Settings className="icon" aria-hidden="true" /><span className="nl">Settings</span>
           </a>
           <span className="nl muted brand" style={{ flex: 'none', fontSize: 'var(--text-sm)' }}>Lineup</span>

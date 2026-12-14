@@ -22,7 +22,7 @@ describe('幅・省略・読み込み中（T2）', () => {
   });
   test('Agent 表示名は共通の対応表から検出前に出る', () => {
     expect(agentDisplayName('claude')).toBe('Claude Code');
-    expect(agentDisplayName('codex')).toBe('Codex');
+    expect(agentDisplayName('codex')).toBe('Codex CLI');
     expect(agentDisplayName('zzz')).toBe('zzz');
     const html = renderToStaticMarkup(createElement(HomeView, { tasks: [task], now: 0, agentLabel: agentDisplayName, composer: null }));
     expect(html).toContain('<b>Claude Code</b>');
