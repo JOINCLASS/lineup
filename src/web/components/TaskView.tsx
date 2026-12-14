@@ -186,7 +186,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <div className="figures">
               <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${shortElapsed(work)} · うち待ち ${shortElapsed(wait)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
-              <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>files</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
+              <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>
           </section>
@@ -211,7 +211,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             {v ? <div className="verify-box">{v.output}</div> : <p className="help">検証は未実行</p>}
           </section>
           <section className="sec">
-            <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} files · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
+            <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} ファイル · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
             {closed && shown.length === 0 ? (
               <p className="help">{discarded ? 'Workspace を削除したため、ファイルは開けません' : '差分なし'}</p>
             ) : (
@@ -242,7 +242,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   </>
                 ) : (
                   <>
-                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} files の変更を ${task.baseBranch} に取り込みました`}</h3>
+                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} ファイルの変更を ${task.baseBranch} に取り込みました`}</h3>
                     <p>Merge 前に保存した差分です。左の数字と検証の結果は Stats の実績に残ります。</p>
                   </>
                 )}

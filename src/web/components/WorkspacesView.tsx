@@ -1,4 +1,4 @@
-import { elapsed } from '../format';
+import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { stateLabel, taskHref, type TaskRow } from '../taskListState';
 import { workspaceHref } from '../route';
@@ -51,7 +51,7 @@ export function WorkspacesView({ workspaces, tasks, now = Date.now() }: { worksp
                     {ws && t.status === 'active' ? <a href={workspaceHref(ws.id)}>{ws.branch}</a> : ws?.branch ?? t.workspaceId}
                   </td>
                   <td>{agentDisplayName(t.agentKind)}</td>
-                  <td className="num">{elapsed(Date.parse(t.createdAt), end)}</td>
+                  <td className="num">{elapsedText(end - Date.parse(t.createdAt))}</td>
                 </tr>
               );
             })}
