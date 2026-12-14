@@ -28,9 +28,9 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
-  { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', workMin: 12 },
-  { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', workMin: 25 },
-  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', workMin: 40 },
+  { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', files: ['src/settings.ts', 'tests/settings.test.ts'], workMin: 12 },
+  { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', files: ['src/search.ts'], workMin: 25 },
+  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', files: ['src/api/client.ts', 'src/api/retry.ts'], workMin: 40 },
   { title: 'README の導入手順を更新', kind: '調査', agentKind: 'gemini', model: 'gemini-2.5-pro', state: 'stopped', workMin: 8 },
   { title: 'ログイン画面の不具合を直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.42, verify: 'passed', files: ['src/login.ts', 'tests/login.test.ts'], workMin: 18 },
   { title: '通知メールの文面を見直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.85, verify: 'passed', files: ['src/mail.ts'], workMin: 30 },
@@ -39,6 +39,12 @@ const SPECS: Spec[] = [
   { title: '一括エクスポート機能（方針転換）', kind: '機能追加', agentKind: 'claude', model: 'sonnet', state: 'discarded', files: ['src/export.ts'], workMin: 22 },
   { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
 ];
+
+const OUTPUT: Record<'attention' | 'waiting' | 'working', string[]> = {
+  attention: ['> {title}', 'src/settings.ts を読み込みました', 'src/settings.ts を編集します。よろしいですか？ (y/n)'],
+  waiting: ['> {title}', 'src/search.ts にページ送りを追加しました', '次の指示を待っています'],
+  working: ['> {title}', 'src/api/client.ts を読み込みました', 'リトライ処理を共通化しています…'],
+};
 
 function diffOf(files: string[]): DiffSummary {
   return { filesChanged: files.length, linesAdded: files.length * 24, linesDeleted: files.length * 6, files };
@@ -96,7 +102,9 @@ function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
     }
     if (s.state === 'discarded') return { ...base, status: 'discarded', finishedAt: iso(finished), discardedAt: iso(finished), lastDiff: diffOf(s.files ?? []) };
     if (s.state === 'conflict') return { ...base, status: 'conflict', conflictFiles: s.files ?? [], finalDiff: diffOf(s.files ?? []) };
-    if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') return { ...base, demoState: s.state };
+    if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') {
+      return { ...base, demoState: s.state, demoOutput: OUTPUT[s.state].map((l) => l.replace('{title}', s.title)), lastDiff: diffOf(s.files ?? []) };
+    }
     return base;
   });
 }
@@ -108,6 +116,8 @@ export interface LineupDemo {
   tasks: Task[];
   /** 見本としての状態。要対応・入力待ち・作業中は生きたエージェントが要るため、demoState に保存し、生きたエージェントが無いときの一覧の状態に使う */
   stateOf(id: string): DemoState;
+  /** Terminal に渡す環境。ホスト名・ユーザー名を出さないプロンプト */
+  terminalEnv: { PS1: string };
 }
 
 export function loadLineupDemo(o: { env?: Record<string, string | undefined>; dev: boolean; baseDir?: string }): LineupDemo | null {
@@ -126,5 +136,5 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   const store = new TaskStore(repo, configDir);
   for (const t of tasks) store.save(t);
   const states = new Map(SPECS.map((s, i) => [tasks[i].id, s.state]));
-  return { repo, configDir, tasks, stateOf: (id) => states.get(id) ?? 'stopped' };
+  return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, stateOf: (id) => states.get(id) ?? 'stopped' };
 }

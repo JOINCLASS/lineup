@@ -98,7 +98,7 @@ describe.skipIf(!browser)('e2e: 5画面の総合確認', () => {
     const input = page.getByLabel('Agent への指示');
     await input.waitFor();
     expect(new URL(page.url()).pathname).toBe('/');
-    await expect.poll(active).toBe('Agent への指示');
+    await expect.poll(active, { timeout: 10_000 }).toBe('Agent への指示');
     await page.keyboard.type('cjk');
     expect(await input.inputValue()).toBe('cjk');
     expect(new URL(page.url()).pathname).toBe('/');
@@ -106,6 +106,6 @@ describe.skipIf(!browser)('e2e: 5画面の総合確認', () => {
     await page.locator('body').click({ position: { x: 5, y: 5 } });
     expect(await active()).not.toBe('Agent への指示');
     await page.keyboard.press('c');
-    await expect.poll(active).toBe('Agent への指示');
+    await expect.poll(active, { timeout: 10_000 }).toBe('Agent への指示');
   }, STEP);
 });

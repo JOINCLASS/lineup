@@ -43,6 +43,28 @@ describe('LINEUP_DEMO 見本データ', () => {
     expect(d.tasks.map((t) => t.kind)).not.toContain('リファクタリング');
   });
 
+  test('要対応・作業中（入力待ち含む）のタスクは擬似の Agent 出力と変更を持つ', () => {
+    const d = loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+    const live = d.tasks.filter((t) => ['attention', 'waiting', 'working'].includes(d.stateOf(t.id)));
+    expect(live.length).toBeGreaterThanOrEqual(3);
+    for (const t of live) {
+      expect(t.demoOutput?.length, t.title).toBeGreaterThan(0);
+      expect(t.lastDiff?.files.length, t.title).toBeGreaterThan(0);
+    }
+  });
+
+  test('上限到達状態を含まない（実行中の数が上限未満）', () => {
+    const d = loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+    const running = d.tasks.filter((t) => ['attention', 'waiting', 'working'].includes(d.stateOf(t.id))).length;
+    expect(running).toBeLessThan(4);
+  });
+
+  test('Terminal の PS1 は "$ " でホスト名・ユーザー名が出ない', () => {
+    const d = loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+    expect(d.terminalEnv.PS1).toBe('$ ');
+    expect(d.terminalEnv.PS1).not.toMatch(/\\[uh]|%n|%m|@/);
+  });
+
   test('本番モードまたは未設定では読み込まれない', () => {
     const base = tmp('wb-demo-');
     expect(loadLineupDemo({ env: ON, dev: false, baseDir: base })).toBeNull();
