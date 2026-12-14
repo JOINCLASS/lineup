@@ -144,11 +144,11 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('button', { name: '作成', exact: true }).click();
     // 作成後はその作業場へ移る
     await page.locator('.workspace-view').waitFor();
-    const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
+    const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
     await dlg.waitFor();
     await seesText(dlg, 'fake-a');
     await seesText(dlg, 'fake-b');
-    await dlg.getByRole('button', { name: '承認' }).click();
+    await dlg.getByRole('button', { name: '承認する' }).click();
     await dlg.waitFor({ state: 'hidden' });
     // 承認記録はリポジトリ外のユーザー設定に残る
     expect(readFileSync(join(cfgDir, 'config-trust.json'), 'utf8')).toContain(repo);
@@ -236,12 +236,12 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await page.goto(server.url);
       await openWorkspace();
       await page.locator('.workspace-view').waitFor();
-      const dlg = page.getByRole('alertdialog', { name: 'このリポジトリの設定を実行してよいですか' });
+      const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
       await dlg.waitFor();
       await seesText(dlg, 'fake-c');
-      await dlg.getByRole('button', { name: '承認' }).click();
+      await dlg.getByRole('button', { name: '承認する' }).click();
       await dlg.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: '設定' }).click();
+      await page.getByRole('button', { name: '設定', exact: true }).click();
       await page.getByRole('dialog', { name: '設定' }).getByLabel('トークンを保存する').waitFor();
       await page.getByRole('button', { name: '閉じる', exact: true }).click();
       expectNoErrors('作業場・設定の承認ダイアログ');

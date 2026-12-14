@@ -163,8 +163,8 @@ describe('項番 9: モーダル部品は 1 つ', () => {
 describe('項番 10: 設定の承認ダイアログ', () => {
   const status = { required: true, approved: false, hash: 'h1', content: null, agents: [{ id: 'foo', command: 'foo-cli', args: ['--yes'] }], setupCommands: 'npm ci\nnpm run build' };
   const html = renderToStaticMarkup(createElement(ConfigTrustView, { status, onApprove: noop, onReject: noop }));
-  test('見出し「このリポジトリの設定を実行してよいですか」がある', () => {
-    expect(html).toMatch(/<h2[^>]*>このリポジトリの設定を実行してよいですか<\/h2>/);
+  test('見出し「設定ファイルの変更を承認しますか」がある（見本 approve.html）', () => {
+    expect(html).toMatch(/<h2[^>]*>設定ファイルの変更を承認しますか<\/h2>/);
   });
   test('コマンドは 1 件ずつ等幅の枠に入る', () => {
     expect(html).toContain('foo-cli --yes');
@@ -175,8 +175,8 @@ describe('項番 10: 設定の承認ダイアログ', () => {
     expect(css).toMatch(/\.config-trust-commands[^{]*code[^{]*\{[^}]*monospace|code\s*\{[^}]*monospace/);
   });
   test('承認は主・拒否は従で、Esc は拒否と案内される', () => {
-    expect(html.match(/<button[^>]*>承認<\/button>/)![0]).toContain('primary');
-    expect(html.match(/<button[^>]*>拒否<\/button>/)![0]).not.toMatch(/primary|danger/);
+    expect(html.match(/<button[^>]*>(?:<svg.*?<\/svg>)?承認する<\/button>/)![0]).toContain('primary');
+    expect(html.match(/<button[^>]*>キャンセル<span class="kbd">Esc<\/span><\/button>/)![0]).not.toMatch(/primary|danger/);
   });
   test('同じ準備コマンド（同じハッシュ）は 2 回目の作成で聞かない', async () => {
     const calls: string[] = [];
@@ -234,7 +234,7 @@ describe('AC2: デザインの決まり・用語・使わないもの（今回�
   });
   test('色の役割: 承認は主 1 つ・拒否は従で、危険色にしない', () => {
     const src = read('src/web/components/ConfigTrustDialog.tsx');
-    expect((src.match(/className="primary"/g) ?? []).length).toBe(1);
+    expect((src.match(/className="btn primary"/g) ?? []).length).toBe(1);
     expect(src).not.toContain('danger');
   });
   test('用語表: 旧表記をダイアログ・タブの部品に入れない', () => {

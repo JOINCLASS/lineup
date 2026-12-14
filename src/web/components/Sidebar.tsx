@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings } from 'lucide-react';
+import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck } from 'lucide-react';
 import type { Route } from '../route';
 import { runningCount, sideGroups, todayCost } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
@@ -18,10 +18,13 @@ export interface SidebarProps {
   limit?: number;
   onSettings?: () => void;
   onSearch?: () => void;
+  /** 設定ファイルが承認待ちのとき「設定の承認待ち」を出す */
+  pendingApproval?: boolean;
+  onReviewApproval?: () => void;
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch, pendingApproval = false, onReviewApproval }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
@@ -59,6 +62,11 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
             {count !== undefined && <span className="count num">{count}</span>}
           </a>
         ))}
+        {pendingApproval && (
+          <button type="button" className="nav-item" data-approve="1" onClick={onReviewApproval} title="設定ファイルの変更を確認して承認します">
+            <ShieldCheck className="icon" aria-hidden="true" />設定の承認待ち<span className="count-pill attn num">1</span>
+          </button>
+        )}
         {sideGroups(tasks).map((g) => (
           <div className="side-group" key={g.title}>
             <div className="side-group-title"><span>{g.title}</span><span className={`count-pill${g.attn ? ' attn' : ''} num`}>{g.items.length}</span></div>
@@ -81,7 +89,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
           </div>
         </div>
         <div className="side-foot-row">
-          <a className="nav-item" href="/settings/general" style={{ flex: 1 }} onClick={openSettings}>
+          <a className="nav-item" href="/settings/general" style={{ flex: 1 }} onClick={openSettings} {...current(route?.page === 'settings-agents')}>
             <Settings className="icon" aria-hidden="true" />Settings
           </a>
           <span className="kbds" title="ショートカット一覧"><span className="kbd">?</span></span>

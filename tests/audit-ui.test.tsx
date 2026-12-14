@@ -68,8 +68,8 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
   });
   test('承認は主・拒否は従（危険色にしない）', () => {
     const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { required: true, approved: false, hash: 'h', content: null, agents: [], setupCommands: 'npm i' }, onApprove() {}, onReject() {} }));
-    const approve = html.match(/<button[^>]*>承認<\/button>/)![0];
-    const reject = html.match(/<button[^>]*>拒否<\/button>/)![0];
+    const approve = html.match(/<button[^>]*>(?:<svg.*?<\/svg>)?承認する<\/button>/)![0];
+    const reject = html.match(/<button[^>]*>キャンセル<span class="kbd">Esc<\/span><\/button>/)![0];
     expect(approve).toContain('primary');
     expect(reject).not.toContain('primary');
     expect(reject).not.toContain('danger');

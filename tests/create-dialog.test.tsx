@@ -66,7 +66,7 @@ describe('作成ダイアログ', () => {
     const html = renderToStaticMarkup(
       createElement(CreateWorkspaceView, { branches: ['main'], form: { branch: '', baseBranch: 'main', setupCommands: '' }, pending: r.pending, onChange: noop, onSubmit: noop, onApprove: noop, onReject: noop }),
     );
-    expect(html).toContain('このリポジトリの設定を実行してよいですか');
+    expect(html).toContain('設定ファイルの変更を承認しますか');
     expect(html).toContain('echo hi');
     await approveSetup(api, r.pending!);
     const call = f.mock.calls.find((c) => c[0] === '/api/workspaces/w1/setup/approve')!;
