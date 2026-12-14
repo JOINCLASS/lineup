@@ -15,7 +15,10 @@ try {
   // 画面撮影用（トークンなしの dev）も同じ開発専用の見本を使う。本番（--dev なし）では常に読み込まれない
   const shot = dev && process.env.WORKBENCH_DEV_NO_TOKEN === '1';
   const demo = loadLineupDemo({ dev, env: shot ? { ...process.env, LINEUP_DEMO: '1' } : process.env });
-  if (demo) process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+  if (demo) {
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    Object.assign(process.env, demo.terminalEnv);
+  }
   // 画面撮影用（トークンなしの dev）に限り、タスクが無ければサンプルを 1 件用意する
   if (!demo && dev && process.env.WORKBENCH_DEV_NO_TOKEN === '1') seedDevTask(resolve(repoArg ?? process.cwd()));
   const s = await startServer({ repo: demo ? demo.repo : resolve(repoArg ?? process.cwd()), port, dev });
