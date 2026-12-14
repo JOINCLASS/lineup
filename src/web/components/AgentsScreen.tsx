@@ -7,6 +7,7 @@ import { terminalPath } from '../terminalState';
 import { notify } from '../toastState';
 import type { AgentDetection, Workspace } from '../types';
 import type { TaskRow } from '../taskListState';
+import type { TaskOptions } from '../taskNewState';
 import { AgentsView } from './AgentsView';
 
 type Api = ReturnType<typeof createApi>;
@@ -25,12 +26,14 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
   go: (path: string) => void | Promise<void>;
 }) {
   const [agents, setAgents] = useState<AgentDetection[]>([]);
+  const [opts, setOpts] = useState<TaskOptions | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
 
   useEffect(() => {
-    api.agentsStatus().then((r) => { setAgents(r.agents); setAt(Date.now()); }, (e) => notify.error(errorMessage(e)));
+    api.agentsStatus().then((r) => { setAgents(r.agents); setAt(Date.now()); }, (e) => notify.error(errorMessage(e)))
+      .then(() => api.taskOptions()).then(setOpts, () => { /* モデル一覧が無くても状態は出す */ });
     const t = setInterval(() => tick((n) => n + 1), 30000);
     return () => clearInterval(t);
   }, [api]);
@@ -45,6 +48,7 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
     try {
       setAgents((await api.agentsRescan()).agents);
       setAt(Date.now());
+      setOpts(await api.taskOptions().catch(() => null));
     } catch (e) {
       notify.error(errorMessage(e));
     } finally {
@@ -79,6 +83,8 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
   return (
     <AgentsView
       agents={agents}
+      models={opts?.models}
+      hiddenModels={opts?.hiddenModels}
       counts={counts}
       checked={at ? { rel: rel(Date.now() - at), title: new Date(at).toLocaleString('ja-JP') } : undefined}
       busy={busy}

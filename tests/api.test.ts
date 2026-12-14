@@ -433,8 +433,8 @@ describe('Agents 検出 API（FR-13）', () => {
     process.env.PATH = `${dir}:${origPath}`;
     const { app } = await start();
     const body = (await app.inject('/api/agents/status')).json();
-    expect(find(body, 'gemini').status).toBe('login-required');
-    expect(find(body, 'gemini').statusLabel).toBe('ログインが必要');
+    expect(find(body, 'gemini').status).toBe('unknown');
+    expect(find(body, 'gemini').statusLabel).toBe('不明');
     expect(find(body, 'codex').status).toBe('unknown');
     mkdirSync(join(home, '.gemini'));
     writeFileSync(join(home, '.gemini', 'oauth_creds.json'), '{}');

@@ -1,6 +1,7 @@
 // T2: workbench.config.json のタスク関連設定。承認済み（trusted）のときだけ反映する。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { DEFAULT_MODELS } from '../shared/models';
 import { DEFAULT_STATS_CONFIG, type ModelPrice, type StatsConfig } from '../shared/task';
 
 export const DEFAULT_TASK_KINDS = ['不具合修正', '機能追加', 'リファクタ', 'テスト追加', '調査', 'ドキュメント'];
@@ -25,6 +26,20 @@ export interface TaskConfig {
   allowCustomModel: boolean;
   stats: StatsConfig;
   warnings: string[];
+  /** 既定一覧から外した Agent とその理由（画面に出す） */
+  hiddenModels?: Array<{ agentKind: string; reason: string }>;
+}
+
+export interface DetectedModels { ollama: string[] | null }
+export const OLLAMA_HIDDEN_REASON = 'Ollama が見つからないか起動していないため、ローカルモデルを出せません（起動して「再検出」を押してください）';
+
+/** 設定に models が無いときの既定一覧。Ollama は検出したローカルモデルから作る */
+export function defaultModels(d: DetectedModels = { ollama: null }): Pick<TaskConfig, 'models' | 'hiddenModels'> {
+  const models: ModelEntry[] = DEFAULT_MODELS.map((m) => ({ ...m }));
+  const hiddenModels: Array<{ agentKind: string; reason: string }> = [];
+  if (d.ollama && d.ollama.length > 0) for (const m of d.ollama) models.push({ agentKind: 'ollama', model: m, label: m });
+  else hiddenModels.push({ agentKind: 'ollama', reason: d.ollama ? 'Ollama にローカルモデルがありません（ollama pull で入れてください）' : OLLAMA_HIDDEN_REASON });
+  return { models, hiddenModels };
 }
 
 /** 設定に含まれるタスク関連キー。承認の要否判定にも使う */
@@ -35,7 +50,12 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const rate = (v: unknown): v is number => num(v) && v <= 1;
 const strList = (v: unknown): string[] | null => (Array.isArray(v) && v.every(isStr) ? v.map((s: string) => s.trim()) : null);
 
-export function loadTaskConfig(repo: string, trusted = true): TaskConfig {
+export function loadTaskConfig(repo: string, trusted = true, detected?: DetectedModels): TaskConfig {
+  const c = loadRaw(repo, trusted);
+  return c.models.length > 0 ? c : { ...c, ...defaultModels(detected) };
+}
+
+function loadRaw(repo: string, trusted: boolean): TaskConfig {
   const out: TaskConfig = {
     models: [],
     taskKinds: [...DEFAULT_TASK_KINDS],

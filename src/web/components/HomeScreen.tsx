@@ -35,6 +35,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
 }) {
   const [options, setOptions] = useState<TaskOptions | null>(null);
   const [detections, setDetections] = useState<AgentDetection[] | null>(null);
+  const [searched, setSearched] = useState<string[] | undefined>();
   const [branches, setBranches] = useState<{ list: string[]; current?: string }>({ list: [] });
   const [stats, setStats] = useState<StatsRow[]>([]);
   const [rec, setRec] = useState<{ agentKind: string; model: string } | null>(null);
@@ -56,7 +57,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
 
   useEffect(() => {
     Promise.all([api.taskOptions(), api.agentsStatus(), api.branches()])
-      .then(([o, d, b]) => { setOptions(o); setDetections(d.agents); setBranches({ list: b.branches, current: b.current }); })
+      .then(([o, d, b]) => { setOptions(o); setDetections(d.agents); setSearched(d.searched); setBranches({ list: b.branches, current: b.current }); })
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
@@ -131,7 +132,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
   const agentLabel = (k: string) => labels.get(k) ?? k;
   const rescan = async () => {
     setRescanning(true);
-    try { setDetections((await api.agentsRescan()).agents); } catch (e) { notify.error(errorMessage(e)); }
+    try { const r = await api.agentsRescan(); setDetections(r.agents); setSearched(r.searched); } catch (e) { notify.error(errorMessage(e)); }
     setRescanning(false);
   };
   const copy = (c: string) => { void navigator.clipboard?.writeText(c).then(() => notify.success('コピーしました'), () => notify.error('コピーできませんでした')); };
@@ -153,7 +154,7 @@ export function HomeScreen({ api, tasks, now, repoName = 'repository', running, 
       selectedId={selectedId}
       collapsed={collapsed}
       onToggleGroup={(s) => setCollapsed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]))}
-      firstRun={noAgent ? <FirstRun agents={detections ?? []} busy={rescanning} onRescan={rescan} onCopy={copy} onRun={(a) => void go(`/settings/agents#${a.id}`)} /> : undefined}
+      firstRun={noAgent ? <FirstRun agents={detections ?? []} searched={searched} busy={rescanning} onRescan={rescan} onCopy={copy} onRun={(a) => void go(`/settings/agents#${a.id}`)} /> : undefined}
       composer={
         choices && options && !noAgent ? (
           <Composer

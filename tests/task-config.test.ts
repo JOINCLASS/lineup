@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ConfigTrust } from '../src/server/configTrust';
-import { DEFAULT_TASK_KINDS, loadTaskConfig } from '../src/server/taskConfig';
+import { DEFAULT_TASK_KINDS, defaultModels, loadTaskConfig } from '../src/server/taskConfig';
 
 function repoWith(config?: unknown) {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-taskcfg-')));
@@ -25,7 +25,7 @@ describe('タスク設定', () => {
     expect(c.maxConcurrentTasks).toBe(4);
     expect(c.taskKinds).toEqual(['不具合修正', '機能追加', 'リファクタ', 'テスト追加', '調査', 'ドキュメント']);
     expect(c.taskKinds).toEqual(DEFAULT_TASK_KINDS);
-    expect(c.models).toEqual([]);
+    expect(c.models).toEqual(defaultModels().models);
     expect(c.verifyCommands).toEqual([]);
     expect(c.allowCustomModel).toBe(false);
   });
@@ -41,7 +41,7 @@ describe('タスク設定', () => {
 
   test('未承認の設定は反映されない', () => {
     const c = loadTaskConfig(repoWith(sample), false);
-    expect(c.models).toEqual([]);
+    expect(c.models).toEqual(defaultModels().models);
     expect(c.taskKinds).toEqual(DEFAULT_TASK_KINDS);
     expect(c.maxConcurrentTasks).toBe(4);
     expect(c.verifyCommands).toEqual([]);
@@ -53,7 +53,7 @@ describe('タスク設定', () => {
       repoWith({ models: 'x', taskKinds: [1, ''], maxConcurrentTasks: 0, verifyCommands: [3], allowCustomModel: 'yes' }),
       true,
     );
-    expect(c.models).toEqual([]);
+    expect(c.models).toEqual(defaultModels().models);
     expect(c.taskKinds).toEqual(DEFAULT_TASK_KINDS);
     expect(c.maxConcurrentTasks).toBe(4);
     expect(c.verifyCommands).toEqual([]);
@@ -114,5 +114,32 @@ describe('モデル規則（画面と API 共通）', () => {
     expect(checkTaskModel('ollama', '').ok).toBe(false);
     expect(checkTaskModel('ollama', 'llama3')).toEqual({ ok: true });
     expect(checkTaskModel('claude', '--x; rm').ok).toBe(false);
+  });
+});
+
+describe('既定 models（T5）', () => {
+  test('設定ファイル無しで Gemini・Codex のモデルが既定に含まれる', () => {
+    const c = loadTaskConfig(repoWith(), true);
+    const has = (k: string, m: string) => c.models.some((x) => x.agentKind === k && x.model === m);
+    expect(has('gemini', 'gemini-2.5-pro')).toBe(true);
+    expect(has('gemini', 'gemini-2.5-flash')).toBe(true);
+    expect(c.models.some((x) => x.agentKind === 'codex' && x.model.startsWith('gpt-5'))).toBe(true);
+  });
+
+  test('検出した Ollama モデルが既定に含まれる', () => {
+    const c = loadTaskConfig(repoWith(), true, { ollama: ['llama3:8b', 'qwen2.5-coder'] });
+    expect(c.models.filter((x) => x.agentKind === 'ollama').map((x) => x.model)).toEqual(['llama3:8b', 'qwen2.5-coder']);
+    expect(c.hiddenModels ?? []).toEqual([]);
+  });
+
+  test('Ollama 未検出時は理由付きで非表示になる', () => {
+    const c = loadTaskConfig(repoWith(), true, { ollama: null });
+    expect(c.models.some((x) => x.agentKind === 'ollama')).toBe(false);
+    expect(c.hiddenModels?.find((h) => h.agentKind === 'ollama')?.reason).toMatch(/Ollama/);
+  });
+
+  test('設定の models があればそれを使う', () => {
+    const c = loadTaskConfig(repoWith(sample), true);
+    expect(c.models.map((m) => m.model)).toEqual(['opus']);
   });
 });

@@ -9,6 +9,10 @@ export const DEFAULT_MODELS: ModelChoice[] = [
   { agentKind: 'claude', model: 'opus', label: 'opus' },
   { agentKind: 'claude', model: 'sonnet', label: 'sonnet' },
   { agentKind: 'claude', model: 'haiku', label: 'haiku' },
+  { agentKind: 'gemini', model: 'gemini-2.5-pro', label: 'gemini-2.5-pro' },
+  { agentKind: 'gemini', model: 'gemini-2.5-flash', label: 'gemini-2.5-flash' },
+  { agentKind: 'codex', model: 'gpt-5', label: 'gpt-5' },
+  { agentKind: 'codex', model: 'gpt-5-codex', label: 'gpt-5-codex' },
 ];
 
 /** 設定の models が空のときだけ既定一覧を使う */
