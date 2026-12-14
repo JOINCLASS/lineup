@@ -71,6 +71,27 @@ export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?
 export const CONFLICT_FIX_PROMPT =
   'Base branch との競合で Merge できませんでした。競合しているファイルを確認して解消し、コミットしてください。';
 
+/** 「Agent に直させる」: サーバーが Base を取り込み、競合ファイル名つきの指示を送る。失敗時はエラー（指示は送られない） */
+export async function fixByAgent(api: Api, id: string): Promise<Outcome> {
+  try {
+    await api.taskConflictFix(id);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** 「Workspace で直す」: 同じ準備の後、競合ファイルを開く href を返す */
+export async function fixInWorkspace(api: Api, id: string, workspaceId: string): Promise<Outcome> {
+  try {
+    const r = await api.taskConflictPrepare(id);
+    const base = `/workspaces/${encodeURIComponent(workspaceId)}`;
+    return { ok: true, href: r.files[0] ? `${base}?file=${encodeURIComponent(r.files[0])}` : base };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 /** Diff に最初に開くファイル。選択が有効ならそれ、無ければ先頭 */
 export function firstFile(changes: Array<{ path: string }>, selected: string | null): string | null {
   if (selected && changes.some((c) => c.path === selected)) return selected;

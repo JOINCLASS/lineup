@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { judgeOutput, TAIL_CHARS } from '../src/server/agentJudge';
 import { stripAnsi } from '../src/server/agents';
 import { AGENT_STATUSES } from '../src/shared/agentStatus';
+import { inferKind } from '../src/web/composeState';
 
 const fx = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
 const kindOf = (id: string) => AGENT_KIND_DEFAULTS.find((k) => k.id === id)!;
@@ -85,5 +86,30 @@ describe('agent kinds 既定値表', () => {
   test('擬似エージェント種別の既定は immediate である', () => {
     expect(defaultPromptMode('fake')).toBe('immediate');
     expect(defaultPromptMode('some-custom-pseudo')).toBe('immediate');
+  });
+});
+
+describe('種類の推定（inferKind・日英）', () => {
+  test('「確かめて」があっても不具合修正を優先する', () => {
+    expect(inferKind('ログインのバグを直して、動作を確かめて')).toBe('不具合修正');
+  });
+  test('バグ／直して／不具合は不具合修正', () => {
+    expect(inferKind('バグを直して')).toBe('不具合修正');
+    expect(inferKind('ログインの不具合')).toBe('不具合修正');
+  });
+  test('「テストも足す」は不具合修正・機能追加側になる', () => {
+    expect(inferKind('ログインのバグを直してテストも足す')).toBe('不具合修正');
+    expect(inferKind('検索機能を追加してテストも足す')).toBe('機能追加');
+  });
+  test('英語: fix the login bug and verify は不具合修正', () => {
+    expect(inferKind('fix the login bug and verify')).toBe('不具合修正');
+  });
+  test('英語: add a feature and tests は機能追加', () => {
+    expect(inferKind('add a feature and tests')).toBe('機能追加');
+  });
+  test('調査のみの文は調査のまま', () => {
+    expect(inferKind('ログイン処理の仕組みを調べて')).toBe('調査');
+    expect(inferKind('なぜ遅いのか確かめて')).toBe('調査');
+    expect(inferKind('investigate why the build is slow')).toBe('調査');
   });
 });

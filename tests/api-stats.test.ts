@@ -72,6 +72,17 @@ describe('T5: 全体費用', () => {
     expect(rows[0].overall.period.from).toBe('2026-02-01T00:00:00Z');
     expect(rows[0].overall.period.to).toBe('2026-02-03T00:00:00Z');
   });
+  test('API が verifiedCount・passCount・costedPassCount を返す', async () => {
+    const c = (amount: number) => ({ amount, currency: 'USD' });
+    const rows = await seeded([
+      { metrics: metrics({ verifyResult: 'passed', cost: c(1) }) },
+      { metrics: metrics({ verifyResult: 'passed', cost: null }) },
+      { metrics: metrics({ verifyResult: 'failed', cost: c(2) }) },
+      { metrics: metrics({ verifyResult: 'notRun', cost: c(3) }) },
+      { metrics: metrics({ verifyResult: 'failed', outcome: 'abandoned' }) },
+    ]);
+    expect(rows[0].overall).toMatchObject({ verifiedCount: 3, passCount: 2, costedPassCount: 1, totalCost: { amount: 6 } });
+  });
   test('合格0件でも破綻しない', async () => {
     const rows = await seeded([{ metrics: metrics({ verifyResult: 'failed', cost: { amount: 1, currency: 'USD' } }) }]);
     expect(rows[0].overall.costPerPass).toBeNull();

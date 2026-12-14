@@ -5,7 +5,7 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { abortTask, completeTask, CONFLICT_FIX_PROMPT, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
@@ -21,6 +21,7 @@ type Api = ReturnType<typeof createApi>;
 
 /** 待ち（要対応・入力待ち）の合計 ms。履歴が無ければ 0 */
 function waitMs(t: TaskRow, now: number): number {
+  if (typeof t.waitMs === 'number') return t.waitMs;
   const h = t.stateHistory ?? [];
   let sum = 0;
   h.forEach((s, i) => {
@@ -72,7 +73,10 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
   );
 }
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFocusTerminal, onDuplicate }: {
+/** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
+const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
+
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -91,13 +95,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onAbort: () => void;
   onRename: (title: string) => void;
   onFixByAgent: () => void;
+  onFixInWorkspace?: () => void;
   onFocusTerminal: () => void;
   onDuplicate?: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const key = statusKeyOf(task);
   const v = verifyOf(task) ?? task.verifyResult;
   const discarded = task.status === 'discarded';
   const closed = task.status !== 'active' && task.status !== 'conflict';
+  // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
+  const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
+  const shown: Change[] = closed ? saved.map((path) => ({ path, status: 'M' })) : changes;
+  const working = key === 'working';
+  const mergeBlockedTitle = 'Agent の作業中は Merge できません';
+  const wait = waitMs(task, now);
+  const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
   const conflict = task.status === 'conflict';
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
@@ -118,10 +131,16 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
                 ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
-                : <button type="button" className="btn primary" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
+                : <button type="button" className="btn primary" onClick={onComplete} disabled={busy || working} title={working ? mergeBlockedTitle : undefined}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
-          <button type="button" className="btn ghost icon-only" aria-label="その他"><Ellipsis className="icon" aria-hidden="true" /></button>
+          <div className="more-menu">
+            <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
+            <div className="menu-pop" role="menu" hidden={!menuOpen}>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); onDuplicate?.(); }} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>
+              {!closed && <a role="menuitem" className="menu-item" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>}
+            </div>
+          </div>
         </div>
       </header>
       {key === 'attention' || key === 'waiting' ? (
@@ -136,10 +155,11 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <TaskStatusIcon state="conflict" />
           <div className="bt">
             <span className="main-line">{task.baseBranch} に Merge できませんでした。変更が {task.baseBranch} の変更と競合しています</span>
+            {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。やめるときは Discard。</span>
           </div>
           <div className="acts">
-            <a className="btn" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</a>
+            <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
             <button type="button" className="btn primary" onClick={onFixByAgent} disabled={busy}><Bot className="icon-sm" aria-hidden="true" />Agent に直させる</button>
           </div>
         </div>
@@ -160,7 +180,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`うち待ち ${shortElapsed(waitMs(task, now))}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${shortElapsed(work)} · うち待ち ${shortElapsed(wait)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>files</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
@@ -172,7 +192,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <dt>Agent</dt><dd><Bot className="icon-sm muted" aria-hidden="true" />{`${agentName ?? task.agentKind} · ${task.model || 'CLI の既定'}`}</dd>
               <dt>Base branch</dt><dd><GitBranch className="icon-sm muted" aria-hidden="true" /><span className="mono">{task.baseBranch}</span></dd>
               <dt>Workspace</dt>
-              <dd>{discarded ? <span className="muted">削除済み</span> : <a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
+              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
               <dt>作成</dt><dd><RelTime at={task.createdAt} now={now} /></dd>
             </dl>
           </section>
@@ -188,17 +208,17 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} files · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
-            {discarded ? (
-              <p className="help">Workspace を削除したため、ファイルは開けません</p>
+            {closed && shown.length === 0 ? (
+              <p className="help">{discarded ? 'Workspace を削除したため、ファイルは開けません' : '差分なし'}</p>
             ) : (
               <ul className="files">
-                {changes.map((c) => {
+                {shown.map((c) => {
                   const [dir, base] = splitPath(c.path);
                   return (
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
-                      <span className={`fs ${c.status.toLowerCase().slice(0, 1)}`}>{c.status.slice(0, 1)}</span>
+                      <span className={`fs ${changeMark(c.status).toLowerCase()}`}>{changeMark(c.status)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
-                      <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>
+                      {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>
                   );
                 })}
@@ -206,13 +226,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             )}
           </section>
         </aside>
-        {discarded ? (
+        {closed ? (
           <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
             <div className="pane-empty">
               <div className="empty">
-                <h3>Diff と Terminal はありません</h3>
-                <p>Discard で Workspace を削除しました。左の数字と検証の結果は Stats の実績に残ります。</p>
-                <p>同じ指示を別の Agent · モデルで試すときは「指示を複製して書き直す」を押します。</p>
+                {discarded ? (
+                  <>
+                    <h3>Diff と Terminal はありません</h3>
+                    <p>Discard で Workspace を削除しました。左の数字と検証の結果は Stats の実績に残ります。</p>
+                    <p>同じ指示を別の Agent · モデルで試すときは「指示を複製して書き直す」を押します。</p>
+                  </>
+                ) : (
+                  <>
+                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} files の変更を ${task.baseBranch} に取り込みました`}</h3>
+                    <p>Merge 前に保存した差分です。左の数字と検証の結果は Stats の実績に残ります。</p>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -255,7 +284,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }
 
 /** /tasks/:id。端末・変更差分・追加の指示・検証・Merge・Discard を既存部品で組み立てる */
-export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; token?: string; onLeave: (href: string) => void }) {
+export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (prompt: string) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -269,7 +298,7 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
   const load = useCallback(() => {
     api.task(id).then((t) => {
       setTask(t);
-      if (t.status === 'discarded') { setChanges([]); return undefined; }
+      if (t.status !== 'active' && t.status !== 'conflict') { setChanges([]); return undefined; }
       return api.changes(t.workspaceId).then(setChanges);
     }).catch((e: unknown) => setError(errorMessage(e)));
   }, [api, id]);
@@ -285,7 +314,7 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
 
   const current = firstFile(changes, selected);
   const workspaceId = task?.workspaceId;
-  const closedDiscard = task?.status === 'discarded';
+  const closedDiscard = !!task && task.status !== 'active' && task.status !== 'conflict';
   useEffect(() => {
     if (!workspaceId || !current || closedDiscard) { setDiff(null); return; }
     api.diff(workspaceId, current).then(setDiff, (e: unknown) => setError(errorMessage(e)));
@@ -325,9 +354,10 @@ export function TaskView({ api, id, token, onLeave }: { api: Api; id: string; to
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
         else setError(r.error);
       })}
-      onFixByAgent={() => void act(() => sendInstruction(api, id, CONFLICT_FIX_PROMPT))}
+      onFixByAgent={() => void act(() => fixByAgent(api, id))}
+      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
-      onDuplicate={() => { void navigator.clipboard?.writeText(task.prompt); notify.success('指示をコピーしました'); onLeave('/'); }}
+      onDuplicate={() => onCompose(task.prompt)}
     />
   );
 }

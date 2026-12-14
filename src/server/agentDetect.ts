@@ -1,7 +1,7 @@
 // Agents の検出（FR-13）: PATH 上の場所・--version（3秒で打ち切り）・状態・導入コマンド例。
 // 導入コマンドは表示用の文字列のみ。自動インストールはしない。
 import { spawn, execFile } from 'node:child_process';
-import { accessSync, constants, existsSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
@@ -108,18 +108,54 @@ export function readVersion(file: string, timeoutMs = VERSION_TIMEOUT_MS): Promi
   });
 }
 
-/** ログイン要否を判定できる CLI だけ判定する（gemini: 認証ファイルの有無）。他は undefined */
-function needsLogin(id: string, home: string): boolean | undefined {
-  if (id === 'gemini') {
-    if (process.env.GEMINI_API_KEY) return false;
-    return !existsSync(join(home, '.gemini', 'oauth_creds.json'));
+/**
+ * Gemini の認証方式を複数確認する（環境変数・oauth_creds.json・設定ファイル）。
+ * どれも見つからなければ「不明」（oauth_creds.json が無いだけでは未ログインと断定できない）。
+ */
+export function geminiAuthStatus(home: string, env: Record<string, string | undefined> = process.env): 'available' | 'unknown' {
+  if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY) return 'available';
+  if (/^(1|true)$/i.test(env.GOOGLE_GENAI_USE_VERTEXAI ?? '') || env.GOOGLE_APPLICATION_CREDENTIALS || env.GOOGLE_CLOUD_PROJECT) return 'available';
+  if (existsSync(join(home, '.gemini', 'oauth_creds.json'))) return 'available';
+  try {
+    const j = JSON.parse(readFileSync(join(home, '.gemini', 'settings.json'), 'utf8'));
+    const t = j?.security?.auth?.selectedType ?? j?.selectedAuthType;
+    if (typeof t === 'string' && t) return 'available';
+  } catch {
+    /* 読めなければ手がかり無し */
   }
-  return undefined;
+  return 'unknown';
+}
+
+/** 実際の PATH から「探した場所」の表示用一覧を作る（空要素・重複を除き、ホームは ~ にする） */
+export function searchedPlaces(pathEnv: string, home: string): string[] {
+  const out: string[] = [];
+  for (const d of pathEnv.split(delimiter)) {
+    if (!d) continue;
+    const v = home && (d === home || d.startsWith(home + '/')) ? '~' + d.slice(home.length) : d;
+    if (!out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+let ollamaCache: string[] | null = null;
+/** 直近に検出した Ollama のローカルモデル。未検出（未導入・未起動）は null */
+export const ollamaModelsCached = () => ollamaCache;
+
+/** `ollama list` でローカルモデルを調べる（3秒で打ち切り）。失敗は null */
+export function refreshOllamaModels(file: string | null, timeoutMs = VERSION_TIMEOUT_MS): Promise<string[] | null> {
+  if (!file) { ollamaCache = null; return Promise.resolve(null); }
+  return new Promise((resolve) => {
+    execFile(file, ['list'], { timeout: timeoutMs, encoding: 'utf8' }, (err, stdout) => {
+      ollamaCache = err ? null : stdout.split('\n').slice(1).map((l) => l.trim().split(/\s+/)[0]).filter((n) => /^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/.test(n));
+      resolve(ollamaCache);
+    });
+  });
 }
 
 export async function detectAgents(kinds: DetectKind[], timeoutMs = VERSION_TIMEOUT_MS): Promise<AgentDetection[]> {
   const home = process.env.HOME || homedir();
   const pathEnv = process.env.PATH ?? '';
+  if (!kinds.some((k) => k.id === 'ollama' && findOnPath(k.command, pathEnv))) await refreshOllamaModels(null);
   return Promise.all(
     kinds.map(async (k): Promise<AgentDetection> => {
       const base = { id: k.id, label: k.label, command: k.command, installCommand: INSTALL_COMMANDS[k.id] ?? null };
@@ -128,7 +164,8 @@ export async function detectAgents(kinds: DetectKind[], timeoutMs = VERSION_TIME
       if (!path) return make('not-installed', null);
       const version = await readVersion(path, timeoutMs);
       if (version === null) return make('unknown', null);
-      return make(needsLogin(k.id, home) ? 'login-required' : 'available', version);
+      if (k.id === 'ollama') await refreshOllamaModels(path, timeoutMs);
+      return make(k.id === 'gemini' ? geminiAuthStatus(home) : 'available', version);
     }),
   );
 }

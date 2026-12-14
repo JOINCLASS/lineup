@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { appKey, isTyping } from '../src/web/appKeys';
+import { homeKey } from '../src/web/taskListState';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
@@ -59,5 +62,32 @@ describe('ショートカット', () => {
     const html = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: vi.fn() }));
     for (const s of SHORTCUTS) expect(html).toContain(s.keys);
     expect(html).toContain('role="dialog"');
+  });
+});
+
+describe('1 文字ショートカットの抑止（フォーカス位置）', () => {
+  const el = (tagName: string, over: Record<string, unknown> = {}, within = '') =>
+    ({ tagName, isContentEditable: false, closest: (sel: string) => (within && sel.includes(within) ? {} : null), ...over }) as unknown as Element;
+  const k = (key: string) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false });
+
+  test('Monaco にフォーカス中の a?b で一覧が開かない', () => {
+    const monaco = el('TEXTAREA', {}, '.monaco-editor');
+    expect(isTyping(monaco)).toBe(true);
+    expect(shortcutAction(k('?'), isTyping(monaco))).toBeNull();
+  });
+  test('input・textarea・contenteditable フォーカス中は C が効かない', () => {
+    for (const e of [el('INPUT'), el('TEXTAREA'), el('DIV', { isContentEditable: true })]) expect(appKey(k('c'), isTyping(e))).toBeNull();
+    expect(appKey(k('c'), isTyping(el('BODY')))).toBe('create');
+  });
+  test('Terminal フォーカス中は ? C J K / が効かない', () => {
+    const term = el('TEXTAREA', {}, '.xterm');
+    const t = isTyping(term);
+    for (const c of ['c', 'j', 'k']) expect(appKey(k(c), t)).toBeNull();
+    expect(shortcutAction(k('?'), t)).toBeNull();
+    expect(homeKey(k('/'), t)).toBeNull();
+  });
+  test('WorkspaceView は isTyping で判定する', () => {
+    const src = readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');
+    expect(src).toMatch(/isTyping\(/);
   });
 });

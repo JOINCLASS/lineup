@@ -77,6 +77,13 @@ describe('ホーム', () => {
     for (const t of ['移動', '開く', '指示を書く', '絞り込み', 'コマンド']) expect(h).toContain(t);
     expect(h).toMatch(/class="row new"[^>]*href="\/tasks\/a"/);
   });
+  test('理由が長くても題名は切れない（理由のほうが縮む）', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.row \.title \.t \{[^}]*flex: 0 0 auto/);
+    expect(css).toMatch(/\.row \.title \.reason \{[^}]*min-width: 0/);
+    const h = home({ tasks: [row({ id: 'z', title: '題名そのまま', state: 'attention', attentionReason: 'あ'.repeat(200) })] });
+    expect(h).toContain('<span class="t">題名そのまま</span>');
+  });
   test('選択中の行に selected が付く', () => {
     expect(home({ selectedId: 'b' })).toMatch(/class="row selected"[^>]*href="\/tasks\/b"/);
   });
@@ -135,5 +142,16 @@ describe('キー操作', () => {
   });
   test('状態更新は SSE イベントで反映される', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);
+  });
+});
+
+describe('T7: 一覧の途中費用', () => {
+  const live = { cost: { amount: 2.25, currency: 'USD' } };
+  test('入力待ちの API cost $2.25 が一覧に出る', () => {
+    expect(home({ tasks: [row({ id: 'w', state: 'waiting', ...live } as never)] })).toContain('$2.25');
+  });
+  test('今日の費用は途中 cost を含む', async () => {
+    const { todayCost } = await import('../src/web/sidebarState');
+    expect(todayCost([row({ createdAt: new Date().toISOString(), ...live } as never)])).toBeCloseTo(2.25);
   });
 });

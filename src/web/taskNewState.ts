@@ -7,10 +7,13 @@ export interface ModelOption { agentKind: string; model: string; label: string; 
 export interface KindOption { id: string; label: string; installed: boolean; reason?: string }
 export interface TaskOptions {
   models: ModelOption[];
+  /** 一覧から外した Agent とその理由 */
+  hiddenModels?: Array<{ agentKind: string; reason: string }>;
   taskKinds: string[];
   verifyCommands: string[];
   allowCustomModel: boolean;
   maxConcurrentTasks: number;
+  stats?: { minCount: number; minPassRate: number };
   kinds: KindOption[];
 }
 

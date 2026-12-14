@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TaskViewView } from '../src/web/components/TaskView';
 import { readFileSync } from 'node:fs';
-import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT } from '../src/web/taskViewState';
+import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT, fixByAgent, fixInWorkspace } from '../src/web/taskViewState';
 import { appKey } from '../src/web/appKeys';
 import { TASK_RULES, violations, parseHtml, select } from './support/structure';
 import type { TaskRow } from '../src/web/taskListState';
@@ -77,7 +77,7 @@ describe('タスク画面', () => {
     const h = view(task({ status: 'conflict' }));
     expect(h).toContain('band conflict');
     expect(h).toContain('Agent に直させる');
-    expect(h).toMatch(/<a[^>]*href="\/workspaces\/w1"[^>]*>[^<]*(<svg[^>]*>.*?<\/svg>)?Workspace で直す/);
+    expect(h).toMatch(/<(a|button)[^>]*>[^<]*(<svg[^>]*>.*?<\/svg>)?Workspace で直す/);
     expect(h).toContain('もう一度 Merge');
     expect(h).not.toMatch(/>Merge<\/button>/);
     // Agent に直させる = 固定の指示を追加の指示として送る
@@ -201,6 +201,25 @@ describe('タスク画面', () => {
     expect(await abortTask(api, 't1', () => true)).toEqual({ ok: true, href: '/' });
     expect(calls[0]).toContain('POST /api/tasks/t1/abort');
   });
+  test('競合の帯にファイル名が表示される', () => {
+    const h = view(task({ status: 'conflict', conflictFiles: ['src/router.ts', 'a.txt'] }));
+    expect(h).toContain('src/router.ts');
+    expect(h).toContain('a.txt');
+  });
+  test('「Workspace で直す」は準備後に競合ファイルを開く', async () => {
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ files: ['src/router.ts'], instruction: 'x' })));
+    const r = await fixInWorkspace(api, 't1', 'w1');
+    expect(calls[0]).toContain('POST /api/tasks/t1/conflict/prepare');
+    expect(r).toEqual({ ok: true, href: '/workspaces/w1?file=src%2Frouter.ts' });
+  });
+  test('Base 取り込み失敗時はエラー帯用のエラーを返し指示を送らない', async () => {
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ error: 'Base の取り込みに失敗' }), { status: 409 }));
+    const r = await fixByAgent(api, 't1');
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('Base') });
+    expect(calls.every((c) => !c.includes('/message'))).toBe(true);
+    const r2 = await fixInWorkspace(api, 't1', 'w1');
+    expect(r2.ok).toBe(false);
+  });
   test('競合状態のタスク画面に解消手順の文が出る', () => {
     const h = view(task({ status: 'conflict' }));
     expect(h).toContain('もう一度 Merge');
@@ -234,5 +253,57 @@ describe('タスク画面', () => {
   test('Merge 後（確定値）のタスク画面がホームと同じ変更量を出す', () => {
     const t = task({ status: 'completed', state: 'done', changes: { files: 4, added: 7, deleted: 1 } });
     expect(view(t)).toContain('<div class="v">4<small>files</small></div>');
+  });
+});
+
+describe('T7: 状態別表示と費用・時間', () => {
+  const live = { cost: { amount: 2.25, currency: 'USD' } };
+  test('入力待ちの途中 cost（API の cost）がタスク画面に出る', () => {
+    const h = view(task({ state: 'waiting', ...live } as never));
+    expect(h).toContain('$2.25');
+    expect(h).toContain('途中');
+    expect(h).not.toContain('単価が未設定');
+  });
+  test('「単価が未設定」は費用が無いときだけ', () => {
+    expect(view(task())).toContain('単価が未設定');
+  });
+  test('Merge 済みタスクは Workspace のリンク・送信欄・見つからない文言を出さず保存差分を出す', () => {
+    const t = task({ status: 'completed', state: 'done', finalDiff: { filesChanged: 1, linesAdded: 3, linesDeleted: 1, files: ['src/a.ts'] } as never, changes: { files: 1, added: 3, deleted: 1 }, changedFiles: ['src/a.ts'] } as never);
+    const h = view(t, { changes: [] });
+    expect(h).not.toContain('Workspaceが見つからない');
+    expect(h).not.toContain('Workspace を開く');
+    expect(h).not.toContain('Workspace で開く');
+    expect(h).not.toContain('追加の指示を送る');
+    expect(h).toContain('<b>a.ts</b>');
+  });
+  test('古い完了タスクは「差分なし」を表示する', () => {
+    const h = view(task({ status: 'completed', state: 'done' }), { changes: [] });
+    expect(h).toContain('差分なし');
+    expect(h).not.toContain('追加の指示を送る');
+  });
+  test('Discard 済みも Workspace 前提の要素を出さない', () => {
+    const h = view(task({ status: 'discarded', state: 'stopped' }), { changes: [] });
+    expect(h).not.toContain('Workspace を開く');
+    expect(h).not.toContain('追加の指示を送る');
+  });
+  test('「うち待ち」と作業時間が分けて表示される', () => {
+    const h = view(task({ state: 'attention', workMs: 15 * 60000, waitMs: 3 * 60000 } as never));
+    expect(h).toContain('うち待ち 3分');
+    expect(h).toContain('作業 15分');
+  });
+  test('タスク画面の「…」がメニューを持つ', () => {
+    const h = view(task({ status: 'active' }));
+    expect(h).toMatch(/aria-label="その他"[^>]*aria-haspopup="menu"|aria-haspopup="menu"[^>]*aria-label="その他"/);
+    expect(h).toContain('role="menu"');
+    expect(h).toContain('指示を複製して書き直す');
+  });
+  test('未追跡ファイルの印は「?」ではなく「U」', () => {
+    const h = view(task(), { changes: [{ path: 'new.ts', status: '??', staged: false } as never] });
+    expect(h).toMatch(/<span class="fs u">U<\/span>/);
+    expect(h).not.toMatch(/<span class="fs \?">/);
+  });
+  test('作業中は Merge が無効になる', () => {
+    expect(view(task({ state: 'working' }))).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
+    expect(view(task({ state: 'waiting' }))).not.toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
   });
 });

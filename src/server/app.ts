@@ -32,6 +32,7 @@ import { Workspaces } from './workspaces';
 import { TaskManager } from './taskManager';
 import { TaskStore } from './taskStore';
 import { loadTaskConfig } from './taskConfig';
+import { ollamaModelsCached } from './agentDetect';
 import { readMaxConcurrentTasks } from './tokenStore';
 
 export interface AppOptions {
@@ -71,7 +72,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const agents = new Agents(config.idleSeconds * 1000, logRoot, ptys);
   const store = new TaskStore(opts.repo, opts.taskStoreDir ?? opts.userConfigDir);
   const taskConfig = () => {
-    const c = loadTaskConfig(opts.repo, trusted());
+    const c = loadTaskConfig(opts.repo, trusted(), { ollama: ollamaModelsCached() });
     const m = readMaxConcurrentTasks(opts.userConfigDir);
     return m ? { ...c, maxConcurrentTasks: m } : c;
   };
@@ -111,6 +112,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
   svc.agents.onState = (id, state) => {
     events.emit({ type: 'agent-state', data: { id, state } });
+    const wsId = svc.agents.list().find((a) => a.id === id)?.workspaceId;
+    if (wsId) svc.tasks.recordAgentState(wsId, state);
   };
   svc.agents.onWarning = (id, message) => events.emit({ type: 'agent-warning', data: { id, message } });
   const app = Fastify();

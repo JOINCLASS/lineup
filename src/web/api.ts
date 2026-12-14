@@ -42,14 +42,16 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified ? { body: JSON.stringify({ acknowledgeUnverified: true }) } : {}) }),
     taskAbort: (id: string, confirmDiscardDirty?: boolean) =>
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/abort`, { method: 'POST', ...(confirmDiscardDirty ? { body: JSON.stringify({ confirmDiscardDirty: true }) } : {}) }),
+    taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),
+    taskConflictFix: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/fix`, { method: 'POST' }),
     taskOptions: () => call<TaskOptions>('/api/task-options'),
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
     statsModels: (kind?: string) => call<StatsRow[]>(`/api/stats/models${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
     statsRecommend: (kind: string) => call<RecommendResult>(`/api/stats/recommend?kind=${encodeURIComponent(kind)}`),
-    agentsStatus: () => call<{ agents: AgentDetection[] }>('/api/agents/status'),
-    agentsRescan: () => call<{ agents: AgentDetection[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
+    agentsStatus: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/status'),
+    agentsRescan: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),

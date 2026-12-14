@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Agents } from '../src/server/agents';
 import { spawnPty } from '../src/server/pty';
 import { TaskManager } from '../src/server/taskManager';
@@ -237,6 +237,38 @@ describe('Merge 後の後始末・競合・変更量（T3）', () => {
     expect(r.lastDiff).toBeDefined();
   });
 
+  ptyTest('Agent が commit 済み＋未 commit の変更でも finalDiff に両方入る', async () => {
+    const { tm, mk, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'edited\n');
+    sh(w.path, 'commit', '-q', '-am', 'agent commit');
+    writeFileSync(join(w.path, 'fresh.txt'), 'u\n');
+    const done = await tm.complete(t.id);
+    expect(done.finalDiff?.files).toEqual(['a.txt', 'fresh.txt']);
+  });
+
+  ptyTest('Merge 直前に finalDiff が保存される（競合で失敗しても残る）', async () => {
+    const { tm, mk, store, ws, repo } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'from-task\n');
+    writeFileSync(join(repo, 'a.txt'), 'from-main\n');
+    sh(repo, 'commit', '-q', '-am', 'main change');
+    await tm.complete(t.id).catch(() => undefined);
+    expect(store.get(t.id)?.finalDiff?.files).toEqual(['a.txt']);
+  });
+
+  ptyTest('Discard でも finalDiff が保存される', async () => {
+    const { tm, mk, store, ws } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'x.txt'), 'x\n');
+    const r = await tm.abort(t.id, { confirmDiscardDirty: true });
+    expect(r.finalDiff?.files).toEqual(['x.txt']);
+    expect(store.get(t.id)?.finalDiff?.files).toEqual(['x.txt']);
+  });
+
   ptyTest('変更0件の Merge は変更なし完了として記録される', async () => {
     const { tm, mk } = setup();
     const t = await mk();
@@ -261,5 +293,59 @@ describe('Merge 後の後始末・競合・変更量（T3）', () => {
     const done = await tm.complete(t.id);
     expect(done.status).toBe('completed');
     expect(done.cleanupLeftovers).toEqual(expect.arrayContaining([expect.stringContaining('agent')]));
+  });
+});
+
+describe('競合の修復導線', () => {
+  const conflictTask = async (verifyCommand?: string) => {
+    const env = setup();
+    const t = await env.mk(verifyCommand);
+    const w = await env.ws.get(t.workspaceId);
+    writeFileSync(join(w.path, 'a.txt'), 'from-task\n');
+    writeFileSync(join(env.repo, 'a.txt'), 'from-main\n');
+    sh(env.repo, 'commit', '-q', '-am', 'main change');
+    await expect(env.tm.complete(t.id, { acknowledgeUnverified: true })).rejects.toMatchObject({ status: 409 });
+    return { ...env, t, w };
+  };
+
+  ptyTest('merge 試行 API が競合状態にして競合ファイル名を返す', async () => {
+    const { tm, t, w, store } = await conflictTask();
+    const r = await tm.prepareConflictFix(t.id);
+    expect(r.files).toEqual(['a.txt']);
+    expect(sh(w.path, 'diff', '--name-only', '--diff-filter=U').trim()).toBe('a.txt');
+    expect(readFileSync(join(w.path, 'a.txt'), 'utf8')).toContain('<<<<<<<');
+    expect(store.get(t.id)?.conflictFiles).toEqual(['a.txt']);
+  });
+
+  ptyTest('指示文に競合ファイル名・Base branch・検証コマンドが含まれる', async () => {
+    const { tm, t } = await conflictTask('echo hello-verify');
+    const r = await tm.prepareConflictFix(t.id);
+    expect(r.instruction).toContain('a.txt');
+    expect(r.instruction).toContain('main');
+    expect(r.instruction).toContain('echo hello-verify');
+  });
+
+  ptyTest('指示は自動 Yes を送らない既存経路（send → agents.input）で渡される', async () => {
+    const { tm, t, agents } = await conflictTask('echo hello-verify');
+    const input = vi.spyOn(agents, 'input');
+    const r = await tm.fixConflictByAgent(t.id);
+    expect(input).toHaveBeenCalledTimes(1);
+    const sent = input.mock.calls[0][1] as string;
+    expect(sent).toBe(r.instruction + '\r');
+    expect(sent).not.toMatch(/^(y|yes)\r?$/i);
+  });
+
+  ptyTest('Base 取り込み失敗時はエラーにし指示を送らない', async () => {
+    const { tm, t, agents, store } = await conflictTask();
+    store.update(t.id, (x) => ({ ...x, baseBranch: 'no-such-branch' }));
+    const input = vi.spyOn(agents, 'input');
+    await expect(tm.fixConflictByAgent(t.id)).rejects.toMatchObject({ status: 409, message: expect.stringContaining('Base') });
+    expect(input).not.toHaveBeenCalled();
+  });
+
+  ptyTest('競合でないタスクには使えない', async () => {
+    const { tm, mk } = setup();
+    const t = await mk();
+    await expect(tm.prepareConflictFix(t.id)).rejects.toMatchObject({ status: 409 });
   });
 });

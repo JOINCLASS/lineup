@@ -7,6 +7,7 @@ import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPri
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
+import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
 import { diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
@@ -155,6 +156,17 @@ export class TaskManager {
     });
   }
 
+  /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
+  recordAgentState(workspaceId: string, state: AgentStatus): void {
+    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && t.status === 'active');
+    if (!task) return;
+    const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
+    const hist = task.stateHistory ?? [];
+    if (hist.length > 0 && hist[hist.length - 1].state === name) return;
+    const at = new Date().toISOString();
+    this.d.store.update(task.id, (t) => ({ ...t, stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
+  }
+
   /** 題名を更新する。空・200 文字超・制御文字（改行含む）は 400、無ければ 404 */
   rename(id: string, title: unknown): Task {
     const t = typeof title === 'string' ? title.trim() : '';
@@ -179,6 +191,51 @@ export class TaskManager {
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
     this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
+  }
+
+  /**
+   * 競合の修復準備: タスクの Workspace で Base 最新を merge 試行して競合状態にし（中止しない）、
+   * 競合ファイル名と、Agent へ渡す指示文を返す。Base の取り込み自体に失敗したら 409（指示は作らない）
+   */
+  async prepareConflictFix(id: string): Promise<{ files: string[]; baseBranch: string; verifyCommand?: string; instruction: string }> {
+    const task = this.open(id);
+    if (task.status !== 'conflict') throw new TaskError('競合していないタスクです', 409);
+    if (!task.baseBranch || task.baseBranch.startsWith('-')) throw new TaskError(`Base branch ${task.baseBranch} の取り込みに失敗: 不正なブランチ名`, 409);
+    this.claim(id, 'close');
+    try {
+      const ws = await this.d.workspaces.get(task.workspaceId);
+      const unmerged = async () =>
+        (await git(ws.path, ['diff', '--name-only', '--diff-filter=U', '-z']).catch(() => '')).split('\0').filter(Boolean);
+      const merging = await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
+      if (!merging) {
+        try {
+          await git(ws.path, ['merge', '--no-edit', task.baseBranch]);
+        } catch (e) {
+          if ((await unmerged()).length === 0) {
+            if (await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false)) await git(ws.path, ['merge', '--abort']).catch(() => {});
+            throw new TaskError(`Base branch ${task.baseBranch} の取り込みに失敗: ${(e as Error).message}`, 409);
+          }
+        }
+      }
+      const files = await unmerged();
+      this.d.store.update(id, (t) => ({ ...t, conflictFiles: files, updatedAt: new Date().toISOString() }));
+      const lines = [
+        `Base branch「${task.baseBranch}」の最新を取り込んだところ、競合しました。`,
+        files.length ? `競合しているファイル: ${files.join(', ')}` : '競合は残っていません。',
+        '手順: 各ファイルの競合マーカー（<<<<<<< ======= >>>>>>>）を解消し、git add してコミットしてください。',
+        task.verifyCommand ? `その後、検証コマンド「${task.verifyCommand}」を実行して通ることを確認してください。` : '',
+      ].filter(Boolean);
+      return { files, baseBranch: task.baseBranch, ...(task.verifyCommand ? { verifyCommand: task.verifyCommand } : {}), instruction: lines.join('\n') };
+    } finally {
+      this.busy.delete(id);
+    }
+  }
+
+  /** 「Agent に直させる」: 準備のあと、指示を既存の send 経路（自動 Yes を送らない）で渡す */
+  async fixConflictByAgent(id: string) {
+    const r = await this.prepareConflictFix(id);
+    await this.send(id, r.instruction);
+    return r;
   }
 
   /** Merge・Discard の対象: 作業中か、競合で止まっている（Workspace が残っている）タスク */
@@ -250,7 +307,7 @@ export class TaskManager {
         if (res.conflicts.length === 0) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
         // 競合: Workspace・ブランチ・エージェントは何も消さず、状態だけを conflict にする
         const at = new Date().toISOString();
-        const saved = this.d.store.update(id, (t) => ({ ...t, status: 'conflict', updatedAt: at, stateHistory: [...(t.stateHistory ?? []), { state: 'conflict', at }] }));
+        const saved = this.d.store.update(id, (t) => ({ ...t, status: 'conflict', conflictFiles: res.conflicts, updatedAt: at, stateHistory: [...(t.stateHistory ?? []), { state: 'conflict', at }] }));
         throw new TaskError(`取り込みに失敗: ${res.reason}`, 409, {
           status: 'conflict',
           conflicts: res.conflicts,
@@ -340,6 +397,7 @@ export class TaskManager {
         finishedAt: now,
         discardedAt: now,
         lastDiff,
+        finalDiff: lastDiff,
         metrics,
         stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
       }))!;

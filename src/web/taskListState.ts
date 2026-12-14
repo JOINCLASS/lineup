@@ -8,9 +8,15 @@ export interface TaskRow extends Task {
   agentId?: string;
   attentionReason?: string;
   changes?: { files: number; added: number; deleted: number };
+  /** API の費用。作業中は途中値、終了後は確定値 */
+  cost?: { amount: number; currency: string } | null;
+  /** 待ち（要対応・入力待ち）の合計 ms。サーバー計算 */
+  waitMs?: number | null;
+  /** 変更ファイル一覧（確定済みは保存した差分、作業中は merge-base 差分） */
+  changedFiles?: string[];
 }
 
-const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '入力待ち', working: '作業中', stopped: '止まった', done: '完了' };
+const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '入力待ち', working: '作業中', stopped: '止まった', conflict: '競合', done: '完了', discarded: 'Discard 済み' };
 /** discarded は「止まった」と別の表示にする */
 export const stateLabel = (s: TaskState, status?: Task['status']) => (status === 'discarded' ? 'Discard 済み' : LABELS[s]);
 

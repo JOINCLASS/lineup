@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
+import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
 import { confirmMessage } from '../confirmState';
 import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
@@ -303,7 +304,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   };
   const onShortcut = (e: KeyboardEvent) => {
     const t = e.target as HTMLElement | null;
-    const typing = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    const typing = isTyping(document.activeElement) || (!!t && isTyping(t));
     // 他のダイアログ（承認・設定・起動）が開いている間は、後ろの画面のショートカットを効かせない
     const dialogOpen = !!document.querySelector('[aria-modal="true"]');
     if (dialogOpen) return; // 一覧を含むどのモーダルも、閉じる操作は Modal 自身が受ける

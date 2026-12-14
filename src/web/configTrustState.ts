@@ -13,6 +13,15 @@ export function approveTrust(api: Api, s: TrustStatus): Promise<TrustStatus> {
   return api.approveConfigTrust(s.hash as string);
 }
 
+/** 承認後は設定が変わりうるので、入力欄の「Agent n / 上限」の上限を取り直す（再読み込み不要） */
+export async function reloadLimit(api: Api, setLimit: (n: number) => void): Promise<void> {
+  try {
+    setLimit((await api.taskOptions()).maxConcurrentTasks);
+  } catch {
+    /* 取れなければ今の値のまま */
+  }
+}
+
 /** トークンを保存するかを設定 API に送り、サーバーが反映した値を返す（トークン自体は扱わない） */
 export async function setTokenPersist(api: Api, persistToken: boolean): Promise<boolean> {
   return (await api.setSettings({ persistToken })).persistToken;
