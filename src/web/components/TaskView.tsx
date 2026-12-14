@@ -14,7 +14,7 @@ import type { Change } from '../types';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money } from './Home';
 import { elapsedText } from '../../shared/format';
-import { agentDisplayName } from '../../shared/format';
+import { agentDisplayName } from '../../shared/agentNames';
 import { DemoDiff, DemoTerminal } from './DemoTerminal';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';

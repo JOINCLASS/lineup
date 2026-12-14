@@ -133,6 +133,16 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     }
   }, STEP);
 
+  it('全画面の表示テキストに「Codex ·」（CLI なし）が無く、Stats に「Codex CLI · gpt-5」が出る', async () => {
+    await page.setViewportSize(VIEWPORTS[0]);
+    for (const s of screens()) {
+      await open(s.path);
+      expect(await page.locator('body').innerText(), s.path).not.toMatch(/Codex ·/);
+    }
+    await open('/stats');
+    expect(await page.locator('body').innerText()).toContain('Codex CLI · gpt-5');
+  }, STEP);
+
   it('入力欄で ⌘↵ → 一覧に新しい行 → 要対応のタスクを Merge できる', async () => {
     await page.setViewportSize(VIEWPORTS[0]);
     await open('/');

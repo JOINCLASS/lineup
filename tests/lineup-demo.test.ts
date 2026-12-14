@@ -12,6 +12,7 @@ import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
 import { recommend } from '../src/server/statsRecommend';
 import { TaskStore } from '../src/server/taskStore';
 import { withDefaults } from './helpers';
+import { AGENT_NAMES } from '../src/shared/agentNames';
 
 const cleanups: Array<() => Promise<unknown>> = [];
 afterEach(async () => {
@@ -179,6 +180,17 @@ describe('LINEUP_DEMO 見本データの拡充（第5版F）', () => {
     const discarded = d.tasks.filter((t) => t.status === 'discarded').length;
     expect(discarded).toBeGreaterThan(0);
     expect(done + discarded).toBe(statsCount);
+  });
+
+  test('見本データの agent 値がすべて agentNames の対応表にある', () => {
+    for (const t of load().tasks) expect(Object.keys(AGENT_NAMES), t.title).toContain(t.agentKind);
+    expect(AGENT_NAMES.codex).toBe('Codex CLI');
+  });
+
+  test('見本データのタスク題名に重複が無く、末尾に（n）形式の連番が無い', () => {
+    const titles = load().tasks.map((t) => t.title);
+    expect(titles.filter((x, i) => titles.indexOf(x) !== i)).toEqual([]);
+    for (const x of titles) expect(x).not.toMatch(/[（(]\d+[）)]\s*$/);
   });
 
   test('全見本タスクに単価（費用）が入っている', () => {
