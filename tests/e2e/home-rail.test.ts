@@ -36,7 +36,6 @@ describe.skipIf(!browser)('e2e: ホームの常設入力欄と 72px の左の欄
   afterAll(async () => {
     await page?.context().close().catch(() => undefined);
     await server?.close().catch(() => undefined);
-    await browser?.close().catch(() => undefined);
     if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR; else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
     if (prevFlag === undefined) delete process.env.LINEUP_DEMO_AGENTS; else process.env.LINEUP_DEMO_AGENTS = prevFlag;
     if (tmp) rmSync(tmp, { recursive: true, force: true });
@@ -84,4 +83,64 @@ describe.skipIf(!browser)('e2e: ホームの常設入力欄と 72px の左の欄
     const label = await page.locator('.side-foot a[href="/settings/general"]').getAttribute('aria-label');
     expect(label).toBeTruthy();
   });
+});
+
+describe.skipIf(!browser)('e2e: Workspaces の件数と Settings の切替（T5）', () => {
+  let tmp: string;
+  let demo: LineupDemo;
+  let server: Started;
+  let page: Page;
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+  const prevFlag = process.env.LINEUP_DEMO_AGENTS;
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-ws-')));
+    demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp })!;
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    process.env.LINEUP_DEMO_AGENTS = '1';
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot });
+    page = await (await browser!.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`${server.url}?token=${TOKEN}`);
+  }, 300_000);
+
+  afterAll(async () => {
+    await page?.context().close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR; else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (prevFlag === undefined) delete process.env.LINEUP_DEMO_AGENTS; else process.env.LINEUP_DEMO_AGENTS = prevFlag;
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }, 60_000);
+
+  const base = () => server.url.replace(/\/$/, '');
+
+  it('左の欄の Workspaces の数 ＝ 見出しの数 ＝ 表の行数。Merge・Discard 済みは出ない', async () => {
+    await page.goto(`${base()}/workspaces`);
+    await page.locator('.ws-table').waitFor({ state: 'visible' });
+    const side = Number(await page.locator('.sidebar a[href="/workspaces"] .count').innerText());
+    const head = Number(await page.locator('.page-head .count-pill').first().innerText());
+    const rows = await page.locator('.ws-table tbody tr').count();
+    expect(side).toBe(head);
+    expect(head).toBe(rows);
+    for (const b of await page.locator('.ws-table tbody tr').allInnerTexts()) expect(b).not.toMatch(/Discard 済み|完了/);
+  });
+
+  for (const on of [true, false]) {
+    it(`Settings の切替の丸と枠の中心の y 差が${on ? 'オン' : 'オフ'}で 1px 以内`, async () => {
+      await page.goto(`${base()}/settings/general`);
+      const sw = page.getByRole('switch', { name: 'トークンを保存する' });
+      await sw.waitFor({ state: 'visible' });
+      if ((await sw.getAttribute('aria-pressed')) !== String(on)) await sw.click();
+      const d = await sw.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el, '::after');
+        const ty = cs.transform === 'none' ? 0 : new DOMMatrix(cs.transform).m42;
+        return { box: r.height / 2, knob: parseFloat(cs.top) + parseFloat(cs.height) / 2 + ty };
+      });
+      expect(Math.abs(d.box - d.knob)).toBeLessThanOrEqual(1);
+    });
+  }
 });

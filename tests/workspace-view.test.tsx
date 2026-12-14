@@ -182,7 +182,7 @@ describe('変更一覧と差分', () => {
 });
 
 describe('/workspaces 一覧（T9）', () => {
-  test('完了・Discard 済みの Workspace が状態つきで出る', async () => {
+  test('完了・Discard 済みの Workspace は出ない', async () => {
     const { WorkspacesView } = await import('../src/web/components/WorkspacesView');
     const t = (o: Record<string, unknown>) => ({ id: 't', title: 'タスク', kind: '不具合修正', agentKind: 'claude', model: '', workspaceId: 'w', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'done', ...o });
     const html = renderToStaticMarkup(
@@ -192,10 +192,9 @@ describe('/workspaces 一覧（T9）', () => {
       }),
     );
     expect(html).toContain('Workspaces');
-    expect(html).toContain('完了した件');
-    expect(html).toContain('捨てた件');
-    expect(html).toContain('Discard 済み');
-    expect(html).toContain('href="/tasks/a"');
+    expect(html).not.toContain('完了した件');
+    expect(html).not.toContain('捨てた件');
+    expect(html).toContain('作業中の件');
     expect(html).toContain('feat/live');
   });
 });
@@ -281,7 +280,7 @@ describe('Workspaces 画面を設計の部品に揃える（T3）', () => {
   const main = { id: 'wmain', path: '/x', branch: 'main', changedCount: 0, ahead: 0, behind: 0, isMain: true };
   const render = (tasks: unknown[], workspaces: unknown[] = [main]) =>
     renderToStaticMarkup(createElement(WorkspacesView, { workspaces: workspaces as never, tasks: tasks as never, now: Date.parse('2026-01-01T00:18:00Z') }));
-  const rows = [mk(0), mk(1, { status: 'completed', state: 'done', finishedAt: '2026-01-01T10:00:00Z' }), mk(2)];
+  const rows = [mk(0), mk(1, { state: 'stopped', createdAt: '2025-12-31T14:18:00Z' }), mk(2)];
 
   test('上の帯に見出し・件数・New workspace ボタンが出る', () => {
     const html = render(rows);
@@ -304,7 +303,7 @@ describe('Workspaces 画面を設計の部品に揃える（T3）', () => {
   test('状態列に状態の部品（アイコンと文言）が出る', () => {
     const html = render(rows);
     expect(html).toMatch(/<span class="status s-working"><svg[\s\S]*?<\/svg><span class="lbl">作業中<\/span>/);
-    expect(html).toContain('class="status s-done"');
+    expect(html).toContain('class="status s-stopped"');
   });
   test('経過に「0分」「0秒」の端数が出ない', () => {
     const html = render(rows);
@@ -323,5 +322,29 @@ describe('Workspaces 画面を設計の部品に揃える（T3）', () => {
     const cells = [...html.matchAll(/<td class="ws-agent">([^<]*)</g)].map((m) => m[1]);
     expect(cells.length).toBe(3);
     for (const c of cells) expect(['Claude Code', 'Codex CLI', 'Gemini CLI']).toContain(c);
+  });
+});
+
+describe('Workspaces の件数の判定関数（T5）', () => {
+  test('作業中・要対応・入力待ち・停止・競合とタスクに付かない Workspace だけを数える', async () => {
+    const { visibleWorkspaces, workspaceCount } = await import('../src/web/workspaceCount');
+    const t = (id: string, o: Record<string, unknown>) => ({ id, title: id, workspaceId: `w-${id}`, status: 'active', state: 'working', ...o });
+    const tasks = [
+      t('a', { state: 'working' }), t('b', { state: 'attention' }), t('c', { state: 'waiting' }), t('d', { state: 'stopped' }),
+      t('e', { status: 'conflict', state: 'conflict' }),
+      t('f', { status: 'completed', state: 'done' }), t('g', { status: 'discarded', state: 'done' }), t('h', { status: 'aborted', state: 'stopped' }),
+    ];
+    const workspaces = [{ id: 'w-a' }, { id: 'w-f' }, { id: 'orphan' }];
+    const v = visibleWorkspaces(workspaces as never, tasks as never);
+    expect(v.tasks.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(v.orphans.map((w) => w.id)).toEqual(['orphan']);
+    expect(workspaceCount(workspaces as never, tasks as never)).toBe(6);
+  });
+  test('WorkspacesView は完了済みを出さず見出しの数が行数と一致する', () => {
+    const t = (o: Record<string, unknown>) => ({ id: 't', title: 'タスク', kind: '不具合修正', agentKind: 'claude', model: '', workspaceId: 'w', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'working', status: 'active', ...o });
+    const html = renderToStaticMarkup(createElement(WorkspacesView, { workspaces: [] as never, tasks: [t({ id: 'a', title: '生きた件' }), t({ id: 'b', title: '完了した件', status: 'completed', state: 'done' })] as never }));
+    expect(html).toContain('生きた件');
+    expect(html).not.toContain('完了した件');
+    expect(html).toContain('<span class="count-pill">1</span>');
   });
 });
