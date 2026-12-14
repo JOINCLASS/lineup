@@ -19,6 +19,34 @@ const mockups = () =>
     .map((f) => ({ f, h: readFileSync(join(MOCKS, f), 'utf8') }))
     .filter((m) => m.h.includes('class="sidebar"'));
 
+describe('1200 未満の 72px の印と [ の開閉（T2）', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  test('1199 以下で左の欄が --rail-w（72px）の列になり、文字は .nl に入って隠れる', () => {
+    expect(css).toMatch(/--rail-w:\s*72px/);
+    expect(css).toMatch(/@media \(max-width: 1199px\)\s*\{\s*\.app:not\(\.side-open\)\s*\{[^}]*grid-template-columns:\s*var\(--rail-w\)/);
+    const h = render({ tasks: [mk('a', 'active', 'working')], route: { page: 'dashboard' } });
+    expect(select(parseHtml(h), '.sidebar .nav-item .nl').length).toBeGreaterThanOrEqual(3);
+    expect(select(parseHtml(h), '.sidebar .new-task .nl').length).toBe(1);
+  });
+  test('[ キーが sidebar の合図になる。入力中と修飾キー付きは無視', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    const e = (key: string, meta = false) => ({ key, metaKey: meta, ctrlKey: false, shiftKey: false });
+    expect(appKey(e('['), false)).toBe('sidebar');
+    expect(appKey(e('['), true)).toBeNull();
+    expect(appKey(e('[', true), false)).toBeNull();
+  });
+  test('open のとき aside に data-open が付く', () => {
+    expect(render({ open: true })).toContain('data-open="true"');
+    expect(render({})).not.toContain('data-open="true"');
+  });
+  test('接続切れは左の欄の下（side-foot 内）に出す', () => {
+    const h = render({ disconnected: true });
+    expect(select(parseHtml(h), '.sidebar .side-foot .conn-line').length).toBe(1);
+    expect(h).toContain('接続が切れました · 再接続中');
+    expect(render({})).not.toContain('接続が切れました');
+  });
+});
+
 describe('左の欄 240px の骨格', () => {
   test('左の欄の幅が 240px（--sidebar-w と .app の列）', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');

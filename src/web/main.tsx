@@ -45,8 +45,11 @@ function App() {
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
   const [limit, setLimit] = useState(4);
-  // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
+  // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
+  const [disconnected, setDisconnected] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [sideOpen, setSideOpen] = useState(false);
 
   const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
@@ -55,9 +58,9 @@ function App() {
         // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
         notifyTransitions(agentTransitions(prevStates.current, a));
         prevStates.current = new Map(a.map((x) => [x.id, x.status]));
-        setWorkspaces(w); setAgents(a); setTasks(t); setNow(Date.now()); setLoadError('');
+        setWorkspaces(w); setAgents(a); setTasks(t); setNow(Date.now()); setDisconnected(false); setLoaded(true);
       })
-      .catch((e: unknown) => setLoadError(errorMessage(e)));
+      .catch((e: unknown) => { setDisconnected(true); setLoadError(errorMessage(e)); });
   }, []);
 
   // 未捕捉の Promise 拒否・error も画面に出す
@@ -135,6 +138,7 @@ function App() {
         if (composeTarget(r.page) === 'float') { e.preventDefault(); setQuick({ prompt: '' }); }
         return;
       }
+      if (a === 'sidebar') { setSideOpen((o) => !o); return; }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
       if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
       const live = liveTasks(ts);
@@ -150,7 +154,7 @@ function App() {
   }, []);
 
   return (
-    <div className="app">
+    <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
       {paletteOpen && (
@@ -161,7 +165,7 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
         <QuickCompose api={api} initialPrompt={quick.prompt} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
       )}
@@ -186,11 +190,13 @@ function App() {
         />
       )}
       <main className="main">
-        {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {/* 初回の取得が失敗したままのときだけ、原因と再読み込みの案内を出す（以後の切断は左の欄の下の表示のみ） */}
+        {!loaded && disconnected && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
         {route.page === 'dashboard' && (
           <HomeScreen
             api={api}
             tasks={tasks}
+            loading={!loaded && !disconnected}
             now={now}
             repoName={repo?.name}
             running={runningCount(tasks)}

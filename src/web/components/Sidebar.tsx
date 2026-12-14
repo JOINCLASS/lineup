@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck } from 'lucide-react';
+import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
 import { runningCount, sideGroups, todayCost } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
@@ -21,10 +21,14 @@ export interface SidebarProps {
   /** 設定ファイルが承認待ちのとき「設定の承認待ち」を出す */
   pendingApproval?: boolean;
   onReviewApproval?: () => void;
+  /** 1200 未満で [ により 240px に開いているか */
+  open?: boolean;
+  /** 裏の通信が切れているとき左の欄の下に出す（トーストにしない） */
+  disconnected?: boolean;
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch, pendingApproval = false, onReviewApproval }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
@@ -40,7 +44,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
     onSettings();
   };
   return (
-    <aside className="sidebar" aria-label="サイドバー">
+    <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
       <div className="titlebar">
         <div className="traffic"><i /><i /><i /></div>
         <div className="repo-switch">
@@ -54,17 +58,17 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
       </div>
       <div className="side-body">
         <a className="btn primary md block new-task" href="/tasks/new">
-          <Plus className="icon" aria-hidden="true" />New task<span className="kbd">C</span>
+          <Plus className="icon" aria-hidden="true" /><span className="nl">New task</span><span className="kbd">C</span>
         </a>
         {nav.map(({ href, label, Icon, count, on }) => (
           <a key={href} className="nav-item" href={href} {...current(on)}>
-            <Icon className="icon" aria-hidden="true" />{label}
+            <Icon className="icon" aria-hidden="true" /><span className="nl">{label}</span>
             {count !== undefined && <span className="count num">{count}</span>}
           </a>
         ))}
         {pendingApproval && (
           <button type="button" className="nav-item" data-approve="1" onClick={onReviewApproval} title="設定ファイルの変更を確認して承認します">
-            <ShieldCheck className="icon" aria-hidden="true" />設定の承認待ち<span className="count-pill attn num">1</span>
+            <ShieldCheck className="icon" aria-hidden="true" /><span className="nl">設定の承認待ち</span><span className="count-pill attn num">1</span>
           </button>
         )}
         {sideGroups(tasks).map((g) => (
@@ -88,10 +92,14 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
             {Array.from({ length: slots }, (_, i) => <i key={i} className={i < running ? 'on' : undefined} />)}
           </div>
         </div>
+        {disconnected && (
+          <div className="conn-line" role="status" title="接続が切れました · 再接続中" aria-label="接続が切れました · 再接続中"><WifiOff className="icon-sm" aria-hidden="true" /><span className="nl">接続が切れました · 再接続中</span></div>
+        )}
         <div className="side-foot-row">
           <a className="nav-item" href="/settings/general" style={{ flex: 1 }} onClick={openSettings} {...current(route?.page === 'settings-agents')}>
-            <Settings className="icon" aria-hidden="true" />Settings
+            <Settings className="icon" aria-hidden="true" /><span className="nl">Settings</span>
           </a>
+          <span className="nl muted brand" style={{ flex: 'none', fontSize: 'var(--text-sm)' }}>Lineup</span>
           <span className="kbds" title="ショートカット一覧"><span className="kbd">?</span></span>
         </div>
       </div>

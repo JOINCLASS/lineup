@@ -36,7 +36,7 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
   return (
     <a className={cls} href={taskHref(t.id)} role="listitem" aria-selected={selected || undefined} data-id={t.id} style={reasonColor}>
       <TaskStatusIcon state={key} />
-      <span className="title"><span className="t">{t.title}</span>{t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
+      <span className="title"><span className="t" title={t.title}>{t.title}</span>{t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
       <span className="cell c-kind"><span className="badge" title={t.kind}>{t.kind}</span></span>
       <span className="cell agent"><b>{agentLabel(t.agentKind)}</b><span>{t.model ? `· ${t.model}` : '· CLI の既定'}</span></span>
       {t.changes && t.changes.files > 0 ? (
@@ -52,6 +52,24 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
       <span className="cell r num">{shortElapsed(taskElapsedMs(t, now))}</span>
       {cost ? <span className="cell r num">{cost}</span> : <span className="cell r num muted" title="費用が取れていません">—</span>}
     </a>
+  );
+}
+
+const sk = (width: number | string) => ({ width });
+
+/** 読み込み中の行。本物と同じ .row（同じ列・高さ）で、値だけ骨組み */
+function SkeletonRow() {
+  return (
+    <div className="row sk" role="listitem" aria-hidden="true">
+      <span className="skeleton dot" />
+      <span className="title"><span className="skeleton" style={sk('60%')} /></span>
+      <span className="cell c-kind"><span className="skeleton" style={sk(48)} /></span>
+      <span className="cell"><span className="skeleton" style={sk(96)} /></span>
+      <span className="cell"><span className="skeleton" style={sk(64)} /></span>
+      <span className="cell"><span className="skeleton" style={sk(32)} /></span>
+      <span className="cell r"><span className="skeleton" style={sk(32)} /></span>
+      <span className="cell r"><span className="skeleton" style={sk(32)} /></span>
+    </div>
   );
 }
 
@@ -96,6 +114,8 @@ export interface HomeViewProps {
   collapsed?: string[];
   onToggleGroup?: (state: string) => void;
   showSearch?: boolean;
+  /** 初回の取得前。入力欄・上の帯・列見出しはそのままに、行だけ骨組みにする */
+  loading?: boolean;
 }
 
 /** ホーム（見本 home.html）。状態別グループの一覧と、上の常設入力欄 */
@@ -137,7 +157,8 @@ export function HomeView(p: HomeViewProps) {
             <div className="list-head">
               <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span>検証</span><span className="r">経過</span><span className="r">費用</span>
             </div>
-            {groupTasks(shown).map((g) => {
+            {p.loading && [0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
+            {!p.loading && groupTasks(shown).map((g) => {
               const closed = collapsed.includes(g.state);
               return (
                 <Fragment key={g.state}>
@@ -153,7 +174,7 @@ export function HomeView(p: HomeViewProps) {
                 </Fragment>
               );
             })}
-            {shown.length === 0 && <p className="muted" style={{ padding: 'var(--space-6)', margin: 0, fontSize: 'var(--text-base)' }}>{p.tasks.length === 0 ? 'まだタスクがありません。上の欄に指示を書いて ⌘↵ で始めます。' : '条件に合うタスクがありません。'}</p>}
+            {!p.loading && shown.length === 0 && <p className="muted" style={{ padding: 'var(--space-6)', margin: 0, fontSize: 'var(--text-base)' }}>{p.tasks.length === 0 ? 'まだタスクがありません。上の欄に指示を書いて ⌘↵ で始めます。' : '条件に合うタスクがありません。'}</p>}
           </div>
         </>
       )}

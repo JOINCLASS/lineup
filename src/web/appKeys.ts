@@ -1,4 +1,4 @@
-export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal';
+export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
 /** 画面全体のキー。入力中（typing）は 1 文字キーと Enter を無効にし、⌘/Ctrl 付きだけ受ける */
@@ -14,6 +14,7 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   if (k === 'j') return 'next';
   if (k === 'k') return 'prev';
   if (k === 'c') return 'create';
+  if (e.key === '[') return 'sidebar';
   if (e.key === 'Enter') return 'open';
   return null;
 }
