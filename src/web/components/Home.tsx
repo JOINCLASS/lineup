@@ -23,7 +23,7 @@ export function shortElapsed(ms: number): string {
   return s >= 60 ? `${Math.floor(s / 60)}分` : `${s}秒`;
 }
 export const money = (t: TaskRow): string | null => {
-  const c = t.metrics?.cost;
+  const c = t.cost ?? t.metrics?.cost;
   return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
 };
 

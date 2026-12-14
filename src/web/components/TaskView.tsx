@@ -21,6 +21,7 @@ type Api = ReturnType<typeof createApi>;
 
 /** 待ち（要対応・入力待ち）の合計 ms。履歴が無ければ 0 */
 function waitMs(t: TaskRow, now: number): number {
+  if (typeof t.waitMs === 'number') return t.waitMs;
   const h = t.stateHistory ?? [];
   let sum = 0;
   h.forEach((s, i) => {
@@ -99,6 +100,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const v = verifyOf(task) ?? task.verifyResult;
   const discarded = task.status === 'discarded';
   const closed = task.status !== 'active' && task.status !== 'conflict';
+  // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
+  const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
+  const shown: Change[] = closed ? saved.map((path) => ({ path, status: 'M' })) : changes;
+  const working = key === 'working';
+  const mergeBlockedTitle = 'Agent の作業中は Merge できません';
+  const wait = waitMs(task, now);
+  const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
   const conflict = task.status === 'conflict';
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
@@ -119,7 +127,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
                 ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
-                : <button type="button" className="btn primary" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
+                : <button type="button" className="btn primary" onClick={onComplete} disabled={busy || working} title={working ? mergeBlockedTitle : undefined}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
           <button type="button" className="btn ghost icon-only" aria-label="その他"><Ellipsis className="icon" aria-hidden="true" /></button>
@@ -162,7 +170,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`うち待ち ${shortElapsed(waitMs(task, now))}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${shortElapsed(work)} · うち待ち ${shortElapsed(wait)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>files</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
@@ -174,7 +182,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <dt>Agent</dt><dd><Bot className="icon-sm muted" aria-hidden="true" />{`${agentName ?? task.agentKind} · ${task.model || 'CLI の既定'}`}</dd>
               <dt>Base branch</dt><dd><GitBranch className="icon-sm muted" aria-hidden="true" /><span className="mono">{task.baseBranch}</span></dd>
               <dt>Workspace</dt>
-              <dd>{discarded ? <span className="muted">削除済み</span> : <a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
+              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
               <dt>作成</dt><dd><RelTime at={task.createdAt} now={now} /></dd>
             </dl>
           </section>
@@ -190,17 +198,17 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} files · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
-            {discarded ? (
-              <p className="help">Workspace を削除したため、ファイルは開けません</p>
+            {closed && shown.length === 0 ? (
+              <p className="help">{discarded ? 'Workspace を削除したため、ファイルは開けません' : '差分なし'}</p>
             ) : (
               <ul className="files">
-                {changes.map((c) => {
+                {shown.map((c) => {
                   const [dir, base] = splitPath(c.path);
                   return (
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
                       <span className={`fs ${c.status.toLowerCase().slice(0, 1)}`}>{c.status.slice(0, 1)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
-                      <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>
+                      {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>
                   );
                 })}
@@ -208,13 +216,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             )}
           </section>
         </aside>
-        {discarded ? (
+        {closed ? (
           <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
             <div className="pane-empty">
               <div className="empty">
-                <h3>Diff と Terminal はありません</h3>
-                <p>Discard で Workspace を削除しました。左の数字と検証の結果は Stats の実績に残ります。</p>
-                <p>同じ指示を別の Agent · モデルで試すときは「指示を複製して書き直す」を押します。</p>
+                {discarded ? (
+                  <>
+                    <h3>Diff と Terminal はありません</h3>
+                    <p>Discard で Workspace を削除しました。左の数字と検証の結果は Stats の実績に残ります。</p>
+                    <p>同じ指示を別の Agent · モデルで試すときは「指示を複製して書き直す」を押します。</p>
+                  </>
+                ) : (
+                  <>
+                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} files の変更を ${task.baseBranch} に取り込みました`}</h3>
+                    <p>Merge 前に保存した差分です。左の数字と検証の結果は Stats の実績に残ります。</p>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -271,7 +288,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   const load = useCallback(() => {
     api.task(id).then((t) => {
       setTask(t);
-      if (t.status === 'discarded') { setChanges([]); return undefined; }
+      if (t.status !== 'active' && t.status !== 'conflict') { setChanges([]); return undefined; }
       return api.changes(t.workspaceId).then(setChanges);
     }).catch((e: unknown) => setError(errorMessage(e)));
   }, [api, id]);
@@ -287,7 +304,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
 
   const current = firstFile(changes, selected);
   const workspaceId = task?.workspaceId;
-  const closedDiscard = task?.status === 'discarded';
+  const closedDiscard = !!task && task.status !== 'active' && task.status !== 'conflict';
   useEffect(() => {
     if (!workspaceId || !current || closedDiscard) { setDiff(null); return; }
     api.diff(workspaceId, current).then(setDiff, (e: unknown) => setError(errorMessage(e)));

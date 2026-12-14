@@ -42,7 +42,7 @@ export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => si
 export function todayCost(tasks: TaskRow[], now = new Date()): number | null {
   const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const costs = tasks.flatMap((t) => {
-    const amount = t.metrics?.cost?.amount;
+    const amount = (t.cost ?? t.metrics?.cost)?.amount;
     const created = new Date(t.createdAt);
     return typeof amount === 'number' && !Number.isNaN(created.getTime()) && day(created) === day(now) ? [amount] : [];
   });
