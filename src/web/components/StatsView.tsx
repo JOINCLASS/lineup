@@ -4,7 +4,8 @@ import { errorMessage } from '../errors';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
-export type KindRecommend = { kind: string; result: RecommendResult };
+/** result が null は取得に失敗（entry が無いのは取得中） */
+export type KindRecommend = { kind: string; result: RecommendResult | null };
 
 const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI' };
 const agentName = (k: string) => AGENT_NAMES[k] ?? k;
@@ -116,7 +117,8 @@ function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['rec
 export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[] }) {
   const mine = filterRows(rows, kind);
   const s = summary(mine, rows);
-  const recOf = (k: string) => recommends.find((x) => x.kind === k)?.result;
+  // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
+  const recOf = (k: string): RecommendResult | null | undefined => recommends.find((x) => x.kind === k)?.result;
   const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
   const kindN = (k: string) => sum(filterRows(rows, k), (r) => r.count);
   const sorted = [...mine].sort((a, b) => Number(isBest(b, best)) - Number(isBest(a, best)) || b.count - a.count);
@@ -161,10 +163,13 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows
                           const res = recOf(k);
                           const b = res?.recommendation;
                           const on = k === kind ? 'rec' : undefined;
-                          if (!b) return <tr key={k} className={on}><td className="kind-cell">{k}</td><td colSpan={2} className="why">推奨なし · {res?.reason ?? '実績がありません'}</td></tr>;
+                          if (!b) {
+                            const why = res === undefined ? '読み込み中…' : res === null ? '推奨を取得できませんでした' : `推奨なし · ${res.reason}`;
+                            return <tr key={k} className={on}><td className="kind-cell" title={k}>{k}</td><td colSpan={2} className="why">{why}</td></tr>;
+                          }
                           return (
                             <tr key={k} className={on}>
-                              <td className="kind-cell">{k}</td>
+                              <td className="kind-cell" title={k}>{k}</td>
                               <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
                               <td className="r">{usd(b.avgCost?.amount ?? null)}</td>
                             </tr>
@@ -230,8 +235,8 @@ export function Stats({ api }: { api: Api }) {
     api.taskOptions()
       .then(async (o) => {
         setKinds(o.taskKinds);
-        const rs = await Promise.all(o.taskKinds.map((k) => api.statsRecommend(k).then((result) => ({ kind: k, result })).catch(() => null)));
-        setRecs(rs.filter((x): x is KindRecommend => x !== null));
+        const rs = await Promise.all(o.taskKinds.map((k) => api.statsRecommend(k).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null }))));
+        setRecs(rs);
       })
       .catch(() => {});
   }, [api]);

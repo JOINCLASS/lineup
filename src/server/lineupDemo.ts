@@ -30,14 +30,14 @@ interface Spec {
 const SPECS: Spec[] = [
   { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', workMin: 12 },
   { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', workMin: 25 },
-  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタリング', agentKind: 'claude', model: 'opus', state: 'working', workMin: 40 },
+  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', workMin: 40 },
   { title: 'README の導入手順を更新', kind: '調査', agentKind: 'gemini', model: 'gemini-2.5-pro', state: 'stopped', workMin: 8 },
   { title: 'ログイン画面の不具合を直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.42, verify: 'passed', files: ['src/login.ts', 'tests/login.test.ts'], workMin: 18 },
   { title: '通知メールの文面を見直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.85, verify: 'passed', files: ['src/mail.ts'], workMin: 30 },
-  { title: '古い設定項目の削除', kind: 'リファクタリング', agentKind: 'claude', model: 'opus', state: 'done', cost: 1.9, verify: 'failed', files: ['src/config.ts', 'src/legacy.ts', 'docs/config.md'], workMin: 55 },
+  { title: '古い設定項目の削除', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'done', cost: 1.9, verify: 'failed', files: ['src/config.ts', 'src/legacy.ts', 'docs/config.md'], workMin: 55 },
   { title: '依存パッケージの更新調査', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.12, verify: 'passed', files: ['package.json'], workMin: 6 },
   { title: '一括エクスポート機能（方針転換）', kind: '機能追加', agentKind: 'claude', model: 'sonnet', state: 'discarded', files: ['src/export.ts'], workMin: 22 },
-  { title: 'ルーティングの見直し', kind: 'リファクタリング', agentKind: 'claude', model: 'sonnet', state: 'conflict', files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
+  { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
 ];
 
 function diffOf(files: string[]): DiffSummary {

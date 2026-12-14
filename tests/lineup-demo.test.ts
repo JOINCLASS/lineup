@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
 import { spawnPty } from '../src/server/pty';
+import { DEFAULT_TASK_KINDS } from '../src/server/taskConfig';
 import { aggregateOverall } from '../src/server/statsAggregate';
 import { TaskStore } from '../src/server/taskStore';
 import { withDefaults } from './helpers';
@@ -33,6 +34,13 @@ describe('LINEUP_DEMO 見本データ', () => {
     const states = new Set(d.tasks.map((t) => d.stateOf(t.id)));
     for (const s of ['attention', 'waiting', 'working', 'stopped', 'done', 'discarded', 'conflict']) expect(states.has(s as never)).toBe(true);
     expect(new TaskStore(d.repo, d.configDir).list()).toHaveLength(d.tasks.length);
+  });
+
+  test('見本データの種類はすべて既定の taskKinds に含まれる（リファクタリング等の別名は無い）', () => {
+    const d = loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+    for (const t of d.tasks) expect(DEFAULT_TASK_KINDS, t.kind).toContain(t.kind);
+    expect(d.tasks.some((t) => t.kind === 'リファクタ')).toBe(true);
+    expect(d.tasks.map((t) => t.kind)).not.toContain('リファクタリング');
   });
 
   test('本番モードまたは未設定では読み込まれない', () => {

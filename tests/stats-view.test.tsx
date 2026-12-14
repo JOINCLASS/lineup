@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { StatsView } from '../src/web/components/StatsView';
+import { StatsView, type KindRecommend } from '../src/web/components/StatsView';
 import { filterRows } from '../src/web/statsViewState';
 import { parseRoute } from '../src/web/route';
 import type { StatsRow } from '../src/server/statsAggregate';
@@ -24,7 +24,7 @@ const rec = (kind = '不具合修正'): { kind: string; result: RecommendResult 
     reason: null, basis: 'cost', excluded: [],
   },
 });
-const html = (r: StatsRow[], kind = '不具合修正', recs = [rec(), rec('機能追加')]) =>
+const html = (r: StatsRow[], kind = '不具合修正', recs: KindRecommend[] = [rec(), rec('機能追加')]) =>
   renderToStaticMarkup(createElement(StatsView, { rows: r, kinds: ['不具合修正', '機能追加'], kind, onKind: () => {}, recommends: recs }));
 const chart = (h: string) => h.split('<svg class="scatter')[1]?.split('</svg>')[0] ?? '';
 
@@ -51,6 +51,31 @@ describe('/stats（T6）', () => {
     expect(h).toContain('$0.20');
     expect(h).toContain('1件あたりの平均費用（USD）');
     expect(h).toContain('合格率');
+  });
+  test('推奨の表は API の推奨そのもの（取得中・取得失敗を「実績がありません」と混ぜない）', () => {
+    const table = (h: string) => h.split('種類ごとの推奨')[1].split('</table>')[0];
+    // API が claude · sonnet を推奨 → 表にも散布図の推奨の点にも同じ組み合わせが出る
+    const api: RecommendResult = { ...rec().result, recommendation: { ...rec().result.recommendation!, model: 'sonnet' } } as RecommendResult;
+    const rs = [{ kind: '不具合修正', result: api }];
+    const sonnetRows = [row({ model: 'sonnet' }), row({ model: 'opus', avgCost: { amount: 0.9, currency: 'USD' } })];
+    const h = html(sonnetRows, '不具合修正', rs);
+    const t = table(h);
+    expect(t).toContain('Claude Code');
+    expect(t).toContain('sonnet');
+    expect(t).not.toContain('推奨なし');
+    expect(chart(h)).toMatch(/sonnet <tspan[^>]*>5件 · 推奨/);
+    // 取得中（entry なし）
+    const loading = table(html(sonnetRows, '不具合修正', []));
+    expect(loading).toContain('読み込み中');
+    expect(loading).not.toContain('実績がありません');
+    // 取得失敗
+    expect(table(html(sonnetRows, '不具合修正', [{ kind: '不具合修正', result: null }]))).toContain('取得できませんでした');
+    // API が推奨なしと返したときは理由をそのまま出す
+    const none: RecommendResult = { recommendation: null, reason: '件数不足', basis: null, excluded: [] };
+    expect(table(html(sonnetRows, '不具合修正', [{ kind: '不具合修正', result: none }]))).toContain('推奨なし · 件数不足');
+  });
+  test('種類の名前は欠けても title で全文が見える', () => {
+    expect(html(rows)).toContain('class="kind-cell" title="不具合修正"');
   });
   test('推奨の点が区別される', () => {
     const h = html(rows);

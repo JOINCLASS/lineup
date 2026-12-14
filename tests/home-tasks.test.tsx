@@ -54,7 +54,7 @@ describe('ホーム', () => {
   });
   test('Agent · モデル列は 200px で、はみ出しても切らない（36px 行・貼り付く見出し）', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');
-    expect(css).toMatch(/\.row \{[^}]*grid-template-columns: 20px minmax\(0, 1fr\) 96px 200px/);
+    expect(css).toMatch(/\.row \{[^}]*grid-template-columns: 20px minmax\(0, 1fr\) 112px 200px/);
     expect(css).toMatch(/--row-h: 36px/);
     // 旧ダッシュボードのカード用の .cell（背景・枠・余白）を、一覧の行のセルに当てない
     expect(css).not.toMatch(/^\.cell \{/m);

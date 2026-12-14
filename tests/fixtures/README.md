@@ -19,3 +19,9 @@
 以前あった claude-*.txt / gemini-*.txt は公式例から作った物で、実機と違う（claude の `? for shortcuts` など）ため削除した。
 
 判定テストは `tests/agent-fixtures.test.ts`。録り直す場合は同名で置き換え、日付と CLI の版をここに追記すること。
+
+## ollama --version の出力（`real-ollama-version-*.txt`）
+`ollama --version` の標準出力（画面確認で見つかった実際の出力の形に合わせて書き起こしたもの。この環境で録音したものではない）。サーバー未起動だと先頭に警告行が付き、版は `client version is 0.x` で出る。`agentDetect.extractVersion` の入力に使う。
+- `real-ollama-version-no-server.txt`: サーバー未起動（警告 2 行）
+- `real-ollama-version-running.txt`: サーバー起動中（`ollama version is 0.x`）
+- `real-ollama-version-warning-only.txt`: 警告だけで版が無い（画面では「不明」）

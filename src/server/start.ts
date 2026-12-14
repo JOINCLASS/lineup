@@ -81,6 +81,20 @@ export async function startServer(opts: StartOptions): Promise<Started> {
     };
   }
 
+  // favicon: アプリのアイコン（assets/icon.svg）。ビルド済みは dist/web/favicon.svg に入っている。/favicon.ico も同じ内容を返す
+  {
+    const inner = fallback;
+    const iconFile = dev ? resolve('assets/icon.svg') : join(webRoot, 'favicon.svg');
+    fallback = (req, res) => {
+      const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+      if (req.method === 'GET' && (pathname === '/favicon.ico' || pathname === '/favicon.svg') && existsSync(iconFile)) {
+        res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=3600' }).end(readFileSync(iconFile));
+        return;
+      }
+      return inner(req, res);
+    };
+  }
+
   // /workspaces はWorkspaceへのリンク一覧。JS の実行や API 応答を待たずに辿れるよう HTML に埋め込む（トークンが要るときは有効なトークン付きのときだけ）
   {
     const inner = fallback;

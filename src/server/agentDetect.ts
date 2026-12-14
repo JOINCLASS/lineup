@@ -57,6 +57,21 @@ export function findOnPath(command: string, pathEnv = process.env.PATH ?? ''): s
   return null;
 }
 
+/**
+ * --version の出力から版の行を取り出す。ollama は未起動だと先頭に警告行（Warning: could not connect to a running Ollama instance）が出て、
+ * 版は 'ollama version is 0.x' / 'client version is 0.x'（Warning: が前に付くこともある）で出る。
+ * 版の行があればそれ、無ければ警告行を除いた最初の行、それも無ければ null（画面では「不明」）。
+ */
+export function extractVersion(out: string): string | null {
+  const lines = out.split('\n').map((l) => l.trim()).filter(Boolean);
+  for (const l of lines) {
+    const m = l.match(/\b(?:ollama|client) version is\s+\S+/i);
+    if (m) return m[0].slice(0, 200);
+  }
+  const line = lines.find((l) => !/^warning\b/i.test(l));
+  return line ? line.slice(0, 200) : null;
+}
+
 /** --version を実行する。timeoutMs で打ち切り（子プロセスごと kill）、失敗・打ち切りは null */
 export function readVersion(file: string, timeoutMs = VERSION_TIMEOUT_MS): Promise<string | null> {
   return new Promise((resolve) => {
@@ -88,8 +103,7 @@ export function readVersion(file: string, timeoutMs = VERSION_TIMEOUT_MS): Promi
     });
     child.on('error', () => finish(null));
     child.on('close', (code) => {
-      const line = out.split('\n').map((l) => l.trim()).find((l) => l);
-      finish(code === 0 && line ? line.slice(0, 200) : null);
+      finish(code === 0 ? extractVersion(out) : null);
     });
   });
 }

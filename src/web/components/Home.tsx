@@ -37,7 +37,7 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
     <a className={cls} href={taskHref(t.id)} role="listitem" aria-selected={selected || undefined} data-id={t.id} style={reasonColor}>
       <TaskStatusIcon state={key} />
       <span className="title"><span className="t">{t.title}</span>{t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
-      <span className="cell c-kind"><span className="badge">{t.kind}</span></span>
+      <span className="cell c-kind"><span className="badge" title={t.kind}>{t.kind}</span></span>
       <span className="cell agent"><b>{agentLabel(t.agentKind)}</b><span>{t.model ? `· ${t.model}` : '· CLI の既定'}</span></span>
       {t.changes && t.changes.files > 0 ? (
         <span className="cell num"><FileDiff className="icon-sm muted" aria-hidden="true" /> {t.changes.files} · <span className="add">+{t.changes.added}</span> <span className="del">−{t.changes.deleted}</span></span>

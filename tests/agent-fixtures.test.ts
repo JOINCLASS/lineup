@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AGENT_KIND_DEFAULTS } from '../src/server/agentKinds';
 import { judgeOutput } from '../src/server/agentJudge';
+import { extractVersion } from '../src/server/agentDetect';
+import { shortVersion } from '../src/web/components/AgentsView';
 
 const kind = (id: string) => AGENT_KIND_DEFAULTS.find((k) => k.id === id)!;
 
@@ -39,6 +41,27 @@ describe('ツール実行の許可確認（作り物 fixture）', () => {
   });
   it('README に作り物である旨が書かれている', () => {
     expect(readFileSync(join(__dirname, 'fixtures', 'README.md'), 'utf8')).toContain('作り物');
+  });
+});
+
+describe('ollama --version の出力から版を取り出す', () => {
+  const raw = (n: string) => readFileSync(join(__dirname, 'fixtures', n), 'utf8');
+  it('サーバー未起動: 警告行を版にせず client version の行を取る', () => {
+    const v = extractVersion(raw('real-ollama-version-no-server.txt'));
+    expect(v).toBe('client version is 0.13.5');
+    expect(shortVersion(v)).toBe('0.13.5');
+  });
+  it('サーバー起動中: ollama version の行を取る', () => {
+    expect(extractVersion(raw('real-ollama-version-running.txt'))).toBe('ollama version is 0.13.5');
+  });
+  it('版が無い（警告だけ）は null で、画面は警告を出さない', () => {
+    const v = extractVersion(raw('real-ollama-version-warning-only.txt'));
+    expect(v).toBeNull();
+    expect(shortVersion(raw('real-ollama-version-warning-only.txt'))).toBeNull();
+  });
+  it('他の CLI の版は従来どおり最初の行', () => {
+    expect(extractVersion('2.1.332 (Claude Code)\n')).toBe('2.1.332 (Claude Code)');
+    expect(extractVersion('')).toBeNull();
   });
 });
 

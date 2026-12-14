@@ -13,7 +13,9 @@ const STATUS = {
 export function shortVersion(v: string | null): string | null {
   if (!v) return null;
   const m = v.match(/\d+(?:\.\d+)+[\w.+-]*/);
-  return m ? m[0] : (v.split('\n')[0].trim().slice(0, 16) || null);
+  if (m) return m[0];
+  const line = v.split('\n').map((l) => l.trim()).find((l) => l && !/^warning\b/i.test(l));
+  return line ? line.slice(0, 16) : null;
 }
 
 export interface AgentsViewProps {
@@ -74,7 +76,7 @@ export function AgentsView({ agents, counts = {}, checked, busy, onRescan, onCop
                       ) : (
                         <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
                       )}
-                      {shortVersion(a.version) ? <span className="mono num" title={a.version ?? undefined} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortVersion(a.version)}</span> : <span className="muted">—</span>}
+                      {shortVersion(a.version) ? <span className="mono num" title={a.version ?? undefined} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortVersion(a.version)}</span> : <span className="muted">{a.path ? '不明' : '—'}</span>}
                       {a.path ? <span className="loc" title={a.path}><bdi>{a.path}</bdi></span> : <span className="muted">PATH に {a.command} が見つかりません</span>}
                       <span className={`r num${n ? '' : ' muted'}`}>{n} 件</span>
                     </div>
