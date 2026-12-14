@@ -28,8 +28,7 @@ describe('IconButton', () => {
   });
   test('styles.css の :root に --icon-size と --icon-stroke がある', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');
-    const start = css.indexOf(':root');
-    const root = css.slice(start, css.indexOf('}', start));
+    const root = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]).join('\n');
     expect(root).toContain('--icon-size');
     expect(root).toContain('--icon-stroke');
   });

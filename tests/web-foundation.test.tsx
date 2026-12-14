@@ -191,3 +191,63 @@ describe('T6: 共通部品・キー操作', () => {
     expect(renderToStaticMarkup(createElement(Chip, null, 'claude'))).toContain('chip');
   });
 });
+
+describe('T1: workbench.css 土台と共通部品', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const wb = readFileSync('docs/design/mockups/src/workbench.css', 'utf8');
+  test('styles.css に workbench.css の :root 変数と部品 class が含まれる', () => {
+    const vars = [...wb.matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]);
+    expect(vars.length).toBeGreaterThan(40);
+    for (const v of vars) expect(css, v).toContain(`${v}:`);
+    for (const c of ['.btn', '.btn.primary', '.btn.ghost', '.btn.danger', '.btn.icon-only', '.kbd', '.chip', '.badge', '.status', '.toast', '.dialog', '.dialog-foot', '.empty', '.row']) {
+      expect(css, c).toContain(`${c} {`);
+    }
+    expect(css).toContain('workbench');
+  });
+  test('状態7種が1つの対応表からアイコン・色・文言を返す', async () => {
+    const { TASK_STATUS, TASK_STATUS_ORDER, taskStatusOf } = await import('../src/web/taskStatus');
+    expect(TASK_STATUS_ORDER).toEqual(['attention', 'conflict', 'waiting', 'working', 'stopped', 'done', 'discarded']);
+    expect(TASK_STATUS_ORDER.map((s) => TASK_STATUS[s].label)).toEqual(['要対応', '競合', '入力待ち', '作業中', '停止', '完了', 'Discard 済み']);
+    for (const s of TASK_STATUS_ORDER) {
+      const e = taskStatusOf(s);
+      expect(e.color).toBe(`var(--status-${s})`);
+      expect(e.className).toBe(`s-${s}`);
+      expect(e.Icon).toBeTruthy();
+    }
+    expect(new Set(TASK_STATUS_ORDER.map((s) => TASK_STATUS[s].Icon)).size).toBe(7);
+  });
+  test('StatusBadge が7状態すべてで同じ class と文言を出す', async () => {
+    const { StatusBadge, TASK_STATUS, TASK_STATUS_ORDER } = await import('../src/web/taskStatus');
+    for (const s of TASK_STATUS_ORDER) {
+      const html = renderToStaticMarkup(createElement(StatusBadge, { state: s }));
+      expect(html).toMatch(new RegExp(`^<span class="status s-${s}"><svg[^>]*class="[^"]*icon-sm[^"]*s-${s}[^"]*"[^>]*aria-hidden="true"`));
+      expect(html).toContain(`<span class="lbl">${TASK_STATUS[s].label}</span>`);
+    }
+  });
+  test('ボタン5種・Kbd・札・トースト・確認ダイアログが見本の class 名と入れ子で描画される', async () => {
+    const { Button } = await import('../src/web/components/Button');
+    const { Kbd } = await import('../src/web/components/Kbd');
+    const { Badge } = await import('../src/web/components/Badge');
+    const { ToastStack } = await import('../src/web/components/Toasts');
+    const { ConfirmDialog } = await import('../src/web/components/ConfirmDialog');
+    const cls = (v: string) => renderToStaticMarkup(createElement(Button, { variant: v as never }, 'x')).match(/class="([^"]*)"/)![1];
+    expect(cls('primary')).toBe('btn primary');
+    expect(cls('secondary')).toBe('btn');
+    expect(cls('ghost')).toBe('btn ghost');
+    expect(cls('danger')).toBe('btn danger');
+    expect(cls('icon')).toBe('btn ghost icon-only');
+    expect(renderToStaticMarkup(createElement(Button, { size: 'sm' }, 'x'))).toContain('class="btn sm"');
+    expect(renderToStaticMarkup(createElement(Kbd, null, 'C'))).toBe('<kbd class="kbd">C</kbd>');
+    expect(renderToStaticMarkup(createElement(Badge, { tone: 'accent', children: '推奨' }))).toBe('<span class="badge accent">推奨</span>');
+    expect(renderToStaticMarkup(createElement(Badge, { children: '不具合修正' }))).toBe('<span class="badge">不具合修正</span>');
+    const toast = renderToStaticMarkup(createElement(ToastStack, { notices: [{ id: 1, kind: 'success', message: 'Merge しました', detail: 'task/x → main' }] as never }));
+    expect(toast).toMatch(/<div class="toast[^"]*"[^>]*><svg[^>]*class="[^"]*\bicon\b[^"]*"[\s\S]*<div[^>]*><div class="tt">Merge しました<\/div><div class="td[^"]*">/);
+    const dlg = renderToStaticMarkup(createElement(ConfirmDialog, { title: 'Discard しますか', message: '元に戻せません', confirmLabel: 'Discard する', danger: true, onResult: () => {} }));
+    expect(dlg).toMatch(/<div class="dialog"[^>]*role="alertdialog"[^>]*><div class="dialog-body"><h2[^>]*>Discard しますか<\/h2><p[^>]*>元に戻せません<\/p><\/div><div class="dialog-foot"><button[^>]*class="btn ghost"[^>]*>キャンセル<kbd class="kbd">Esc<\/kbd><\/button><button[^>]*class="btn danger-solid"[^>]*>Discard する<\/button><\/div><\/div>/);
+  });
+  test('window.confirm を使わず確認ダイアログ部品で出る', () => {
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
+    for (const f of walk('src/web').filter((x) => /\.tsx?$/.test(x))) expect(readFileSync(f, 'utf8'), f).not.toMatch(/window\.confirm\(|(?<![\w.])confirm\(\s*['"`]/);
+    expect(readFileSync('src/web/confirmState.ts', 'utf8')).toContain('askConfirm');
+  });
+});

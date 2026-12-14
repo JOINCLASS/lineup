@@ -8,11 +8,13 @@ const stack: object[] = [];
  * 全ダイアログ共通のモーダル。見出し・aria-modal・フォーカスの閉じ込めと戻し・Esc・外側クリックを受け持つ。
  * 閉じる操作（Esc・外側クリック）はすべて onClose に流れる。
  */
-export function Modal({ title, onClose, role = 'dialog', className, children }: {
+export function Modal({ title, onClose, role = 'dialog', className, footer, children }: {
   title: string;
   onClose: () => void;
   role?: 'dialog' | 'alertdialog';
   className?: string;
+  /** 渡すと見本の確認ダイアログの入れ子（.dialog > .dialog-body + .dialog-foot）で描く */
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -47,6 +49,19 @@ export function Modal({ title, onClose, role = 'dialog', className, children }: 
     };
   }, []);
 
+  if (footer) {
+    return (
+      <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+        <div ref={box} className={`dialog${className ? ` ${className}` : ''}`} role={role} aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+          <div className="dialog-body">
+            <h2 id={titleId}>{title}</h2>
+            {children}
+          </div>
+          <div className="dialog-foot">{footer}</div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={`modal${className ? ` ${className}` : ''}`} role={role} aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>

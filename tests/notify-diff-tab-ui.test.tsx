@@ -115,7 +115,7 @@ describe('項番 5: 通知部品', () => {
     // デザインの決まり: 状態の色は役割表（:root の --state-*）から取り、直書きしない
     expect(rule('.toast.error')).toContain('var(--state-failed)');
     expect(rule('.toast.success')).toContain('var(--state-success)');
-    const root = css.match(/:root\s*\{([^}]*)\}/)![1];
+    const root = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]).join('\n');
     expect(root).toMatch(/--state-failed:\s*#e06c75/);
     expect(root).toMatch(/--state-success:\s*#4caf50/);
   });
