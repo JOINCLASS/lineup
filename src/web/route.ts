@@ -1,9 +1,8 @@
 import type { AgentSession } from './types';
 
 export type Route =
-  | { page: 'dashboard' }
+  | { page: 'dashboard'; focusCompose?: true }
   | { page: 'workspaces' }
-  | { page: 'task-new' }
   | { page: 'stats' }
   | { page: 'task'; id: string }
   | { page: 'workspace'; id: string; tab?: string; agent?: string };
@@ -20,7 +19,8 @@ export function parseRoute(pathname: string, search: string): Route {
     return r;
   }
   if (parts[0] === 'tasks' && parts.length === 2) {
-    return parts[1] === 'new' ? { page: 'task-new' } : { page: 'task', id: decodeURIComponent(parts[1]) };
+    // /tasks/new は廃止。ホームの入力欄へ移す
+    return parts[1] === 'new' ? { page: 'dashboard', focusCompose: true } : { page: 'task', id: decodeURIComponent(parts[1]) };
   }
   if (parts[0] === 'stats' && parts.length === 1) return { page: 'stats' };
   if (parts[0] === 'workspaces' && parts.length === 1) return { page: 'workspaces' };

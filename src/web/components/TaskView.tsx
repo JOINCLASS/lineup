@@ -9,7 +9,7 @@ import { useEvents } from '../useEvents';
 import type { Change } from '../types';
 import { CONFLICT_RESOLUTION } from '../../shared/task';
 import { ChangesList } from './ChangesList';
-import { ChangeSummary } from './TaskList';
+import { ChangeSummary } from './ChangeSummary';
 import { XTerm } from './XTerm';
 
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));

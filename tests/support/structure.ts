@@ -86,6 +86,18 @@ export const CONTRACT: Record<string, Rule[]> = {
     { selector: '.sidebar .primary', max: 1 },
     { selector: '.side-foot .capacity-bar > i', min: 1 },
   ],
+  // ホーム（設計書 14 章 Tasks）。承認待ちのときは page-head と home-compose の間に .band.approval が入るため、隣接は問わない
+  Tasks: [
+    { selector: '.main > .page-head', min: 1 },
+    { selector: '.main > .home-compose > .composer', min: 1, max: 1 },
+    { selector: '.home-compose > .composer > .composer-input + .composer-bar', min: 1 },
+    { selector: '.composer-bar > .opt.kind', min: 1 },
+    { selector: '.composer-bar > .opt', min: 3 },
+    { selector: '.composer-bar > .composer-send', min: 1, max: 1 },
+    { selector: '.page-body > .list-head + .group-head + .row', min: 1 },
+    { selector: '.row > .cell.agent > b', min: 1 },
+    { selector: '.main > .list-foot', min: 1, max: 1 },
+  ],
   全体: [
     { selector: '.app > .sidebar + .main', min: 1 },
     { selector: '.main > .page-head', min: 1 },

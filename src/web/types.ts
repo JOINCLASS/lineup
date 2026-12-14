@@ -68,3 +68,15 @@ export interface RepoInfo {
   name: string;
   branch: string;
 }
+
+/** GET /api/agents/status の1件 */
+export interface AgentDetection {
+  id: string;
+  label: string;
+  command: string;
+  path: string | null;
+  version: string | null;
+  status: 'available' | 'not-installed' | 'login-required' | 'unknown';
+  statusLabel: string;
+  installCommand: string | null;
+}

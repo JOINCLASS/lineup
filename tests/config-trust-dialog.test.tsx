@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { ConfigTrustView, TokenPersistView } from '../src/web/components/ConfigTrustDialog';
-import { ApprovalBanner } from '../src/web/components/TaskList';
+import { ApprovalBanner } from '../src/web/components/ApprovalBanner';
 import { SettingsDialog } from '../src/web/components/SettingsDialog';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../src/web/configTrustState';
 

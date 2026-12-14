@@ -4,7 +4,7 @@ import { errorMessage } from '../errors';
 import { saveMaxConcurrent } from '../taskNewState';
 import { TokenPersistSetting } from './ConfigTrustDialog';
 import { Modal } from './Modal';
-import { ApprovalBanner } from './TaskList';
+import { ApprovalBanner } from './ApprovalBanner';
 
 type Api = ReturnType<typeof createApi>;
 

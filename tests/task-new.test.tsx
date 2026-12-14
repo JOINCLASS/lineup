@@ -1,135 +1,133 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
-import { TaskNewView } from '../src/web/components/TaskNew';
+import { Composer } from '../src/web/components/Composer';
 import { TaskLimitView } from '../src/web/components/SettingsDialog';
-import { applyRecommendation, emptyForm, modelsFor, submitTask, saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
+import { agentChoices, composeKey, inferKind, startTask, titleFromPrompt, type Draft } from '../src/web/composeState';
+import { saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
+import { parseRoute } from '../src/web/route';
 
 const options = (o: Partial<TaskOptions> = {}): TaskOptions => ({
   models: [
-    { agentKind: 'claude', model: 'sonnet', label: 'Sonnet', description: '汎用' },
+    { agentKind: 'claude', model: 'sonnet', label: 'Sonnet' },
     { agentKind: 'claude', model: 'opus', label: 'Opus' },
-    { agentKind: 'codex', model: 'gpt-5', label: 'GPT-5' },
+    { agentKind: 'codex', model: 'gpt-5-codex', label: 'GPT-5 Codex' },
   ],
-  taskKinds: ['不具合修正', '機能追加'],
+  taskKinds: ['不具合修正', 'テスト追加', 'リファクタ', '調査', 'ドキュメント', '機能追加'],
   verifyCommands: ['npm test'],
   allowCustomModel: false,
   maxConcurrentTasks: 4,
   kinds: [
-    { id: 'claude', label: 'Claude', installed: true },
-    { id: 'codex', label: 'Codex', installed: false, reason: 'codex コマンドが見つかりません' },
+    { id: 'claude', label: 'Claude Code', installed: true },
+    { id: 'codex', label: 'Codex CLI', installed: true },
   ],
   ...o,
 });
-const view = (o: TaskOptions, form = emptyForm(o, 'main'), error = '', extra: Record<string, unknown> = {}) =>
-  renderToStaticMarkup(createElement(TaskNewView, { ...extra, options: o, branches: ['main', 'dev'], form, error, busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
+const det = (id: string, label: string, status: string, statusLabel: string) => ({ id, label, command: id, path: null, version: null, status, statusLabel, installCommand: null }) as never;
+const detections = [det('claude', 'Claude Code', 'available', '使える'), det('codex', 'Codex CLI', 'login-required', 'ログインが必要')];
 
-describe('タスク作成画面', () => {
-  test('必須項目と、設定のモデル一覧が種別ごとに表示される', () => {
-    const h = view(options());
-    for (const t of ['題名', '指示文', '種類', 'Agent', 'モデル', 'Base branch', '検証コマンド', '作成', 'キャンセル']) expect(h).toContain(t);
-    expect(h).toContain('Sonnet');
-    expect(h).toContain('Opus');
-    expect(h).not.toContain('GPT-5'); // 既定は claude のモデルのみ
-    expect(modelsFor(options(), 'codex').map((m) => m.model)).toEqual(['gpt-5', '']);
-    expect(h).toContain('npm test');
+describe('題名の自動生成', () => {
+  test('指示の最初の文（。 . 改行まで）から作る', () => {
+    expect(titleFromPrompt('CSV 出力が落ちるのを直して。再現するテストも足す')).toBe('CSV 出力が落ちるのを直して');
+    expect(titleFromPrompt('  fix the bug. then test\nmore')).toBe('fix the bug');
+    expect(titleFromPrompt('一行目\n二行目。')).toBe('一行目');
   });
-  test('設定の models が空なら claude に opus・sonnet・haiku と CLI の既定モデルが出る', () => {
-    const o = options({ models: [] });
-    expect(modelsFor(o, 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku', '']);
-    expect(view(o)).toContain('CLI の既定モデル');
+  test('40 文字を超えたら切って「…」を付ける', () => {
+    expect(titleFromPrompt('あ'.repeat(60))).toBe('あ'.repeat(40) + '…');
+    expect(titleFromPrompt('あ'.repeat(40))).toBe('あ'.repeat(40));
   });
-  test('設定の models があれば既定一覧は使わない', () => {
-    const ms = modelsFor(options(), 'claude').map((m) => m.model);
-    expect(ms).not.toContain('haiku');
+  test('空の指示は空の題名', () => expect(titleFromPrompt('  \n ')).toBe(''));
+});
+
+describe('種類の推定', () => {
+  test('単純なキーワード規則で返る', () => {
+    expect(inferKind('CSV 出力が落ちるのを直して')).toBe('不具合修正');
+    expect(inferKind('検索 API の単体テストを追加')).toBe('テスト追加');
+    expect(inferKind('再試行処理を1か所にまとめる')).toBe('リファクタ');
+    expect(inferKind('署名検証が失敗する原因を調べて')).toBe('調査');
+    expect(inferKind('README の手順を更新')).toBe('ドキュメント');
+    expect(inferKind('CSV に列を追加して')).toBe('機能追加');
   });
-  test('ollama には CLI の既定モデルが出ない', () => {
-    expect(modelsFor(options({ models: [] }), 'ollama')).toEqual([]);
-    expect(modelsFor(options({ models: [{ agentKind: 'ollama', model: 'llama3', label: 'L' }] }), 'ollama').map((m) => m.model)).toEqual(['llama3']);
-  });
-  test('未導入の種別は選択不可で理由が表示される', () => {
-    const h = view(options());
-    expect(h).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*name="agentKind")(?=[^>]*value="codex")(?=[^>]*disabled)[^>]*>/);
-    expect(h).toContain('codex コマンドが見つかりません');
-  });
-  test('New task で model 空（CLI の既定モデル）を選べる', () => {
-    const o = options({ models: [] });
-    const h = view(o, { ...emptyForm(o, 'main'), model: '' });
-    expect(h).toMatch(/<input(?=[^>]*type="radio")(?=[^>]*name="model")(?=[^>]*value="")(?=[^>]*checked)[^>]*>/);
-    expect(h).toContain('CLI の既定モデル');
-  });
-  test('承認待ち中は設定由来の Agent が選べず理由が出る', () => {
-    const o = options({ kinds: [{ id: 'claude', label: 'Claude', installed: true }, { id: 'mine', label: 'Mine', installed: true }] });
-    const h = view(o, emptyForm(o, 'main'), '', { pendingAgents: ['mine'] });
-    expect(h).toContain('class="banner approval"');
-    expect(h).toMatch(/<input(?=[^>]*name="agentKind")(?=[^>]*value="mine")(?=[^>]*disabled)[^>]*>/);
-    expect(h).toContain('設定の承認待ち');
-  });
-  test('ollama はモデル未指定で選べない', () => {
-    const o = options({ models: [], kinds: [{ id: 'ollama', label: 'Ollama', installed: true }] });
-    const h = view(o);
-    expect(h).toMatch(/<button[^>]*type="submit"[^>]*disabled/);
-    expect(h).toContain('モデルの指定が必要');
-  });
-  test('allowCustomModel が false ならモデル名の直接入力ができない', () => {
-    expect(view(options())).not.toContain('name="customModel"');
-    expect(view(options({ allowCustomModel: true }))).toContain('name="customModel"');
-  });
-  test('作成成功で /tasks/:id へ遷移する', async () => {
-    const calls: string[] = [];
-    const api = createApi((async (url: string, init?: RequestInit) => {
-      calls.push(`${init?.method} ${url} ${init?.body}`);
-      return new Response(JSON.stringify({ id: 'abc/1' }), { status: 201 });
-    }) as never);
-    const o = options();
-    const form = { ...emptyForm(o, 'main'), title: 't', prompt: 'p' };
-    const r = await submitTask(api, form);
-    expect(r).toEqual({ ok: true, href: '/tasks/abc%2F1' });
-    expect(calls[0]).toContain('POST /api/tasks');
-    expect(calls[0]).toContain('"model":"sonnet"');
-  });
-  test('上限超過の拒否理由が画面に出る', async () => {
-    const api = createApi((async () => new Response(JSON.stringify({ error: '同時に動かせるタスクの上限（4）に達しています' }), { status: 409 })) as never);
-    const o = options();
-    const r = await submitTask(api, { ...emptyForm(o, 'main'), title: 't', prompt: 'p' });
-    expect(r.ok).toBe(false);
-    const msg = (r as { error: string }).error;
-    expect(msg).toContain('上限');
-    expect(view(o, emptyForm(o, 'main'), msg)).toContain('同時に動かせるタスクの上限');
+  test('「テストも足す」だけのときは不具合修正を優先し、当たらなければ null', () => {
+    expect(inferKind('落ちるのを直して。再現するテストも足す')).toBe('不具合修正');
+    expect(inferKind('こんにちは')).toBeNull();
   });
 });
 
-describe('作成画面の推奨', () => {
-  const rec = { recommendation: { agentKind: 'claude', model: 'opus', count: 5, completionRate: 1, passRate: 0.9, avgCost: { amount: 0.25, currency: 'USD' }, avgTokens: null, avgDurationMs: null }, reason: null };
-  const none = { recommendation: null, reason: '件数不足（各組み合わせ 3 件未満）' };
-  const withRec = (o: TaskOptions, r: typeof rec | typeof none) =>
-    renderToStaticMarkup(createElement(TaskNewView, { options: o, branches: ['main'], form: applyRecommendation(o, emptyForm(o, 'main'), r), recommend: r, error: '', busy: false, onChange: () => {}, onSubmit: () => {}, onCancel: () => {} }));
-  test('種類を選ぶと推奨の種別・モデルが初期選択され根拠が1行出る', () => {
-    const o = options();
-    const f = applyRecommendation(o, emptyForm(o, 'main'), rec);
-    expect(f.agentKind).toBe('claude');
-    expect(f.model).toBe('opus');
-    const h = withRec(o, rec);
-    expect(h).toContain('推奨: claude / Opus');
-    expect(h).toContain('5 件');
-    expect(h).toContain('合格率 90%');
-    expect(h).toContain('平均費用 0.25 USD');
+describe('キー操作（入力欄）', () => {
+  const k = (key: string, o: Partial<{ metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+  test('⌘↵ は開始、⌘⇧↵ は開始してタスク画面へ', () => {
+    expect(composeKey(k('Enter', { metaKey: true }))).toBe('start');
+    expect(composeKey(k('Enter', { ctrlKey: true }))).toBe('start');
+    expect(composeKey(k('Enter', { metaKey: true, shiftKey: true }))).toBe('startOpen');
+    expect(composeKey(k('Enter'))).toBeNull();
   });
-  test('推奨が無いとき理由が出て初期選択は変わらない', () => {
-    const o = options();
-    const base = emptyForm(o, 'main');
-    expect(applyRecommendation(o, base, none)).toEqual(base);
-    expect(withRec(o, none)).toContain('推奨なし: 件数不足');
+});
+
+describe('開始', () => {
+  const draft: Draft = { prompt: '落ちるのを直して。テストも足す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' };
+  const fake = (calls: string[]) => createApi((async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.method} ${url} ${init?.body}`);
+    return new Response(JSON.stringify({ id: 'abc/1' }), { status: 201 });
+  }) as never);
+  test('⌘↵ は画面を移さず、題名は最初の文になる', async () => {
+    const calls: string[] = [];
+    const r = await startTask(fake(calls), draft, false);
+    expect(r).toEqual({ ok: true, id: 'abc/1', href: '/tasks/abc%2F1', navigate: false });
+    expect(calls[0]).toContain('POST /api/tasks');
+    expect(calls[0]).toContain('"title":"落ちるのを直して"');
+    expect(calls[0]).toContain('"prompt":"落ちるのを直して。テストも足す"');
+    expect(calls[0]).toContain('"verifyCommand":"npm test"');
   });
-  test('推奨の種別が未導入・一覧外なら選択を変えない', () => {
-    const o = options();
-    const base = emptyForm(o, 'main');
-    const r = { ...rec, recommendation: { ...rec.recommendation, agentKind: 'codex', model: 'gpt-5' } };
-    expect(applyRecommendation(o, base, r)).toEqual(base);
+  test('⌘⇧↵ は /tasks/:id へ移る', async () => {
+    const r = await startTask(fake([]), draft, true);
+    expect(r).toMatchObject({ ok: true, navigate: true, href: '/tasks/abc%2F1' });
   });
-  test('利用者が推奨後に変更できる', () => {
-    expect(withRec(options(), rec)).toContain('name="model"');
+  test('失敗は理由を返す（上限など）', async () => {
+    const api = createApi((async () => new Response(JSON.stringify({ error: '同時に動かせるタスクの上限（4）に達しています' }), { status: 409 })) as never);
+    const r = await startTask(api, draft, false);
+    expect(r.ok).toBe(false);
+    expect((r as { error: string }).error).toContain('上限');
+  });
+  test('指示が空なら API を呼ばない', async () => {
+    const calls: string[] = [];
+    const r = await startTask(fake(calls), { ...draft, prompt: ' ' }, false);
+    expect(r.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('Agent · モデルの一覧', () => {
+  const stats = [{ kind: '不具合修正', agentKind: 'claude', model: 'sonnet', count: 9, passRate: 0.89, avgCost: { amount: 0.31, currency: 'USD' } }] as never;
+  test('使える Agent のモデルが実績つきで並び、推奨に印が付く', () => {
+    const c = agentChoices({ options: options(), detections, stats, recommended: { agentKind: 'claude', model: 'sonnet' } });
+    expect(c.usable.map((x) => `${x.agentKind}/${x.model}`)).toEqual(['claude/sonnet', 'claude/opus', 'claude/']);
+    expect(c.usable[0]).toMatchObject({ label: 'Claude Code', count: 9, recommended: true });
+    expect(c.usable[1].recommended).toBe(false);
+  });
+  test('使えない Agent は「設定が要る」の群に入り Agents への行き先を持つ', () => {
+    const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
+    expect(c.unusable).toEqual([expect.objectContaining({ id: 'codex', label: 'Codex CLI', reason: 'ログインが必要', href: '/settings/agents#codex' })]);
+  });
+  test('Composer は「設定が要る」群に「設定」リンクを出し、選べない行にする', () => {
+    const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
+    const h = renderToStaticMarkup(createElement(Composer, {
+      draft: { prompt: '', kind: '', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' },
+      kindInferred: true, choices: c, kinds: options().taskKinds, branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 1, limit: 4,
+      openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {},
+    }));
+    expect(h).toContain('設定が要る');
+    expect(h).toContain('href="/settings/agents#codex"');
+    expect(h).toMatch(/class="combo off"[^>]*aria-disabled="true"/);
+    expect(h).toContain('opt kind inferred');
+  });
+});
+
+describe('/tasks/new の転送', () => {
+  test('開くと / へ移り入力欄にフォーカスする指定になる', () => {
+    expect(parseRoute('/tasks/new', '')).toEqual({ page: 'dashboard', focusCompose: true });
+    expect(parseRoute('/', '')).toEqual({ page: 'dashboard' });
   });
 });
 

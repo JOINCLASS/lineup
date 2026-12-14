@@ -531,6 +531,16 @@ h2.sec-h .right { margin-left: auto; }
 .mock-behind { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
 
 
+/* ---- ホーム（見本の class を React の要素に載せるための最小の追加。見本の値は変えない） ---- */
+/* Agent · モデルの列は 200px。表示名＋モデルが長くても切らず、隣の Diff の列の余白へ出す */
+.row .cell.agent { overflow: visible; text-overflow: clip; }
+/* グループ見出しの開閉は button（見本は div）。見た目は見出しのまま */
+.group-toggle { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+/* 選択の一覧の行は button。見本の .combo と同じ見た目にする */
+:where(button.combo) { width: 100%; border: 0; background: none; font-family: inherit; text-align: left; }
+.filter-input { height: 26px; width: 180px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); color: var(--text-primary); font-size: var(--text-sm); outline: none; }
+.filter-input:focus { border-color: var(--accent); }
+
 /* ---- 以下は workbench.css と衝突しない既存の画面用 CSS（見本と重なる変数・.kbd・.chip・.toast・.empty・.badge は上の workbench.css に一本化済み） ---- */
 :root {
   /* 旧画面が参照している名前。後続タスクで画面を置き換えるたびに減らす */
@@ -609,8 +619,9 @@ button:disabled { opacity: .4; cursor: not-allowed; }
 .tab.active { background: var(--bg); border-bottom: 2px solid var(--primary); }
 main { padding: var(--space-4); overflow: auto; min-width: 0; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
-.cell { display: block; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 6px; padding: var(--space-3); }
-.cell:hover { border-color: var(--primary); }
+/* 旧ダッシュボードのカード。一覧の行の .row .cell（見本）には当てない */
+.cell:not(.row .cell) { display: block; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 6px; padding: var(--space-3); }
+.cell:not(.row .cell):hover { border-color: var(--primary); }
 .cell-head { display: flex; justify-content: space-between; }
 .cell.running .status { color: var(--state-running); }
 .cell.idle .status { color: var(--state-idle); }
