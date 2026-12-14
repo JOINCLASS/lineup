@@ -5,7 +5,7 @@ export type Route =
   | { page: 'workspaces' }
   | { page: 'stats' }
   | { page: 'task'; id: string }
-  | { page: 'workspace'; id: string; tab?: string; agent?: string };
+  | { page: 'workspace'; id: string; tab?: string; agent?: string; file?: string };
 
 export function parseRoute(pathname: string, search: string): Route {
   const q = new URLSearchParams(search);
@@ -16,6 +16,8 @@ export function parseRoute(pathname: string, search: string): Route {
     const agent = q.get('agent');
     if (tab) r.tab = tab;
     if (agent) r.agent = agent;
+    const file = q.get('file');
+    if (file) r.file = file;
     return r;
   }
   if (parts[0] === 'tasks' && parts.length === 2) {

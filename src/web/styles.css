@@ -890,4 +890,12 @@ button.primary:hover { background: var(--accent-hover); }
 .toast.error { border-color: var(--state-failed); max-width: 420px; }
 .toast > div { flex: 1; min-width: 0; }
 .toast details { margin-top: var(--space-1); }
+/* タスク画面（T5）: 見本の .files .path・.diff-pane に実部品（button・Monaco）を収める */
+.files .path { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.files a.open { display: inline-flex; color: var(--text-tertiary); }
+.diff-body { flex: 1; min-height: 0; min-width: 0; position: relative; background: var(--bg-canvas); }
+.diff-body > .empty { padding: var(--space-4); }
+.title-input { min-width: 240px; font: inherit; font-weight: 600; }
+.term-out > .xterm, .term-out > div { min-height: 0; flex: 1; }
+.term .composer.reply { margin: var(--space-2) var(--space-3); }
 .toast pre { margin: var(--space-1) 0 0; max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: var(--font-xs); color: var(--text-sub); }
