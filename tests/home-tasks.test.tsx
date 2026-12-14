@@ -107,6 +107,31 @@ describe('ホーム', () => {
   });
 });
 
+describe('T6: 幅 1200 未満の行と完了の畳み', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const narrow = css.slice(css.indexOf('@media (max-width: 1199px) {'));
+  test('1199 以下は種類・検証の列を隠し、Diff・経過・費用は残す（列見出しも 1 段）', () => {
+    expect(narrow).toMatch(/\.row \.c-kind, \.list-head \.c-kind, \.row \.c-verify, \.list-head \.c-verify \{ display: none; \}/);
+    expect(narrow).toMatch(/\.row, \.list-head \{ grid-template-columns: 20px minmax\(240px, 1fr\) 200px 120px 56px 64px; \}/);
+    expect(narrow).not.toMatch(/\.c-diff[^{]*\{ display: none/);
+    expect(css).toMatch(/\.list-head > span \{[^}]*white-space: nowrap/);
+    const h = home();
+    expect(h).toContain('class="c-verify">検証<');
+    expect((h.match(/class="cell[^"]*c-verify/g) ?? []).length).toBe(rows.length - 1); // Discard 済みは既定で畳まれる
+  });
+  test('行は 36px で折り返さない', () => {
+    expect(css).toMatch(/\.row \.cell \{[^}]*white-space: nowrap/);
+    expect(css).toMatch(/--row-h: 36px/);
+  });
+  test('完了は直近 5 件だけ出し、残りは「もっと見る」で畳む', () => {
+    const many = Array.from({ length: 8 }, (_, i) => row({ id: `d${i}`, title: `完了${i}`, state: 'done', status: 'completed' }));
+    const h = home({ tasks: many });
+    expect((h.match(/class="row/g) ?? []).length).toBe(5);
+    expect(h).toContain('もっと見る');
+    expect(home()).not.toContain('もっと見る');
+  });
+});
+
 describe('初回の案内', () => {
   test('使える Agent が0のとき、入力欄の代わりに first-run が出る', () => {
     const none = home({ composer: null, firstRun: createElement(FirstRun, { agents: [], onRescan: () => {}, onRun: () => {} }) });
