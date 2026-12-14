@@ -566,9 +566,30 @@ export function defineRoutes(): Route[] {
       return { changedFiles: [] };
     }
   };
+  /** トークンと費用。終了済みは確定値、作業中は現在までの途中値。一覧と詳細で同じ関数を使う */
+  const taskUsage = async (svc: Services, t: Task, cwd: string | undefined, now: number) => {
+    let tokens = t.metrics?.tokens ?? null;
+    let cost = t.metrics?.cost ?? null;
+    if (!t.metrics && cwd) {
+      const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
+      try {
+        const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
+        tokens = u.tokens;
+        cost = u.cost;
+      } catch { /* 使用ログが読めなければ費用なし */ }
+    }
+    return { tokens, cost };
+  };
   get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数（Merge・Discard 後は確定値）', {}, async ({ svc }) => {
     const paths = new Map((await svc.workspaces.list()).map((w) => [w.id, w.path]));
-    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), ...(await taskChanges(t, paths.get(t.workspaceId))) })));
+    const now = Date.now();
+    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({
+      ...view(svc, t),
+      ...(await taskChanges(t, paths.get(t.workspaceId))),
+      cost: (await taskUsage(svc, t, paths.get(t.workspaceId), now)).cost,
+      workMs: t.workMs ?? taskWorkMs(t, now),
+      waitMs: taskWaitMs(t, now),
+    })));
     return list.sort(compareTasks);
   });
   const statsKind = (svc: Services, kind: string | undefined, required: boolean) => {
@@ -599,19 +620,13 @@ export function defineRoutes(): Route[] {
       const now = Date.now();
       const ws = (await svc.workspaces.list()).find((w) => w.id === t.workspaceId);
       // 終了済みは確定した実績、作業中は現在までの途中値
-      let tokens = t.metrics?.tokens ?? null;
-      let cost = t.metrics?.cost ?? null;
-      if (!t.metrics && ws) {
-        const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
-        const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: ws.path, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
-        tokens = u.tokens;
-        cost = u.cost;
-      }
+      const { tokens, cost } = await taskUsage(svc, t, ws?.path, now);
       const v = verifyOf(t);
       return {
         ...view(svc, t),
         ...(await taskChanges(t, ws?.path)),
         elapsedMs: t.workMs ?? taskWorkMs(t, now) ?? taskElapsedMs(t, now),
+        workMs: t.workMs ?? taskWorkMs(t, now),
         waitMs: taskWaitMs(t, now),
         tokens,
         cost,

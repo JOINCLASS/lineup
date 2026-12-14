@@ -137,3 +137,14 @@ describe('キー操作', () => {
     expect(shouldReloadTasks({ type: 'agent-state', data: { id: 'a', state: 'idle' } })).toBe(true);
   });
 });
+
+describe('T7: 一覧の途中費用', () => {
+  const live = { cost: { amount: 2.25, currency: 'USD' } };
+  test('入力待ちの API cost $2.25 が一覧に出る', () => {
+    expect(home({ tasks: [row({ id: 'w', state: 'waiting', ...live } as never)] })).toContain('$2.25');
+  });
+  test('今日の費用は途中 cost を含む', async () => {
+    const { todayCost } = await import('../src/web/sidebarState');
+    expect(todayCost([row({ createdAt: new Date().toISOString(), ...live } as never)])).toBeCloseTo(2.25);
+  });
+});

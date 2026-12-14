@@ -255,3 +255,44 @@ describe('タスク画面', () => {
     expect(view(t)).toContain('<div class="v">4<small>files</small></div>');
   });
 });
+
+describe('T7: 状態別表示と費用・時間', () => {
+  const live = { cost: { amount: 2.25, currency: 'USD' } };
+  test('入力待ちの途中 cost（API の cost）がタスク画面に出る', () => {
+    const h = view(task({ state: 'waiting', ...live } as never));
+    expect(h).toContain('$2.25');
+    expect(h).toContain('途中');
+    expect(h).not.toContain('単価が未設定');
+  });
+  test('「単価が未設定」は費用が無いときだけ', () => {
+    expect(view(task())).toContain('単価が未設定');
+  });
+  test('Merge 済みタスクは Workspace のリンク・送信欄・見つからない文言を出さず保存差分を出す', () => {
+    const t = task({ status: 'completed', state: 'done', finalDiff: { filesChanged: 1, linesAdded: 3, linesDeleted: 1, files: ['src/a.ts'] } as never, changes: { files: 1, added: 3, deleted: 1 }, changedFiles: ['src/a.ts'] } as never);
+    const h = view(t, { changes: [] });
+    expect(h).not.toContain('Workspaceが見つからない');
+    expect(h).not.toContain('Workspace を開く');
+    expect(h).not.toContain('Workspace で開く');
+    expect(h).not.toContain('追加の指示を送る');
+    expect(h).toContain('<b>a.ts</b>');
+  });
+  test('古い完了タスクは「差分なし」を表示する', () => {
+    const h = view(task({ status: 'completed', state: 'done' }), { changes: [] });
+    expect(h).toContain('差分なし');
+    expect(h).not.toContain('追加の指示を送る');
+  });
+  test('Discard 済みも Workspace 前提の要素を出さない', () => {
+    const h = view(task({ status: 'discarded', state: 'stopped' }), { changes: [] });
+    expect(h).not.toContain('Workspace を開く');
+    expect(h).not.toContain('追加の指示を送る');
+  });
+  test('「うち待ち」と作業時間が分けて表示される', () => {
+    const h = view(task({ state: 'attention', workMs: 15 * 60000, waitMs: 3 * 60000 } as never));
+    expect(h).toContain('うち待ち 3分');
+    expect(h).toContain('作業 15分');
+  });
+  test('作業中は Merge が無効になる', () => {
+    expect(view(task({ state: 'working' }))).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
+    expect(view(task({ state: 'waiting' }))).not.toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
+  });
+});
