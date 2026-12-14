@@ -56,6 +56,25 @@ describe('設定承認ダイアログ', () => {
     expect(html).toContain('&quot;input&quot;:3');
   });
 
+  test('models は 1 件 1 行で整形され、はみ出さない', () => {
+    const content = JSON.stringify({ models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }, { agentKind: 'gemini', model: 'gemini-2.5-pro' }] });
+    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
+    expect(html).toContain('class="config-trust-models"');
+    expect(html).toContain('gemini-2.5-pro');
+    expect(html).not.toContain('&quot;model&quot;:&quot;sonnet&quot;,&quot;price&quot;');
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.config-trust-setting pre[^{]*\{[^}]*white-space: pre-wrap/);
+    expect(css).toMatch(/\.config-trust-setting pre[^{]*\{[^}]*overflow-wrap: anywhere/);
+  });
+  test('承認後に入力欄の「Agent n / 上限」が再読み込みなしで更新される', async () => {
+    const { reloadLimit } = await import('../src/web/configTrustState');
+    const api = { taskOptions: async () => ({ maxConcurrentTasks: 8 }) } as never;
+    const set = vi.fn();
+    await reloadLimit(api, set);
+    expect(set).toHaveBeenCalledWith(8);
+    expect(readFileSync('src/web/main.tsx', 'utf8')).toContain('reloadLimit(api, setLimit)');
+  });
+
   test('承認ボタンで承認 API が呼ばれダイアログが閉じる', async () => {
     const f = vi.fn(async (_u: string, _i?: RequestInit) => json({ ...pending, approved: true }));
     const api = createApi(f as unknown as typeof fetch);

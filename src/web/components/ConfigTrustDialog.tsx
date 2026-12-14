@@ -20,6 +20,21 @@ function taskSettings(content?: string | null): Array<[string, string]> {
   }
 }
 
+/** models は 1 件 1 行（Agent / モデル と、それ以外の項目＝price など）に整形する。配列でなければ null（そのまま出す） */
+function modelLines(json: string): Array<{ name: string; rest: string }> | null {
+  try {
+    const list = JSON.parse(json) as unknown;
+    if (!Array.isArray(list)) return null;
+    return list.map((m) => {
+      const { agentKind, model, ...others } = (m ?? {}) as Record<string, unknown>;
+      const rest = Object.entries(others).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(' · ');
+      return { name: [agentKind, model].filter((x) => typeof x === 'string' && x).join(' / ') || JSON.stringify(m), rest };
+    });
+  } catch {
+    return null;
+  }
+}
+
 /** 設定ファイルのキー名（verifyCommands などと同じく、そのままのキー名で見せる） */
 const AGENTS_KEY = 'agents';
 
@@ -57,7 +72,18 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
       {taskSettings(status.content).map(([key, value]) => (
         <div key={key} className="config-trust-setting">
           <strong>{key}</strong>
-          <pre>{value}</pre>
+          {key === 'models' && modelLines(value) ? (
+            <ul className="config-trust-models">
+              {modelLines(value)!.map((m, i) => (
+                <li key={i}>
+                  <code>{m.name}</code>
+                  {m.rest && <> <code>{m.rest}</code></>}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <pre>{value}</pre>
+          )}
         </div>
       ))}
       {error && <p className="error">{error}</p>}

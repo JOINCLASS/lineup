@@ -11,7 +11,21 @@ const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Cod
 const agentName = (k: string) => AGENT_NAMES[k] ?? k;
 const modelName = (m: string) => m || 'CLI の既定';
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
-const MIN_RATE = 0.8;
+type Overall = { verifiedCount: number; passCount: number; costedPassCount: number; totalCost: { amount: number; currency: string } | null } | null | undefined;
+/** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
+const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
+/** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
+export function niceAxis(max: number): { step: number; top: number; n: number } {
+  const m = Math.max(max, 1e-6);
+  for (let e = -6; e <= 9; e++) {
+    for (const k of [1, 2, 5]) {
+      const step = k * 10 ** e;
+      const n = Math.ceil(m / step - 1e-9) + 1;
+      if (n <= 6) return { step, top: (n - 1) * step, n };
+    }
+  }
+  return { step: m, top: m, n: 2 };
+}
 const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 const isBest = (r: StatsRow, best?: RecommendResult['recommendation']) => !!best && best.agentKind === r.agentKind && best.model === r.model;
 
@@ -20,13 +34,13 @@ function AgentModel({ r }: { r: StatsRow }) {
 }
 
 /** 上の数字5つ（費用は取れた行だけ足す。合格数は 件数×合格率 から戻す） */
-function summary(rows: StatsRow[], all: StatsRow[]) {
+function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
   const withCost = rows.filter((r) => r.avgCost);
   const cost = sum(withCost, (r) => r.count * r.avgCost!.amount);
-  const passOf = (r: StatsRow) => r.count * (r.passRate ?? 0);
-  const pass = sum(withCost, passOf);
   const n = sum(rows, (r) => r.count);
-  const verified = rows.filter((r) => r.passRate != null);
+  // 合格率・合格1件あたり費用は API の件数の割り算だけ（未検証を分母に入れない）
+  const passRate = overall && overall.verifiedCount > 0 ? overall.passCount / overall.verifiedCount : null;
+  const perPass = overall?.totalCost && overall.costedPassCount > 0 ? overall.totalCost.amount / overall.costedPassCount : null;
   const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
   return {
     n,
@@ -34,10 +48,10 @@ function summary(rows: StatsRow[], all: StatsRow[]) {
     done,
     discard: n - done,
     completion: n ? done / n : null,
-    pass: verified.length ? sum(verified, passOf) / sum(verified, (r) => r.count) : null,
+    pass: passRate,
     cost,
     allCost: sum(all.filter((r) => r.avgCost), (r) => r.count * r.avgCost!.amount),
-    perPass: pass > 0 ? cost / pass : null,
+    perPass,
     noCost: sum(rows.filter((r) => !r.avgCost), (r) => r.count),
   };
 }
@@ -46,19 +60,20 @@ type Cand = [number, number, 'start' | 'end'];
 const CANDS: Cand[] = [[10, 4, 'start'], [10, -8, 'start'], [-10, 16, 'end'], [10, 16, 'start'], [-10, -8, 'end']];
 
 /** 費用（横）と合格率（縦）の散布図。点に「Agent · モデル n件」、推奨は色で区別 */
-function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['recommendation'] }) {
+function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best?: RecommendResult['recommendation']; minCount: number; minPassRate: number }) {
   const pts = rows.filter((r) => r.avgCost && r.passRate != null);
   const skipped = rows.filter((r) => !r.avgCost || r.passRate == null);
   const W = 560, H = 276, L = 52, R = 24, T = 28, B = 44;
-  const maxCost = Math.max(0.2, ...pts.map((r) => r.avgCost!.amount));
-  const xMax = Math.ceil(maxCost / 0.2 - 1e-9) * 0.2;
+  const axis = niceAxis(Math.max(0, ...pts.map((r) => r.avgCost!.amount)));
+  const xMax = axis.top;
+  const dec = Math.max(2, Math.ceil(-Math.log10(axis.step) - 1e-9));
   const yMin = pts.some((r) => r.passRate! < 0.5) ? 0 : 0.5;
   const sx = (v: number) => L + (v / xMax) * (W - L - R);
   const sy = (v: number) => T + (1 - (v - yMin) / (1 - yMin)) * (H - T - B);
   const yTicks: number[] = [];
   for (let v = yMin; v <= 1 + 1e-9; v += 0.1) yTicks.push(v);
   const xTicks: number[] = [];
-  for (let v = 0; v <= xMax + 1e-9; v += 0.2) xTicks.push(v);
+  for (let i = 0; i < axis.n; i++) xTicks.push(i * axis.step);
   // 名前は候補の方向から、すでに置いた名前と重ならないものを選ぶ
   const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
   const labelled = pts.map((r) => {
@@ -71,7 +86,7 @@ function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['rec
     };
     const hit = (c: Cand) => {
       const q = box(c);
-      return q.x0 < L || q.x1 > W || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
+      return q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
     };
     const pick = CANDS.find((c) => !hit(c)) ?? CANDS[0];
     placed.push(box(pick));
@@ -85,11 +100,11 @@ function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['rec
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#23252a" /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
         {xTicks.map((v) => (
-          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#1c1e22" /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(2)}</text></g>
+          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#1c1e22" /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(dec)}</text></g>
         ))}
         <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">1件あたりの平均費用（{cur}）</text>
         <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
-        {MIN_RATE >= yMin && <line x1={L} x2={W - R} y1={sy(MIN_RATE)} y2={sy(MIN_RATE)} stroke="#3b3e45" strokeDasharray="4 4" />}
+        {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} stroke="#3b3e45" strokeDasharray="4 4" />}
         {labelled.map(({ r, b, px, py, pick }) => {
           const col = b ? '#8ab0ff' : '#a8abb3';
           return (
@@ -103,7 +118,7 @@ function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['rec
         })}
       </svg>
       <div className="chart-legend">
-        <span><i className="rec" />推奨</span><span><i className="fill" />3 件以上</span><span><i />3 件未満（実績不足）</span><span><i className="dash" />基準の合格率 80%</span>
+        <span><i className="rec" />推奨</span><span><i className="fill" />{minCount} 件以上</span><span><i />{minCount} 件未満（実績不足）</span><span><i className="dash" />基準の合格率 {Math.round(minPassRate * 100)}%</span>
       </div>
       {skipped.length > 0 && (
         <div className="chart-legend">
@@ -114,9 +129,9 @@ function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['rec
   );
 }
 
-export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[] }) {
+export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8 }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number }) {
   const mine = filterRows(rows, kind);
-  const s = summary(mine, rows);
+  const s = summary(mine, rows, overall);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
   const recOf = (k: string): RecommendResult | null | undefined => recommends.find((x) => x.kind === k)?.result;
   const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
@@ -142,7 +157,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
             <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
             <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
+            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
           </div>
           {rows.length === 0 ? (
             <div className="empty-guide"><p className="empty">実績がありません。タスクを完了またはやめると、ここに成績が貯まります</p></div>
@@ -151,7 +166,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows
               <div className="split">
                 <section>
                   <h2 className="sec-h">費用と合格率<span className="sub">{title} · Agent · モデルごと</span></h2>
-                  <Scatter rows={mine} best={best} />
+                  <Scatter rows={mine} best={best} minCount={minCount} minPassRate={minPassRate} />
                 </section>
                 <section>
                   <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
@@ -201,7 +216,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows
                             <td className="r">{pct(r.completionRate)}</td>
                             <td className="r">
                               {r.passRate == null ? <span className="muted">未実行</span> : (
-                                <span className="bar">{pct(r.passRate)}<i><b className={r.passRate < MIN_RATE ? 'low' : ''} style={{ width: `${r.passRate * 100}%` }} /></i></span>
+                                <span className="bar">{pct(r.passRate)}<i><b className={r.passRate < minPassRate ? 'low' : ''} style={{ width: `${r.passRate * 100}%` }} /></i></span>
                               )}
                             </td>
                             <td className="r">{r.avgDurationMs == null ? '—' : `${Math.round(r.avgDurationMs / 60000)}分`}</td>
@@ -230,11 +245,14 @@ export function Stats({ api }: { api: Api }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [recs, setRecs] = useState<KindRecommend[]>([]);
   const [error, setError] = useState('');
+  const [overalls, setOveralls] = useState<Record<string, Overall>>({});
+  const [thresholds, setThresholds] = useState<{ minCount?: number; minPassRate?: number }>({});
   useEffect(() => {
-    api.statsModels().then(setRows).catch((e: unknown) => setError(errorMessage(e)));
+    api.statsModels().then((r) => { setRows(r); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => setError(errorMessage(e)));
     api.taskOptions()
       .then(async (o) => {
         setKinds(o.taskKinds);
+        setThresholds(o.stats ?? {});
         const rs = await Promise.all(o.taskKinds.map((k) => api.statsRecommend(k).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null }))));
         setRecs(rs);
       })
@@ -242,10 +260,16 @@ export function Stats({ api }: { api: Api }) {
   }, [api]);
   // 既定は件数のいちばん多い種類
   const top = [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
+  const kind = picked ?? top;
+  // 種類ごとの件数は API（kind 指定）の値をそのまま使う
+  useEffect(() => {
+    if (!kind || kind in overalls) return;
+    api.statsModels(kind).then((r) => setOveralls((o) => ({ ...o, [kind]: (r[0] as { overall?: Overall } | undefined)?.overall ?? null }))).catch(() => {});
+  }, [api, kind, overalls]);
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={picked ?? top} onKind={setPicked} recommends={recs} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={setPicked} recommends={recs} overall={overalls[kind]} {...thresholds} />
     </>
   );
 }

@@ -291,6 +291,17 @@ describe('T7: 状態別表示と費用・時間', () => {
     expect(h).toContain('うち待ち 3分');
     expect(h).toContain('作業 15分');
   });
+  test('タスク画面の「…」がメニューを持つ', () => {
+    const h = view(task({ status: 'active' }));
+    expect(h).toMatch(/aria-label="その他"[^>]*aria-haspopup="menu"|aria-haspopup="menu"[^>]*aria-label="その他"/);
+    expect(h).toContain('role="menu"');
+    expect(h).toContain('指示を複製して書き直す');
+  });
+  test('未追跡ファイルの印は「?」ではなく「U」', () => {
+    const h = view(task(), { changes: [{ path: 'new.ts', status: '??', staged: false } as never] });
+    expect(h).toMatch(/<span class="fs u">U<\/span>/);
+    expect(h).not.toMatch(/<span class="fs \?">/);
+  });
   test('作業中は Merge が無効になる', () => {
     expect(view(task({ state: 'working' }))).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
     expect(view(task({ state: 'waiting' }))).not.toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);

@@ -13,6 +13,7 @@ export interface TaskOptions {
   verifyCommands: string[];
   allowCustomModel: boolean;
   maxConcurrentTasks: number;
+  stats?: { minCount: number; minPassRate: number };
   kinds: KindOption[];
 }
 
