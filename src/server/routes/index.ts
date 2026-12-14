@@ -77,7 +77,7 @@ export interface Ctx {
 }
 
 export interface HttpRoute {
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   path: string;
   description: string;
   /** 引数名 → 説明（パス・クエリ・ボディをまとめて記す） */
@@ -123,10 +123,11 @@ export function defineRoutes(): Route[] {
   const routes: Route[] = [];
   const get = (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
     routes.push({ method: 'GET', path, description, params, handler });
-  const send = (method: 'POST' | 'PUT' | 'DELETE') => (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
+  const send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE') => (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
     routes.push({ method, path, description, params, handler });
   const post = send('POST');
   const put = send('PUT');
+  const patch = send('PATCH');
   const del = send('DELETE');
 
   get('/api', 'API の一覧（パス・メソッド・引数・説明・引数の JSON Schema）を返す', {}, () => ({
@@ -614,7 +615,10 @@ export function defineRoutes(): Route[] {
       };
     }),
   );
-  post('/api/tasks/:id/message', 'タスクのエージェントへ追加の指示を送る', { id: 'path: タスク ID', message: 'body: 指示' }, ({ svc, params, body }) =>
+  patch('/api/tasks/:id', 'タスクの題名を更新する（空・200 文字超・制御文字は 400）', { id: 'path: タスク ID', title: 'body: 新しい題名' }, ({ svc, params, body }) =>
+    task(() => view(svc, svc.tasks.rename(params.id, body.title))),
+  );
+  post('/api/tasks/:id/message','タスクのエージェントへ追加の指示を送る', { id: 'path: タスク ID', message: 'body: 指示' }, ({ svc, params, body }) =>
     task(async () => {
       await svc.tasks.send(params.id, body.message as string);
       return { ok: true };
@@ -641,6 +645,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
   'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
+  'PATCH /api/tasks/:id': { body: d.object({ title: d.string() }) },
   'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },

@@ -25,6 +25,9 @@ interface DiffStats {
   linesDeleted: number | null;
 }
 
+/** 題名に使えない制御文字（C0・DEL・C1・行/段落区切り）。改行も含む */
+const CONTROL_CHARS = new RegExp('[\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]');
+
 export class TaskError extends Error {
   constructor(
     message: string,
@@ -150,6 +153,19 @@ export class TaskManager {
       this.d.store.save(task);
       return task;
     });
+  }
+
+  /** 題名を更新する。空・200 文字超・制御文字（改行含む）は 400、無ければ 404 */
+  rename(id: string, title: unknown): Task {
+    const t = typeof title === 'string' ? title.trim() : '';
+    if (!t) throw new TaskError('題名が空');
+    if ([...t].length > 200) throw new TaskError('題名は 200 文字までです');
+    if (CONTROL_CHARS.test(t)) throw new TaskError('題名に制御文字は使えません');
+    /*  ]/.test(t)) throw new TaskError('題名に制御文字は使えません');
+    */
+    const next = this.d.store.update(id, (cur) => ({ ...cur, title: t, updatedAt: new Date().toISOString() }));
+    if (!next) throw new TaskError('タスクが見つからない', 404);
+    return next;
   }
 
   /** 追加の指示を、既存の指示渡し（agents.input）で動作中のエージェントへ送る */

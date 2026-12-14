@@ -284,3 +284,45 @@ describe('タスク API', () => {
       expect(keys).toContain(k);
   });
 });
+
+describe('T4: タスク題名の更新 API', () => {
+  async function seededOne() {
+    const repo = makeRepo();
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-store-')));
+    const store = new TaskStore(repo, dir);
+    store.save({ id: 'tt1', title: '元の題名', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'opus', baseBranch: 'main', workspaceId: 'w', status: 'active', updatedAt: new Date().toISOString() } as never);
+    const app = withDefaults(await buildApp({ repo, taskStoreDir: dir }));
+    cleanups.push(() => app.close());
+    const patch = (id: string, payload: unknown) => app.inject({ method: 'PATCH', url: '/api/tasks/' + id, payload: payload as never });
+    return { app, patch };
+  }
+
+  test('題名を更新でき、再取得しても保持される', async () => {
+    const { app, patch } = await seededOne();
+    const r = await patch('tt1', { title: '  新しい題名  ' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().title).toBe('新しい題名');
+    const got = (await app.inject({ method: 'GET', url: '/api/tasks/tt1' })).json();
+    expect(got.title).toBe('新しい題名');
+  });
+  test('空文字（空白のみ含む）は 400', async () => {
+    const { patch } = await seededOne();
+    expect((await patch('tt1', { title: '' })).statusCode).toBe(400);
+    expect((await patch('tt1', { title: '   ' })).statusCode).toBe(400);
+  });
+  test('過長は 400', async () => {
+    const { patch } = await seededOne();
+    expect((await patch('tt1', { title: 'あ'.repeat(201) })).statusCode).toBe(400);
+    expect((await patch('tt1', { title: 'あ'.repeat(200) })).statusCode).toBe(200);
+  });
+  test('制御文字を含むと 400', async () => {
+    const { patch } = await seededOne();
+    expect((await patch('tt1', { title: 'a\u0000b' })).statusCode).toBe(400);
+    expect((await patch('tt1', { title: 'a\nb' })).statusCode).toBe(400);
+    expect((await patch('tt1', { title: 'a\u007fb' })).statusCode).toBe(400);
+  });
+  test('存在しない id は 404', async () => {
+    const { patch } = await seededOne();
+    expect((await patch('nope', { title: 'x' })).statusCode).toBe(404);
+  });
+});
