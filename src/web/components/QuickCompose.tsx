@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { agentChoices, inferKind, startTask, type Draft } from '../composeState';
+import { agentChoices, inferKind, startTask, type ComposeInitial, type Draft } from '../composeState';
 import type { TaskOptions } from '../taskNewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
 import { Kbd } from './Kbd';
+import { FOCUSABLE, listKey, modalKey } from '../modalState';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -25,9 +26,9 @@ export function QuickComposeView({ composerProps, onClose }: { composerProps: Co
 }
 
 /** どの画面からでも開ける浮かせた入力。始めても画面は移らない（⌘⇧↵ のときだけタスク画面へ） */
-export function QuickCompose({ api, initialPrompt, running, limit, approvalVersion = 0, onClose, onStarted, go }: {
+export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, onClose, onStarted, go }: {
   api: Api;
-  initialPrompt: string;
+  initial: ComposeInitial;
   running: number;
   limit: number;
   approvalVersion?: number;
@@ -38,10 +39,10 @@ export function QuickCompose({ api, initialPrompt, running, limit, approvalVersi
   const [options, setOptions] = useState<TaskOptions | null>(null);
   const [detections, setDetections] = useState<AgentDetection[] | null>(null);
   const [branches, setBranches] = useState<{ list: string[]; current?: string }>({ list: [] });
-  const [prompt, setPrompt] = useState(initialPrompt);
-  const [pinnedKind, setPinnedKind] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState(initial.prompt);
+  const [pinnedKind, setPinnedKind] = useState<string | null>(initial.kind ?? null);
   const [pinnedAgent, setPinnedAgent] = useState<{ agentKind: string; model: string } | null>(null);
-  const [baseBranch, setBaseBranch] = useState<string | null>(null);
+  const [baseBranch, setBaseBranch] = useState<string | null>(initial.baseBranch ?? null);
   const [verify, setVerify] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<ComposeMenu | null>(null);
   const [busy, setBusy] = useState(false);
@@ -77,9 +78,22 @@ export function QuickCompose({ api, initialPrompt, running, limit, approvalVersi
     if (r.navigate) void go(r.href);
   }, [api, choices, draft, prompt, go, onStarted, onClose]);
 
-  // Esc で閉じる（選択の箱が開いているときは Composer が先に閉じる）
+  // Esc で閉じる（IME 変換中は閉じない。選択の箱が開いているときは Composer が先に閉じる）
+  // ↑↓ は開いた選択の箱の中で選択を動かし、Tab は浮く入力欄の中で巡回する
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const root = document.querySelector<HTMLElement>('.quick-compose');
+      const options = Array.from(root?.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]:not([aria-disabled="true"])') ?? []);
+      const cur = options.indexOf(document.activeElement as HTMLElement);
+      const move = listKey(e, options.length, cur);
+      if (move !== null) { e.preventDefault(); options[move]?.focus(); return; }
+      const items = Array.from(root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+      const r = modalKey(e, items.length, items.indexOf(document.activeElement as HTMLElement));
+      if (!r) return;
+      if (r.type === 'close') onClose();
+      else { e.preventDefault(); if (r.type === 'focus') items[r.index]?.focus(); }
+    };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
   }, [onClose]);

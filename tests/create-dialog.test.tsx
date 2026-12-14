@@ -99,3 +99,15 @@ describe('入力欄の承認待ち', () => {
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('指示を複製して書き直す', () => {
+  test('指示・種類・Base branch を引き継いで入力欄が開く', async () => {
+    const { duplicateDraft } = await import('../src/web/composeState');
+    expect(duplicateDraft({ prompt: '認証を直す', kind: '不具合修正', baseBranch: 'develop' } as never)).toEqual({ prompt: '認証を直す', kind: '不具合修正', baseBranch: 'develop' });
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/web/components/QuickCompose.tsx', 'utf8');
+    expect(src).toMatch(/initial\.kind/);
+    expect(src).toMatch(/initial\.baseBranch/);
+    expect(readFileSync('src/web/main.tsx', 'utf8')).toMatch(/onCompose=\{\(d\) => setQuick\(d\)\}/);
+  });
+});
