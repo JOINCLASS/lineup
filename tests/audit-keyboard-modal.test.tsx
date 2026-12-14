@@ -274,3 +274,24 @@ describe('T6: ConfirmDialog', () => {
     expect(await p).toBe(true);
   });
 });
+
+describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
+  test('ホーム以外では浮かせた入力、ホームでは入力欄へフォーカス', async () => {
+    const { composeTarget } = await import('../src/web/appKeys');
+    expect(composeTarget('task')).toBe('float');
+    expect(composeTarget('stats')).toBe('float');
+    expect(composeTarget('workspace')).toBe('float');
+    expect(composeTarget('dashboard')).toBe('focus');
+  });
+  test('main は C でホームへ移らない', () => {
+    const src = read('src/web/main.tsx');
+    expect(src).not.toMatch(/nav\('\/tasks\/new'\)/);
+    expect(src).toMatch(/QuickCompose/);
+  });
+  test('⌘K に文を打つと「…で開始」が先頭に出て、選ぶと文が渡る', async () => {
+    const { paletteItems } = await import('../src/web/components/CommandPalette');
+    const items = paletteItems([], 'ログインのバグを直して', false, true);
+    expect(items[0]).toMatchObject({ key: 'start', label: '「ログインのバグを直して」で開始', action: 'compose', prompt: 'ログインのバグを直して' });
+    expect(paletteItems([], '', false, true).some((i) => i.key === 'start')).toBe(false);
+  });
+});
