@@ -18,26 +18,26 @@ const rel = (ms: number) => {
 };
 
 /** /settings/agents。検出結果を読み、再検出・コピー・Terminal で実行をつなぐ */
-export function AgentsScreen({ api, tasks, workspaces, token, go, onDetected, nav }: {
+export function AgentsScreen({ api, tasks, workspaces, token, go, agents, checkedAt: at, onAgentsChange, nav }: {
   /** Settings の左の区分 */
   nav?: ReactNode;
-  /** 検出し直すたびに結果を知らせる（左の区分の数の丸用） */
-  onDetected?: (agents: AgentDetection[]) => void;
+  /** 親が取得した検出結果（取得は親の 1 か所） */
+  agents: AgentDetection[];
+  checkedAt: number | null;
+  /** 再検出の結果を親へ戻す（左の区分の数の丸も同じ状態から出る） */
+  onAgentsChange: (agents: AgentDetection[]) => void;
   api: Api;
   tasks: TaskRow[];
   workspaces: Workspace[];
   token?: string;
   go: (path: string) => void | Promise<void>;
 }) {
-  const [agents, setAgents] = useState<AgentDetection[]>([]);
   const [opts, setOpts] = useState<TaskOptions | null>(null);
-  const [at, setAt] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [, tick] = useState(0);
 
   useEffect(() => {
-    api.agentsStatus().then((r) => { setAgents(r.agents); setAt(Date.now()); onDetected?.(r.agents); }, (e) => notify.error(errorMessage(e)))
-      .then(() => api.taskOptions()).then(setOpts, () => { /* モデル一覧が無くても状態は出す */ });
+    api.taskOptions().then(setOpts, () => { /* モデル一覧が無くても状態は出す */ });
     const t = setInterval(() => tick((n) => n + 1), 30000);
     return () => clearInterval(t);
   }, [api]);
@@ -51,9 +51,7 @@ export function AgentsScreen({ api, tasks, workspaces, token, go, onDetected, na
     setBusy(true);
     try {
       const r = await api.agentsRescan();
-      setAgents(r.agents);
-      onDetected?.(r.agents);
-      setAt(Date.now());
+      onAgentsChange(r.agents);
       setOpts(await api.taskOptions().catch(() => null));
     } catch (e) {
       notify.error(errorMessage(e));

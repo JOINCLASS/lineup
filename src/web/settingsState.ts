@@ -6,6 +6,40 @@ export function agentsBadgeCount(agents: Array<Pick<AgentDetection, 'status'>>):
   return agents.filter((a) => a.status === 'login-required' || a.status === 'unknown').length;
 }
 
+export const MAX_CONCURRENT_RANGE = { min: 1, max: 16 } as const;
+
+/** 同時実行上限の入力（確定時のみ検証）。1〜16 の整数だけ通す */
+export function parseMaxConcurrent(text: string): { ok: true; value: number } | { ok: false; error: string } {
+  const t = text.trim();
+  if (!t) return { ok: false, error: '数を入力してください（1〜16）' };
+  const n = Number(t);
+  if (!/^\d+$/.test(t) || !Number.isInteger(n)) return { ok: false, error: '1〜16 の整数で入力してください' };
+  if (n < MAX_CONCURRENT_RANGE.min || n > MAX_CONCURRENT_RANGE.max) return { ok: false, error: '1〜16 の範囲で入力してください' };
+  return { ok: true, value: n };
+}
+
+/** 要求の番号を振り、最新の要求の応答だけを通す */
+export function createLatestGate() {
+  let seq = 0;
+  return { next: () => ++seq, isLatest: (n: number) => n === seq };
+}
+
+/** 確定（Enter・blur）時だけ検証して保存する。古い応答は反映しない */
+export function createLimitCommitter(h: { save: (n: number) => Promise<number>; onSaved: (n: number) => void; onError: (m: string) => void }) {
+  const gate = createLatestGate();
+  return {
+    commit(text: string) {
+      const p = parseMaxConcurrent(text);
+      const id = gate.next();
+      if (!p.ok) { h.onError(p.error); return; }
+      h.save(p.value).then(
+        (saved) => { if (gate.isLatest(id)) h.onSaved(saved); },
+        (e) => { if (gate.isLatest(id)) h.onError(e instanceof Error ? e.message : String(e)); },
+      );
+    },
+  };
+}
+
 /**
  * 承認待ちの帯（.band.approval）を出す画面。
  * ホームは自前の帯、タスク画面はタスクの帯が先、Settings › 設定ファイルは本文に同じ内容があるので出さない

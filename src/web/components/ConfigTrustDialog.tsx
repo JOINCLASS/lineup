@@ -45,11 +45,16 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
 export function TokenPersistView({ persistToken, onChange, error }: { persistToken: boolean; onChange: (v: boolean) => void; error?: string }) {
   return (
     <div className="token-persist-setting">
-      <label>
-        <input type="checkbox" checked={persistToken} onChange={(e) => onChange(e.target.checked)} />
-        トークンを保存する
-      </label>
-      {error && <p className="error">{error}</p>}
+      <div className="set-row">
+        <div>
+          <div className="t">トークンを保存する</div>
+          <div className="d">この Mac にトークンを残し、次に開いたときの入力を省きます。</div>
+        </div>
+        <div className="ctl">
+          <button type="button" className="switch" role="switch" aria-label="トークンを保存する" aria-pressed={persistToken} data-checked={persistToken ? 'true' : undefined} onClick={() => onChange(!persistToken)} />
+        </div>
+      </div>
+      {error && <p className="field-error" role="alert">{error}</p>}
     </div>
   );
 }
