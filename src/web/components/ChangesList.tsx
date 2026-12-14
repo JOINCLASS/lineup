@@ -1,4 +1,5 @@
 import type { Change } from '../types';
+import { changeKind } from '../changeLabel';
 
 interface Props {
   changes: Change[];
@@ -14,7 +15,7 @@ export function ChangesList({ changes, selected, onSelect }: Props) {
         {changes.map((c) => (
           <li key={c.path} className={c.path === selected ? 'active' : undefined}>
             <button type="button" className="ghost change-name" onClick={() => onSelect(c.path)}>
-              <span className="status">{c.status}</span> {c.path}
+              <span className={`status change-kind ${changeKind(c.status).cls}`}>{changeKind(c.status).label}</span> {c.path}
             </button>
           </li>
         ))}

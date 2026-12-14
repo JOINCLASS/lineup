@@ -311,7 +311,7 @@ export function defineRoutes(): Route[] {
     '差分の 1 hunk だけを stage / unstage する（git apply --cached。unstage は -R）。patch は diff API の 1 ファイル分のヘッダー + hunk 本文。untracked・バイナリは 400',
     { id: 'path: Workspace ID', path: 'body: 相対パス', patch: 'body: hunk のパッチ本文', op: "body: 'stage' | 'unstage'" },
     async ({ svc, params, body }) => {
-      await applyHunk((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), str(body.patch, 'patch'), body.op as 'stage' | 'unstage');
+      await applyHunk((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), str(body.patch, 'patch'), body.op as 'stage' | 'unstage' | 'discard');
       return { ok: true };
     },
   );
@@ -684,7 +684,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/file/rename': { body: d.object({ from: d.string(), to: d.string() }) },
   'POST /api/workspaces/:id/stage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
-  'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage') }) },
+  'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage', 'discard') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },

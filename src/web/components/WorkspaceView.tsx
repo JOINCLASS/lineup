@@ -109,7 +109,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
       live = false;
     };
   }, [api, id, changes]);
-  const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage') =>
+  const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage' | 'discard') =>
     applyHunkAndReload(api, id, file, hunk, op).then((r) => {
       setHunkError(r.error);
       if (r.hunks) setHunks(r.hunks);
@@ -543,6 +543,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
             error={hunkError}
             onStage={(f, h) => void hunkAct(f, h, 'stage')}
             onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
+            onRevert={(f, h) => void hunkAct(f, h, 'discard')}
           />
         </Suspense>
       </div>

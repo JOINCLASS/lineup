@@ -79,7 +79,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
     diffScope: (id: string, scope: 'staged' | 'unstaged') =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?scope=${scope}`),
-    hunk: (id: string, path: string, patch: string, op: 'stage' | 'unstage') =>
+    hunk: (id: string, path: string, patch: string, op: 'stage' | 'unstage' | 'discard') =>
       call<{ ok: boolean }>(`/api/workspaces/${id}/hunk`, { method: 'POST', body: JSON.stringify({ path, patch, op }) }),
     workspaceDiff:(id: string, base: string) =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?base=${encodeURIComponent(base)}`),

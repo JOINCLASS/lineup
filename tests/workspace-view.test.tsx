@@ -6,6 +6,7 @@ import { createApi } from '../src/web/api';
 import { FileTree } from '../src/web/components/FileTree';
 import { EditorTabs } from '../src/web/components/EditorTabs';
 import { ChangesList } from '../src/web/components/ChangesList';
+import { WorkspacesView } from '../src/web/components/WorkspacesView';
 import { DiffPanel } from '../src/web/components/DiffPanel';
 import { isSaveKey, loadTab, openTab, editTab, saveTab, isDirty } from '../src/web/editorState';
 
@@ -233,11 +234,47 @@ describe('ファイル木のアイコン化と Workspace カード（T8）', () 
         tasks: [{ id: 'a', title: '題名のテスト', kind: 'x', agentKind: 'claude', model: '', workspaceId: 'w1', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'working', status: 'active' }] as never,
       }),
     );
-    expect(html).toMatch(/class="[^"]*ws-card[^"]*"/);
+    expect(html).toContain('ws-table');
     expect(html).toContain('題名のテスト');
   });
   test('タスク画面からのリンクで該当 Workspace のファイルが開く', () => {
     const href = `${workspaceHref('w1')}?file=${encodeURIComponent('src/a b.ts')}`;
     expect(parseRoute(href.split('?')[0], href.slice(href.indexOf('?')))).toMatchObject({ page: 'workspace', id: 'w1', file: 'src/a b.ts' });
+  });
+});
+
+describe('変更の札と Workspaces 表', () => {
+  test('変更・新規・削除・改名・競合の札が出て git 記号が出ない', () => {
+    const html = renderToStaticMarkup(
+      createElement(ChangesList, {
+        changes: [
+          { path: 'a.ts', status: 'M' },
+          { path: 'b.ts', status: '?' },
+          { path: 'c.ts', status: 'D' },
+          { path: 'd.ts', status: 'R' },
+          { path: 'e.ts', status: 'U' },
+        ],
+        selected: null,
+        onSelect() {},
+      }),
+    );
+    for (const l of ['変更', '新規', '削除', '改名', '競合']) expect(html).toContain(l);
+    expect(html).not.toMatch(/>\s*[MD?RU]\s*</);
+  });
+  test('Workspaces 表に名前・状態・変更数が出る', () => {
+    const html = renderToStaticMarkup(
+      createElement(WorkspacesView, {
+        workspaces: [{ id: 'w1', path: '/x', branch: 'feat/a', changedCount: 3, ahead: 0, behind: 0, isMain: false }],
+        tasks: [
+          { id: 't1', title: '認証を直す', workspaceId: 'w1', status: 'active', state: 'working', agentKind: 'claude', model: '', createdAt: '2026-01-01T00:00:00Z' } as never,
+        ],
+        now: Date.parse('2026-01-01T01:00:00Z'),
+      }),
+    );
+    expect(html).toContain('<table');
+    for (const h of ['名前', '状態', '変更数']) expect(html).toContain(h);
+    expect(html).toContain('認証を直す');
+    expect(html).toContain('作業中');
+    expect(html).toMatch(/>3</);
   });
 });

@@ -130,3 +130,16 @@ describe('適用後の再読込', () => {
     expect(calls.filter((c) => c.startsWith('GET'))).toHaveLength(2);
   });
 });
+
+describe('塊ごとの取り消す', () => {
+  test('未 stage の塊に「取り消す」が出て、API は discard で呼ばれる', async () => {
+    const html = renderToStaticMarkup(
+      createElement(HunkPanel, { unstaged: parseDiff(modified('a.ts', H1)), staged: [], error: '', onStage: noop, onUnstage: noop, onRevert: noop }),
+    );
+    expect(html).toContain('取り消す');
+    const { api, calls } = setup();
+    const [f] = parseDiff(modified('a.ts', H1));
+    await runHunk(api, 'w1', f, f.hunks[0], 'discard');
+    expect(calls[0]).toContain('"op":"discard"');
+  });
+});
