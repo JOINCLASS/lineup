@@ -305,8 +305,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .home-compose { flex: none; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
-.overlay-layer { position: fixed; inset: 0; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
-.quick-compose { width: 680px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
+.overlay-layer { position: fixed; inset: 0; background: transparent; display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+.quick-compose { width: 640px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
 .quick-compose .composer-bar { padding: var(--space-1) var(--space-3) var(--space-3); }

@@ -1,4 +1,5 @@
-import type { Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { placeBubble } from '../bubbleState';
 import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, GitBranch, ListChecks, Tag } from 'lucide-react';
 import { composeKey, type AgentChoice, type Draft, type UnusableAgent } from '../composeState';
 import { pct } from '../statsViewState';
@@ -31,6 +32,24 @@ export interface ComposerProps {
 }
 
 const costOf = (c: AgentChoice['avgCost']) => (c ? `$${(Math.round(c.amount * 100) / 100).toFixed(2)}` : '不明');
+
+/** 選択の箱。下に収まらなければ上へ出し、画面内に収める */
+function Bubble({ label, width, children }: { label: string; width: number; children: ReactNode }) {
+  const left = 8;
+  const ref = useRef<HTMLDivElement>(null);
+  const [style, setStyle] = useState<CSSProperties>({ left, top: 'calc(100% + 4px)', width });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const h = host.getBoundingClientRect();
+    const vp = { width: window.innerWidth, height: window.innerHeight };
+    const p = placeBubble({ left: h.left + left, top: h.top, width: 0, height: h.height }, { width, height: el.offsetHeight }, vp);
+    const x = p.left - h.left;
+    setStyle(p.side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width } : { left: x, top: 'calc(100% + 4px)', width });
+  }, [width]);
+  return <div ref={ref} className="popover" role="listbox" aria-label={label} style={style}>{children}</div>;
+}
 
 /** 入力欄1つ（設計書 8 章・見本 home.html の .composer）。題名の欄は無い */
 export function Composer(p: ComposerProps) {
@@ -98,34 +117,34 @@ export function Composer(p: ComposerProps) {
         </button>
       </div>
       {p.openMenu === 'kind' && (
-        <div className="popover" role="listbox" aria-label="種類" style={{ left: 8, top: 'calc(100% + 4px)', width: 240 }}>
+        <Bubble label="種類" width={240}>
           {p.kinds.map((k) => (
             <button key={k} type="button" role="option" aria-selected={k === draft.kind} className={`combo${k === draft.kind ? ' on' : ''}`} onClick={() => pick({ kind: k })}>
               {k === draft.kind ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}<span className="name">{k}</span>
             </button>
           ))}
-        </div>
+        </Bubble>
       )}
       {p.openMenu === 'branch' && (
-        <div className="popover" role="listbox" aria-label="Base branch" style={{ left: 8, top: 'calc(100% + 4px)', width: 280 }}>
+        <Bubble label="Base branch" width={280}>
           {p.branches.map((b) => (
             <button key={b} type="button" role="option" aria-selected={b === draft.baseBranch} className={`combo${b === draft.baseBranch ? ' on' : ''}`} onClick={() => pick({ baseBranch: b })}>
               {b === draft.baseBranch ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}<span className="name mono">{b}</span>
             </button>
           ))}
-        </div>
+        </Bubble>
       )}
       {p.openMenu === 'verify' && (
-        <div className="popover" role="listbox" aria-label="検証コマンド" style={{ left: 8, top: 'calc(100% + 4px)', width: 320 }}>
+        <Bubble label="検証コマンド" width={320}>
           {p.verifyCommands.map((c) => (
             <button key={c} type="button" role="option" aria-selected={c === draft.verifyCommand} className={`combo${c === draft.verifyCommand ? ' on' : ''}`} onClick={() => pick({ verifyCommand: c })}>
               {c === draft.verifyCommand ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}<span className="name mono">{c}</span>
             </button>
           ))}
-        </div>
+        </Bubble>
       )}
       {p.openMenu === 'agent' && (
-        <div className="popover" role="listbox" aria-label="Agent · モデル" style={{ left: 8, top: 'calc(100% + 4px)', width: 480 }}>
+        <Bubble label="Agent · モデル" width={480}>
           <div className="combo-head"><span /><span>Agent · モデル</span><span className="r">件数</span><span className="r">合格率</span><span className="r">平均費用</span></div>
           {choices.usable.map((c) => {
             const on = c.agentKind === draft.agentKind && c.model === draft.model;
@@ -154,7 +173,7 @@ export function Composer(p: ComposerProps) {
               ))}
             </>
           )}
-        </div>
+        </Bubble>
       )}
     </form>
   );
