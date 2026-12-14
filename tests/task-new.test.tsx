@@ -170,3 +170,68 @@ describe('浮かせた入力欄', () => {
     expect(src).toMatch(/onCompose\(duplicateDraft\(task\)\)/);
   });
 });
+
+describe('浮く入力欄の位置と暗転なし（FR-4）', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
+  test('幅 640px 前後・影と枠・上から 96px（画面中央上）', () => {
+    const q = rule('.quick-compose');
+    expect(q).toMatch(/width: 640px/);
+    expect(q).toMatch(/box-shadow: var\(--shadow-popover\)/);
+    expect(q).toMatch(/border: 1px solid/);
+    expect(rule('.overlay-layer')).toMatch(/justify-content: center/);
+    expect(rule('.overlay-layer')).toMatch(/padding-top: 96px/);
+  });
+  test('暗転しない（背景が透明）', () => {
+    expect(rule('.overlay-layer')).toMatch(/background: transparent/);
+  });
+  test('C と ⌘K は同じ入力欄（QuickCompose）を開く', () => {
+    const main = readFileSync('src/web/main.tsx', 'utf8');
+    expect(main).toMatch(/a === 'create'[\s\S]{0,200}setQuick/);
+    expect(main).toMatch(/it\.action === 'compose'\) setQuick/);
+  });
+  test('入力欄に指示・種類・Agent · モデル・Base branch がある', () => {
+    const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
+    const h = renderToStaticMarkup(createElement(Composer, {
+      draft: { prompt: '', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' },
+      kindInferred: true, choices: c, kinds: options().taskKinds, branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 0, limit: 4,
+      openMenu: null, onChange: () => {}, onMenu: () => {}, onStart: () => {},
+    }));
+    expect(h).toContain('Agent への指示');
+    expect(h).toContain('不具合修正');
+    expect(h).toContain('Claude Code');
+    expect(h).toContain('Base branch');
+  });
+  test('ホームの C は暗転しない入力欄を開く（HomeScreen はフォーカスも渡す）', () => {
+    expect(readFileSync('src/web/components/HomeScreen.tsx', 'utf8')).toMatch(/textarea\.current\?\.focus\(\)/);
+  });
+});
+
+describe('案内の吹き出しの位置（FR-5）', () => {
+  const vp = { width: 1280, height: 800 };
+  type R = { left: number; top: number; width: number; height: number };
+  const inside = (r: R) => r.left >= 0 && r.top >= 0 && r.left + r.width <= vp.width && r.top + r.height <= vp.height;
+  const overlap = (a: R, b: R) => a.left < b.left + b.width && b.left < a.left + a.width && a.top < b.top + b.height && b.top < a.top + a.height;
+  test('下に収まるなら下、はみ出すなら上に出し、画面内に収まり入力欄と重ならない', async () => {
+    const { placeBubble } = await import('../src/web/bubbleState');
+    const input = { left: 320, top: 96, width: 640, height: 140 };
+    const low = { left: 900, top: 700, width: 200, height: 40 };
+    const size = { width: 320, height: 160 };
+    for (const anchor of [input, low]) {
+      const p = placeBubble(anchor, size, vp);
+      const box = { left: p.left, top: p.top, width: size.width, height: size.height };
+      expect(inside(box)).toBe(true);
+      expect(overlap(box, anchor)).toBe(false);
+    }
+    expect(placeBubble(input, size, vp).side).toBe('below');
+    expect(placeBubble(low, size, vp).side).toBe('above');
+  });
+  test('右端にはみ出す吹き出しは左へ寄せる', async () => {
+    const { placeBubble } = await import('../src/web/bubbleState');
+    const p = placeBubble({ left: 1200, top: 100, width: 60, height: 30 }, { width: 320, height: 100 }, vp);
+    expect(p.left + 320).toBeLessThanOrEqual(vp.width);
+  });
+  test('Composer の選択の箱は位置を測って上下を切り替える', () => {
+    expect(readFileSync('src/web/components/Composer.tsx', 'utf8')).toMatch(/placeBubble/);
+  });
+});

@@ -8,7 +8,8 @@ import { buildApp } from '../src/server/app';
 import { demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
 import { spawnPty } from '../src/server/pty';
 import { DEFAULT_TASK_KINDS } from '../src/server/taskConfig';
-import { aggregateOverall } from '../src/server/statsAggregate';
+import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
+import { recommend } from '../src/server/statsRecommend';
 import { TaskStore } from '../src/server/taskStore';
 import { withDefaults } from './helpers';
 
@@ -29,8 +30,11 @@ describe('LINEUP_DEMO 見本データ', () => {
 
   test('約10件で、全状態を含む', () => {
     const d = loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+    // 履歴（完了・Discard）は 30 件以上に拡充したため、履歴以外のタスクが約10件であることを確かめる
+    const nonHistory = d.tasks.filter((t) => t.status !== 'completed' && t.status !== 'discarded');
+    expect(nonHistory.length).toBeGreaterThanOrEqual(5);
+    expect(nonHistory.length).toBeLessThanOrEqual(12);
     expect(d.tasks.length).toBeGreaterThanOrEqual(9);
-    expect(d.tasks.length).toBeLessThanOrEqual(12);
     const states = new Set(d.tasks.map((t) => d.stateOf(t.id)));
     for (const s of ['attention', 'waiting', 'working', 'stopped', 'done', 'discarded', 'conflict']) expect(states.has(s as never)).toBe(true);
     expect(new TaskStore(d.repo, d.configDir).list()).toHaveLength(d.tasks.length);
@@ -101,6 +105,86 @@ describe('LINEUP_DEMO 見本データ', () => {
     const stats = await app.inject({ method: 'GET', url: '/api/stats/models' });
     expect(stats.statusCode).toBe(200);
     expect((stats.json() as unknown[]).length).toBeGreaterThan(0);
+  });
+});
+
+describe('LINEUP_DEMO 見本データの拡充（第5版F）', () => {
+  const load = () => loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-') })!;
+  const LIVE = ['attention', 'waiting', 'working'];
+  const KINDS = ['不具合修正', '機能追加', 'リファクタ'];
+
+  test('Agent 稼働数が上限未満である', () => {
+    const d = load();
+    const running = d.tasks.filter((t) => LIVE.includes(d.stateOf(t.id))).length;
+    expect(running).toBeGreaterThan(0);
+    expect(running).toBeLessThan(4);
+  });
+
+  test('完了と Discard の履歴が 30 件以上ある', () => {
+    const h = load().tasks.filter((t) => t.status === 'completed' || t.status === 'discarded');
+    expect(h.length).toBeGreaterThanOrEqual(30);
+  });
+
+  test('各種類で 3 組合せ以上が各 3 件以上の実績を持つ', () => {
+    const rows = aggregateStats(load().tasks, 3);
+    for (const kind of KINDS) expect(rows.filter((r) => r.kind === kind && r.count >= 3).length, kind).toBeGreaterThanOrEqual(3);
+    const combos = new Set(rows.map((r) => `${r.agentKind}/${r.model}`));
+    for (const c of ['claude/sonnet', 'claude/opus', 'codex/gpt-5', 'gemini/gemini-2.5-pro']) expect(combos.has(c), c).toBe(true);
+  });
+
+  test('組合せごとに合格率・費用に差があり、種類ごとの推奨が異なる', () => {
+    const rows = aggregateStats(load().tasks, 3);
+    const recs: string[] = [];
+    for (const kind of KINDS) {
+      const mine = rows.filter((r) => r.kind === kind && r.count >= 3);
+      expect(new Set(mine.map((r) => r.passRate)).size, kind).toBeGreaterThan(1);
+      expect(new Set(mine.map((r) => r.avgCost?.amount.toFixed(3))).size, kind).toBeGreaterThan(1);
+      const r = recommend(rows, kind, { minCount: 3 });
+      expect(r.recommendation, kind).not.toBeNull();
+      recs.push(`${r.recommendation!.agentKind}/${r.recommendation!.model}`);
+    }
+    expect(new Set(recs).size).toBe(3);
+  });
+
+  test('要対応・作業中・入力待ちの見本タスクは変更ファイルの差分と擬似 Terminal 出力を持つ', () => {
+    const d = load();
+    const live = d.tasks.filter((t) => LIVE.includes(d.stateOf(t.id)));
+    expect(live.length).toBeGreaterThanOrEqual(3);
+    for (const t of live) {
+      expect(t.lastDiff!.files.length, t.title).toBeGreaterThan(0);
+      for (const f of t.lastDiff!.files) expect(t.demoDiff?.[f], `${t.title}:${f}`).toMatch(/^@@/m);
+      expect(t.demoOutput!.join('\n').length).toBeGreaterThan(0);
+    }
+    const att = live.find((t) => d.stateOf(t.id) === 'attention')!;
+    expect(att.demoOutput!.join('\n')).toMatch(/よろしいですか/);
+    expect(att.demoOutput!.join('\n')).not.toContain('端末');
+  });
+
+  test('全体の合計がタスク費用の和と一致し、完了＋Discard 件数が Stats の件数と一致する', () => {
+    const d = load();
+    const sum = d.tasks.flatMap((t) => (t.metrics?.cost ? [t.metrics.cost.amount] : [])).reduce((a, b) => a + b, 0);
+    expect(aggregateOverall(d.tasks).totalCost!.amount).toBeCloseTo(sum, 10);
+    const statsCount = aggregateStats(d.tasks, 3).reduce((a, r) => a + r.count, 0);
+    const done = d.tasks.filter((t) => t.status === 'completed').length;
+    const discarded = d.tasks.filter((t) => t.status === 'discarded').length;
+    expect(discarded).toBeGreaterThan(0);
+    expect(done + discarded).toBe(statsCount);
+  });
+
+  test('全見本タスクに単価（費用）が入っている', () => {
+    for (const t of load().tasks) {
+      const c = t.metrics?.cost ?? t.demoCost;
+      expect(c, t.title).toBeTruthy();
+      expect(c!.amount, t.title).toBeGreaterThan(0);
+    }
+  });
+
+  test('LINEUP_DEMO が無い通常モードでは見本が読み込まれず、実タスクに擬似出力が無い', () => {
+    const base = tmp('wb-demo-');
+    expect(loadLineupDemo({ env: {}, dev: true, baseDir: base })).toBeNull();
+    expect(loadLineupDemo({ env: ON, dev: false, baseDir: base })).toBeNull();
+    expect(readdirSync(base)).toEqual([]);
+    expect(new TaskStore(tmp('wb-real-repo-'), tmp('wb-real-cfg-')).list()).toEqual([]);
   });
 });
 

@@ -4,10 +4,11 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { SHORTCUTS } from '../paneState';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../route';
-import { agentsBadgeCount } from '../settingsState';
+import { agentsBadgeCount, createLimitCommitter } from '../settingsState';
 import { saveMaxConcurrent, type TaskOptions } from '../taskNewState';
+import { notify } from '../toastState';
 import type { TaskRow } from '../taskListState';
-import type { Workspace } from '../types';
+import type { AgentDetection, Workspace } from '../types';
 import { AgentsScreen } from './AgentsScreen';
 import { ApprovalBanner } from './ApprovalBanner';
 import { TokenPersistSetting } from './ConfigTrustDialog';
@@ -31,38 +32,44 @@ export function SettingsNav({ section, agentsCount, pendingApproval }: { section
   );
 }
 
-/** 同時実行上限の入力欄 */
-export function TaskLimitView({ value, error, onChange }: { value: number; error: string; onChange: (n: number) => void }) {
+/** 同時実行上限の行。入力は文字のまま持ち、確定（Enter・blur）は親が保存する */
+export function TaskLimitView({ value, error, onChange, onCommit }: { value: string | number; error: string; onChange: (v: string) => void; onCommit?: (v: string) => void }) {
   return (
-    <div className="task-limit-setting">
-      <label>
-        同時実行上限（完了・Discard・停止以外のタスクの数）
-        <input type="number" min={1} max={100} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      </label>
-      {error && <p className="error">{error}</p>}
+    <div className="set-row">
+      <div>
+        <div className="t"><label htmlFor="task-limit">同時実行上限</label></div>
+        <div className="d">完了・Discard・停止以外のタスクの数（1〜16）。入力して確定するか、欄から出ると保存します。</div>
+      </div>
+      <div className="ctl num-wrap">
+        <input
+          id="task-limit"
+          className="input num-field num"
+          type="text"
+          inputMode="numeric"
+          value={value}
+          aria-invalid={error ? true : undefined}
+          onChange={(e) => onChange(e.target.value)}
+          onBlur={(e) => onCommit?.(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') onCommit?.((e.target as HTMLInputElement).value); }}
+        />
+        {error && <p className="field-error" role="alert">{error}</p>}
+      </div>
     </div>
   );
 }
 
 export function TaskLimitSetting({ api }: { api: Api }) {
-  const [value, setValue] = useState(4);
+  const [value, setValue] = useState('4');
   const [error, setError] = useState('');
+  const [committer] = useState(() => createLimitCommitter({
+    save: (n) => saveMaxConcurrent(api, n),
+    onSaved: (n) => { setValue(String(n)); setError(''); },
+    onError: setError,
+  }));
   useEffect(() => {
-    api.taskOptions().then((o) => setValue(o.maxConcurrentTasks), () => {});
+    api.taskOptions().then((o) => setValue(String(o.maxConcurrentTasks)), () => {});
   }, [api]);
-  return (
-    <TaskLimitView
-      value={value}
-      error={error}
-      onChange={(n) => {
-        setValue(n);
-        void saveMaxConcurrent(api, n).then(
-          (saved) => { setValue(saved); setError(''); },
-          (e) => setError(errorMessage(e)),
-        );
-      }}
-    />
-  );
+  return <TaskLimitView value={value} error={error} onChange={(v) => { setValue(v); setError(''); }} onCommit={(v) => committer.commit(v)} />;
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -90,10 +97,10 @@ function General({ api }: { api: Api }) {
   return (
     <>
       <Section id="g1" title="Agent の実行">
-        <div className="set-row block"><TaskLimitSetting api={api} /></div>
+        <TaskLimitSetting api={api} />
       </Section>
       <Section id="g2" title="この Mac">
-        <div className="set-row block"><TokenPersistSetting api={api} /></div>
+        <TokenPersistSetting api={api} />
       </Section>
       <p className="muted">この区分の設定はこの Mac だけに保存し、リポジトリの <span className="mono">workbench.config.json</span> には書きません。変えるとすぐに使われます。</p>
     </>
@@ -156,14 +163,17 @@ export function SettingsScreen({ api, section, tasks, workspaces, token, go, pen
   pendingApproval: boolean;
   onReviewApproval: () => void;
 }) {
-  const [count, setCount] = useState(0);
+  // agentsStatus の取得はここ 1 か所。Agents 画面へは props で渡し、変更は onAgentsChange で戻す
+  const [agents, setAgents] = useState<AgentDetection[] | null>(null);
+  const [checkedAt, setCheckedAt] = useState<number | null>(null);
   useEffect(() => {
-    api.agentsStatus().then((r) => setCount(agentsBadgeCount(r.agents)), () => {});
+    api.agentsStatus().then((r) => { setAgents(r.agents); setCheckedAt(Date.now()); }, (e) => notify.error(errorMessage(e)));
   }, [api]);
+  const count = agentsBadgeCount(agents ?? []);
   const nav = <SettingsNav section={section} agentsCount={count} pendingApproval={pendingApproval} />;
   // Agents は自前の上の帯（再検出）を持つので、左の区分だけ渡す
   if (section === 'agents') {
-    return <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} nav={nav} onDetected={(a) => setCount(agentsBadgeCount(a))} />;
+    return <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} nav={nav} agents={agents ?? []} checkedAt={checkedAt} onAgentsChange={(a) => { setAgents(a); setCheckedAt(Date.now()); }} />;
   }
   return (
     <>

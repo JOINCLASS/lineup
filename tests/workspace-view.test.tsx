@@ -272,3 +272,56 @@ describe('変更の札と Workspaces 表', () => {
     expect(html).toMatch(/>3</);
   });
 });
+
+describe('Workspaces 画面を設計の部品に揃える（T3）', () => {
+  const mk = (i: number, o: Record<string, unknown> = {}) => ({
+    id: `d${i}`, title: `タスク${i}`, workspaceId: 'wmain', baseBranch: 'main', status: 'active', state: 'working',
+    agentKind: ['claude', 'codex', 'gemini'][i % 3], model: '', createdAt: '2026-01-01T00:00:00Z', ...o,
+  });
+  const main = { id: 'wmain', path: '/x', branch: 'main', changedCount: 0, ahead: 0, behind: 0, isMain: true };
+  const render = (tasks: unknown[], workspaces: unknown[] = [main]) =>
+    renderToStaticMarkup(createElement(WorkspacesView, { workspaces: workspaces as never, tasks: tasks as never, now: Date.parse('2026-01-01T00:18:00Z') }));
+  const rows = [mk(0), mk(1, { status: 'completed', state: 'done', finishedAt: '2026-01-01T10:00:00Z' }), mk(2)];
+
+  test('上の帯に見出し・件数・New workspace ボタンが出る', () => {
+    const html = render(rows);
+    expect(html).toMatch(/<header class="page-head"[^>]*>[\s\S]*<h1 class="page-title">Workspaces<\/h1>/);
+    expect(html).toMatch(/class="count[^"]*"[^>]*>3</);
+    expect(html).toMatch(/<button[^>]*class="btn primary"[^>]*>[\s\S]*New workspace/);
+  });
+  test('行が 1 件以上のとき空の状態の案内が出ない', () => {
+    const html = render(rows);
+    expect(html).not.toContain('Workspace がありません');
+    expect(html).not.toContain('class="empty');
+  });
+  test('行が 0 件のときだけ空の状態の部品で案内が出る', () => {
+    const html = render([], []);
+    expect(html).toContain('class="empty"');
+    expect(html).toContain('Workspace がありません');
+    expect(html).not.toContain('empty-guide');
+    expect(html).not.toContain('<ul');
+  });
+  test('状態列に状態の部品（アイコンと文言）が出る', () => {
+    const html = render(rows);
+    expect(html).toMatch(/<span class="status s-working"><svg[\s\S]*?<\/svg><span class="lbl">作業中<\/span>/);
+    expect(html).toContain('class="status s-done"');
+  });
+  test('経過に「0分」「0秒」の端数が出ない', () => {
+    const html = render(rows);
+    expect(html).toContain('>18分<');
+    expect(html).toContain('>10時間<');
+    expect(html).not.toMatch(/\s0(分|秒)/);
+  });
+  test('ブランチ列がタスクのブランチで全行 main ではない', () => {
+    const html = render(rows);
+    expect(html).toContain('task/d0');
+    expect(html).not.toMatch(/<td class="mono[^"]*">(<a[^>]*>)?main</);
+    expect(html).toContain('title="Base: main"');
+  });
+  test('Agent 列が Claude Code・Codex CLI・Gemini CLI のみ', () => {
+    const html = render(rows);
+    const cells = [...html.matchAll(/<td class="ws-agent">([^<]*)</g)].map((m) => m[1]);
+    expect(cells.length).toBe(3);
+    for (const c of cells) expect(['Claude Code', 'Codex CLI', 'Gemini CLI']).toContain(c);
+  });
+});

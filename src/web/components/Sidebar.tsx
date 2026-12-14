@@ -77,9 +77,9 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
       </div>
       <div className="side-foot">
         <div>
-          <div className="capacity">
-            <span>Agent <span className="num">{running} / {limit}</span> 実行中</span>
-            {cost !== null && <span className="num muted">今日 ${cost.toFixed(2)}</span>}
+          <div className="capacity" title={`Agent ${running} / ${limit} 実行中${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}`}>
+            <span className="cap-l">Agent <span className="num">{running} / {limit}</span> 実行中</span>
+            {cost !== null && <span className="num muted cap-today">今日 ${cost.toFixed(2)}</span>}
           </div>
           <div className="capacity-bar" style={{ ['--slots' as string]: slots }}>
             {Array.from({ length: slots }, (_, i) => <i key={i} className={i < running ? 'on' : undefined} />)}

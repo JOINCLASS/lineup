@@ -105,6 +105,21 @@ export function firstFile(changes: Array<{ path: string }>, selected: string | n
   return changes[0]?.path ?? null;
 }
 
+/** 見本モード専用: 見本タスクの変更ファイル（通常のタスクは空） */
+export function demoChanges(t: Pick<Task, 'demoDiff'>): Array<{ path: string; status: string }> {
+  return Object.keys(t.demoDiff ?? {}).map((path) => ({ path, status: 'M' }));
+}
+
+/** 見本モード専用: ファイルの擬似差分。無ければ null */
+export function demoDiffText(t: Pick<Task, 'demoDiff'>, path: string): string | null {
+  return t.demoDiff?.[path] ?? null;
+}
+
+/** 見本モード専用: 擬似の Terminal 出力。無ければ null */
+export function demoOutputText(t: Pick<Task, 'demoOutput'>): string | null {
+  return t.demoOutput && t.demoOutput.length > 0 ? t.demoOutput.join('\n') : null;
+}
+
 /** 「3分前」形式の相対時刻 */
 export function relativeTime(iso: string, now: number): string {
   const ms = now - Date.parse(iso);

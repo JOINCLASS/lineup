@@ -211,6 +211,7 @@ describe('ホームのタスク一覧への置き換え', () => {
     const { readFileSync } = await import('node:fs');
     const main = readFileSync('src/web/main.tsx', 'utf8');
     expect(main).toMatch(/route\.page === 'dashboard' && \(\s*<HomeScreen/);
-    expect(main).toMatch(/route\.page === 'workspaces' && \(\s*<>\s*<Dashboard /);
+    // /workspaces は共通の上の帯つきの WorkspacesView（旧 Dashboard の重ね置きはやめた）
+    expect(main).toMatch(/route\.page === 'workspaces' && \(\s*<WorkspacesView [\s\S]*?agentGrid=\{<Dashboard /);
   });
 });

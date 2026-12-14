@@ -6,13 +6,15 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
 import type { Change } from '../types';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money, shortElapsed } from './Home';
+import { agentDisplayName } from '../../shared/format';
+import { DemoDiff, DemoTerminal } from './DemoTerminal';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
@@ -186,7 +188,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <div className="figures">
               <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${shortElapsed(work)} · うち待ち ${shortElapsed(wait)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
-              <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>files</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
+              <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>
           </section>
@@ -211,7 +213,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             {v ? <div className="verify-box">{v.output}</div> : <p className="help">検証は未実行</p>}
           </section>
           <section className="sec">
-            <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} files · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
+            <h2 className="sec-title">Diff<span className="muted num">{`${ch.files} ファイル · `}<span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></span></h2>
             {closed && shown.length === 0 ? (
               <p className="help">{discarded ? 'Workspace を削除したため、ファイルは開けません' : '差分なし'}</p>
             ) : (
@@ -242,7 +244,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   </>
                 ) : (
                   <>
-                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} files の変更を ${task.baseBranch} に取り込みました`}</h3>
+                    <h3>{shown.length === 0 ? '差分なし' : `${ch.files} ファイルの変更を ${task.baseBranch} に取り込みました`}</h3>
                     <p>Merge 前に保存した差分です。左の数字と検証の結果は Stats の実績に残ります。</p>
                   </>
                 )}
@@ -264,7 +266,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             </section>
             <section className="term" aria-label="Terminal">
               <div className="pane-head">
-                <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />Agent<span className="muted" style={{ fontWeight: 400 }}>{task.agentKind}</span><TaskStatusIcon state={key} /></span>
+                <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
               <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
@@ -304,6 +306,8 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     api.task(id).then((t) => {
       setTask(t);
       if (t.status !== 'active' && t.status !== 'conflict') { setChanges([]); return undefined; }
+      // 見本モードの変更ファイルは Workspace の実体が無いので、見本の差分を使う
+      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); return undefined; }
       return api.changes(t.workspaceId).then(setChanges);
     }).catch((e: unknown) => setError(errorMessage(e)));
   }, [api, id]);
@@ -319,11 +323,12 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
 
   const current = firstFile(changes, selected);
   const workspaceId = task?.workspaceId;
-  const closedDiscard = !!task && task.status !== 'active' && task.status !== 'conflict';
+  const isDemo = !!task?.demoDiff;
+  const closedDiscard =!!task && task.status !== 'active' && task.status !== 'conflict';
   useEffect(() => {
-    if (!workspaceId || !current || closedDiscard) { setDiff(null); return; }
+    if (!workspaceId || !current || closedDiscard || isDemo) { setDiff(null); return; }
     api.diff(workspaceId, current).then(setDiff, (e: unknown) => setError(errorMessage(e)));
-  }, [api, workspaceId, current, changes, closedDiscard]);
+  }, [api, workspaceId, current, changes, closedDiscard, isDemo]);
 
   if (!task) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
 
@@ -346,7 +351,12 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     } finally { setVerifying(false); }
   };
 
-  const viewer = current && diff ? (
+  const liveId = task.agentId;
+  let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
+  if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
+  else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
+  const demoText =current ? demoDiffText(task, current) : null;
+  const viewer = demoText ? <DemoDiff text={demoText} /> : current && diff ? (
     <Suspense fallback={null}>
       <MonacoDiff path={current} original={diff.head} modified={diff.working} />
     </Suspense>
@@ -356,7 +366,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     <TaskViewView
       task={task} changes={changes} selected={current} message={message} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
-      terminal={task.agentId ? <XTerm key={task.agentId} path={`/ws/agent/${task.agentId}`} token={token} /> : <p className="empty">Agent は動いていません</p>}
+      terminal={termNode}
       viewer={viewer}
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}

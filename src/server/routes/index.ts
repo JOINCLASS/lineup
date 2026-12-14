@@ -539,7 +539,7 @@ export function defineRoutes(): Route[] {
   const view = (svc: Services, t: Task) => {
     const l = svc.agents.list(t.workspaceId);
     const s = l[l.length - 1];
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。端末で判断してください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -570,8 +570,8 @@ export function defineRoutes(): Route[] {
   /** トークンと費用。終了済みは確定値、作業中は現在までの途中値。一覧と詳細で同じ関数を使う */
   const taskUsage = async (svc: Services, t: Task, cwd: string | undefined, now: number) => {
     let tokens = t.metrics?.tokens ?? null;
-    let cost = t.metrics?.cost ?? null;
-    if (!t.metrics && cwd) {
+    let cost = t.metrics?.cost ?? t.demoCost ?? null;
+    if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
         const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });

@@ -42,7 +42,7 @@ export function SplitEditor(p: Props) {
   return (
     <div className={p.split ? 'split-editor split' : 'split-editor'}>
       <div className="split-bar">
-        <button type="button" aria-pressed={p.split} title={p.split ? '分割を解除' : 'エディタを左右に分割'} onClick={p.onToggleSplit}>
+        <button type="button" className="btn sm" aria-pressed={p.split} title={p.split ? '分割を解除' : 'エディタを左右に分割'} onClick={p.onToggleSplit}>
           <Columns2 aria-hidden="true" />{p.split ? '分割解除' : '分割'}
         </button>
       </div>

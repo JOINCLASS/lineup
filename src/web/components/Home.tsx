@@ -27,6 +27,9 @@ export const money = (t: TaskRow): string | null => {
   return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
 };
 
+/** 完了グループで先に出す直近の件数。残りは「もっと見る」で開く */
+const RECENT_DONE = 5;
+
 function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now: number; agentLabel: (k: string) => string; isNew: boolean; selected: boolean }) {
   const key = statusKeyOf(t);
   const v = verifyOf(t) ?? t.verifyResult;
@@ -45,9 +48,9 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
         <span className="cell muted">{key === 'working' || key === 'waiting' ? '—' : '変更なし'}</span>
       )}
       {v ? (
-        <span className={`cell verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
+        <span className={`cell c-verify verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
       ) : (
-        <span className="cell muted">—</span>
+        <span className="cell c-verify muted">—</span>
       )}
       <span className="cell r num">{shortElapsed(taskElapsedMs(t, now))}</span>
       {cost ? <span className="cell r num">{cost}</span> : <span className="cell r num muted" title="費用が取れていません">—</span>}
@@ -66,7 +69,7 @@ function SkeletonRow() {
       <span className="cell c-kind"><span className="skeleton" style={sk(48)} /></span>
       <span className="cell"><span className="skeleton" style={sk(96)} /></span>
       <span className="cell"><span className="skeleton" style={sk(64)} /></span>
-      <span className="cell"><span className="skeleton" style={sk(32)} /></span>
+      <span className="cell c-verify"><span className="skeleton" style={sk(32)} /></span>
       <span className="cell r"><span className="skeleton" style={sk(32)} /></span>
       <span className="cell r"><span className="skeleton" style={sk(32)} /></span>
     </div>
@@ -123,6 +126,7 @@ export function HomeView(p: HomeViewProps) {
   const filter = p.filter ?? { state: 'all' };
   const shown = filterTasks(p.tasks, filter);
   const collapsed = p.collapsed ?? ['discarded'];
+  const [moreOpen, setMoreOpen] = useState(false);
   const count = (state: HomeFilter['state']) => filterTasks(p.tasks, { state }).length;
   const chip = (state: 'all' | 'active' | 'done', label: string) => (
     <button type="button" className="chip" aria-pressed={(filter.state ?? 'all') === state} onClick={() => p.onFilter?.({ ...filter, state })}>
@@ -155,7 +159,7 @@ export function HomeView(p: HomeViewProps) {
           <section className="home-compose" aria-label="New task">{p.composer}</section>
           <div className="page-body" role="list" aria-label="タスク">
             <div className="list-head">
-              <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span>検証</span><span className="r">経過</span><span className="r">費用</span>
+              <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span className="c-verify">検証</span><span className="r">経過</span><span className="r">費用</span>
             </div>
             {p.loading && [0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
             {!p.loading && groupTasks(shown).map((g) => {
@@ -168,9 +172,12 @@ export function HomeView(p: HomeViewProps) {
                       <TaskStatusIcon state={g.state} />{TASK_STATUS[g.state].label}<span className="gcount num">{g.items.length}</span>
                     </button>
                   </div>
-                  {!closed && g.items.map((t) => (
+                  {!closed && (g.state === 'done' && !moreOpen ? g.items.slice(0, RECENT_DONE) : g.items).map((t) => (
                     <TaskRowView key={t.id} t={t} now={p.now} agentLabel={p.agentLabel} isNew={!!p.newIds?.includes(t.id)} selected={p.selectedId === t.id} />
                   ))}
+                  {!closed && g.state === 'done' && !moreOpen && g.items.length > RECENT_DONE && (
+                    <div className="more-row"><button type="button" className="btn ghost" onClick={() => setMoreOpen(true)}>もっと見る（あと {g.items.length - RECENT_DONE} 件）</button></div>
+                  )}
                 </Fragment>
               );
             })}

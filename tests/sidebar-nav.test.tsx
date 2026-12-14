@@ -28,6 +28,14 @@ describe('1200 未満の 72px の印と [ の開閉（T2）', () => {
     expect(select(parseHtml(h), '.sidebar .nav-item .nl').length).toBeGreaterThanOrEqual(3);
     expect(select(parseHtml(h), '.sidebar .new-task .nl').length).toBe(1);
   });
+  test('72px 時は下を印だけにし、数字は title に入る', () => {
+    expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-l, [^{]*\{ display: none; \}/);
+    expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-today/);
+    const h = render({ tasks: [mk('a', 'active', 'working', { metrics: { cost: { amount: 1.5, currency: 'USD' } }, createdAt: new Date().toISOString() })], limit: 4 });
+    expect(h).toContain('title="Agent 1 / 4 実行中 · 今日 $1.50"');
+    expect(select(parseHtml(h), '.capacity .cap-l').length).toBe(1);
+    expect(select(parseHtml(h), '.capacity .cap-today').length).toBe(1);
+  });
   test('[ キーが sidebar の合図になる。入力中と修飾キー付きは無視', async () => {
     const { appKey } = await import('../src/web/appKeys');
     const e = (key: string, meta = false) => ({ key, metaKey: meta, ctrlKey: false, shiftKey: false });
