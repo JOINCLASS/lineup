@@ -9,6 +9,58 @@ import { appKey } from '../src/web/appKeys';
 import { TASK_RULES, violations, parseHtml, select } from './support/structure';
 import type { TaskRow } from '../src/web/taskListState';
 import { createApi } from '../src/web/api';
+import { demoChanges, demoDiffText, demoOutputText } from '../src/web/taskViewState';
+import { DemoTerminal } from '../src/web/components/DemoTerminal';
+
+describe('T4: タスク画面の見本の中身', () => {
+  const demoTask = (state: 'attention' | 'waiting' | 'working', o: Record<string, unknown> = {}): TaskRow => task({
+    state, demoState: state,
+    demoDiff: { 'src/a.ts': '@@ -1,2 +1,3 @@\n a\n+b' }, demoOutput: ['> x', '編集します。よろしいですか？ (y/n)'], ...o,
+  } as never);
+  const viewT = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
+    task: t, changes: [], selected: null, message: '', busy: false, error: '',
+    terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
+  }));
+
+  test('要対応・作業中・入力待ちで Diff のファイルが開き差分が出る', () => {
+    for (const s of ['attention', 'working', 'waiting'] as const) {
+      const t = demoTask(s);
+      const cs = demoChanges(t);
+      expect(cs.length).toBeGreaterThanOrEqual(1);
+      expect(demoDiffText(t, cs[0].path)).toMatch(/^@@/m);
+    }
+  });
+  test('通常モード（見本の項目なし）では擬似出力・擬似差分が出ない', () => {
+    const t = task();
+    expect(demoChanges(t)).toEqual([]);
+    expect(demoOutputText(t)).toBeNull();
+    expect(demoDiffText(t, 'a.ts')).toBeNull();
+  });
+  test('Terminal に擬似出力が出て、要対応は確認画面の文が出る', () => {
+    const t = demoTask('attention');
+    expect(demoOutputText(t)).toContain('よろしいですか');
+    expect(renderToStaticMarkup(createElement(DemoTerminal, { task: t }))).toContain('よろしいですか');
+    expect(demoOutputText(demoTask('attention', { demoOutput: undefined }))).toBeNull();
+  });
+  test('Terminal のタブ名が Claude Code になる', () => {
+    expect(viewT(task({ agentKind: 'claude' }))).toMatch(/class="tabbtn on"[^>]*>.*Claude Code/);
+  });
+  test('情報欄が「N ファイル」表記で「端末」が出ない', () => {
+    const h = viewT(task({ state: 'attention', attentionReason: 'Terminal で答えてください', changes: { files: 2, added: 3, deleted: 1 } }));
+    expect(h).toMatch(/2 ?<small>ファイル<\/small>|2 ファイル/);
+    expect(h).not.toContain('端末');
+    expect(readFileSync('src/server/routes/index.ts', 'utf8')).not.toContain('端末で判断');
+  });
+  test('副情報が切れず、単価ありなら「単価が未設定」が出ない', () => {
+    expect(viewT(task({ cost: { amount: 0.5, currency: 'USD' } }))).not.toContain('単価が未設定');
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    const rule = [...css.matchAll(/\.figure \.s\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';');
+    expect(rule).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule).not.toMatch(/white-space:\s*nowrap/);
+  });
+});
 
 const task = (o: Partial<TaskRow> = {}): TaskRow => ({
   id: 't1', title: 'ログイン修正', prompt: 'p', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main',
