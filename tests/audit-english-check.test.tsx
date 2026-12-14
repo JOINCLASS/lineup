@@ -61,6 +61,7 @@ export const ALLOWED_ENGLISH: Record<string, string> = {
   bin: 'パス `/bin` の一部。探す場所の例示（実体のため訳さない）',
   usr: 'パス `/usr/local/bin` の一部。探す場所の例示（実体のため訳さない）',
   local: 'パス `/usr/local/bin`・`~/.local/bin` の一部。探す場所の例示（実体のため訳さない）',
+  version: 'コマンドのオプション名 `--version`。版の確かめ方の説明（見本 agents.html の文言）',
   aider: '製品名（Agent の CLI）。見本 first-run.html の文言',
   ollama: '製品名（Agent の CLI）。見本 first-run.html の文言',
   tasks: '画面名「Tasks」。見本のホームの見出しをそのまま使う',

@@ -6,6 +6,7 @@ import { Dashboard } from './components/Dashboard';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
+import { AgentsScreen } from './components/AgentsScreen';
 import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -156,10 +157,11 @@ function App() {
         <CommandPalette
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.href) void go(it.href); }}
+          pendingApproval={pendingApproval}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
@@ -199,6 +201,7 @@ function App() {
           />
         )}
         {route.page === 'stats' && <Stats api={api} />}
+        {route.page === 'settings-agents' && <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} />}
         {route.page === 'task' && (
           <TaskView
             key={route.id}

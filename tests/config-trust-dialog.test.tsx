@@ -21,10 +21,11 @@ const pending = {
 
 function findButton(node: ReactNode, label: string): ReactElement<{ onClick?: () => void }> | null {
   if (!isValidElement(node)) return null;
-  const el = node as ReactElement<{ onClick?: () => void; children?: ReactNode }>;
+  const el = node as ReactElement<{ onClick?: () => void; children?: ReactNode; footer?: ReactNode }>;
   const kids = ([] as ReactNode[]).concat(el.props.children ?? []);
-  if (el.type === 'button' && kids.join('') === label) return el;
-  for (const k of kids) {
+  const text = kids.filter((k) => typeof k === 'string').join('');
+  if (el.type === 'button' && text === label) return el;
+  for (const k of [...kids, el.props.footer].flat(Infinity as 1)) {
     const r = findButton(k, label);
     if (r) return r;
   }
@@ -37,8 +38,8 @@ describe('設定承認ダイアログ', () => {
     const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: pending, onApprove() {}, onReject() {} }));
     expect(html).toContain('foo-cli --yes');
     expect(html).toContain('bar-cli');
-    expect(html).toContain('承認');
-    expect(html).toContain('拒否');
+    expect(html).toContain('承認する');
+    expect(html).toContain('キャンセル');
   });
 
   test('verifyCommands・models・price などのタスク設定が表示される', () => {
@@ -60,7 +61,7 @@ describe('設定承認ダイアログ', () => {
     const api = createApi(f as unknown as typeof fetch);
     const onClose = vi.fn();
     const view = ConfigTrustView({ status: pending, onApprove: () => void approveTrust(api, pending).then(onClose), onReject: () => rejectTrust(onClose) });
-    findButton(view, '承認')!.props.onClick!();
+    findButton(view, '承認する')!.props.onClick!();
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(f).toHaveBeenCalledTimes(1);
     const [url, init] = f.mock.calls[0];
@@ -73,7 +74,7 @@ describe('設定承認ダイアログ', () => {
     const f = vi.fn();
     const onClose = vi.fn();
     const view = ConfigTrustView({ status: pending, onApprove: () => void approveTrust(createApi(f as unknown as typeof fetch), pending), onReject: () => rejectTrust(onClose) });
-    findButton(view, '拒否')!.props.onClick!();
+    findButton(view, 'キャンセル')!.props.onClick!();
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(f).not.toHaveBeenCalled();
   });
@@ -154,5 +155,136 @@ describe('トークン保存の切り替え', () => {
   test('トークンの値が画面に表示されない', () => {
     const props = { persistToken: true, onChange, token: 'secret-abc' };
     expect(renderToStaticMarkup(createElement(TokenPersistView, props))).not.toContain('secret-abc');
+  });
+});
+
+// ---- T7: Settings › Agents と承認ダイアログの3つの入口 ----
+import { readFileSync } from 'node:fs';
+import { AgentsView } from '../src/web/components/AgentsView';
+import { Sidebar } from '../src/web/components/Sidebar';
+import { paletteItems } from '../src/web/components/CommandPalette';
+import { copyCommand, runInNewTerminal, agentSteps } from '../src/web/agentsState';
+import { parseRoute } from '../src/web/route';
+import type { AgentDetection } from '../src/web/types';
+
+const det = (id: string, status: AgentDetection['status'], statusLabel: string, extra: Partial<AgentDetection> = {}): AgentDetection => ({
+  id, label: id, command: id, path: status === 'not-installed' ? null : `/bin/${id}`, version: '1.0.0', status, statusLabel, installCommand: null, ...extra,
+});
+const four = [
+  det('claude', 'available', '使える'),
+  det('codex', 'login-required', 'ログインが必要'),
+  det('aider', 'unknown', '不明', { version: null }),
+  det('ollama', 'not-installed', '未導入', { path: null, version: null }),
+];
+const noop = () => {};
+
+/** data-xxx 属性を持つ要素を集める */
+function collect(node: ReactNode, attr: string, out: Array<ReactElement<Record<string, unknown>>> = []) {
+  if (!isValidElement(node)) return out;
+  const e = node as ReactElement<Record<string, unknown>>;
+  if (e.props[attr]) out.push(e);
+  for (const k of ([] as ReactNode[]).concat((e.props.children as ReactNode) ?? []).flat(Infinity as 1)) collect(k, attr, out);
+  return out;
+}
+
+describe('Agents 画面', () => {
+  test('4状態（使える・ログインが必要・不明・未導入）が表示される', () => {
+    const html = renderToStaticMarkup(createElement(AgentsView, { agents: four, onRescan: noop, onCopy: noop, onRun: noop }));
+    for (const s of ['使える', 'ログインが必要', '不明', '未導入', '再検出']) expect(html).toContain(s);
+    expect(html).toContain('/bin/claude');
+    expect(html).toContain('codex login');
+    expect(html).toContain('brew install ollama');
+  });
+
+  test('コピーでコマンドがクリップボードに入る', async () => {
+    const writeText = vi.fn(async () => {});
+    await copyCommand({ writeText }, 'codex login');
+    expect(writeText).toHaveBeenCalledWith('codex login');
+  });
+
+  test('Terminal で実行は新しい Terminal を開き Enter 以外を自動送信しない', async () => {
+    const sent: string[] = [];
+    const api = { addTerminal: vi.fn(async () => ({ id: 't1', workspaceId: 'w1', pid: 1 })) };
+    const socket = { send: (d: string) => sent.push(d), close() {}, onopen: null as null | (() => void) };
+    await runInNewTerminal({ api, openSocket: () => socket }, 'w1', 'codex login');
+    socket.onopen!();
+    expect(api.addTerminal).toHaveBeenCalledWith('w1');
+    const typed = sent.map((s) => (JSON.parse(s) as { type: string; data?: string }).data ?? '').join('');
+    expect(typed).toBe('codex login\r');
+  });
+
+  test('「Terminal で実行」ボタンは固定のコマンドで onRun を呼ぶ', () => {
+    const onRun = vi.fn();
+    const view = AgentsView({ agents: [four[1]], onRescan: noop, onCopy: noop, onRun });
+    const btns = collect(view, 'data-run');
+    expect(btns.length).toBeGreaterThan(0);
+    (btns[0].props.onClick as () => void)();
+    expect(onRun).toHaveBeenCalledWith('codex login');
+    expect(agentSteps(four[1]).map((s) => s.command)).toContain('codex login');
+  });
+
+  test('再検出で表示が更新される', () => {
+    const onRescan = vi.fn();
+    const view = AgentsView({ agents: four, onRescan, onCopy: noop, onRun: noop });
+    (collect(view, 'data-rescan')[0].props.onClick as () => void)();
+    expect(onRescan).toHaveBeenCalledTimes(1);
+    const after = renderToStaticMarkup(createElement(AgentsView, { agents: [det('codex', 'available', '使える')], onRescan, onCopy: noop, onRun: noop }));
+    expect(after).not.toContain('ログインが必要');
+    expect(after).toContain('使える');
+  });
+
+  test('/settings/agents がルートになる', () => {
+    expect(parseRoute('/settings/agents', '')).toEqual({ page: 'settings-agents' });
+  });
+
+  test('コマンドの確認日がコードコメントにある', () => {
+    const src = readFileSync('src/web/agentsState.ts', 'utf8');
+    expect(src).toMatch(/\/\/.*確認日: 20\d\d-\d\d-\d\d/);
+  });
+});
+
+describe('承認ダイアログの3つの入口', () => {
+  test('ダイアログは見本どおり「承認する」「キャンセル」を持つ', () => {
+    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: pending, onApprove() {}, onReject() {} }));
+    expect(html).toContain('設定ファイルの変更を承認しますか');
+    expect(html).toContain('承認する');
+    expect(html).toContain('キャンセル');
+    expect(html).toContain('dialog wide');
+  });
+
+  test('承認待ちの帯から開く', () => {
+    expect(renderToStaticMarkup(createElement(ApprovalBanner, { onReview() {} }))).toContain('内容を見て承認');
+  });
+
+  test('左の欄の「設定の承認待ち」から開く', () => {
+    const onReviewApproval = vi.fn();
+    const props = { pendingApproval: true, onReviewApproval };
+    expect(renderToStaticMarkup(createElement(Sidebar, props))).toContain('設定の承認待ち');
+    expect(renderToStaticMarkup(createElement(Sidebar, {}))).not.toContain('設定の承認待ち');
+    const btn = collect(Sidebar(props), 'data-approve')[0];
+    (btn.props.onClick as () => void)();
+    expect(onReviewApproval).toHaveBeenCalledTimes(1);
+  });
+
+  test('⌘K に「設定を承認」が出る（承認待ちのときだけ）', () => {
+    expect(paletteItems([], '承認', true).map((i) => i.action)).toContain('approve');
+    expect(paletteItems([], '承認', false).map((i) => i.action)).not.toContain('approve');
+  });
+
+  test('承認・拒否が動く', async () => {
+    const f = vi.fn(async () => json({ ...pending, approved: true }));
+    const after = await approveTrust(createApi(f as unknown as typeof fetch), pending);
+    expect(needsApproval(after)).toBe(false);
+    const close = vi.fn();
+    rejectTrust(close);
+    expect(close).toHaveBeenCalled();
+  });
+});
+
+describe("版の表示", () => {
+  test("警告つきの --version でも版の語だけを1行で出す", async () => {
+    const { shortVersion } = await import("../src/web/components/AgentsView");
+    expect(shortVersion("Warning: could not connect to a running Ollama instance\nclient version is 0.5.1")).toBe("0.5.1");
+    expect(shortVersion(null)).toBeNull();
   });
 });
