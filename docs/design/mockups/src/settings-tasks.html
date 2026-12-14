@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Settings › タスク — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=settings;task=-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="settings-general.html">Settings</a>{{icon:chevron-right:icon-sm}}<span class="here">タスク</span></nav>
+    <div class="head-actions"></div>
+  </header>
+  <div class="page-body">
+    <div class="settings">
+      <nav class="subnav" aria-label="設定の区分">
+        <a class="nav-item" href="settings-general.html">一般</a>
+        <a class="nav-item" href="agents.html">Agents<span class="count-pill attn num" title="ログインが必要・不明の Agent">2</span></a>
+        <a class="nav-item" href="settings-tasks.html" aria-current="page">タスク</a>
+        <a class="nav-item" href="settings-config.html">設定ファイル</a>
+        <a class="nav-item" href="settings-keys.html">キー</a>
+      </nav>
+      <div class="settings-body">
+        <section class="set-section" aria-labelledby="t1">
+          <h2 class="set-h" id="t1">種類<span class="sub">指示の言葉から推定します。Stats の推奨も種類ごとに決めます</span><span class="right"><button class="btn ghost sm">{{icon:plus:icon-sm}}種類を足す</button></span></h2>
+          <div class="tbl-wrap">
+            <table class="table kind-table">
+              <thead><tr><th></th><th>種類</th><th>推定の言葉（どれかが指示にあれば）</th><th class="r">実績</th><th></th></tr></thead>
+              <tbody>
+              <tr class="on"><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" disabled>{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" >{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>不具合修正</td><td class="words">直して・直す・修正・バグ・落ちる・エラー・失敗する・fix</td><td class="r num">27 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="不具合修正 を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              <tr><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" >{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" >{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>機能追加</td><td class="words">追加・足して・作って・できるように・対応する（ほかに当たらないとき）</td><td class="r num">15 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="機能追加 を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              <tr><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" >{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" >{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>リファクタ</td><td class="words">まとめる・整理・リファクタ・分ける・重複・refactor</td><td class="r num">9 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="リファクタ を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              <tr><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" >{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" >{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>テスト追加</td><td class="words">テスト・test・再現する</td><td class="r num">7 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="テスト追加 を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              <tr><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" >{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" >{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>ドキュメント</td><td class="words">README・ドキュメント・手順・説明を書く・docs</td><td class="r num">6 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="ドキュメント を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              <tr><td class="ord"><span class="ord-btns"><button class="btn ghost icon-only sm" aria-label="上へ" >{{icon:arrow-up:icon-sm}}</button><button class="btn ghost icon-only sm" aria-label="下へ" disabled>{{icon:arrow-down:icon-sm}}</button></span></td>
+                <td>調査</td><td class="words">調べて・原因・なぜ・確かめて・調査</td><td class="r num">2 件</td><td class="r"><button class="btn ghost icon-only sm" aria-label="調査 を直す" title="直す">{{icon:pencil:icon-sm}}</button></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="help" style="margin:0">上から順に当てはめます。どれにも当たらなければ、前回の種類を選びます。</p>
+        </section>
+        <section class="set-section" aria-labelledby="t2">
+          <h2 class="set-h" id="t2">推奨の決め方<span class="sub">New task の初期値と Stats で同じ決め方を使います</span></h2>
+          <div class="set-list">
+          <div class="set-row"><div><div class="t">件数</div><div class="d">この件数に満たない組み合わせは「実績不足」とし、推奨にしません。</div></div><div class="ctl"><div class="stepper" role="group" aria-label="件数"><button aria-label="1 減らす">{{icon:minus:icon-sm}}</button><span class="v num">3<small>件</small></span><button aria-label="1 増やす">{{icon:plus:icon-sm}}</button></div></div></div>
+          <div class="set-row"><div><div class="t">完了率</div><div class="d">完了したタスクの割合（Discard した分は完了に数えません）。</div></div><div class="ctl"><div class="stepper" role="group" aria-label="完了率"><button aria-label="5% 減らす">{{icon:minus:icon-sm}}</button><span class="v num">80<small>%</small></span><button aria-label="5% 増やす">{{icon:plus:icon-sm}}</button></div></div></div>
+          <div class="set-row"><div><div class="t">検証合格率</div><div class="d">検証を実行したタスクのうち、合格した割合。</div></div><div class="ctl"><div class="stepper" role="group" aria-label="検証合格率"><button aria-label="5% 減らす">{{icon:minus:icon-sm}}</button><span class="v num">80<small>%</small></span><button aria-label="5% 増やす">{{icon:plus:icon-sm}}</button></div></div></div>
+          </div>
+          <p class="help" style="margin:0">3つを満たす組み合わせのうち、1件あたりの平均費用がいちばん低いものを推奨にします。費用が取れない組み合わせは候補から外します。</p>
+        </section>
+        <section class="set-section" aria-labelledby="t3">
+          <h2 class="set-h" id="t3">Merge</h2>
+          <div class="set-list">
+            <div class="set-row block"><div><div class="t">Merge の方式</div><div class="d">タスク画面と Workspace の画面の Merge で使います。</div></div>
+              <div><div class="radio-list" role="radiogroup" aria-label="Merge の方式">
+                <span class="radio" role="radio" aria-checked="true"><i></i><span>早送りできるときは早送り<span class="d">main に新しいコミットが無ければ、履歴を1本のまま進めます</span></span></span>
+                <span class="radio" role="radio" aria-checked="false"><i></i><span>いつも Merge のコミットを作る<span class="d">タスクごとに1つのコミットで main に入ります</span></span></span>
+              </div></div></div>
+          <div class="set-row"><div><div class="t">Merge したら Workspace を削除する</div><div class="d">ブランチは残します。Merge した変更はタスク画面の Diff で見られます。</div></div><div class="ctl"><button class="switch" role="switch" aria-checked="true" aria-label="Merge したら Workspace を削除する"></button></div></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

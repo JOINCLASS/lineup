@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>タスク画面の「…」— Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<!-- 後ろはタスク画面（作業中）。上の帯の右端の「…」を押した直後。最初の項目にフォーカス -->
+<iframe class="mock-behind" src="task-working.html" title="後ろの画面" aria-hidden="true"></iframe>
+<div class="menu" role="menu" aria-label="その他" style="position:fixed; right:24px; top:42px">
+  <button class="menu-item active" role="menuitem">{{icon:pencil:icon-sm}}題名を直す<span class="kbd">F2</span></button>
+  <button class="menu-item" role="menuitem">{{icon:copy:icon-sm}}指示を複製して書き直す</button>
+  <div class="menu-sep" role="separator"></div>
+  <button class="menu-item" role="menuitem">{{icon:folder-open:icon-sm}}Workspace を開く</button>
+  <button class="menu-item" role="menuitem">{{icon:git-branch:icon-sm}}ブランチ名をコピー<span class="tail mono">task/api-retry-once</span></button>
+  <button class="menu-item" role="menuitem">{{icon:chart-column:icon-sm}}この組み合わせを Stats で見る</button>
+  <div class="menu-sep" role="separator"></div>
+  <button class="menu-item" role="menuitem">{{icon:square:icon-sm}}Agent を停止</button>
+</div>
+</body>
+</html>

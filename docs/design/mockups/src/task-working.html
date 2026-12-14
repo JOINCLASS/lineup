@@ -14,9 +14,9 @@
     <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<button class="here title-edit" title="題名を直す（指示から自動で作りました）"><span class="t">API クライアントの再試行処理を1か所にまとめる</span>{{icon:pencil:icon-sm pen}}</button></nav>
     <span class="status s-working">{{status:working}}<span class="lbl">作業中</span></span>
     <div class="head-actions">
-      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
-      <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
-      <button class="btn primary" disabled title="Agent が作業中です。終わると押せます">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn">{{icon:list-checks:icon-sm}}<span class="bl">検証を実行</span></button>
+      <button class="btn danger">{{icon:trash-2:icon-sm}}<span class="bl">Discard</span></button>
+      <button class="btn primary" disabled title="Agent が作業中です。終わると押せます">{{icon:git-merge:icon-sm}}<span class="bl">Merge</span></button>
       <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
     </div>
   </header>
@@ -30,7 +30,7 @@
       </section>
       <section class="sec">
         <div class="figures">
-          <div class="figure"><div class="k">経過</div><div class="v">6分</div><div class="s">うち待ち 0分</div></div>
+          <div class="figure"><div class="k">経過</div><div class="v">6分</div></div>
           <div class="figure"><div class="k">費用<span class="live-tag">途中</span></div><div class="v">$0.27</div><div class="s">入力 96k · 出力 11k</div></div>
           <div class="figure"><div class="k">変更</div><div class="v">8<small>files</small></div><div class="s"><span class="add">+210</span> <span class="del">−174</span></div></div>
           <div class="figure"><div class="k">追加の指示</div><div class="v">0<small>回</small></div></div>
@@ -50,12 +50,12 @@
         <h2 class="sec-title">検証<span class="status s-neutral">{{icon:circle-dashed:icon-sm}}未実行</span>
           <button class="btn ghost sm act">{{icon:list-checks:icon-sm}}検証を実行</button></h2>
         <div class="mono secondary">npm test</div>
-        <p class="help" style="margin:var(--space-1) 0 0">Merge するには検証の合格が要ります</p>
+        <p class="help" style="margin:var(--space-1) 0 0">Agent が終わったら検証します。未実行のまま Merge すると確認が出ます</p>
       </section>
       <section class="sec">
         <h2 class="sec-title">Diff<span class="muted num">8 files · <span class="add">+210</span> <span class="del">−174</span></span></h2>
         <ul class="files">
-          <li class="on"><span class="fs m">M</span><span class="path"><bdi><span>src/api/</span><b>client.ts</b></bdi></span><span class="num add">+15</span><span class="num del">−21</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs a">A</span><span class="path"><bdi><span>src/api/</span><b>retry.ts</b></bdi></span><span class="num add">+48</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>src/api/</span><b>upload.ts</b></bdi></span><span class="num add">+22</span><span class="num del">−37</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>src/api/</span><b>billing.ts</b></bdi></span><span class="num add">+18</span><span class="num del">−29</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>src/api/</span><b>search.ts</b></bdi></span><span class="num add">+11</span><span class="num del">−24</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs a">A</span><span class="path"><bdi><span>tests/api/</span><b>retry.test.ts</b></bdi></span><span class="num add">+72</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>src/api/</span><b>index.ts</b></bdi></span><span class="num add">+4</span><span class="num del">−2</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs d">D</span><span class="path"><bdi><span>src/api/</span><b>legacyRetry.ts</b></bdi></span><span class="num add">+20</span><span class="num del">−61</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
+          <li class="on"><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/api/</span><b>client.ts</b></bdi></span><span class="num add">+15</span><span class="num del">−21</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat a" title="新規">新規</span><span class="path"><bdi><span>src/api/</span><b>retry.ts</b></bdi></span><span class="num add">+48</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/api/</span><b>upload.ts</b></bdi></span><span class="num add">+22</span><span class="num del">−37</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/api/</span><b>billing.ts</b></bdi></span><span class="num add">+18</span><span class="num del">−29</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/api/</span><b>search.ts</b></bdi></span><span class="num add">+11</span><span class="num del">−24</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat a" title="新規">新規</span><span class="path"><bdi><span>tests/api/</span><b>retry.test.ts</b></bdi></span><span class="num add">+72</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/api/</span><b>index.ts</b></bdi></span><span class="num add">+4</span><span class="num del">−2</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat d" title="削除">削除</span><span class="path"><bdi><span>src/api/</span><b>legacyRetry.ts</b></bdi></span><span class="num add">+20</span><span class="num del">−61</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
         </ul>
       </section>
     </aside>

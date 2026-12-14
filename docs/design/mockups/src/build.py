@@ -3,7 +3,9 @@
 使い方: python3 build.py（描画は render.mjs）
 SIDEBAR の書き方: <!--SIDEBAR:nav=tasks;task=A;approval=1;empty=1-->
   nav は tasks/stats/workspaces/settings/none、task は開いているタスクの記号、
-  approval=1 で設定の承認待ちの行を出す、empty=1 で動いているタスク 0 件（初回）
+  approval=1 で設定の承認待ちの行を出す、empty=1 で動いているタスク 0 件（初回）、
+  conn=1 で裏の通信が切れた1行、agents=n で Settings に「設定が要る Agent」の数、loading=1 で件数を骨組みに
+v3: 文字は .nl に入れる（窓 1200px 未満で左の欄を印だけにするとき隠す）
 """
 import re
 from pathlib import Path
@@ -47,7 +49,7 @@ LIVE = [
 ]
 
 
-def sidebar(nav, task, approval=False, empty=False):
+def sidebar(nav, task, approval=False, empty=False, conn=False, agents=0, loading=False):
     def cur(on):
         return ' aria-current="page"' if on else ""
 
@@ -71,30 +73,34 @@ def sidebar(nav, task, approval=False, empty=False):
       <div class="side-group-title"><span>作業中</span><span class="count-pill num">{len(work_list)}</span></div>
       {working}
     </div>"""
-    alert = f'<a class="side-alert" href="approve.html">{icon("shield-check", "icon-sm")}設定の承認待ち<span class="kbd" style="margin-left:auto">1</span></a>' if approval else ""
-    today = "" if empty else '<span class="num muted">今日 $2.30</span>'
-    counts = ("", "") if empty else ('<span class="count num">12</span>', '<span class="count num">5</span>')
+    alert = f'<a class="side-alert" href="approve.html" title="設定の承認待ち">{icon("shield-check", "icon-sm")}<span class="nl">設定の承認待ち</span><span class="kbd" style="margin-left:auto">1</span></a>' if approval else ""
+    today = "" if empty or loading else '<span class="num muted cap-today">今日 $2.30</span>'
+    counts = ("", "") if empty else ('<span class="count num">12</span>', '<span class="count num">7</span>')
+    if loading:
+        counts = ('<span class="count"><i class="skeleton" style="width:14px"></i></span>',) * 2
+    conn_line = f'<div class="conn-line" role="status" title="接続が切れました · 再接続中">{icon("wifi-off", "icon-sm")}<span class="nl">接続が切れました · 再接続中</span></div>' if conn else ""
+    pill = f'<span class="count-pill attn num" title="設定が要る Agent {agents}">{agents}</span>' if agents else ""
     return f"""<aside class="sidebar" aria-label="サイドバー">
   <div class="titlebar"><div class="traffic"><i></i><i></i><i></i></div>
     <div class="repo-switch"><span class="repo-mark">S</span><span>sample-app</span>{icon("chevron-down", "icon-sm muted")}</div>
     <button class="btn ghost icon-only" style="margin-left:auto" title="コマンド ⌘K" aria-label="コマンド">{icon("search")}</button>
   </div>
   <div class="side-body">
-    <a class="btn primary md block new-task" href="new-task.html">{icon("plus")}New task<span class="kbd">C</span></a>
-    <a class="nav-item" href="home.html"{cur(nav == "tasks")}>{icon("list-todo")}Tasks{counts[0]}</a>
-    <a class="nav-item" href="stats.html"{cur(nav == "stats")}>{icon("chart-column")}Stats</a>
-    <a class="nav-item" href="#"{cur(nav == "workspaces")}>{icon("folder-git-2")}Workspaces{counts[1]}</a>
+    <a class="btn primary md block new-task" href="new-task.html" title="New task  C">{icon("plus")}<span class="nl">New task</span><span class="kbd">C</span></a>
+    <a class="nav-item" href="home.html" title="Tasks"{cur(nav == "tasks")}>{icon("list-todo")}<span class="nl">Tasks</span>{counts[0]}</a>
+    <a class="nav-item" href="stats.html" title="Stats"{cur(nav == "stats")}>{icon("chart-column")}<span class="nl">Stats</span></a>
+    <a class="nav-item" href="workspaces.html" title="Workspaces"{cur(nav == "workspaces")}>{icon("folder-git-2")}<span class="nl">Workspaces</span>{counts[1]}</a>
     {groups}
   </div>
   <div class="side-foot">
-    {alert}
-    <div>
-      <div class="capacity"><span>Agent <span class="num">{len(live)} / 6</span> 実行中</span>{today}</div>
+    {alert}{conn_line}
+    <div title="Agent {len(live)} / 6 実行中">
+      <div class="capacity"><span><span class="cap-l">Agent </span>{'<i class="skeleton" style="width:28px;display:inline-block"></i>' if loading else f'<span class="num">{len(live)} / 6</span>'}<span class="cap-l"> 実行中</span></span>{today}</div>
       <div class="capacity-bar" style="--slots:6">{slots}</div>
     </div>
     <div class="side-foot-row">
-      <a class="nav-item" href="agents.html" style="flex:1"{cur(nav == "settings")}>{icon("settings")}Settings</a>
-      <span class="kbds" title="ショートカット一覧"><span class="kbd">?</span></span>
+      <a class="nav-item" href="settings-general.html" title="Settings  ⌘," style="flex:1"{cur(nav == "settings")}>{icon("settings")}<span class="nl">Settings</span>{pill}</a>
+      <button class="btn ghost icon-only sm kbd-help" aria-label="キーの一覧" title="キーの一覧  ?"><span class="kbd">?</span></button>
     </div>
   </div>
 </aside>"""
@@ -106,7 +112,8 @@ def render(path):
 
     def side(m):
         opts = dict(kv.split("=") for kv in m.group(1).split(";"))
-        return sidebar(opts.get("nav", "none"), opts.get("task", ""), opts.get("approval") == "1", opts.get("empty") == "1")
+        return sidebar(opts.get("nav", "none"), opts.get("task", ""), opts.get("approval") == "1", opts.get("empty") == "1",
+                       opts.get("conn") == "1", int(opts.get("agents", "0")), opts.get("loading") == "1")
 
     html = re.sub(r"<!--SIDEBAR:([^>]*)-->", side, html)
     html = re.sub(r"\{\{status:(\w+)\}\}", lambda m: status_icon(m.group(1)), html)

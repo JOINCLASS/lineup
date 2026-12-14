@@ -1,6 +1,8 @@
 """タスク画面の4つの状態（作業中・要対応・競合・Discard 済み）を _task.html から作る。
+v3: ファイルの変更は git の記号でなく札（変更・新規・削除・改名・競合）。帯のボタンの文字は .bl（狭い窓で隠す）
 使い方: python3 make_task_pages.py && python3 build.py
 """
+import re
 from pathlib import Path
 
 SRC = Path(__file__).parent
@@ -30,13 +32,18 @@ def details(kind, agent, model, branch, workspace, setup_ok=True, created="18分
     ])
 
 
+# git の記号（M・A・D・R・??・UU）は画面に出さず、この5つの札にそろえる（Workspace の画面と同じ）
+FSTAT = {"M": "変更", "A": "新規", "D": "削除", "R": "改名", "C": "競合"}
+
+
 def files_section(total, rows, gone=False):
     items = []
     for i, (st, d, f, a, dl) in enumerate(rows):
         on = ' class="on"' if i == 0 and not gone else ""
         dl_html = f'<span class="num del">−{dl}</span>' if dl else '<span class="num muted">−0</span>'
         open_btn = "" if gone else '<span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span>'
-        items.append(f'<li{on}><span class="fs {st.lower()}">{st}</span><span class="path"><bdi><span>{d}</span><b>{f}</b></bdi></span><span class="num add">+{a}</span>{dl_html}{open_btn}</li>')
+        word = FSTAT[st]
+        items.append(f'<li{on}><span class="fstat {st.lower()}" title="{word}">{word}</span><span class="path"><bdi><span>{d}</span><b>{f}</b></bdi></span><span class="num add">+{a}</span>{dl_html}{open_btn}</li>')
     note = '<p class="help" style="margin:var(--space-2) 0 0">Workspace を削除したため、ファイルは開けません</p>' if gone else ""
     return f"""      <section class="sec">
         <h2 class="sec-title">Diff<span class="muted num">{total}</span></h2>
@@ -147,7 +154,7 @@ PAGES = {
         KEY="A", TITLE="ログイン後のリダイレクトが二重になる", STATE="attention", STATE_LABEL="要対応",
         HEAD_ACTIONS="""      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
       <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
-      <button class="btn primary">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn" title="検証が失敗しています。押すと確認が出ます">{{icon:git-merge:icon-sm}}Merge</button>
       <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>""",
         BAND=f"""  <div class="band attention" role="status">
     {{{{status:attention}}}}
@@ -194,7 +201,7 @@ Do you want to proceed?
         BAND="",
         PROMPT="src/api の getJson・postJson・upload にそれぞれ書かれている再試行のループを、retry.ts の withRetry 1つにまとめる。待ち時間は 200ms から倍にして最大 3 回。呼び出し側の型は変えない。",
         FIGURES="\n".join([
-            figure("経過", "6分", "うち待ち 0分"),
+            figure("経過", "6分", ""),
             figure("費用", "$0.27", "入力 96k · 出力 11k", live=True),
             figure("変更", '8<small>files</small>', '<span class="add">+210</span> <span class="del">−174</span>'),
             figure("追加の指示", '0<small>回</small>', ""),
@@ -204,7 +211,7 @@ Do you want to proceed?
         <h2 class="sec-title">検証<span class="status s-neutral">{{icon:circle-dashed:icon-sm}}未実行</span>
           <button class="btn ghost sm act">{{icon:list-checks:icon-sm}}検証を実行</button></h2>
         <div class="mono secondary">npm test</div>
-        <p class="help" style="margin:var(--space-1) 0 0">Merge するには検証の合格が要ります</p>
+        <p class="help" style="margin:var(--space-1) 0 0">Agent が終わったら検証します。未実行のまま Merge すると確認が出ます</p>
       </section>""",
         FILES=files_section('8 files · <span class="add">+210</span> <span class="del">−174</span>', [
             ("M", "src/api/", "client.ts", 15, 21), ("A", "src/api/", "retry.ts", 48, 0), ("M", "src/api/", "upload.ts", 22, 37),
@@ -227,7 +234,7 @@ Do you want to proceed?
         BAND="""  <div class="band conflict" role="status">
     {{status:conflict}}
     <div class="bt"><span class="main-line">main に Merge できませんでした。<span class="mono">README.md</span> が main の変更と競合しています</span>
-      <span class="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。やめるときは Discard。</span></div>
+      <span class="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。</span></div>
     <div class="acts"><button class="btn">{{icon:folder-open:icon-sm}}Workspace で直す</button><button class="btn primary">{{icon:bot:icon-sm}}Agent に直させる</button></div>
   </div>""",
         PROMPT="README のセットアップ手順を、.nvmrc の Node 22 と pnpm に合わせて書き直す。コマンドは実際に動くものだけを書く。",
@@ -289,7 +296,13 @@ Tests: 1 failed, 23 passed</div>
     ),
 }
 
+def short_labels(head):
+    """帯のボタンの文字を .bl に入れる（窓 1200px 未満では印だけにして title に文字）"""
+    return re.sub(r'(\{\{icon:[\w-]+:icon-sm\}\})([^<{]+)</button>', r'\1<span class="bl">\2</span></button>', head)
+
+
 for name, parts in PAGES.items():
+    parts["HEAD_ACTIONS"] = short_labels(parts["HEAD_ACTIONS"])
     html = TEMPLATE
     for k, v in parts.items():
         html = html.replace(f"%%{k}%%", v)

@@ -14,16 +14,16 @@
     <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<button class="here title-edit" title="題名を直す（指示から自動で作りました）"><span class="t">README の手順を Node 22 に合わせる</span>{{icon:pencil:icon-sm pen}}</button></nav>
     <span class="status s-conflict">{{status:conflict}}<span class="lbl">競合</span></span>
     <div class="head-actions">
-      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
-      <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
-      <button class="btn">{{icon:git-merge:icon-sm}}もう一度 Merge</button>
+      <button class="btn">{{icon:list-checks:icon-sm}}<span class="bl">検証を実行</span></button>
+      <button class="btn danger">{{icon:trash-2:icon-sm}}<span class="bl">Discard</span></button>
+      <button class="btn">{{icon:git-merge:icon-sm}}<span class="bl">もう一度 Merge</span></button>
       <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
     </div>
   </header>
   <div class="band conflict" role="status">
     {{status:conflict}}
     <div class="bt"><span class="main-line">main に Merge できませんでした。<span class="mono">README.md</span> が main の変更と競合しています</span>
-      <span class="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。やめるときは Discard。</span></div>
+      <span class="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。</span></div>
     <div class="acts"><button class="btn">{{icon:folder-open:icon-sm}}Workspace で直す</button><button class="btn primary">{{icon:bot:icon-sm}}Agent に直させる</button></div>
   </div>
   <div class="task-grid">
@@ -60,7 +60,7 @@
       <section class="sec">
         <h2 class="sec-title">Diff<span class="muted num">2 files · <span class="add">+14</span> <span class="del">−9</span> · 競合 1</span></h2>
         <ul class="files">
-          <li class="on"><span class="fs c">C</span><span class="path"><bdi><span></span><b>README.md</b></bdi></span><span class="num add">+3</span><span class="num del">−2</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>docs/</span><b>setup.md</b></bdi></span><span class="num add">+11</span><span class="num del">−7</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
+          <li class="on"><span class="fstat c" title="競合">競合</span><span class="path"><bdi><span></span><b>README.md</b></bdi></span><span class="num add">+3</span><span class="num del">−2</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>docs/</span><b>setup.md</b></bdi></span><span class="num add">+11</span><span class="num del">−7</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
         </ul>
       </section>
     </aside>

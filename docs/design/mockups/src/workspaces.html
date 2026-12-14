@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Workspaces — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=workspaces;task=-->
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Workspaces</h1>
+    <span class="muted num">7</span>
+    <div class="head-actions">
+      <button class="btn ghost" title="タスクを作らずに Workspace だけ作る（手で直すとき）">{{icon:plus:icon-sm}}<span class="bl">空の Workspace を作る</span></button>
+    </div>
+  </header>
+  <div class="page-body ws-list" role="table" aria-label="Workspace">
+    <div class="ws-head" role="row"><span></span><span>タスク</span><span>ブランチ</span><span class="c-diff">変更</span><span class="c-agent">Agent · モデル</span><span class="r c-time">最終更新</span><span></span></div>
+
+    <a class="ws-row" href="#" role="row">
+      <span class="repo-mark" title="リポジトリ本体">S</span>
+      <span class="ttl none">リポジトリ本体（sample-app）</span>
+      <span class="cell mono">main</span>
+      <span class="cell muted c-diff">変更なし</span>
+      <span class="cell muted c-agent">—</span>
+      <span class="cell r muted c-time">—</span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row" title="ログイン後のリダイレクトが二重になる">
+      {{status:attention}}
+      <span class="ttl">ログイン後のリダイレクトが二重になる</span>
+      <span class="cell mono">task/login-redirect</span>
+      <span class="cell num c-diff">3 · <span class="add">+42</span> <span class="del">−11</span></span>
+      <span class="cell agent c-agent" title="Claude Code · opus"><b>Claude Code</b><span>· opus</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 14:17">3分前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row">
+      {{status:conflict}}
+      <span class="ttl">README の手順を Node 22 に合わせる</span>
+      <span class="cell mono">task/readme-node22</span>
+      <span class="cell num c-diff">2 · <span class="add">+14</span> <span class="del">−9</span> · <span class="s-conflict">競合 1</span></span>
+      <span class="cell agent c-agent" title="Gemini CLI · gemini-2.5-flash"><b>Gemini CLI</b><span>· gemini-2.5-flash</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 14:13">7分前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row">
+      {{status:waiting}}
+      <span class="ttl">請求書 PDF の日付書式を統一する</span>
+      <span class="cell mono">task/invoice-date-format</span>
+      <span class="cell num c-diff">5 · <span class="add">+128</span> <span class="del">−36</span></span>
+      <span class="cell agent c-agent" title="Claude Code · sonnet"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 14:11">9分前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row">
+      {{status:working}}
+      <span class="ttl">API クライアントの再試行処理を1か所にまとめる</span>
+      <span class="cell mono">task/api-retry-once</span>
+      <span class="cell num c-diff">8 · <span class="add">+210</span> <span class="del">−174</span></span>
+      <span class="cell agent c-agent" title="Claude Code · sonnet"><b>Claude Code</b><span>· sonnet</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 14:20">40秒前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row">
+      {{status:working}}
+      <span class="ttl">検索 API の単体テストを追加</span>
+      <span class="cell mono">task/search-api-tests</span>
+      <span class="cell num c-diff">2 · <span class="add">+96</span> <span class="muted">−0</span></span>
+      <span class="cell agent c-agent" title="Gemini CLI · gemini-2.5-pro"><b>Gemini CLI</b><span>· gemini-2.5-pro</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 14:19">1分前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <a class="ws-row" href="workspace.html" role="row">
+      {{status:stopped}}
+      <span class="ttl">Webhook の署名検証が失敗する原因を調べる</span>
+      <span class="cell mono">task/webhook-signature</span>
+      <span class="cell muted c-diff">変更なし</span>
+      <span class="cell agent c-agent" title="Aider · openrouter/anthropic/claude-3.7-sonnet:thinking"><b>Aider</b><span>· claude-3.7-sonnet:thinking</span></span>
+      <span class="cell r c-time"><span class="rel-time" title="2026年12月14日 13:57">23分前</span></span>
+      <span class="go">{{icon:arrow-right:icon-sm}}</span>
+    </a>
+    <p class="ws-note">Workspace はタスクを始めると自動で作られ、Merge か Discard で削除されます。完了・Discard 済みのタスクの変更は、タスク画面の Diff で見られます。</p>
+  </div>
+  <footer class="list-foot">
+    <span><span class="kbd">J</span><span class="kbd">K</span>移動</span>
+    <span><span class="kbd">↵</span>開く</span>
+    <span><span class="kbd">G</span><span class="kbd">T</span>Tasks へ</span>
+    <span class="note">画面のデータは架空です</span>
+  </footer>
+</main>
+</div>
+</body>
+</html>

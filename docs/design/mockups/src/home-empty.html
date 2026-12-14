@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Tasks（タスク0） — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=tasks;task=;empty=1-->
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Tasks</h1>
+  </header>
+  <section class="home-compose" aria-label="New task">
+    <form class="composer focused">
+      <textarea class="composer-input" rows="2" aria-label="Agent への指示" placeholder="Agent への指示を書く。⌘↵ で開始"></textarea>
+      <div class="composer-bar">
+        <button type="button" class="opt kind inferred" title="指示を書くと推定します">{{icon:tag:icon-sm}}機能追加{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" aria-haspopup="listbox" title="実績が無いため、使える Agent の既定のモデル">{{icon:bot:icon-sm}}<b>Claude Code</b>· sonnet{{icon:chevron-down:chev}}</button>
+        <button type="button" class="opt" title="Base branch（今のブランチ）">{{icon:git-branch:icon-sm}}<span class="mono">main</span>{{icon:chevron-down:chev}}</button>
+        <span class="opt static" title="検証コマンド（承認済み）">{{icon:list-checks:icon-sm}}<span class="mono">npm test</span></span>
+        <span class="spacer"></span>
+        <span class="composer-meta"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>開始</span>
+        <button type="submit" class="btn primary icon-only composer-send" aria-label="開始" disabled title="指示を書くと押せます">{{icon:arrow-up:icon-sm}}</button>
+      </div>
+    </form>
+  </section>
+  <div class="page-body">
+    <div class="empty" style="padding: var(--space-8) var(--space-6); max-width: 560px">
+      <h3>まだタスクがありません</h3>
+      <p>上の欄に指示を書いて ⌘↵ を押すと、Agent が専用の Workspace で作業を始めます。題名と種類は指示から自動で付き、あとで直せます。</p>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

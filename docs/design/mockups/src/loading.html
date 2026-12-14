@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Tasks（読み込み中） — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=tasks;task=;empty=1;loading=1-->
+<main class="main" aria-busy="true">
+  <header class="page-head capped">
+    <h1 class="page-title">Tasks</h1>
+    <div class="filters" role="radiogroup" aria-label="絞り込み">
+      <button class="chip" aria-pressed="true">すべて <span class="n"><i class="skeleton" style="width:12px;height:10px"></i></span></button>
+      <button class="chip" aria-pressed="false">進行中 <span class="n"><i class="skeleton" style="width:8px;height:10px"></i></span></button>
+      <button class="chip" aria-pressed="false">完了 <span class="n"><i class="skeleton" style="width:8px;height:10px"></i></span></button>
+    </div>
+    <div class="head-actions">
+      <button class="btn ghost">{{icon:filter:icon-sm}}Agent</button>
+      <button class="btn ghost">{{icon:filter:icon-sm}}種類</button>
+      <button class="btn ghost icon-only" aria-label="題名で絞り込む" title="題名で絞り込む  /">{{icon:search:icon-sm}}</button>
+    </div>
+  </header>
+
+  <!-- 入力欄は最初の描画からある。書ける。値の決まらない選択だけ骨組み、開始は Agent を確かめ終わるまで押せない -->
+  <section class="home-compose" aria-label="New task">
+    <form class="composer focused">
+      <textarea class="composer-input" rows="2" aria-label="Agent への指示" placeholder="Agent への指示を書く。⌘↵ で開始"></textarea>
+      <div class="composer-bar">
+        <span class="opt kind inferred loading">{{icon:tag:icon-sm}}<i class="skeleton" style="width:52px;height:10px"></i></span>
+        <span class="opt loading" title="Agent を確かめています">{{icon:bot:icon-sm}}<i class="skeleton" style="width:132px;height:10px"></i></span>
+        <span class="opt loading">{{icon:git-branch:icon-sm}}<i class="skeleton" style="width:40px;height:10px"></i></span>
+        <span class="spacer"></span>
+        <span class="composer-meta">Agent <i class="skeleton" style="width:28px;height:10px"></i> 実行中</span>
+        <span class="composer-meta"><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>開始</span>
+        <button type="submit" class="btn primary icon-only composer-send" aria-label="開始" disabled title="Agent を確かめています">{{icon:arrow-up:icon-sm}}</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="page-body task-list" aria-label="タスク（読み込み中）">
+    <div class="list-head">
+      <span></span><span>題名</span><span class="c-kind">種類</span><span>Agent · モデル</span><span class="c-diff">Diff</span><span class="c-verify">検証</span><span class="r">経過</span><span class="r c-cost">費用</span>
+    </div>
+    <div class="group-head" aria-hidden="true"><i class="skeleton" style="width:14px;height:14px"></i><i class="skeleton dot"></i><i class="skeleton" style="width:44px;height:10px"></i></div>
+    <div class="row sk" aria-hidden="true">
+      <i class="skeleton dot"></i>
+      <span class="title"><i class="skeleton" style="width:260px;height:10px"></i></span>
+      <span class="cell c-kind"><i class="skeleton" style="width:56px;height:10px"></i></span>
+      <span class="cell agent"><i class="skeleton" style="width:132px;height:10px"></i></span>
+      <span class="cell c-diff"><i class="skeleton" style="width:72px;height:10px"></i></span>
+      <span class="cell c-verify"><i class="skeleton" style="width:36px;height:10px"></i></span>
+      <span class="cell r"><i class="skeleton" style="width:28px;height:10px"></i></span>
+      <span class="cell r c-cost"><i class="skeleton" style="width:36px;height:10px"></i></span>
+    </div>
+    <div class="row sk" aria-hidden="true">
+      <i class="skeleton dot"></i>
+      <span class="title"><i class="skeleton" style="width:200px;height:10px"></i></span>
+      <span class="cell c-kind"><i class="skeleton" style="width:56px;height:10px"></i></span>
+      <span class="cell agent"><i class="skeleton" style="width:120px;height:10px"></i></span>
+      <span class="cell c-diff"><i class="skeleton" style="width:72px;height:10px"></i></span>
+      <span class="cell c-verify"><i class="skeleton" style="width:36px;height:10px"></i></span>
+      <span class="cell r"><i class="skeleton" style="width:28px;height:10px"></i></span>
+      <span class="cell r c-cost"><i class="skeleton" style="width:36px;height:10px"></i></span>
+    </div>
+    <div class="group-head" aria-hidden="true"><i class="skeleton" style="width:14px;height:14px"></i><i class="skeleton dot"></i><i class="skeleton" style="width:44px;height:10px"></i></div>
+    <div class="row sk" aria-hidden="true">
+      <i class="skeleton dot"></i>
+      <span class="title"><i class="skeleton" style="width:300px;height:10px"></i></span>
+      <span class="cell c-kind"><i class="skeleton" style="width:56px;height:10px"></i></span>
+      <span class="cell agent"><i class="skeleton" style="width:132px;height:10px"></i></span>
+      <span class="cell c-diff"><i class="skeleton" style="width:72px;height:10px"></i></span>
+      <span class="cell c-verify"><i class="skeleton" style="width:36px;height:10px"></i></span>
+      <span class="cell r"><i class="skeleton" style="width:28px;height:10px"></i></span>
+      <span class="cell r c-cost"><i class="skeleton" style="width:36px;height:10px"></i></span>
+    </div>
+    <div class="row sk" aria-hidden="true">
+      <i class="skeleton dot"></i>
+      <span class="title"><i class="skeleton" style="width:236px;height:10px"></i></span>
+      <span class="cell c-kind"><i class="skeleton" style="width:56px;height:10px"></i></span>
+      <span class="cell agent"><i class="skeleton" style="width:148px;height:10px"></i></span>
+      <span class="cell c-diff"><i class="skeleton" style="width:72px;height:10px"></i></span>
+      <span class="cell c-verify"><i class="skeleton" style="width:36px;height:10px"></i></span>
+      <span class="cell r"><i class="skeleton" style="width:28px;height:10px"></i></span>
+      <span class="cell r c-cost"><i class="skeleton" style="width:36px;height:10px"></i></span>
+    </div>
+    <div class="row sk" aria-hidden="true">
+      <i class="skeleton dot"></i>
+      <span class="title"><i class="skeleton" style="width:180px;height:10px"></i></span>
+      <span class="cell c-kind"><i class="skeleton" style="width:56px;height:10px"></i></span>
+      <span class="cell agent"><i class="skeleton" style="width:120px;height:10px"></i></span>
+      <span class="cell c-diff"><i class="skeleton" style="width:72px;height:10px"></i></span>
+      <span class="cell c-verify"><i class="skeleton" style="width:36px;height:10px"></i></span>
+      <span class="cell r"><i class="skeleton" style="width:28px;height:10px"></i></span>
+      <span class="cell r c-cost"><i class="skeleton" style="width:36px;height:10px"></i></span>
+    </div>
+  </div>
+  <footer class="list-foot">
+    <span><span class="kbd">J</span><span class="kbd">K</span>移動</span>
+    <span><span class="kbd">↵</span>開く</span>
+    <span><span class="kbd">C</span>指示を書く</span>
+    <span><span class="kbd">/</span>絞り込み</span>
+    <span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>コマンド</span>
+  </footer>
+</main>
+</div>
+</body>
+</html>

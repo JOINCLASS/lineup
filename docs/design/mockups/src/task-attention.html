@@ -14,9 +14,9 @@
     <nav class="crumb" aria-label="現在地"><a href="home.html">Tasks</a>{{icon:chevron-right:icon-sm}}<button class="here title-edit" title="題名を直す（指示から自動で作りました）"><span class="t">ログイン後のリダイレクトが二重になる</span>{{icon:pencil:icon-sm pen}}</button></nav>
     <span class="status s-attention">{{status:attention}}<span class="lbl">要対応</span></span>
     <div class="head-actions">
-      <button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button>
-      <button class="btn danger">{{icon:trash-2:icon-sm}}Discard</button>
-      <button class="btn primary">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn">{{icon:list-checks:icon-sm}}<span class="bl">検証を実行</span></button>
+      <button class="btn danger">{{icon:trash-2:icon-sm}}<span class="bl">Discard</span></button>
+      <button class="btn" title="検証が失敗しています。押すと確認が出ます">{{icon:git-merge:icon-sm}}<span class="bl">Merge</span></button>
       <button class="btn ghost icon-only" aria-label="その他">{{icon:ellipsis}}</button>
     </div>
   </header>
@@ -61,7 +61,7 @@ Tests: 1 failed, 23 passed</div>
       <section class="sec">
         <h2 class="sec-title">Diff<span class="muted num">3 files · <span class="add">+42</span> <span class="del">−11</span></span></h2>
         <ul class="files">
-          <li class="on"><span class="fs m">M</span><span class="path"><bdi><span>src/auth/</span><b>redirect.ts</b></bdi></span><span class="num add">+18</span><span class="num del">−6</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs m">M</span><span class="path"><bdi><span>src/app/login/</span><b>page.tsx</b></bdi></span><span class="num add">+4</span><span class="num del">−5</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fs a">A</span><span class="path"><bdi><span>tests/auth/</span><b>redirect.test.ts</b></bdi></span><span class="num add">+20</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
+          <li class="on"><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/auth/</span><b>redirect.ts</b></bdi></span><span class="num add">+18</span><span class="num del">−6</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat m" title="変更">変更</span><span class="path"><bdi><span>src/app/login/</span><b>page.tsx</b></bdi></span><span class="num add">+4</span><span class="num del">−5</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li><li><span class="fstat a" title="新規">新規</span><span class="path"><bdi><span>tests/auth/</span><b>redirect.test.ts</b></bdi></span><span class="num add">+20</span><span class="num muted">−0</span><span class="open" title="Workspace の画面で開く">{{icon:arrow-up-right:icon-sm}}</span></li>
         </ul>
       </section>
     </aside>

@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Workspace — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=workspaces;task=-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="workspaces.html">Workspaces</a>{{icon:chevron-right:icon-sm}}<span class="here" title="ログイン後のリダイレクトが二重になる">ログイン後のリダイレクトが二重になる</span></nav>
+    <span class="branch-tag" title="ブランチ">{{icon:git-branch:icon-sm}}task/login-redirect</span>
+    <span class="status s-attention">{{status:attention}}<span class="lbl">要対応</span></span>
+    <div class="head-actions">
+      <a class="btn ghost" href="task-attention.html">{{icon:arrow-up-right:icon-sm}}<span class="bl">タスクを開く</span></a>
+      <button class="btn ghost icon-only" aria-label="ファイルを開く" title="ファイルを開く  ⌘P">{{icon:file-code:icon-sm}}</button>
+      <button class="btn ghost icon-only" aria-label="全体を検索" title="全体を検索  ⌘⇧F">{{icon:search:icon-sm}}</button>
+      <button class="btn ghost icon-only" aria-label="エディタを左右に分ける" title="エディタを左右に分ける  ⌘\">{{icon:columns-2:icon-sm}}</button>
+      <button class="btn ghost icon-only" aria-label="その他" aria-haspopup="menu">{{icon:ellipsis}}</button>
+    </div>
+  </header>
+  <div class="ws-grid">
+    <aside class="ws-tree" aria-label="ファイル">
+      <div class="side-head">ファイル<div class="right"><button class="btn ghost icon-only sm" aria-label="新規ファイル" title="新規ファイル">{{icon:file-plus:icon-sm}}</button></div></div>
+      <ul class="tree" role="tree" aria-label="ファイルの木">
+      <li class="tree-row" role="treeitem" style="--depth:0" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">src</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:1" aria-expanded="false">{{icon:chevron-right:icon-sm tw}}{{icon:folder:icon-sm ic}}<span class="nm">api</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:1" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">app</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:2" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">login</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:3"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">page.tsx</span><span class="mark m" title="変更"></span></li>
+      <li class="tree-row" role="treeitem" style="--depth:1" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">auth</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:2"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">middleware.ts</span></li>
+      <li class="tree-row on" role="treeitem" style="--depth:2" aria-selected="true"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">redirect.ts</span><span class="mark m" title="変更"></span></li>
+      <li class="tree-row" role="treeitem" style="--depth:2"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">session.ts</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:1" aria-expanded="false">{{icon:chevron-right:icon-sm tw}}{{icon:folder:icon-sm ic}}<span class="nm">components</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">tests</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:1" aria-expanded="true">{{icon:chevron-down:icon-sm tw}}{{icon:folder-open:icon-sm ic}}<span class="nm">auth</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:2"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">redirect.test.ts</span><span class="mark a" title="新規"></span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0" aria-expanded="false">{{icon:chevron-right:icon-sm tw}}{{icon:folder:icon-sm ic}}<span class="nm">public</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">.nvmrc</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">package.json</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">README.md</span></li>
+      <li class="tree-row" role="treeitem" style="--depth:0"><svg class="icon-sm tw none" aria-hidden="true"></svg>{{icon:file:icon-sm ic}}<span class="nm">tsconfig.json</span></li>
+      </ul>
+    </aside>
+
+    <section class="ws-editor" aria-label="エディタ">
+      <div class="ed-tabs" role="tablist">
+        <span class="ed-tab on" role="tab" aria-selected="true" title="src/auth/redirect.ts の差分">{{icon:file-diff:icon-sm}}redirect.ts<span class="x">{{icon:x:icon-sm}}</span></span>
+        <span class="ed-tab" role="tab" title="src/app/login/page.tsx">{{icon:file:icon-sm}}page.tsx<span class="dirty" title="保存していない変更"></span></span>
+        <span class="ed-tab" role="tab" title="tests/auth/redirect.test.ts">{{icon:file:icon-sm}}redirect.test.ts<span class="x">{{icon:x:icon-sm}}</span></span>
+      </div>
+      <div class="pane-head">
+        <span class="ttl mono" style="font-size:var(--text-base)" title="src/auth/redirect.ts">src/auth/redirect.ts</span>
+        <span class="num" style="font-size:var(--text-sm)"><span class="add">+18</span> <span class="del">−6</span></span>
+        <span class="fstat m">変更</span>
+        <div class="right">
+          <div class="segmented" role="radiogroup" aria-label="表示">
+            <button class="chip" aria-pressed="true">Diff</button>
+            <button class="chip" aria-pressed="false">File</button>
+          </div>
+          <button class="btn ghost icon-only" aria-label="パスをコピー" title="パスをコピー">{{icon:copy:icon-sm}}</button>
+        </div>
+      </div>
+      <div class="code">
+<div class="ln h hunk"><span class="n"></span><span class="n"></span><span class="m"></span><span>@@ -12,14 +12,26 @@ export function resolveRedirect(req: Request)</span><span class="hunk-acts"><button class="btn ghost sm" title="この塊だけ取り消す">{{icon:undo-2:icon-sm}}取り消す</button><button class="btn sm" title="この塊だけ Stage する">{{icon:plus:icon-sm}}Stage</button></span></div>
+<div class="ln"><span class="n">12</span><span class="n">12</span><span class="m"></span><span><span class="k">export function</span> <span class="f">resolveRedirect</span>(req: Request, session: Session | <span class="k">null</span>) {</span></div>
+<div class="ln"><span class="n">13</span><span class="n">13</span><span class="m"></span><span>  <span class="k">const</span> next = req.nextUrl.searchParams.get(<span class="s">'next'</span>);</span></div>
+<div class="ln d"><span class="n">14</span><span class="n"></span><span class="m">−</span><span>  <span class="k">if</span> (session) <span class="k">return</span> next ?? <span class="s">'/'</span>;</span></div>
+<div class="ln d"><span class="n">15</span><span class="n"></span><span class="m">−</span><span>  <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">14</span><span class="m">+</span><span>  <span class="k">if</span> (!session) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">15</span><span class="m">+</span><span>  <span class="c">// middleware で移動済みなら、ページ側では何もしない</span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">16</span><span class="m">+</span><span>  <span class="k">if</span> (req.headers.get(<span class="s">'x-redirected-by'</span>) === <span class="s">'middleware'</span>) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">17</span><span class="m">+</span><span>  <span class="k">return</span> <span class="f">safeNext</span>(next) ?? <span class="s">'/'</span>;</span></div>
+<div class="ln"><span class="n">16</span><span class="n">18</span><span class="m"></span><span>}</span></div>
+<div class="ln"><span class="n">17</span><span class="n">19</span><span class="m"></span><span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">20</span><span class="m">+</span><span><span class="c">/** 外部のサイトへの移動を防ぐ。先頭が / で始まる相対パスだけ通す */</span></span></div>
+<div class="ln a"><span class="n"></span><span class="n">21</span><span class="m">+</span><span><span class="k">function</span> <span class="f">safeNext</span>(next: <span class="k">string</span> | <span class="k">null</span>): <span class="k">string</span> | <span class="k">null</span> {</span></div>
+<div class="ln a"><span class="n"></span><span class="n">22</span><span class="m">+</span><span>  <span class="k">if</span> (!next || !next.startsWith(<span class="s">'/'</span>) || next.startsWith(<span class="s">'//'</span>)) <span class="k">return null</span>;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">23</span><span class="m">+</span><span>  <span class="k">return</span> next;</span></div>
+<div class="ln a"><span class="n"></span><span class="n">24</span><span class="m">+</span><span>}</span></div>
+<div class="ln"><span class="n">18</span><span class="n">25</span><span class="m"></span><span></span></div>
+<div class="ln"><span class="n">19</span><span class="n">26</span><span class="m"></span><span><span class="k">export const</span> LOGIN_PATH = <span class="s">'/login'</span>;</span></div>
+      </div>
+    </section>
+
+    <section class="term" aria-label="Terminal">
+      <div class="pane-head">
+        <span class="tabbtn">{{icon:terminal:icon-sm}}Agent<span class="muted" style="font-weight:400">claude</span>{{status:attention}}</span>
+        <span class="tabbtn on">{{icon:terminal:icon-sm}}Shell<span class="x" title="閉じる">{{icon:x:icon-sm}}</span></span>
+        <button class="btn ghost icon-only" aria-label="Terminal を追加" title="Terminal を追加">{{icon:plus:icon-sm}}</button>
+      </div>
+      <div class="term-out"><div><span class="ps">$</span> npm test -- auth/redirect
+
+ <span class="ng">FAIL</span>  tests/auth/redirect.test.ts
+  <span class="ng">✕</span> ログイン済みで /login を開くと / に1回だけ移動する (12 ms)
+    Expected: 1
+    Received: 2
+
+Tests: <span class="ng">1 failed</span>, <span class="ok">23 passed</span>, 24 total
+<span class="ps">$</span> </div></div>
+    </section>
+
+    <aside class="ws-changes" aria-label="変更">
+      <div class="side-head">変更<span class="n num">3</span><div class="right"><button class="btn ghost sm" title="すべて Stage する">すべて Stage</button></div></div>
+      <div class="ws-scroll">
+        <div class="chg-group">Stage 済み<span class="num">1</span></div>
+        <ul class="chg-list">
+          <li class="chg-row" title="tests/auth/redirect.test.ts"><span class="fstat a">新規</span><span class="path"><bdi><span>tests/auth/</span><b>redirect.test.ts</b></bdi></span><button class="btn ghost icon-only sm act" aria-label="Stage から外す" title="Stage から外す">{{icon:minus:icon-sm}}</button></li>
+        </ul>
+        <div class="chg-group">未 Stage<span class="num">2</span></div>
+        <ul class="chg-list">
+          <li class="chg-row on" title="src/auth/redirect.ts"><span class="fstat m">変更</span><span class="path"><bdi><span>src/auth/</span><b>redirect.ts</b></bdi></span><button class="btn ghost icon-only sm act" aria-label="Stage する" title="Stage する">{{icon:plus:icon-sm}}</button></li>
+          <li class="chg-row" title="src/app/login/page.tsx"><span class="fstat m">変更</span><span class="path"><bdi><span>src/app/login/</span><b>page.tsx</b></bdi></span><button class="btn ghost icon-only sm act" aria-label="Stage する" title="Stage する">{{icon:plus:icon-sm}}</button></li>
+        </ul>
+      </div>
+      <form class="commit-box" aria-label="Commit">
+        <input class="input" aria-label="Commit のメッセージ" placeholder="Commit のメッセージ" value="ログイン後の移動を1回にするテストを足す">
+        <button type="submit" class="btn primary md">{{icon:git-commit-horizontal:icon-sm}}Commit<span class="kbds" style="margin-left:auto;background:rgb(255 255 255 / .16);border-color:transparent;color:#fff"><span class="kbd">⌘</span><span class="kbd">↵</span></span></button>
+        <p class="help" style="margin:0">Stage 済みの 1 ファイルを Commit します</p>
+      </form>
+      <div class="merge-box">
+        <div class="line"><span class="status s-stopped">{{icon:circle-x:icon-sm}}</span>検証 <span class="mono">npm test</span> が失敗<span class="rel-time" title="2026年12月14日 14:17">3分前</span></div>
+        <div class="acts"><button class="btn" title="検証が失敗しています。押すと確認が出ます">{{icon:git-merge:icon-sm}}main へ Merge</button></div>
+      </div>
+    </aside>
+  </div>
+</main>
+</div>
+</body>
+</html>

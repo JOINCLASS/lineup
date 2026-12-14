@@ -25,7 +25,7 @@
   .pal-item .kbds { margin-left: auto; }
   .spec .dialog h2 { font-size: var(--text-lg); }
   .keys { display: grid; grid-template-columns: 1fr auto; row-gap: var(--space-2); font-size: var(--text-base); color: var(--text-secondary); }
-  .keys .kbds { justify-content: flex-end; }
+  .keys > :nth-child(2n) { justify-self: end; }
 </style>
 </head>
 <body>
@@ -93,22 +93,22 @@
 
   <section class="spec">
     <h2>キーボード操作</h2>
-    <p class="cap">? で一覧を開く。ボタンの中にも同じ表記を出す</p>
+    <p class="cap">同時に押すキーは1つの箱（⌘K）、順に押すキーは別の箱（G T）。? で一覧</p>
     <div class="keys">
       <span>指示を書く（New task）</span><span class="kbds"><span class="kbd">C</span></span>
-      <span>開始 / 開始して開く</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span> <span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span>
+      <span>開始 / 開始して開く</span><span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span> <span class="kbds"><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span></span>
       <span>コマンド</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>
-      <span>一覧の移動 / 開く</span><span class="kbds"><span class="kbd">J</span><span class="kbd">K</span><span class="kbd">↵</span></span>
+      <span>一覧の移動 / 開く</span><span><span class="kbd">J</span> <span class="kbd">K</span> <span class="kbd">↵</span></span>
       <span>Terminal へ移る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">J</span></span>
       <span>追加の指示を送る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>
-      <span>Tasks / Stats へ</span><span class="kbds"><span class="kbd">G</span><span class="kbd">T</span> <span class="kbd">G</span><span class="kbd">S</span></span>
+      <span>Tasks / Stats へ（順に押す）</span><span><span class="kbd">G</span> <span class="kbd">T</span>　<span class="kbd">G</span> <span class="kbd">S</span></span>
       <span>閉じる・戻る</span><span class="kbds"><span class="kbd">Esc</span></span>
     </div>
   </section>
 
   <section class="spec">
     <h2>読み込み中</h2>
-    <p class="cap">300ms 以上かかるときだけ出す。動かさない灰色の帯</p>
+    <p class="cap">最初の描画から本物と同じ寸法で置き、値だけ後から埋める（4px 以上動かさない）。動かさない灰色の帯</p>
     <div class="frame">
       <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:70%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
       <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:55%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
@@ -125,8 +125,8 @@
 
   <section class="spec">
     <h2>トースト</h2>
-    <p class="cap">右下。成功は 4 秒で消える。失敗は閉じるまで残る</p>
-    <div class="toast">{{icon:play:icon s-working}}<div style="flex:1;min-width:0"><div class="tt">開始しました</div><div class="td" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">検索 API のページ送りの不具合</div></div><button class="btn sm">開く<span class="kbd">↵</span></button></div>
+    <p class="cap">右下。押した操作の結果だけ。成功は 4 秒で消え、失敗は閉じるまで残る</p>
+    <div class="toast">{{icon:play:icon s-working}}<div style="flex:1;min-width:0"><div class="tt">開始しました</div><div class="td" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">検索 API のページ送りの不具合</div></div><button class="btn sm">開く</button></div>
     <div class="toast">{{icon:circle-check:icon s-done}}<div style="flex:1"><div class="tt">Merge しました</div><div class="td mono">task/login-redirect-twice → main</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
     <div class="toast">{{icon:circle-x:icon s-stopped}}<div style="flex:1"><div class="tt">Discard できませんでした</div><div class="td">Workspace を削除できません。詳細を表示</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px">{{icon:x:icon-sm}}</button></div>
   </section>
@@ -152,8 +152,82 @@
       <div class="pal-item on">{{icon:plus:icon-sm}}「README のリンク切れを直す」で開始<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></div>
       <div class="pal-item">{{icon:chart-column:icon-sm}}Stats を開く<span class="kbds"><span class="kbd">G</span><span class="kbd">S</span></span></div>
       <div class="pal-group">タスク</div>
-      <div class="pal-item">{{status:attention}}ログイン後のリダイレクトが二重になる</div>
-      <div class="pal-item">{{status:waiting}}請求書 PDF の日付書式を統一する</div>
+      <div class="pal-item">{{status:attention}}ログイン後のリダイレクトが二重になる<span class="muted" style="margin-left:auto;font-size:var(--text-sm)">要対応</span></div>
+      <div class="pal-item">{{status:done}}README のバッジを整理<span class="muted" style="margin-left:auto;font-size:var(--text-sm)">完了</span></div>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>押せないボタン（v3）</h2>
+    <p class="cap">不透明度で薄めない。地 --bg-active・文字 --text-disabled。理由は title と近くの文に</p>
+    <div class="rowx">
+      <button class="btn primary" disabled title="Agent が作業中です。終わると押せます">{{icon:git-merge:icon-sm}}Merge</button>
+      <button class="btn" disabled>{{icon:list-checks:icon-sm}}検証を実行</button>
+      <button class="btn danger" disabled>{{icon:trash-2:icon-sm}}Discard</button>
+      <button class="btn primary icon-only" disabled aria-label="開始">{{icon:arrow-up:icon-sm}}</button>
+    </div>
+    <div class="rowx">
+      <button class="btn primary">{{icon:git-merge:icon-sm}}Merge</button><span class="muted" style="font-size:var(--text-sm)">検証が合格</span>
+    </div>
+    <div class="rowx">
+      <button class="btn">{{icon:git-merge:icon-sm}}Merge</button><span class="muted" style="font-size:var(--text-sm)">検証が未実行・失敗（押すと確認）</span>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>フォーカスの輪（v3）</h2>
+    <p class="cap">outline 2px --focus-ring・外へ 2px。角丸に沿う。中に入力がある枠は外枠だけ</p>
+    <div class="rowx" style="gap:var(--space-4)">
+      <button class="btn focus-demo">{{icon:list-checks:icon-sm}}検証を実行</button>
+      <button class="btn primary focus-demo">{{icon:git-merge:icon-sm}}Merge</button>
+      <span class="opt kind focus-demo">{{icon:tag:icon-sm}}不具合修正{{icon:chevron-down:chev}}</span>
+    </div>
+    <form class="composer focused"><textarea class="composer-input" rows="1" aria-label="見本">入力欄は枠の色＋3px の薄い輪</textarea></form>
+  </section>
+
+  <section class="spec">
+    <h2>メニュー（v3）</h2>
+    <p class="cap">幅 240px 以上・行 32px。開くと最初の行にフォーカス。↑↓・↵・Esc・外を押すと閉じる</p>
+    <div class="menu" style="position:static;box-shadow:none">
+      <button class="menu-item active">{{icon:pencil:icon-sm}}題名を直す<span class="kbd">F2</span></button>
+      <button class="menu-item">{{icon:copy:icon-sm}}指示を複製して書き直す</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" aria-disabled="true">{{icon:folder-open:icon-sm}}Workspace を開く<span class="tail">削除済み</span></button>
+      <button class="menu-item danger">{{icon:trash-2:icon-sm}}Workspace を削除</button>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>ファイルの変更・設定の部品（v3）</h2>
+    <p class="cap">git の記号（M・A・??・UU）は出さない。札は5つだけ</p>
+    <div class="rowx"><span class="fstat m">変更</span><span class="fstat a">新規</span><span class="fstat d">削除</span><span class="fstat r">改名</span><span class="fstat c">競合</span></div>
+    <div class="rowx" style="gap:var(--space-4)">
+      <button class="switch" role="switch" aria-checked="true" aria-label="オン"></button>
+      <button class="switch" role="switch" aria-checked="false" aria-label="オフ"></button>
+      <div class="stepper"><button aria-label="減らす">{{icon:minus:icon-sm}}</button><span class="v num">6</span><button aria-label="増やす">{{icon:plus:icon-sm}}</button></div>
+      <span class="radio" role="radio" aria-checked="true"><i></i>早送り</span>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>裏の通信が切れたとき（v3）</h2>
+    <p class="cap">トーストにしない。左の欄の下に1行。戻ったら消える</p>
+    <div class="frame" style="padding:var(--space-3)">
+      <div class="conn-line" style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);color:var(--status-waiting)">{{icon:wifi-off:icon-sm}}接続が切れました · 再接続中</div>
+      <div class="capacity" style="margin-top:var(--space-2)"><span>Agent <span class="num">5 / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
+    </div>
+  </section>
+
+  <section class="spec span2">
+    <h2>確認: 検証を実行せずに Merge（v3）</h2>
+    <div class="overlay">
+      <div class="dialog" role="alertdialog" aria-modal="true" style="width:480px">
+        <div class="dialog-body">
+          <h2>検証を実行せずに Merge しますか</h2>
+          <p>検証コマンド <span class="mono">npm test</span> はまだ実行していません。Merge すると、3&nbsp;files の変更が main に入ります。</p>
+        </div>
+        <div class="dialog-foot"><button class="btn ghost">キャンセル<span class="kbd">Esc</span></button><button class="btn">{{icon:list-checks:icon-sm}}検証を実行</button><button class="btn primary">Merge する</button></div>
+      </div>
     </div>
   </section>
 </div>

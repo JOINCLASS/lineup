@@ -25,7 +25,7 @@
   .pal-item .kbds { margin-left: auto; }
   .spec .dialog h2 { font-size: var(--text-lg); }
   .keys { display: grid; grid-template-columns: 1fr auto; row-gap: var(--space-2); font-size: var(--text-base); color: var(--text-secondary); }
-  .keys .kbds { justify-content: flex-end; }
+  .keys > :nth-child(2n) { justify-self: end; }
 </style>
 </head>
 <body>
@@ -90,6 +90,18 @@
 <symbol id="i-pencil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
 <symbol id="i-square-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 11 2-2-2-2"/><path d="M11 13h4"/><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/></symbol>
 <symbol id="i-arrow-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-columns-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></symbol>
+<symbol id="i-file-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol>
+<symbol id="i-panel-left-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></symbol>
+<symbol id="i-panel-left-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></symbol>
+<symbol id="i-wifi-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/><path d="M5 12.859a10 10 0 0 1 5.17-2.69"/><path d="M19 12.859a10 10 0 0 0-2.007-1.523"/><path d="M2 8.82a15 15 0 0 1 4.177-2.643"/><path d="M22 8.82a15 15 0 0 0-11.288-3.764"/><path d="m2 2 20 20"/></symbol>
+<symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-sliders-horizontal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+<symbol id="i-file-cog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 8a1 1 0 0 1-1-1V2a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8z"/><path d="M20 8v12a2 2 0 0 1-2 2h-4.182"/><path d="m3.305 19.53.923-.382"/><path d="M4 10.592V4a2 2 0 0 1 2-2h8"/><path d="m4.228 16.852-.924-.383"/><path d="m5.852 15.228-.383-.923"/><path d="m5.852 20.772-.383.924"/><path d="m8.148 15.228.383-.923"/><path d="m8.53 21.696-.382-.924"/><path d="m9.773 16.852.922-.383"/><path d="m9.773 19.148.922.383"/><circle cx="7" cy="18" r="3"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+<symbol id="i-undo-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
 <symbol id="s-working" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 3.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/></symbol>
 </svg>
 <div class="sheet">
@@ -155,22 +167,22 @@
 
   <section class="spec">
     <h2>キーボード操作</h2>
-    <p class="cap">? で一覧を開く。ボタンの中にも同じ表記を出す</p>
+    <p class="cap">同時に押すキーは1つの箱（⌘K）、順に押すキーは別の箱（G T）。? で一覧</p>
     <div class="keys">
       <span>指示を書く（New task）</span><span class="kbds"><span class="kbd">C</span></span>
-      <span>開始 / 開始して開く</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span> <span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span>
+      <span>開始 / 開始して開く</span><span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span> <span class="kbds"><span class="kbd">⌘</span><span class="kbd">⇧</span><span class="kbd">↵</span></span></span>
       <span>コマンド</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">K</span></span>
-      <span>一覧の移動 / 開く</span><span class="kbds"><span class="kbd">J</span><span class="kbd">K</span><span class="kbd">↵</span></span>
+      <span>一覧の移動 / 開く</span><span><span class="kbd">J</span> <span class="kbd">K</span> <span class="kbd">↵</span></span>
       <span>Terminal へ移る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">J</span></span>
       <span>追加の指示を送る</span><span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span>
-      <span>Tasks / Stats へ</span><span class="kbds"><span class="kbd">G</span><span class="kbd">T</span> <span class="kbd">G</span><span class="kbd">S</span></span>
+      <span>Tasks / Stats へ（順に押す）</span><span><span class="kbd">G</span> <span class="kbd">T</span>　<span class="kbd">G</span> <span class="kbd">S</span></span>
       <span>閉じる・戻る</span><span class="kbds"><span class="kbd">Esc</span></span>
     </div>
   </section>
 
   <section class="spec">
     <h2>読み込み中</h2>
-    <p class="cap">300ms 以上かかるときだけ出す。動かさない灰色の帯</p>
+    <p class="cap">最初の描画から本物と同じ寸法で置き、値だけ後から埋める（4px 以上動かさない）。動かさない灰色の帯</p>
     <div class="frame">
       <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:70%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
       <div class="sk-row"><span class="dot"></span><span class="skeleton" style="width:55%"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton"></span></div>
@@ -187,8 +199,8 @@
 
   <section class="spec">
     <h2>トースト</h2>
-    <p class="cap">右下。成功は 4 秒で消える。失敗は閉じるまで残る</p>
-    <div class="toast"><svg class="icon s-working" aria-hidden="true"><use href="#i-play"/></svg><div style="flex:1;min-width:0"><div class="tt">開始しました</div><div class="td" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">検索 API のページ送りの不具合</div></div><button class="btn sm">開く<span class="kbd">↵</span></button></div>
+    <p class="cap">右下。押した操作の結果だけ。成功は 4 秒で消え、失敗は閉じるまで残る</p>
+    <div class="toast"><svg class="icon s-working" aria-hidden="true"><use href="#i-play"/></svg><div style="flex:1;min-width:0"><div class="tt">開始しました</div><div class="td" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px">検索 API のページ送りの不具合</div></div><button class="btn sm">開く</button></div>
     <div class="toast"><svg class="icon s-done" aria-hidden="true"><use href="#i-circle-check"/></svg><div style="flex:1"><div class="tt">Merge しました</div><div class="td mono">task/login-redirect-twice → main</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px"><svg class="icon-sm" aria-hidden="true"><use href="#i-x"/></svg></button></div>
     <div class="toast"><svg class="icon s-stopped" aria-hidden="true"><use href="#i-circle-x"/></svg><div style="flex:1"><div class="tt">Discard できませんでした</div><div class="td">Workspace を削除できません。詳細を表示</div></div><button class="btn ghost icon-only" aria-label="閉じる" style="height:20px;width:20px"><svg class="icon-sm" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   </section>
@@ -214,8 +226,82 @@
       <div class="pal-item on"><svg class="icon-sm" aria-hidden="true"><use href="#i-plus"/></svg>「README のリンク切れを直す」で開始<span class="kbds"><span class="kbd">⌘</span><span class="kbd">↵</span></span></div>
       <div class="pal-item"><svg class="icon-sm" aria-hidden="true"><use href="#i-chart-column"/></svg>Stats を開く<span class="kbds"><span class="kbd">G</span><span class="kbd">S</span></span></div>
       <div class="pal-group">タスク</div>
-      <div class="pal-item"><svg class="icon-sm s-attention" aria-hidden="true"><use href="#i-circle-alert"/></svg>ログイン後のリダイレクトが二重になる</div>
-      <div class="pal-item"><svg class="icon-sm s-waiting" aria-hidden="true"><use href="#i-circle-pause"/></svg>請求書 PDF の日付書式を統一する</div>
+      <div class="pal-item"><svg class="icon-sm s-attention" aria-hidden="true"><use href="#i-circle-alert"/></svg>ログイン後のリダイレクトが二重になる<span class="muted" style="margin-left:auto;font-size:var(--text-sm)">要対応</span></div>
+      <div class="pal-item"><svg class="icon-sm s-done" aria-hidden="true"><use href="#i-circle-check"/></svg>README のバッジを整理<span class="muted" style="margin-left:auto;font-size:var(--text-sm)">完了</span></div>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>押せないボタン（v3）</h2>
+    <p class="cap">不透明度で薄めない。地 --bg-active・文字 --text-disabled。理由は title と近くの文に</p>
+    <div class="rowx">
+      <button class="btn primary" disabled title="Agent が作業中です。終わると押せます"><svg class="icon-sm" aria-hidden="true"><use href="#i-git-merge"/></svg>Merge</button>
+      <button class="btn" disabled><svg class="icon-sm" aria-hidden="true"><use href="#i-list-checks"/></svg>検証を実行</button>
+      <button class="btn danger" disabled><svg class="icon-sm" aria-hidden="true"><use href="#i-trash-2"/></svg>Discard</button>
+      <button class="btn primary icon-only" disabled aria-label="開始"><svg class="icon-sm" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+    </div>
+    <div class="rowx">
+      <button class="btn primary"><svg class="icon-sm" aria-hidden="true"><use href="#i-git-merge"/></svg>Merge</button><span class="muted" style="font-size:var(--text-sm)">検証が合格</span>
+    </div>
+    <div class="rowx">
+      <button class="btn"><svg class="icon-sm" aria-hidden="true"><use href="#i-git-merge"/></svg>Merge</button><span class="muted" style="font-size:var(--text-sm)">検証が未実行・失敗（押すと確認）</span>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>フォーカスの輪（v3）</h2>
+    <p class="cap">outline 2px --focus-ring・外へ 2px。角丸に沿う。中に入力がある枠は外枠だけ</p>
+    <div class="rowx" style="gap:var(--space-4)">
+      <button class="btn focus-demo"><svg class="icon-sm" aria-hidden="true"><use href="#i-list-checks"/></svg>検証を実行</button>
+      <button class="btn primary focus-demo"><svg class="icon-sm" aria-hidden="true"><use href="#i-git-merge"/></svg>Merge</button>
+      <span class="opt kind focus-demo"><svg class="icon-sm" aria-hidden="true"><use href="#i-tag"/></svg>不具合修正<svg class="chev" aria-hidden="true"><use href="#i-chevron-down"/></svg></span>
+    </div>
+    <form class="composer focused"><textarea class="composer-input" rows="1" aria-label="見本">入力欄は枠の色＋3px の薄い輪</textarea></form>
+  </section>
+
+  <section class="spec">
+    <h2>メニュー（v3）</h2>
+    <p class="cap">幅 240px 以上・行 32px。開くと最初の行にフォーカス。↑↓・↵・Esc・外を押すと閉じる</p>
+    <div class="menu" style="position:static;box-shadow:none">
+      <button class="menu-item active"><svg class="icon-sm" aria-hidden="true"><use href="#i-pencil"/></svg>題名を直す<span class="kbd">F2</span></button>
+      <button class="menu-item"><svg class="icon-sm" aria-hidden="true"><use href="#i-copy"/></svg>指示を複製して書き直す</button>
+      <div class="menu-sep"></div>
+      <button class="menu-item" aria-disabled="true"><svg class="icon-sm" aria-hidden="true"><use href="#i-folder-open"/></svg>Workspace を開く<span class="tail">削除済み</span></button>
+      <button class="menu-item danger"><svg class="icon-sm" aria-hidden="true"><use href="#i-trash-2"/></svg>Workspace を削除</button>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>ファイルの変更・設定の部品（v3）</h2>
+    <p class="cap">git の記号（M・A・??・UU）は出さない。札は5つだけ</p>
+    <div class="rowx"><span class="fstat m">変更</span><span class="fstat a">新規</span><span class="fstat d">削除</span><span class="fstat r">改名</span><span class="fstat c">競合</span></div>
+    <div class="rowx" style="gap:var(--space-4)">
+      <button class="switch" role="switch" aria-checked="true" aria-label="オン"></button>
+      <button class="switch" role="switch" aria-checked="false" aria-label="オフ"></button>
+      <div class="stepper"><button aria-label="減らす"><svg class="icon-sm" aria-hidden="true"><use href="#i-minus"/></svg></button><span class="v num">6</span><button aria-label="増やす"><svg class="icon-sm" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
+      <span class="radio" role="radio" aria-checked="true"><i></i>早送り</span>
+    </div>
+  </section>
+
+  <section class="spec">
+    <h2>裏の通信が切れたとき（v3）</h2>
+    <p class="cap">トーストにしない。左の欄の下に1行。戻ったら消える</p>
+    <div class="frame" style="padding:var(--space-3)">
+      <div class="conn-line" style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);color:var(--status-waiting)"><svg class="icon-sm" aria-hidden="true"><use href="#i-wifi-off"/></svg>接続が切れました · 再接続中</div>
+      <div class="capacity" style="margin-top:var(--space-2)"><span>Agent <span class="num">5 / 6</span> 実行中</span><span class="num muted">今日 $2.30</span></div>
+    </div>
+  </section>
+
+  <section class="spec span2">
+    <h2>確認: 検証を実行せずに Merge（v3）</h2>
+    <div class="overlay">
+      <div class="dialog" role="alertdialog" aria-modal="true" style="width:480px">
+        <div class="dialog-body">
+          <h2>検証を実行せずに Merge しますか</h2>
+          <p>検証コマンド <span class="mono">npm test</span> はまだ実行していません。Merge すると、3&nbsp;files の変更が main に入ります。</p>
+        </div>
+        <div class="dialog-foot"><button class="btn ghost">キャンセル<span class="kbd">Esc</span></button><button class="btn"><svg class="icon-sm" aria-hidden="true"><use href="#i-list-checks"/></svg>検証を実行</button><button class="btn primary">Merge する</button></div>
+      </div>
     </div>
   </section>
 </div>

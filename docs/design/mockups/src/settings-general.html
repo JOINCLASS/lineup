@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Settings › 一般 — Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body>
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=settings;task=-->
+<main class="main">
+  <header class="page-head">
+    <nav class="crumb" aria-label="現在地"><a href="settings-general.html">Settings</a>{{icon:chevron-right:icon-sm}}<span class="here">一般</span></nav>
+    <div class="head-actions"></div>
+  </header>
+  <div class="page-body">
+    <div class="settings">
+      <nav class="subnav" aria-label="設定の区分">
+        <a class="nav-item" href="settings-general.html" aria-current="page">一般</a>
+        <a class="nav-item" href="agents.html">Agents<span class="count-pill attn num" title="ログインが必要・不明の Agent">2</span></a>
+        <a class="nav-item" href="settings-tasks.html">タスク</a>
+        <a class="nav-item" href="settings-config.html">設定ファイル</a>
+        <a class="nav-item" href="settings-keys.html">キー</a>
+      </nav>
+      <div class="settings-body">
+        <section class="set-section" aria-labelledby="g1">
+          <h2 class="set-h" id="g1">Agent の実行</h2>
+          <div class="set-list">
+          <div class="set-row"><div><div class="t">同時に動かす Agent の上限</div><div class="d">要対応・競合・入力待ち・作業中のタスクを数えます。上限に達すると、タスクを終えるか Discard するまで New task を始められません。</div></div><div class="ctl"><span class="muted">いま <span class="num">5</span> が実行中</span><div class="stepper" role="group" aria-label="同時に動かす Agent の上限"><button aria-label="1 減らす">{{icon:minus:icon-sm}}</button><span class="v num" aria-live="polite">6</span><button aria-label="1 増やす">{{icon:plus:icon-sm}}</button></div></div></div>
+          <div class="set-row"><div><div class="t">Base branch の初期値</div><div class="d">New task で最初に選ばれるブランチ。「今のブランチ」でも、今のブランチがタスクのブランチ（<span class='mono'>task/…</span>）なら既定のブランチを使います。</div></div><div class="ctl"><button class="select sm" aria-haspopup="listbox" style="min-width:180px"><span class="val">今のブランチ</span>{{icon:chevron-down:icon-sm chev}}</button></div></div>
+          </div>
+        </section>
+        <section class="set-section" aria-labelledby="g2">
+          <h2 class="set-h" id="g2">この Mac</h2>
+          <div class="set-list">
+          <div class="set-row"><div><div class="t">画面の接続の鍵を保存する</div><div class="d">保存すると、アプリを開き直しても同じ鍵で画面がつながります。保存しないと、起動のたびに新しい鍵を作ります。保存先は Lineup の設定フォルダで、自分だけが読めます。</div></div><div class="ctl"><button class="switch" role="switch" aria-checked="true" aria-label="画面の接続の鍵を保存する"></button></div></div>
+          </div>
+        </section>
+        <div class="note-line">{{icon:info:icon-sm}}この区分の設定はこの Mac だけに保存し、リポジトリの <span class="mono">workbench.config.json</span> には書きません。変えるとすぐに使われます。</div>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>Stats（組み合わせが1つ）— Lineup（モックアップ）</title>
+<link rel="stylesheet" href="src/workbench.css">
+</head>
+<body data-kind="ドキュメント">
+<!--ICONS-->
+<div class="app">
+<!--SIDEBAR:nav=stats;task=-->
+<main class="main">
+  <header class="page-head">
+    <h1 class="page-title">Stats</h1>
+    <div class="segmented" role="radiogroup" aria-label="種類" id="kinds"></div>
+    <div class="head-actions">
+      <button class="select sm" aria-haspopup="listbox">{{icon:clock:icon-sm muted}}<span class="val">過去 30 日</span>{{icon:chevron-down:icon-sm chev}}</button>
+    </div>
+  </header>
+  <div class="page-body">
+    <div class="stats-wrap">
+      <div class="summary" id="summary" aria-label="ドキュメントの数字"></div>
+      <div class="split">
+        <section>
+          <h2 class="sec-h">費用と合格率<span class="sub" id="chartSub"></span></h2>
+          <div class="chart"><svg id="chart" height="276" role="img" aria-label="Agent · モデルごとの平均費用と検証合格率"></svg>
+            <div class="chart-legend">
+              <span><i class="rec"></i>推奨</span><span><i class="fill"></i>3 件以上</span><span><i></i>3 件未満（実績不足）</span><span><i class="dash"></i>基準の合格率 80%</span>
+            </div>
+            <div class="chart-legend" id="chartNote"></div>
+          </div>
+        </section>
+        <section>
+          <h2 class="sec-h">種類ごとの推奨<span class="sub">New task の初期値と同じ決め方</span></h2>
+          <div class="tbl-wrap"><table class="table" id="rec"></table></div>
+        </section>
+      </div>
+      <section>
+        <h2 class="sec-h" id="allTitle"></h2>
+        <div class="tbl-wrap"><table class="table" id="all"></table></div>
+      </section>
+    </div>
+  </div>
+</main>
+</div>
+<script src="src/stats.js"></script>
+</body>
+</html>
