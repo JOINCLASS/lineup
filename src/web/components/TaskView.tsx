@@ -73,6 +73,9 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
   );
 }
 
+/** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
+const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
+
 export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate }: {
   task: TaskRow;
   changes: Change[];
@@ -96,6 +99,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onFocusTerminal: () => void;
   onDuplicate?: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const key = statusKeyOf(task);
   const v = verifyOf(task) ?? task.verifyResult;
   const discarded = task.status === 'discarded';
@@ -130,7 +134,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                 : <button type="button" className="btn primary" onClick={onComplete} disabled={busy || working} title={working ? mergeBlockedTitle : undefined}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
-          <button type="button" className="btn ghost icon-only" aria-label="その他"><Ellipsis className="icon" aria-hidden="true" /></button>
+          <div className="more-menu">
+            <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
+            <div className="menu-pop" role="menu" hidden={!menuOpen}>
+              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); onDuplicate?.(); }} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>
+              {!closed && <a role="menuitem" className="menu-item" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>}
+            </div>
+          </div>
         </div>
       </header>
       {key === 'attention' || key === 'waiting' ? (
@@ -206,7 +216,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   const [dir, base] = splitPath(c.path);
                   return (
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
-                      <span className={`fs ${c.status.toLowerCase().slice(0, 1)}`}>{c.status.slice(0, 1)}</span>
+                      <span className={`fs ${changeMark(c.status).toLowerCase()}`}>{changeMark(c.status)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
                       {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>

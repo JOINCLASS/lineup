@@ -77,6 +77,13 @@ describe('ホーム', () => {
     for (const t of ['移動', '開く', '指示を書く', '絞り込み', 'コマンド']) expect(h).toContain(t);
     expect(h).toMatch(/class="row new"[^>]*href="\/tasks\/a"/);
   });
+  test('理由が長くても題名は切れない（理由のほうが縮む）', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.row \.title \.t \{[^}]*flex: 0 0 auto/);
+    expect(css).toMatch(/\.row \.title \.reason \{[^}]*min-width: 0/);
+    const h = home({ tasks: [row({ id: 'z', title: '題名そのまま', state: 'attention', attentionReason: 'あ'.repeat(200) })] });
+    expect(h).toContain('<span class="t">題名そのまま</span>');
+  });
   test('選択中の行に selected が付く', () => {
     expect(home({ selectedId: 'b' })).toMatch(/class="row selected"[^>]*href="\/tasks\/b"/);
   });

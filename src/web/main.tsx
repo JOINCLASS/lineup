@@ -24,7 +24,7 @@ import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
-import { needsApproval } from './configTrustState';
+import { needsApproval, reloadLimit } from './configTrustState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { runningCount } from './sidebarState';
@@ -170,7 +170,7 @@ function App() {
         <ConfigTrustDialog
           api={api}
           onClose={() => setReviewOpen(false)}
-          onApproved={() => { setPendingApproval(false); setApprovalVersion((v) => v + 1); refresh(); }}
+          onApproved={() => { setPendingApproval(false); setApprovalVersion((v) => v + 1); void reloadLimit(api, setLimit); refresh(); }}
         />
       )}
       {creating && (

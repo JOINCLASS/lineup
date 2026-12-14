@@ -422,6 +422,7 @@ export function defineRoutes(): Route[] {
       verifyCommands: c.verifyCommands,
       allowCustomModel: c.allowCustomModel,
       maxConcurrentTasks: c.maxConcurrentTasks,
+      stats: { minCount: c.stats.minCount, minPassRate: c.stats.minPassRate },
       kinds: svc.kinds.map((k) => ({ id: k.id, label: k.label, installed: k.installed, ...(k.installed ? {} : { reason: `${k.command} コマンドが見つかりません` }) })),
     };
   });

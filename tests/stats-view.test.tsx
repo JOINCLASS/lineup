@@ -94,4 +94,52 @@ describe('/stats（T6）', () => {
     expect(html([], '')).toContain('実績がありません');
     expect(parseRoute('/stats', '')).toEqual({ page: 'stats' });
   });
+  test('minCount: 2 で凡例が「2 件以上」になる', () => {
+    const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正', '機能追加'], kind: '不具合修正', onKind: () => {}, recommends: [], minCount: 2, minPassRate: 0.9 }));
+    expect(h).toContain('2 件以上');
+    expect(h).toContain('2 件未満（実績不足）');
+    expect(h).not.toContain('3 件以上');
+    expect(h).toContain('基準の合格率 90%');
+  });
+  test('横軸目盛りが 4〜6 本になる', () => {
+    for (const costs of [[0.05], [0.25, 0.5], [3, 1.2], [12, 0.3], [0.001]]) {
+      const rs = costs.map((c, i) => row({ model: `m${i}`, avgCost: { amount: c, currency: 'USD' } }));
+      const c = chart(html(rs));
+      const ticks = c.match(/<text class="axis" x="[\d.]+" y="\d+" text-anchor="middle">\$/g) ?? [];
+      expect(ticks.length, JSON.stringify(costs)).toBeGreaterThanOrEqual(4);
+      expect(ticks.length, JSON.stringify(costs)).toBeLessThanOrEqual(6);
+    }
+  });
+  test('点の名前が軸文字・他の名前と重ならない', () => {
+    const rs = [
+      row({ model: 'top', passRate: 1, avgCost: { amount: 0.1, currency: 'USD' } }),
+      row({ model: 'bottom', passRate: 0.5, avgCost: { amount: 0.1, currency: 'USD' } }),
+      row({ model: 'right', passRate: 0.7, avgCost: { amount: 1, currency: 'USD' } }),
+      row({ model: 'near', passRate: 0.72, avgCost: { amount: 0.95, currency: 'USD' } }),
+    ];
+    const c = chart(html(rs));
+    const W = 560, H = 276, L = 52, T = 28, B = 44;
+    const boxes = [...c.matchAll(/<text x="([\d.-]+)" y="([\d.-]+)" text-anchor="(\w+)"[^>]*>(.*?)<\/text>/g)].map((m) => {
+      const w = m[4].replace(/<[^>]+>/g, '').length * 7;
+      const x0 = m[3] === 'start' ? +m[1] : +m[1] - w;
+      return { x0, x1: x0 + w, y0: +m[2] - 11, y1: +m[2] + 3 };
+    });
+    expect(boxes).toHaveLength(4);
+    for (const b of boxes) {
+      expect(b.x0).toBeGreaterThanOrEqual(L);
+      expect(b.x1).toBeLessThanOrEqual(W);
+      expect(b.y0).toBeGreaterThanOrEqual(T);
+      expect(b.y1).toBeLessThanOrEqual(H - B);
+    }
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false)));
+  });
+  test('Stats 画面は API の件数から割り算だけで 89%・$1.575 を出す', () => {
+    const overall = { verifiedCount: 9, passCount: 8, costedPassCount: 4, totalCost: { amount: 6.3, currency: 'USD' }, costPerPass: null, period: null };
+    const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall }));
+    expect(h).toContain('89%');
+    expect(h).toContain('$1.575');
+    // 未検証だけなら合格率は出さない
+    const none = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall: { ...overall, verifiedCount: 0, passCount: 0, costedPassCount: 0 } }));
+    expect(none).not.toContain('89%');
+  });
 });
