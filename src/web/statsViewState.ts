@@ -7,12 +7,6 @@ export const filterRows = (rows: StatsRow[], kind: string): StatsRow[] => (kind 
 
 export const pct = (v: number | null): string => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
-export function durationText(ms: number | null): string {
-  if (ms == null) return '—';
-  const s = Math.round(ms / 1000);
-  return s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s} 秒`;
-}
-
 const num = (n: number) => (Math.round(n * 100) / 100).toString();
 
 export function costText(c: { amount: number; currency: string } | null): string {

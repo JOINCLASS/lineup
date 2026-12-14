@@ -3,6 +3,7 @@
 /** 経過時間: 59秒まで「30秒」、1時間未満「18分」、1日未満「8時間」、それ以上「1日 2時間」 */
 export function elapsedText(ms: number): string {
   const sec = Math.max(0, Math.floor(ms / 1000));
+  if (sec === 0) return 'なし';
   if (sec < 60) return `${sec}秒`;
   const min = Math.floor(sec / 60);
   if (min < 60) return `${min}分`;
