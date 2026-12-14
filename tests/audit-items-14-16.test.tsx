@@ -40,7 +40,7 @@ describe('項番 14: 作業場の作成をモーダルにする', () => {
   });
   test('作業場に着いたら「エージェントを起動」が主ボタンで出る', () => {
     const html = renderToStaticMarkup(createElement(AgentTabs, { agents: [], kinds, active: null, onSelect: noop, onStop: noop, onLaunch: noop }));
-    expect(html).toMatch(/<button[^>]*class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>エージェントを起動<\/button>/);
+    expect(html).toMatch(/<button[^>]*class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動<\/button>/);
   });
   test('ダッシュボードの最上部が一覧になる', () => {
     const html = renderToStaticMarkup(createElement(Dashboard, { workspaces: [ws('w1', 'feat/a')], agents: [agent], kinds, now: 1 }));

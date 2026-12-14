@@ -80,7 +80,7 @@ export function SplitEditor(p: Props) {
                       <p className="empty">左の木からファイルを開いてください</p>
                       <ul>
                         <li>⌘P でファイルを開く</li>
-                        <li>下の Terminal からエージェントを起動する</li>
+                        <li>下の Terminal から Agent を起動する</li>
                         <li>最近の変更は右の Git の欄で確認する</li>
                       </ul>
                     </div>

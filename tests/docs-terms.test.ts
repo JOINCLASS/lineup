@@ -32,3 +32,14 @@ describe('用語統一（作業場 → Workspace）', () => {
     for (const f of [...walk('src/server'), ...walk('src/mcp')]) expect(readFileSync(f, 'utf8'), f).not.toContain(OLD);
   });
 });
+
+describe('文言の禁止語（T7）', () => {
+  const FORBIDDEN = ['止まった', 'やめる', 'エージェント', '端末', '未実行です', '1 files', 'window.confirm', '<select'];
+  it('src/web・src/shared に禁止語・素の select・window.confirm が 0 件', () => {
+    for (const f of [...walk('src/web'), ...walk('src/shared')]) {
+      // 画面に出る文言が対象。コメントは除く
+      const t = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+      for (const w of FORBIDDEN) expect(t, `${f}: ${w}`).not.toContain(w);
+    }
+  });
+});

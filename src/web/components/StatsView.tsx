@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
+import { agentDisplayName } from '../../shared/agentNames';
+import { elapsedText, shortModel } from '../../shared/format';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
 /** result が null は取得に失敗（entry が無いのは取得中） */
 export type KindRecommend = { kind: string; result: RecommendResult | null };
 
-const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI' };
-const agentName = (k: string) => AGENT_NAMES[k] ?? k;
-const modelName = (m: string) => m || 'CLI の既定';
+const agentName = agentDisplayName;
+const modelName = shortModel;
+/** 期間の選択肢（日数。null は全期間） */
+export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7, label: '7日' }, { days: 30, label: '30日' }, { days: 90, label: '90日' }, { days: null, label: 'すべて' }];
+/** 縦軸の上端（100% の点が枠に貼りつかない） */
+const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
 type Overall = { verifiedCount: number; passCount: number; costedPassCount: number; totalCost: { amount: number; currency: string } | null } | null | undefined;
 /** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
@@ -69,16 +74,27 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   const dec = Math.max(2, Math.ceil(-Math.log10(axis.step) - 1e-9));
   const yMin = pts.some((r) => r.passRate! < 0.5) ? 0 : 0.5;
   const sx = (v: number) => L + (v / xMax) * (W - L - R);
-  const sy = (v: number) => T + (1 - (v - yMin) / (1 - yMin)) * (H - T - B);
+  const sy = (v: number) => T + (1 - (v - yMin) / (Y_MAX - yMin)) * (H - T - B);
   const yTicks: number[] = [];
   for (let v = yMin; v <= 1 + 1e-9; v += 0.1) yTicks.push(v);
   const xTicks: number[] = [];
   for (let i = 0; i < axis.n; i++) xTicks.push(i * axis.step);
   // 名前は候補の方向から、すでに置いた名前と重ならないものを選ぶ
   const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
-  const labelled = pts.map((r) => {
-    const b = isBest(r, best);
-    const w = `${agentName(r.agentKind)} · ${modelName(r.model)} ${r.count}件${b ? ' · 推奨' : ''}`.length * 7;
+  // 同じ座標の点は 1 つにまとめ、名前を「Agent · モデル, モデル」と並べる
+  const groups = new Map<string, StatsRow[]>();
+  for (const r of pts) {
+    const key = `${sx(r.avgCost!.amount).toFixed(1)},${sy(r.passRate!).toFixed(1)}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const merged = [...groups.values()].map((g) => {
+    const byAgent = new Map<string, string[]>();
+    for (const r of g) byAgent.set(r.agentKind, [...(byAgent.get(r.agentKind) ?? []), modelName(r.model)]);
+    const name = [...byAgent].map(([a, ms]) => `${agentName(a)} · ${ms.join(', ')}`).join(' / ');
+    return { r: g[0], name, count: sum(g, (x) => x.count), insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
+  });
+  const labelled = merged.map(({ r, name, count, insufficient, b }) => {
+    const w = `${name} ${count}件${b ? ' · 推奨' : ''}`.length * 7;
     const px = sx(r.avgCost!.amount), py = sy(r.passRate!);
     const box = ([dx, dy, a]: Cand) => {
       const x0 = a === 'start' ? px + dx : px + dx - w;
@@ -90,12 +106,12 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
     };
     const pick = CANDS.find((c) => !hit(c)) ?? CANDS[0];
     placed.push(box(pick));
-    return { r, b, px, py, pick };
+    return { r, name, count, insufficient, b, px, py, pick };
   });
   const cur = pts[0]?.avgCost?.currency ?? 'USD';
   return (
     <div className="chart">
-      <svg className="scatter" viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
+      <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
         {yTicks.map((v) => (
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#23252a" /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
@@ -105,13 +121,13 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
         <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">1件あたりの平均費用（{cur}）</text>
         <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
         {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} stroke="#3b3e45" strokeDasharray="4 4" />}
-        {labelled.map(({ r, b, px, py, pick }) => {
+        {labelled.map(({ r, name, count, insufficient, b, px, py, pick }) => {
           const col = b ? '#8ab0ff' : '#a8abb3';
           return (
             <g key={`${r.kind}|${r.agentKind}|${r.model}`}>
-              <circle cx={px} cy={py} r={5} fill={r.insufficient ? '#131417' : col} stroke={col} strokeWidth={1.5} />
+              <circle cx={px} cy={py} r={5} fill={insufficient ? '#131417' : col} stroke={col} strokeWidth={1.5} />
               <text x={px + pick[0]} y={py + pick[1]} textAnchor={pick[2]} className={b ? 'lbl-rec' : ''}>
-                {agentName(r.agentKind)} · {modelName(r.model)} <tspan className="axis">{r.count}件{b ? ' · 推奨' : ''}</tspan>
+                {`${name} `}<tspan className="axis">{count}件{b ? ' · 推奨' : ''}</tspan>
               </text>
             </g>
           );
@@ -129,7 +145,8 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   );
 }
 
-export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8 }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number }) {
+export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8, period = null, onPeriod }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void }) {
+  const empty = rows.length === 0;
   const mine = filterRows(rows, kind);
   const s = summary(mine, rows, overall);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
@@ -142,16 +159,29 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
     <>
       <header className="page-head">
         <h1 className="page-title">Stats</h1>
-        <div className="segmented" role="radiogroup" aria-label="種類">
-          {['', ...kinds].map((k) => (
-            <button key={k} type="button" className="chip" aria-pressed={k === kind} onClick={() => onKind(k)}>
-              {k || 'すべて'} <span className="n num">{kindN(k)}</span>
-            </button>
-          ))}
-        </div>
+        {(!empty || period != null) && onPeriod && (
+          <div className="segmented" role="radiogroup" aria-label="期間">
+            {PERIODS.map((p) => (
+              <button key={p.label} type="button" className="chip" aria-pressed={p.days === period} onClick={() => onPeriod(p.days)}>{p.label}</button>
+            ))}
+          </div>
+        )}
+        {!empty && (
+          <div className="segmented" role="radiogroup" aria-label="種類">
+            {['', ...kinds].map((k) => (
+              <button key={k} type="button" className="chip" aria-pressed={k === kind} onClick={() => onKind(k)}>
+                {k || 'すべて'} <span className="n num">{kindN(k)}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </header>
       <div className="page-body">
         <div className="stats-wrap">
+          {empty ? (
+            <div className="empty-guide"><p className="empty">{period != null ? 'この期間の実績がありません。期間を広げてください' : '実績がありません。タスクを完了または Discard すると、ここに成績が貯まります'}</p></div>
+          ) : (
+          <>
           <div className="summary" aria-label={`${title}の数字`}>
             <div className="metric"><div className="k">タスク</div><div className="v">{s.n}<small>件</small></div><div className="sub">全体 {s.allN} 件</div></div>
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
@@ -159,14 +189,14 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
             <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
             <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
           </div>
-          {rows.length === 0 ? (
-            <div className="empty-guide"><p className="empty">実績がありません。タスクを完了またはやめると、ここに成績が貯まります</p></div>
-          ) : (
-            <>
               <div className="split">
                 <section>
                   <h2 className="sec-h">費用と合格率<span className="sub">{title} · Agent · モデルごと</span></h2>
-                  <Scatter rows={mine} best={best} minCount={minCount} minPassRate={minPassRate} />
+                  {mine.length === 1 ? (
+                    <p className="chart-one">{`${agentName(mine[0].agentKind)} · ${modelName(mine[0].model)} だけの実績です（${mine[0].count}件）。比べる組み合わせがないので図は出しません。`}</p>
+                  ) : (
+                    <Scatter rows={mine} best={best} minCount={minCount} minPassRate={minPassRate} />
+                  )}
                 </section>
                 <section>
                   <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
@@ -219,7 +249,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                                 <span className="bar">{pct(r.passRate)}<i><b className={r.passRate < minPassRate ? 'low' : ''} style={{ width: `${r.passRate * 100}%` }} /></i></span>
                               )}
                             </td>
-                            <td className="r">{r.avgDurationMs == null ? '—' : `${Math.round(r.avgDurationMs / 60000)}分`}</td>
+                            <td className="r">{r.avgDurationMs == null ? '—' : elapsedText(r.avgDurationMs)}</td>
                             <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
                             <td className="r">{usd(r.avgCost?.amount ?? null)}</td>
                             <td className="r">{passed > 0 && r.avgCost ? usd((r.count * r.avgCost.amount) / passed) : '—'}</td>
@@ -247,8 +277,13 @@ export function Stats({ api }: { api: Api }) {
   const [error, setError] = useState('');
   const [overalls, setOveralls] = useState<Record<string, Overall>>({});
   const [thresholds, setThresholds] = useState<{ minCount?: number; minPassRate?: number }>({});
+  const [period, setPeriod] = useState<number | null>(null);
+  // 期間を変えたら集計し直す（種類ごとの件数も取り直す）
   useEffect(() => {
-    api.statsModels().then((r) => { setRows(r); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => setError(errorMessage(e)));
+    setOveralls({});
+    api.statsModels(undefined, period).then((r) => { setRows(r); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => setError(errorMessage(e)));
+  }, [api, period]);
+  useEffect(() => {
     api.taskOptions()
       .then(async (o) => {
         setKinds(o.taskKinds);
@@ -264,12 +299,12 @@ export function Stats({ api }: { api: Api }) {
   // 種類ごとの件数は API（kind 指定）の値をそのまま使う
   useEffect(() => {
     if (!kind || kind in overalls) return;
-    api.statsModels(kind).then((r) => setOveralls((o) => ({ ...o, [kind]: (r[0] as { overall?: Overall } | undefined)?.overall ?? null }))).catch(() => {});
-  }, [api, kind, overalls]);
+    api.statsModels(kind, period).then((r) => setOveralls((o) => ({ ...o, [kind]: (r[0] as { overall?: Overall } | undefined)?.overall ?? null }))).catch(() => {});
+  }, [api, kind, overalls, period]);
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={setPicked} recommends={recs} overall={overalls[kind]} {...thresholds} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={setPicked} recommends={recs} overall={overalls[kind]} period={period} onPeriod={setPeriod} {...thresholds} />
     </>
   );
 }

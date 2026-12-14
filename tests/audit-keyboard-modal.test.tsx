@@ -145,7 +145,7 @@ describe('項番 9: モーダル部品は 1 つ', () => {
     expect(help).toContain('aria-modal="true"');
     const launch = renderToStaticMarkup(createElement(LaunchDialog, { kinds: [{ id: 'c', label: 'C', installed: true } as never], onLaunch: noop, onCancel: noop }));
     expect(launch).toContain('aria-modal="true"');
-    expect(launch).toMatch(/<h2[^>]*>エージェントを起動<\/h2>/);
+    expect(launch).toMatch(/<h2[^>]*>Agent を起動<\/h2>/);
     const trust = renderToStaticMarkup(createElement(ConfigTrustView, { status: { required: true, approved: false, hash: 'h', content: null, agents: [], setupCommands: 'npm i' }, onApprove: noop, onReject: noop }));
     expect(trust).toContain('aria-modal="true"');
     for (const f of ['ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).toContain('<Modal');

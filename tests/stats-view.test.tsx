@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { StatsView, type KindRecommend } from '../src/web/components/StatsView';
 import { filterRows } from '../src/web/statsViewState';
+import { elapsedText, shortModel, unitText } from '../src/shared/format';
+import { filterByPeriod } from '../src/server/statsAggregate';
 import { parseRoute } from '../src/web/route';
 import type { StatsRow } from '../src/server/statsAggregate';
 import type { RecommendResult } from '../src/server/statsRecommend';
@@ -35,10 +37,12 @@ describe('/stats（T6）', () => {
     for (const t of ['タスク', '完了率', '検証合格率', '費用の合計', '合格1件あたりの費用']) expect(h).toContain(t);
   });
   test('種類を選ぶと散布図がその種類だけになる', () => {
-    expect(chart(html(rows, '機能追加'))).toContain('sonnet');
-    expect(chart(html(rows, '機能追加'))).not.toContain('opus');
-    expect(chart(html(rows, '不具合修正'))).toContain('opus');
-    expect(chart(html(rows, '不具合修正'))).not.toContain('sonnet');
+    const two = [...rows, row({ kind: '機能追加', model: 'haiku', passRate: 0.5, avgCost: { amount: 0.1, currency: 'USD' } })];
+    expect(chart(html(two, '機能追加'))).toContain('sonnet');
+    expect(chart(html(two, '機能追加'))).toContain('haiku');
+    expect(chart(html(two, '機能追加'))).not.toContain('opus');
+    // 組み合わせが 1 つの種類は図が出ない（1 文）
+    expect(html(rows, '機能追加')).toContain('sonnet だけ');
     expect(html(rows, '機能追加')).toContain('aria-pressed="true"');
     expect(filterRows(rows, '機能追加')).toHaveLength(1);
   });
@@ -104,6 +108,8 @@ describe('/stats（T6）', () => {
   test('横軸目盛りが 4〜6 本になる', () => {
     for (const costs of [[0.05], [0.25, 0.5], [3, 1.2], [12, 0.3], [0.001]]) {
       const rs = costs.map((c, i) => row({ model: `m${i}`, avgCost: { amount: c, currency: 'USD' } }));
+      // 組み合わせが 1 つだと図が出ないので、同じ費用で合格率の違う相手を足す
+      if (rs.length === 1) rs.push(row({ model: 'other', passRate: 0.6, avgCost: rs[0].avgCost }));
       const c = chart(html(rs));
       const ticks = c.match(/<text class="axis" x="[\d.]+" y="\d+" text-anchor="middle">\$/g) ?? [];
       expect(ticks.length, JSON.stringify(costs)).toBeGreaterThanOrEqual(4);
@@ -141,5 +147,65 @@ describe('/stats（T6）', () => {
     // 未検証だけなら合格率は出さない
     const none = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall: { ...overall, verifiedCount: 0, passCount: 0, costedPassCount: 0 } }));
     expect(none).not.toContain('89%');
+  });
+});
+
+describe('整形関数（T7）', () => {
+  test('経過時間が 18分・8時間・1日 2時間 に丸められる', () => {
+    const m = 60_000, h = 60 * m;
+    expect(elapsedText(18 * m + 40_000)).toBe('18分');
+    expect(elapsedText(8 * h + 25 * m)).toBe('8時間');
+    expect(elapsedText(26 * h + 10 * m)).toBe('1日 2時間');
+    expect(elapsedText(30_000)).toBe('30秒');
+  });
+  test('単位は数と単位が離れず、1 件でも複数形にしない', () => {
+    expect(unitText(3, '件')).toBe('3件');
+    expect(unitText(1, '件')).toBe('1件');
+  });
+  test('モデル名が短縮される', () => {
+    expect(shortModel('claude-opus-4-1-20250805')).toBe('opus 4.1');
+    expect(shortModel('claude-sonnet-4-5-20250929')).toBe('sonnet 4.5');
+    expect(shortModel('opus')).toBe('opus');
+    expect(shortModel('')).toBe('CLI の既定');
+  });
+});
+
+describe('Stats の期間・図の規則（T7）', () => {
+  test('期間変更で再集計される（期間外のタスクは数えない）', () => {
+    const now = Date.parse('2026-12-14T00:00:00Z');
+    const day = 86_400_000;
+    const t = (id: string, ago: number) => ({ id, createdAt: new Date(now - ago).toISOString(), finishedAt: new Date(now - ago).toISOString() }) as never;
+    const tasks = [t('a', 1 * day), t('b', 10 * day), t('c', 60 * day)];
+    expect(filterByPeriod(tasks, 7, now)).toHaveLength(1);
+    expect(filterByPeriod(tasks, 30, now)).toHaveLength(2);
+    expect(filterByPeriod(tasks, null, now)).toHaveLength(3);
+  });
+  test('期間選択が出て、選択中が押されている', () => {
+    const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], period: 30, onPeriod: () => {} }));
+    expect(h).toContain('aria-label="期間"');
+    expect(h).toMatch(/aria-pressed="true"[^>]*>30日/);
+    expect(h).toContain('>7日');
+    expect(h).toContain('>すべて');
+  });
+  test('組み合わせが 1 つなら図なしで 1 文', () => {
+    const h = html([row()]);
+    expect(h).not.toContain('<svg class="scatter');
+    expect(h).toContain('class="chart-one"');
+    expect(h).toMatch(/Claude Code · opus だけ/);
+  });
+  test('同座標の点がまとめられる', () => {
+    const rs = [row({ model: 'a' }), row({ model: 'b' }), row({ model: 'c', passRate: 0.5, avgCost: { amount: 1, currency: 'USD' } })];
+    const c = chart(html(rs));
+    expect(c.match(/<circle/g)).toHaveLength(2);
+    expect(c).toContain('a, b');
+  });
+  test('縦軸は 104% まで取り、目盛りは 100% まで', () => {
+    const rs = [row({ model: 'a', passRate: 1 }), row({ model: 'b', passRate: 0.6, avgCost: { amount: 1, currency: 'USD' } })];
+    const c = chart(html(rs));
+    expect(c).toContain('data-ymax="1.04"');
+    expect(c).not.toContain('110%');
+  });
+  test('表のモデルは短縮名で、日付つきの素の ID を出さない', () => {
+    expect(html([row({ model: 'claude-opus-4-1-20250805' }), row({ model: 'sonnet' })])).not.toContain('20250805');
   });
 });

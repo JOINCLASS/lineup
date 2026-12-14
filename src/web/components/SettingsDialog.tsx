@@ -13,7 +13,7 @@ export function TaskLimitView({ value, error, onChange }: { value: number; error
   return (
     <div className="task-limit-setting">
       <label>
-        同時実行上限（完了・Discard・止まった以外のタスクの数）
+        同時実行上限（完了・Discard・停止以外のタスクの数）
         <input type="number" min={1} max={100} value={value} onChange={(e) => onChange(Number(e.target.value))} />
       </label>
       {error && <p className="error">{error}</p>}

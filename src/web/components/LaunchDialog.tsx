@@ -8,7 +8,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
   const [kindId, setKindId] = useState(() => lastKind(kinds));
   const [prompt, setPrompt] = useState('');
   return (
-    <Modal title="エージェントを起動" onClose={onCancel}>
+    <Modal title="Agent を起動" onClose={onCancel}>
       <form
         className="launch-dialog"
         onSubmit={(e) => {

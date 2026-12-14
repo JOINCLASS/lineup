@@ -110,3 +110,10 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
   }
   return rows;
 }
+
+/** 期間（直近 days 日）に終わった（終了時刻、無ければ作成時刻）タスクだけ。days が null なら全期間 */
+export function filterByPeriod<T extends Pick<Task, 'createdAt' | 'finishedAt'>>(tasks: T[], days: number | null, now = Date.now()): T[] {
+  if (days == null) return tasks;
+  const from = now - days * 86_400_000;
+  return tasks.filter((t) => Date.parse(t.finishedAt ?? t.createdAt) >= from);
+}

@@ -209,7 +209,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
   }, STEP);
 
   it('擬似エージェント（sh）起動で入力待ちになる', async () => {
-    await page.getByRole('button', { name: /^(＋エージェント|エージェントを起動)$/ }).click();
+    await page.getByRole('button', { name: /^(＋ Agent|Agent を起動)$/ }).click();
     const form = page.locator('.launch-dialog');
     await form.getByRole('combobox').click();
     await form.getByRole('option', { name: /Fake A/ }).click();

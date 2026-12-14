@@ -48,7 +48,10 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
-    statsModels: (kind?: string) => call<StatsRow[]>(`/api/stats/models${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`),
+    statsModels: (kind?: string, days?: number | null) => {
+      const q = [kind ? `kind=${encodeURIComponent(kind)}` : '', days ? `days=${days}` : ''].filter(Boolean).join('&');
+      return call<StatsRow[]>(`/api/stats/models${q ? `?${q}` : ''}`);
+    },
     statsRecommend: (kind: string) => call<RecommendResult>(`/api/stats/recommend?kind=${encodeURIComponent(kind)}`),
     agentsStatus: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/status'),
     agentsRescan: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
