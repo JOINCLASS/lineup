@@ -2,12 +2,12 @@ import { useCallback, useRef, useEffect, useState, type MouseEvent } from 'react
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { createApi } from './api';
-import { Dashboard } from './components/Dashboard';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
 import { SettingsScreen } from './components/SettingsScreen';
 import { ApprovalBanner } from './components/ApprovalBanner';
+import { Dashboard } from './components/Dashboard';
 import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -225,10 +225,7 @@ function App() {
           />
         )}
         {route.page === 'workspaces' && (
-          <>
-          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} onAdd={() => setCreating(true)} />
-          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} />
-          </>
+          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
           const ws = workspaces.find((w) => w.id === route.id);
