@@ -109,7 +109,29 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
     const o = aggregateOverall([mk({ cost: c(1), verifyResult: 'failed' })]);
     expect(o.totalCost).toEqual(c(1));
     expect(o.costPerPass).toBeNull();
-    expect(aggregateOverall([])).toEqual({ totalCost: null, costPerPass: null, period: null });
+    expect(aggregateOverall([])).toEqual({ totalCost: null, costPerPass: null, period: null, verifiedCount: 0, passCount: 0, costedPassCount: 0 });
+  });
+  test('未検証タスクは verifiedCount に含まれない', () => {
+    const o = aggregateOverall([mk({ verifyResult: 'passed' }), mk({ verifyResult: 'failed' }), mk({ verifyResult: 'notRun' })]);
+    expect(o.verifiedCount).toBe(2);
+  });
+  test('passCount と costedPassCount が手計算と一致する', () => {
+    const o = aggregateOverall([
+      mk({ verifyResult: 'passed', cost: c(1) }),
+      mk({ verifyResult: 'passed', cost: c(0.5) }),
+      mk({ verifyResult: 'passed', cost: null }),
+      mk({ verifyResult: 'failed', cost: c(2) }),
+      mk({ verifyResult: 'passed', cost: c(9) }, { noChanges: true }),
+    ]);
+    expect(o.verifiedCount).toBe(5); // 変更なし完了も検証は実行済みなので分母に入る
+    expect(o.passCount).toBe(3);
+    expect(o.costedPassCount).toBe(2);
+    expect(o.totalCost).toEqual(c(12.5));
+  });
+  test('Discard 済みタスクは合格率の分母に入らない', () => {
+    const o = aggregateOverall([mk({ verifyResult: 'passed' }), mk({ verifyResult: 'failed', outcome: 'abandoned' })]);
+    expect(o.verifiedCount).toBe(1);
+    expect(o.passCount).toBe(1);
   });
   test('変更なし完了は合格件数に入れない', () => {
     expect(aggregateOverall([mk({ cost: c(1), verifyResult: 'passed' }, { noChanges: true })]).costPerPass).toBeNull();

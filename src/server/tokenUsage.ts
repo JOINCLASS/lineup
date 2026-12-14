@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ModelPrice, TokenCounts } from '../shared/task';
+import { computeCodexUsage, computeGeminiUsage } from './tokenUsageAdapters';
 
 export interface TokenUsageResult {
   tokens: TokenCounts | null;
@@ -62,6 +63,16 @@ export function tokenCost(t: TokenCounts, p: ModelPrice): number {
 }
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
+  if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
+    const a = { workdir: opts.workdir, startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}) };
+    try {
+      const u = await (opts.agentKind === 'codex' ? computeCodexUsage(a) : computeGeminiUsage(a));
+      if (u.kind !== 'usage') return NONE;
+      return { tokens: u.tokens, cost: opts.price ? { amount: tokenCost(u.tokens, opts.price), currency: opts.price.currency } : null };
+    } catch {
+      return NONE;
+    }
+  }
   if (opts.agentKind !== 'claude') return NONE;
   try {
     const root = join(opts.homeDir ?? homedir(), '.claude', 'projects');

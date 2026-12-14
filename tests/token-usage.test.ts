@@ -185,6 +185,27 @@ describe('Gemini / Codex 使用量アダプタ', () => {
     expect((await computeCodexUsage(opts(mk()))).kind).toBe('unknown');
   });
 
+  describe('完了時の費用（computeTokenUsage 経由）', () => {
+    const price = { input: 10, output: 20, currency: 'USD' };
+    test('Codex のフィクスチャ使用ログで費用が付く', async () => {
+      const home = mk();
+      codexFile(home, 'r.jsonl', [meta(work), tc('2026-01-01T00:11:00Z', { input_tokens: 1_000_000, cached_input_tokens: 0, output_tokens: 500_000 })]);
+      const r = await computeTokenUsage({ agentKind: 'codex', workdir: work, startMs: T0, endMs: T1, homeDir: home, price });
+      expect(r.tokens).toEqual({ input: 1_000_000, output: 500_000, cacheRead: 0, cacheWrite: 0 });
+      expect(r.cost).toEqual({ amount: 20, currency: 'USD' });
+    });
+    test('Gemini のフィクスチャ使用ログで費用が付く', async () => {
+      const home = mk();
+      writeFileSync(join(geminiDir(home), 's.json'), JSON.stringify({ messages: [gm('2026-01-01T00:11:00Z', { input: 1_000_000, output: 500_000, cached: 0 })] }));
+      const r = await computeTokenUsage({ agentKind: 'gemini', workdir: work, startMs: T0, endMs: T1, homeDir: home, price });
+      expect(r.cost).toEqual({ amount: 20, currency: 'USD' });
+    });
+    test('使用量が不明なら tokens・cost とも null', async () => {
+      const r = await computeTokenUsage({ agentKind: 'gemini', workdir: work, startMs: T0, endMs: T1, homeDir: mk(), price });
+      expect(r).toEqual({ tokens: null, cost: null });
+    });
+  });
+
   test('読み取りは指定ディレクトリ外に及ばない（外向きシンボリックリンクを辿らない）', async () => {
     const home = mk();
     const secret = join(home, 'secret.jsonl');
