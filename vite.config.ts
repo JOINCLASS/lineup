@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
@@ -12,8 +14,16 @@ const noMonacoCdn: Plugin = {
   },
 };
 
+// アプリのアイコン（assets/icon.svg）を favicon.svg として成果物に入れる。/favicon.ico は start.ts が同じ内容を返す
+const faviconFromIcon: Plugin = {
+  name: 'favicon-from-icon',
+  generateBundle() {
+    this.emitFile({ type: 'asset', fileName: 'favicon.svg', source: readFileSync(resolve(__dirname, 'assets/icon.svg')) });
+  },
+};
+
 export default defineConfig({
   root: 'src/web',
-  plugins: [noMonacoCdn, react()],
+  plugins: [noMonacoCdn, faviconFromIcon, react()],
   build: { outDir: '../../dist/web', emptyOutDir: true },
 });
