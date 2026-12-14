@@ -118,6 +118,10 @@ export interface Task {
   demoState?: 'attention' | 'waiting' | 'working';
   /** LINEUP_DEMO 見本だけが使う。擬似の Agent 出力（行ごと） */
   demoOutput?: string[];
+  /** LINEUP_DEMO 専用: ファイル名ごとの擬似差分（unified diff の hunk）。通常モードには出ない */
+  demoDiff?: Record<string, string>;
+  /** LINEUP_DEMO 専用: 使用ログが無い見本タスクの費用（単価） */
+  demoCost?: { amount: number; currency: string };
   lastDiff?: DiffSummary;
   /** Merge 成功後の後始末で消せなかった残存物（無ければ空か未設定） */
   cleanupLeftovers?: string[];

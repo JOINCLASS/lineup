@@ -64,10 +64,9 @@ describe.skipIf(!browser)('e2e: Stats の推奨と console error', () => {
     expect(text).not.toContain('推奨なし');
     expect(text).toContain('Claude Code');
     expect(text).toContain('sonnet');
-    // 選択中の種類（件数の最も多い 不具合修正）は組み合わせが 1 つなので、図は出さず 1 文で示す
-    expect(await page.locator('svg.scatter').count()).toBe(0);
-    const one = (await page.locator('.chart-one').textContent()) ?? '';
-    expect(one).toMatch(/Claude Code · sonnet だけ.*3件/);
+    // 見本データは各種類に 4 組合せあるため、「費用と合格率」の図が出て、1 文表示（組み合わせ 1 つのとき）は出ない
+    expect(await page.locator('svg.scatter').count()).toBeGreaterThan(0);
+    expect(await page.locator('.chart-one').count()).toBe(0);
   }, 60_000);
 
   it('全画面で console error・404 が 0 件', async () => {

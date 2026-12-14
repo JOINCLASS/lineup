@@ -28,17 +28,78 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
-  { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', files: ['src/settings.ts', 'tests/settings.test.ts'], workMin: 12 },
-  { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', files: ['src/search.ts'], workMin: 25 },
-  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', files: ['src/api/client.ts', 'src/api/retry.ts'], workMin: 40 },
-  { title: 'README の導入手順を更新', kind: '調査', agentKind: 'gemini', model: 'gemini-2.5-pro', state: 'stopped', workMin: 8 },
+  { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', cost: 0.18, files: ['src/settings.ts', 'tests/settings.test.ts'], workMin: 12 },
+  { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', cost: 0.31, files: ['src/search.ts'], workMin: 25 },
+  { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', cost: 0.52, files: ['src/api/client.ts', 'src/api/retry.ts'], workMin: 40 },
+  { title: 'README の導入手順を更新', kind: '調査', agentKind: 'gemini', model: 'gemini-2.5-pro', state: 'stopped', cost: 0.07, workMin: 8 },
   { title: 'ログイン画面の不具合を直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.42, verify: 'passed', files: ['src/login.ts', 'tests/login.test.ts'], workMin: 18 },
   { title: '通知メールの文面を見直す', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.85, verify: 'passed', files: ['src/mail.ts'], workMin: 30 },
   { title: '古い設定項目の削除', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'done', cost: 1.9, verify: 'failed', files: ['src/config.ts', 'src/legacy.ts', 'docs/config.md'], workMin: 55 },
   { title: '依存パッケージの更新調査', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.12, verify: 'passed', files: ['package.json'], workMin: 6 },
-  { title: '一括エクスポート機能（方針転換）', kind: '機能追加', agentKind: 'claude', model: 'sonnet', state: 'discarded', files: ['src/export.ts'], workMin: 22 },
-  { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
+  { title: '一括エクスポート機能（方針転換）', kind: '機能追加', agentKind: 'claude', model: 'sonnet', state: 'discarded', cost: 0.64, files: ['src/export.ts'], workMin: 22 },
+  { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', cost: 0.46, files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
 ];
+
+/** 履歴（完了・Discard）の生成元: 種類×Agent×モデルごとの件数・平均費用。組合せで合格率と費用に差をつけ、種類ごとの推奨を変える */
+const HISTORY_GROUPS: Array<{ kind: string; agentKind: string; model: string; pass: number; fail: number; discard: number; cost: number }> = [
+  { kind: '不具合修正', agentKind: 'claude', model: 'sonnet', pass: 3, fail: 0, discard: 0, cost: 0.4 },
+  { kind: '不具合修正', agentKind: 'claude', model: 'opus', pass: 4, fail: 0, discard: 0, cost: 1.6 },
+  { kind: '不具合修正', agentKind: 'codex', model: 'gpt-5', pass: 3, fail: 1, discard: 0, cost: 0.9 },
+  { kind: '不具合修正', agentKind: 'gemini', model: 'gemini-2.5-pro', pass: 2, fail: 1, discard: 1, cost: 0.3 },
+  { kind: '機能追加', agentKind: 'claude', model: 'sonnet', pass: 2, fail: 2, discard: 0, cost: 0.6 },
+  { kind: '機能追加', agentKind: 'claude', model: 'opus', pass: 4, fail: 0, discard: 0, cost: 2.1 },
+  { kind: '機能追加', agentKind: 'codex', model: 'gpt-5', pass: 4, fail: 0, discard: 0, cost: 0.9 },
+  { kind: '機能追加', agentKind: 'gemini', model: 'gemini-2.5-pro', pass: 3, fail: 1, discard: 0, cost: 0.7 },
+  { kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', pass: 2, fail: 2, discard: 0, cost: 0.8 },
+  { kind: 'リファクタ', agentKind: 'claude', model: 'opus', pass: 4, fail: 0, discard: 0, cost: 2.0 },
+  { kind: 'リファクタ', agentKind: 'codex', model: 'gpt-5', pass: 3, fail: 1, discard: 0, cost: 1.1 },
+  { kind: 'リファクタ', agentKind: 'gemini', model: 'gemini-2.5-pro', pass: 4, fail: 0, discard: 0, cost: 0.5 },
+];
+
+const HISTORY_TITLES: Record<string, string[]> = {
+  不具合修正: ['フォームの二重送信を防ぐ', '日付表示のずれを直す', 'ログアウト後の画面残りを直す', 'CSV 出力の文字化けを直す', '検索の空入力で落ちる不具合', 'タイムアウト時の再試行を直す'],
+  機能追加: ['ダークモードの切替を追加', 'CSV インポートを追加', '通知の既読管理を追加', 'ショートカット一覧を追加', 'エクスポート形式の選択を追加', '最近開いた項目の表示を追加'],
+  リファクタ: ['ユーティリティ関数の整理', '型定義の重複を解消', 'ストアの分割', 'エラー処理の共通化', 'テストヘルパの切り出し', '設定読み込みの整理'],
+};
+
+function historySpecs(): Spec[] {
+  const out: Spec[] = [];
+  const seq: Record<string, number> = {};
+  for (const g of HISTORY_GROUPS) {
+    const outcomes: Array<'passed' | 'failed' | 'discard'> = [...Array<'passed'>(g.pass).fill('passed'), ...Array<'failed'>(g.fail).fill('failed'), ...Array<'discard'>(g.discard).fill('discard')];
+    outcomes.forEach((o, j) => {
+      const n = (seq[g.kind] = (seq[g.kind] ?? 0) + 1);
+      const titles = HISTORY_TITLES[g.kind];
+      // 費用は組合せの平均の ±15% に振る
+      const cost = Math.round(g.cost * (j % 2 === 0 ? 1.15 : 0.85) * 100) / 100;
+      out.push({
+        title: `${titles[(n - 1) % titles.length]}（${n}）`,
+        kind: g.kind,
+        agentKind: g.agentKind,
+        model: g.model,
+        state: o === 'discard' ? 'discarded' : 'done',
+        cost,
+        verify: o === 'discard' ? 'notRun' : o,
+        files: [`src/${g.kind === 'リファクタ' ? 'core' : 'features'}/item${n}.ts`],
+        workMin: 8 + ((n * 7 + j * 3) % 40),
+      });
+    });
+  }
+  return out;
+}
+
+const ALL_SPECS: Spec[] = [...SPECS, ...historySpecs()];
+
+/** 見本の擬似差分（実在しそうな 2 ファイルの小さな差分）。ファイル名に対応する内容が無ければ汎用の差分 */
+const DEMO_DIFFS: Record<string, string> = {
+  'src/settings.ts': "@@ -12,7 +12,9 @@ export function saveSettings(s: Settings) {\n   const next = normalize(s);\n-  store.set(next);\n+  if (!validate(next)) return false;\n+  store.set(next);\n+  notifyChanged(next);\n   return true;\n }",
+  'tests/settings.test.ts': "@@ -4,3 +4,8 @@ describe('saveSettings', () => {\n   test('保存できる', () => {\n     expect(saveSettings(valid)).toBe(true);\n   });\n+  test('不正な値は保存しない', () => {\n+    expect(saveSettings(invalid)).toBe(false);\n+  });\n });",
+  'src/search.ts': "@@ -20,6 +20,10 @@ export function search(q: string, page = 1) {\n-  return index.query(q);\n+  const all = index.query(q);\n+  const start = (page - 1) * PAGE_SIZE;\n+  return { items: all.slice(start, start + PAGE_SIZE), total: all.length };\n }",
+  'src/api/client.ts': "@@ -30,8 +30,6 @@ export async function request(url: string) {\n-  for (let i = 0; i < 3; i++) {\n-    try { return await fetch(url); } catch { await sleep(200 * i); }\n-  }\n+  return withRetry(() => fetch(url));\n }",
+  'src/api/retry.ts': "@@ -0,0 +1,8 @@\n+export async function withRetry<T>(fn: () => Promise<T>, times = 3): Promise<T> {\n+  let last: unknown;\n+  for (let i = 0; i < times; i++) {\n+    try { return await fn(); } catch (e) { last = e; await sleep(200 * i); }\n+  }\n+  throw last;\n+}",
+};
+const demoDiffOf = (files: string[]): Record<string, string> =>
+  Object.fromEntries(files.map((f) => [f, DEMO_DIFFS[f] ?? `@@ -1,3 +1,4 @@\n // ${f}\n+// 見本の変更\n export {};`]));
 
 const OUTPUT: Record<'attention' | 'waiting' | 'working', string[]> = {
   attention: ['> {title}', 'src/settings.ts を読み込みました', 'src/settings.ts を編集します。よろしいですか？ (y/n)'],
@@ -46,13 +107,16 @@ const OUTPUT: Record<'attention' | 'waiting' | 'working', string[]> = {
   working: ['> {title}', 'src/api/client.ts を読み込みました', 'リトライ処理を共通化しています…'],
 };
 
+const demoCostOf = (s: Spec): { amount: number; currency: string } => ({ amount: s.cost ?? 0.1, currency: 'USD' });
+
 function diffOf(files: string[]): DiffSummary {
   return { filesChanged: files.length, linesAdded: files.length * 24, linesDeleted: files.length * 6, files };
 }
 
 function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
-  return SPECS.map((s, i) => {
-    const created = now - (SPECS.length - i) * 3_600_000;
+  return ALL_SPECS.map((s, i) => {
+    // 先頭の見本タスク（SPECS）は直近、履歴は 2 時間おきに遡る
+    const created = i < SPECS.length ? now - (SPECS.length - i) * 3_600_000 : now - (SPECS.length + (i - SPECS.length) * 2) * 3_600_000;
     const finished = created + s.workMin * 60_000;
     const iso = (ms: number) => new Date(ms).toISOString();
     const base: Task = {
@@ -100,12 +164,27 @@ function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
         verifyResult: s.verify && s.verify !== 'notRun' ? { ok: s.verify === 'passed', output: 'demo', at: iso(finished), workspaceId: wsId, taskId: base.id } : undefined,
       };
     }
-    if (s.state === 'discarded') return { ...base, status: 'discarded', finishedAt: iso(finished), discardedAt: iso(finished), lastDiff: diffOf(s.files ?? []) };
-    if (s.state === 'conflict') return { ...base, status: 'conflict', conflictFiles: s.files ?? [], finalDiff: diffOf(s.files ?? []) };
-    if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') {
-      return { ...base, demoState: s.state, demoOutput: OUTPUT[s.state].map((l) => l.replace('{title}', s.title)), lastDiff: diffOf(s.files ?? []) };
+    if (s.state === 'discarded') {
+      const diff = diffOf(s.files ?? []);
+      const metrics: TaskMetrics = {
+        durationMs: s.workMin * 60_000,
+        extraPrompts: i % 3,
+        verifyResult: 'notRun',
+        verifyRuns: 0,
+        outcome: 'abandoned',
+        filesChanged: diff.filesChanged,
+        linesAdded: diff.linesAdded,
+        linesDeleted: diff.linesDeleted,
+        tokens: { input: 12_000 + i * 1_000, output: 3_000, cacheRead: 40_000, cacheWrite: 5_000 },
+        cost: { amount: s.cost ?? 0, currency: 'USD' },
+      };
+      return { ...base, status: 'discarded', finishedAt: iso(finished), discardedAt: iso(finished), lastDiff: diff, metrics };
     }
-    return base;
+    if (s.state === 'conflict') return { ...base, status: 'conflict', conflictFiles: s.files ?? [], finalDiff: diffOf(s.files ?? []), demoCost: demoCostOf(s) };
+    if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') {
+      return { ...base, demoState: s.state, demoOutput: OUTPUT[s.state].map((l) => l.replace('{title}', s.title)), demoDiff: demoDiffOf(s.files ?? []), demoCost: demoCostOf(s), lastDiff: diffOf(s.files ?? []) };
+    }
+    return { ...base, demoCost: demoCostOf(s) };
   });
 }
 
@@ -135,6 +214,6 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   const tasks = buildTasks(workspaceId(repo), 'main', Date.now());
   const store = new TaskStore(repo, configDir);
   for (const t of tasks) store.save(t);
-  const states = new Map(SPECS.map((s, i) => [tasks[i].id, s.state]));
+  const states = new Map(ALL_SPECS.map((s, i) => [tasks[i].id, s.state]));
   return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, stateOf: (id) => states.get(id) ?? 'stopped' };
 }
