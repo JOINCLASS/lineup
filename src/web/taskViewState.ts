@@ -3,7 +3,7 @@ import { verifyOf, type Task, type VerifyResult } from '../shared/task';
 import { errorMessage } from './errors';
 
 type Api = ReturnType<typeof createApi>;
-export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boolean; error?: string };
+export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boolean; error?: string; runVerify?: boolean };
 
 const fail = (e: unknown): Outcome => ({ ok: false, error: errorMessage(e) });
 
@@ -27,10 +27,17 @@ export async function runVerify(api: Api, id: string): Promise<{ ok: true; resul
   }
 }
 
-type Confirm = (m: string) => boolean | Promise<boolean>;
+type ConfirmOpts = { title?: string; confirmLabel?: string; extraLabel?: string; danger?: boolean };
+type Confirm = (m: string, o?: ConfirmOpts) => boolean | 'extra' | Promise<boolean | 'extra'>;
+type Step = string | [string, ConfirmOpts];
 
-async function confirmed(confirm: Confirm, messages: string[], run: () => Promise<unknown>): Promise<Outcome> {
-  for (const m of messages) if (!(await confirm(m))) return { ok: false, cancelled: true };
+async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<unknown>): Promise<Outcome> {
+  for (const m of messages) {
+    const [text, opts] = typeof m === 'string' ? [m, undefined] : m;
+    const r = await confirm(text, opts);
+    if (r === 'extra') return { ok: false, cancelled: true, runVerify: true };
+    if (!r) return { ok: false, cancelled: true };
+  }
   try {
     await run();
     return { ok: true, href: '/' };
@@ -52,10 +59,10 @@ export function unverifiedReason(task?: VerifyTask): string | null {
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
 export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask) {
   const reason = unverifiedReason(task);
-  const messages = [task?.changes?.files === 0
+  const messages: Step[] = [task?.changes?.files === 0
     ? '変更がありません。Merge しても何も取り込まれず、「変更なしで完了」として記録されます。完了にしますか？'
     : '変更を Commit して Merge し、完了にしますか？'];
-  if (reason) messages.push(`${reason}このまま Merge しますか？`);
+  if (reason) messages.push([`${reason}このまま Merge しますか？`, { title: '検証が合格していません。Merge しますか？', confirmLabel: 'このまま Merge', extraLabel: '検証を実行' }]);
   return confirmed(confirm, messages, () => api.taskComplete(id, reason ? true : undefined));
 }
 
@@ -129,3 +136,26 @@ export async function renameTask(api: Api, id: string, input: string, current: s
     return { ok: false, error: errorMessage(e) };
   }
 }
+
+export type MergeGateInput = { state: string; verify: 'none' | 'failed' | 'passed' | 'unneeded' };
+export interface MergeGate { allowed: boolean; reason?: string; needsConfirm: boolean; primary: boolean }
+
+/** Merge の可否。作業中・検証中は不可、未実行・失敗は確認つき、primary は合格のときだけ */
+export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
+  if (state === 'working') return { allowed: false, reason: 'Agent の作業中は Merge できません。作業が終わるまで待ちます', needsConfirm: false, primary: false };
+  if (state === 'verifying') return { allowed: false, reason: '検証の実行中は Merge できません。終わるまで待ちます', needsConfirm: false, primary: false };
+  return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };
+}
+
+/** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」を出す */
+export const MORE_MENU_TABLE = {
+  attention: ['duplicate', 'workspace'],
+  waiting: ['duplicate', 'workspace'],
+  working: ['duplicate', 'workspace'],
+  stopped: ['duplicate', 'workspace'],
+  conflict: ['duplicate', 'workspace'],
+  done: ['duplicate'],
+  discarded: ['duplicate'],
+} as const;
+export type MoreMenuItem = 'duplicate' | 'workspace';
+export const moreMenuItems = (state: keyof typeof MORE_MENU_TABLE): readonly MoreMenuItem[] => MORE_MENU_TABLE[state];

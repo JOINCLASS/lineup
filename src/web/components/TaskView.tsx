@@ -6,7 +6,7 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
@@ -77,7 +77,7 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, verifying }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -99,6 +99,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onFixInWorkspace?: () => void;
   onFocusTerminal: () => void;
   onDuplicate?: () => void;
+  /** 検証を実行中 */
+  verifying?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const key = statusKeyOf(task);
@@ -108,8 +110,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
   const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
   const shown: Change[] = closed ? saved.map((path) => ({ path, status: 'M' })) : changes;
-  const working = key === 'working';
-  const mergeBlockedTitle = 'Agent の作業中は Merge できません';
+  const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
   const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
   const conflict = task.status === 'conflict';
@@ -132,18 +133,20 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
                 ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
-                : <button type="button" className="btn primary" onClick={onComplete} disabled={busy || working} title={working ? mergeBlockedTitle : undefined}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
+                : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed} title={gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
           <div className="more-menu">
             <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
             <div className="menu-pop" role="menu" hidden={!menuOpen}>
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { setMenuOpen(false); onDuplicate?.(); }} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>
-              {!closed && <a role="menuitem" className="menu-item" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>}
+              {moreMenuItems(key).map((m) => m === 'duplicate'
+                ? <button key={m} type="button" role="menuitem" data-menu-item={m} className="menu-item" onClick={() => { setMenuOpen(false); onDuplicate?.(); }} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>
+                : <a key={m} role="menuitem" data-menu-item={m} className="menu-item" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>)}
             </div>
           </div>
         </div>
       </header>
+      {!closed && !conflict && gate.reason && <p className="merge-reason" role="note">{gate.reason}</p>}
       {key === 'attention' || key === 'waiting' ? (
         <div className={`band ${key}`} role="status">
           <TaskStatusIcon state={key} />
@@ -292,6 +295,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   const [diff, setDiff] = useState<{ head: string; working: string } | null>(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const [kindLabels, setKindLabels] = useState<Map<string, string>>(new Map());
@@ -334,6 +338,14 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     } else if (r.error) setError(r.error);
   };
 
+  const verifyNow = async () => {
+    setVerifying(true);
+    try {
+      const r = await runVerify(api, id);
+      return r.ok ? { ok: true as const } : r;
+    } finally { setVerifying(false); }
+  };
+
   const viewer = current && diff ? (
     <Suspense fallback={null}>
       <MonacoDiff path={current} original={diff.head} modified={diff.working} />
@@ -348,8 +360,13 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       viewer={viewer}
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
-      onVerify={() => void act(async () => { const r = await runVerify(api, id); return r.ok ? { ok: true } : r; })}
-      onComplete={() => void act(() => completeTask(api, id, (m) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge' }), task))}
+      onVerify={() => void act(verifyNow)}
+      verifying={verifying}
+      onComplete={() => void act(async () => {
+        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), task);
+        if (!r.ok && r.runVerify) return verifyNow();
+        return r;
+      })}
       onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true }), { dirty: changes.length > 0 }))}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
