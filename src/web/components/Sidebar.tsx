@@ -27,7 +27,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   const cost = todayCost(tasks);
   const slots = Math.max(1, limit);
   const nav = [
-    { href: '/', label: 'Tasks', Icon: ListTodo, count: tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' || route?.page === 'task-new' },
+    { href: '/', label: 'Tasks', Icon: ListTodo, count: tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
     { href: '/stats', label: 'Stats', Icon: ChartColumn, count: undefined, on: route?.page === 'stats' },
     { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaces.length, on: route?.page === 'workspaces' || route?.page === 'workspace' },
   ];

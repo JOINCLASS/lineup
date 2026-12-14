@@ -87,14 +87,27 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
     expectNoErrors('ホーム');
   }, STEP);
 
-  it('タスク作成を開き Agent・Base branch のラベルが操作できる', async () => {
-    await page.getByRole('link', { name: /New task/ }).first().click();
-    await page.getByLabel('Agent').first().waitFor();
-    await page.getByLabel('Base branch').waitFor();
-    await page.getByLabel('題名').fill('e2e task');
-    await page.getByLabel('指示文').fill('do it');
-    expectNoErrors('タスク作成');
-    await page.getByRole('button', { name: '作成', exact: true }).click();
+  it('入力欄に1文を書いて ⌘↵ で開始すると画面は移らず一覧に新しい行が出る。⌘⇧↵ ならタスク画面へ移る', async () => {
+    // 設定由来の Agent（fake-a）を使えるようにする
+    const call = (path: string, body?: unknown) =>
+      fetch(`${server.url}api${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1', 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }).then((r) => r.json());
+    const trust = (await call('/config-trust')) as { required: boolean; approved: boolean; hash: string | null };
+    if (trust.required && !trust.approved) await call('/config-trust', { hash: trust.hash });
+    await page.goto(server.url);
+    const input = page.getByLabel('Agent への指示');
+    await input.waitFor();
+    await page.getByRole('button', { name: /Base branch|main/ }).first().waitFor();
+    // Agent · モデルの選択（実績つきの一覧）から fake-a を選ぶ
+    await page.locator('.composer-bar .opt[aria-haspopup="listbox"]').nth(1).click();
+    await page.locator('.popover .combo', { hasText: 'Fake A' }).first().click();
+    await input.fill('e2e task を作る。二文目は題名に入らない');
+    expectNoErrors('入力欄');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.locator('.row', { hasText: 'e2e task を作る' }).waitFor();
+    expect(new URL(page.url()).pathname).toBe('/');
+    expect(await input.inputValue()).toBe('');
+    await input.fill('もう1件を書く');
+    await page.keyboard.press('ControlOrMeta+Shift+Enter');
     await page.waitForURL(/\/tasks\/[^/]+$/);
   }, STEP);
 

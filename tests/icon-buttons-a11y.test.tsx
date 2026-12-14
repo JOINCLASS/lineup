@@ -5,7 +5,7 @@ import { WorkspaceBar } from '../src/web/components/WorkspaceBar';
 import { TerminalTabs } from '../src/web/components/TerminalTabs';
 import { AgentTabs } from '../src/web/components/AgentTabs';
 import { EditorTabs } from '../src/web/components/EditorTabs';
-import { TaskList } from '../src/web/components/TaskList';
+import { HomeView } from '../src/web/components/Home';
 import { Sidebar } from '../src/web/components/Sidebar';
 import { LoadErrorGuide } from '../src/web/components/ErrorBoundary';
 import { GitPanel } from '../src/web/components/GitPanel';
@@ -40,10 +40,10 @@ describe('アイコンだけのボタン', () => {
 });
 
 describe('アイコン＋文字ボタン', () => {
-  test('TaskList: svg と文字、既存クラスを保つ', () => {
-    const h = el(TaskList, { tasks: [], now: 0 });
-    expect(h).toMatch(/<a class="primary button"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New task/);
-    expect(h).toMatch(/<a class="button" href="\/stats"><svg/);
+  test('ホーム: 絞り込みは svg と文字、アイコンだけのボタンは aria-label を持つ', () => {
+    const h = el(HomeView, { tasks: [], now: 0, agentLabel: (k: string) => k, composer: null });
+    expect(h).toMatch(/<button[^>]*class="btn ghost"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent/);
+    expect(h).toMatch(/<button[^>]*class="btn ghost icon-only"[^>]*aria-label="題名で絞り込む"/);
   });
   test('Sidebar: New task', () => {
     const h = el(Sidebar, { workspaces: [] });
