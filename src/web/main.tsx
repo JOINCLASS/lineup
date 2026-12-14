@@ -6,7 +6,8 @@ import { Dashboard } from './components/Dashboard';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
-import { AgentsScreen } from './components/AgentsScreen';
+import { SettingsScreen } from './components/SettingsScreen';
+import { ApprovalBanner } from './components/ApprovalBanner';
 import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
@@ -17,7 +18,6 @@ import { appKey, isTyping } from './appKeys';
 import type { ComposeInitial } from './composeState';
 import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
-import { SettingsDialog } from './components/SettingsDialog';
 import { ConfigTrustDialog } from './components/ConfigTrustDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
@@ -26,6 +26,7 @@ import { NotFoundView } from './components/NotFoundView';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
 import { needsApproval, reloadLimit } from './configTrustState';
+import { showApprovalBand } from './settingsState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { runningCount } from './sidebarState';
@@ -119,7 +120,6 @@ function App() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [approvalVersion, setApprovalVersion] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [quick, setQuick] = useState<ComposeInitial | null>(null);
 
@@ -139,6 +139,7 @@ function App() {
         return;
       }
       if (a === 'sidebar') { setSideOpen((o) => !o); return; }
+      if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
       if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
       const live = liveTasks(ts);
@@ -162,14 +163,13 @@ function App() {
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') setSettingsOpen(true); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
         <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={() => setQuick(null)} onStarted={refresh} go={go} />
       )}
-      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
           api={api}
@@ -192,6 +192,7 @@ function App() {
       <main className="main">
         {/* 初回の取得が失敗したままのときだけ、原因と再読み込みの案内を出す（以後の切断は左の欄の下の表示のみ） */}
         {!loaded && disconnected && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {showApprovalBand(route, pendingApproval) && <ApprovalBanner onReview={() => setReviewOpen(true)} />}
         {route.page === 'dashboard' && (
           <HomeScreen
             api={api}
@@ -210,7 +211,9 @@ function App() {
           />
         )}
         {route.page === 'stats' && <Stats api={api} />}
-        {route.page === 'settings-agents' && <AgentsScreen api={api} tasks={tasks} workspaces={workspaces} token={token} go={go} />}
+        {route.page === 'settings' && (
+          <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+        )}
         {route.page === 'task' && (
           <TaskView
             key={route.id}
@@ -237,6 +240,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
+              onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');
                 setRoute(parseRoute('/', ''));

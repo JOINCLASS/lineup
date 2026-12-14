@@ -2,44 +2,13 @@ import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { createApi } from '../api';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../configTrustState';
+import { trustChanges } from '../settingsState';
 import type { TrustStatus } from '../types';
 import { Modal } from './Modal';
 
-/** 準備コマンドは 1 行 1 件として分ける */
-const setupLines = (s?: string | null) => (s ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-
-/** 承認前に見せるタスク設定（設定ファイルの本文から。price は models の中身として出る） */
-const SETTING_KEYS = ['verifyCommands', 'models', 'taskKinds', 'maxConcurrentTasks', 'allowCustomModel', 'stats'];
-function taskSettings(content?: string | null): Array<[string, string]> {
-  if (!content) return [];
-  try {
-    const parsed = JSON.parse(content) as Record<string, unknown>;
-    return SETTING_KEYS.filter((k) => parsed?.[k] !== undefined).map((k) => [k, JSON.stringify(parsed[k])]);
-  } catch {
-    return [];
-  }
-}
-
-/** models は 1 件 1 行（Agent / モデル と、それ以外の項目＝price など）に整形する。配列でなければ null（そのまま出す） */
-function modelLines(json: string): Array<{ name: string; rest: string }> | null {
-  try {
-    const list = JSON.parse(json) as unknown;
-    if (!Array.isArray(list)) return null;
-    return list.map((m) => {
-      const { agentKind, model, ...others } = (m ?? {}) as Record<string, unknown>;
-      const rest = Object.entries(others).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join(' · ');
-      return { name: [agentKind, model].filter((x) => typeof x === 'string' && x).join(' / ') || JSON.stringify(m), rest };
-    });
-  } catch {
-    return null;
-  }
-}
-
-/** 設定ファイルのキー名（verifyCommands などと同じく、そのままのキー名で見せる） */
-const AGENTS_KEY = 'agents';
-
 type Api = ReturnType<typeof createApi>;
 
+/** 承認ダイアログ。設定の鍵名と JSON は出さず、「変更の一覧」を利用者の言葉で見せる */
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
   return (
@@ -56,36 +25,17 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
       }
     >
       <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span className="mono">workbench.config.json</span> が定義しています。承認するまで既定の Agent のみ使えます。</p>
-      <div className="config-trust-setting"><strong>{AGENTS_KEY}</strong></div>
-      <ul className="config-trust-commands">
-        {status.agents.map((a) => (
-          <li key={a.id}>
-            <strong>{a.id}</strong>: <code>{[a.command, ...a.args].join(' ')}</code>
-          </li>
+      <div className="change-list" aria-label="変更の一覧">
+        {trustChanges(status).map((g) => (
+          <div key={g.title} className="change-group">
+            <span className="k">{g.title}</span>
+            {g.rows.map((r, i) => (
+              <div key={i} className="change"><code>{r}</code></div>
+            ))}
+          </div>
         ))}
-        {setupLines(status.setupCommands).map((c, i) => (
-          <li key={`setup-${i}`}>
-            <strong>Setup command</strong>: <code>{c}</code>
-          </li>
-        ))}
-      </ul>
-      {taskSettings(status.content).map(([key, value]) => (
-        <div key={key} className="config-trust-setting">
-          <strong>{key}</strong>
-          {key === 'models' && modelLines(value) ? (
-            <ul className="config-trust-models">
-              {modelLines(value)!.map((m, i) => (
-                <li key={i}>
-                  <code>{m.name}</code>
-                  {m.rest && <> <code>{m.rest}</code></>}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <pre>{value}</pre>
-          )}
-        </div>
-      ))}
+      </div>
+      <p className="muted"><a href="/settings/config-files">ファイル全体を見る</a></p>
       {error && <p className="error">{error}</p>}
     </Modal>
   );

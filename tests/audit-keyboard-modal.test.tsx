@@ -18,7 +18,6 @@ import { FileTree } from '../src/web/components/FileTree';
 import { GitPanel } from '../src/web/components/GitPanel';
 import { LaunchDialog } from '../src/web/components/LaunchDialog';
 import { Modal } from '../src/web/components/Modal';
-import { SettingsDialog } from '../src/web/components/SettingsDialog';
 import { ShortcutHelp } from '../src/web/components/ShortcutHelp';
 import { TerminalTabs } from '../src/web/components/TerminalTabs';
 import { approveSetup, submitCreate } from '../src/web/createDialogState';
@@ -138,9 +137,6 @@ describe('項番 9: モーダル部品は 1 つ', () => {
     expect(src).toMatch(/e\.target === e\.currentTarget/);
   });
   test('承認・設定・ショートカット一覧・エージェント起動が Modal を使う', () => {
-    const settings = renderToStaticMarkup(createElement(SettingsDialog, { api: createApi((async () => new Response('{}')) as never), open: true, onClose: noop }));
-    expect(settings).toContain('aria-modal="true"');
-    expect(settings).toContain('設定');
     const help = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: noop }));
     expect(help).toContain('aria-modal="true"');
     const launch = renderToStaticMarkup(createElement(LaunchDialog, { kinds: [{ id: 'c', label: 'C', installed: true } as never], onLaunch: noop, onCancel: noop }));
@@ -148,13 +144,13 @@ describe('項番 9: モーダル部品は 1 つ', () => {
     expect(launch).toMatch(/<h2[^>]*>Agent を起動<\/h2>/);
     const trust = renderToStaticMarkup(createElement(ConfigTrustView, { status: { required: true, approved: false, hash: 'h', content: null, agents: [], setupCommands: 'npm i' }, onApprove: noop, onReject: noop }));
     expect(trust).toContain('aria-modal="true"');
-    for (const f of ['ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).toContain('<Modal');
+    for (const f of ['ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).toContain('<Modal');
   });
   test('承認の Esc は拒否扱い（Modal の onClose に onReject を渡す）', () => {
     expect(read('src/web/components/ConfigTrustDialog.tsx')).toMatch(/<Modal[^>]*onClose=\{onReject\}/);
   });
   test('ダイアログの外側クリックは onClick の div でなく Modal に集約する', () => {
-    for (const f of ['ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<div[^>]*onClick/);
+    for (const f of ['ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<div[^>]*onClick/);
   });
   test('LaunchDialog は端末を押し下げない（WorkspaceView は terminal-area の中に差し込まない）', () => {
     expect(css).toMatch(/\.modal-backdrop\s*\{[^}]*position:\s*fixed/);
@@ -208,7 +204,7 @@ describe('項番 10: 設定の承認ダイアログ', () => {
 
 describe('使わないもの', () => {
   test('モーダルの閉じるボタン以外に、クリックする span/div を増やさない', () => {
-    for (const f of ['Modal', 'ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<(span)[^>]*onClick/);
+    for (const f of ['Modal', 'ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog']) expect(read(`src/web/components/${f}.tsx`), f).not.toMatch(/<(span)[^>]*onClick/);
   });
   test('用語表の英語がダイアログに単独で出ない・ID を出さない', () => {
     const help = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: noop }));
@@ -223,7 +219,7 @@ describe('使わないもの', () => {
 });
 
 describe('AC2: デザインの決まり・用語・使わないもの（今回触った部品）', () => {
-  const touched = ['Modal', 'ConfigTrustDialog', 'SettingsDialog', 'ShortcutHelp', 'LaunchDialog', 'FileTree', 'ChangesList', 'AgentTabs', 'TerminalTabs'].map((n) => [n, read(`src/web/components/${n}.tsx`)] as const);
+  const touched = ['Modal', 'ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog', 'FileTree', 'ChangesList', 'AgentTabs', 'TerminalTabs'].map((n) => [n, read(`src/web/components/${n}.tsx`)] as const);
   const added = ['.tree-item', '.change-name', '.config-trust-commands code', '.modal h2', '.modal-actions', '.modal .hint', '.modal']
     .map((sel) => css.split('\n').filter((l) => l.startsWith(`${sel} {`)).join('\n'))
     .join('\n');

@@ -4,7 +4,8 @@ import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { ConfigTrustView, TokenPersistView } from '../src/web/components/ConfigTrustDialog';
 import { ApprovalBanner } from '../src/web/components/ApprovalBanner';
-import { SettingsDialog } from '../src/web/components/SettingsDialog';
+import { SettingsNav, SettingsScreen } from '../src/web/components/SettingsScreen';
+import { agentsBadgeCount, showApprovalBand, trustChanges } from '../src/web/settingsState';
 import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../src/web/configTrustState';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -42,29 +43,20 @@ describe('設定承認ダイアログ', () => {
     expect(html).toContain('キャンセル');
   });
 
-  test('verifyCommands・models・price などのタスク設定が表示される', () => {
+  test('変更の一覧に検証コマンド・モデル・単価が出る。鍵名と JSON は出さない', () => {
     const content = JSON.stringify({
       verifyCommands: ['npm test'],
-      models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }],
+      models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }, { agentKind: 'gemini', model: 'gemini-2.5-pro' }],
     });
     const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
-    expect(html).toContain('verifyCommands');
+    expect(html).toContain('変更の一覧');
     expect(html).toContain('npm test');
-    expect(html).toContain('models');
     expect(html).toContain('sonnet');
-    expect(html).toContain('price');
-    expect(html).toContain('&quot;input&quot;:3');
-  });
-
-  test('models は 1 件 1 行で整形され、はみ出さない', () => {
-    const content = JSON.stringify({ models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }, { agentKind: 'gemini', model: 'gemini-2.5-pro' }] });
-    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
-    expect(html).toContain('class="config-trust-models"');
     expect(html).toContain('gemini-2.5-pro');
-    expect(html).not.toContain('&quot;model&quot;:&quot;sonnet&quot;,&quot;price&quot;');
-    const css = readFileSync('src/web/styles.css', 'utf8');
-    expect(css).toMatch(/\.config-trust-setting pre[^{]*\{[^}]*white-space: pre-wrap/);
-    expect(css).toMatch(/\.config-trust-setting pre[^{]*\{[^}]*overflow-wrap: anywhere/);
+    for (const k of ['verifyCommands', 'models', 'price', 'agentKind', 'agents', '&quot;']) expect(html, k).not.toContain(k);
+    expect(html).not.toMatch(/[{}]/);
+    expect(html).toContain('href="/settings/config-files"');
+    expect(trustChanges({ ...pending, content }).flatMap((g) => g.rows).length).toBeGreaterThanOrEqual(5);
   });
   test('承認後に入力欄の「Agent n / 上限」が再読み込みなしで更新される', async () => {
     const { reloadLimit } = await import('../src/web/configTrustState');
@@ -107,18 +99,6 @@ describe('設定承認ダイアログ', () => {
 
 describe('承認帯の「内容を見て承認」ボタン', () => {
   const label = '内容を見て承認';
-  const api = { configTrust: async () => pending } as never;
-
-  function findEl(node: ReactNode, pred: (e: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | null {
-    if (!isValidElement(node)) return null;
-    const el = node as ReactElement<Record<string, unknown>>;
-    if (pred(el)) return el;
-    for (const k of ([] as ReactNode[]).concat((el.props.children as ReactNode) ?? [])) {
-      const r = findEl(k, pred);
-      if (r) return r;
-    }
-    return null;
-  }
 
   test('帯にボタンが出て、押すと onReview が呼ばれる', () => {
     expect(renderToStaticMarkup(createElement(ApprovalBanner, { onReview() {} }))).toContain(label);
@@ -128,27 +108,19 @@ describe('承認帯の「内容を見て承認」ボタン', () => {
     expect(onReview).toHaveBeenCalledTimes(1);
   });
 
-  test('Settings の承認帯のボタンでダイアログが開く', () => {
-    const onReview = vi.fn();
-    const screen = SettingsDialog({ api, open: true, onClose() {}, pendingApproval: true, onReviewApproval: onReview });
-    const banner = findEl(screen, (e) => e.type === ApprovalBanner);
-    expect(banner).not.toBeNull();
-    expect(banner!.props.onReview).toBe(onReview);
-    const none = SettingsDialog({ api, open: true, onClose() {}, pendingApproval: false, onReviewApproval: onReview });
-    expect(findEl(none, (e) => e.type === ApprovalBanner)).toBeNull();
+  test('Settings › 設定ファイルの本文に同じ「内容を見て承認」がある（承認待ちのときだけ）', () => {
+    const api = { settings: async () => ({ persistToken: true }), taskOptions: async () => ({ maxConcurrentTasks: 4 }) } as never;
+    const render = (pendingApproval: boolean) =>
+      renderToStaticMarkup(createElement(SettingsScreen, { api, section: 'config-files', tasks: [], workspaces: [], go() {}, pendingApproval, onReviewApproval() {} }));
+    expect(render(true)).toContain(label);
+    expect(render(false)).not.toContain(label);
   });
 
-  test('ダイアログに verifyCommands・models・price・agents の4項目が表示される', () => {
-    const content = JSON.stringify({ verifyCommands: ['npm test'], models: [{ agentKind: 'claude', model: 'sonnet', price: { input: 3, output: 15 } }] });
-    const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: { ...pending, content }, onApprove() {}, onReject() {} }));
-    for (const k of ['verifyCommands', 'models', 'price', 'agents']) expect(html).toContain(k);
-  });
-
-  test('承認後に帯が消える', async () => {
+  test('承認後に左の区分の丸が消える', async () => {
     const f = vi.fn(async () => json({ ...pending, approved: true }));
     const after = await approveTrust(createApi(f as unknown as typeof fetch), pending);
     expect(needsApproval(after)).toBe(false);
-    expect(renderToStaticMarkup(createElement(SettingsDialog, { api, open: true, onClose() {}, pendingApproval: needsApproval(after) }))).not.toContain('banner approval');
+    expect(renderToStaticMarkup(createElement(SettingsNav, { section: 'general', agentsCount: 0, pendingApproval: needsApproval(after) }))).not.toContain('count-pill');
   });
 });
 
@@ -178,7 +150,7 @@ describe('トークン保存の切り替え', () => {
 });
 
 // ---- T7: Settings › Agents と承認ダイアログの3つの入口 ----
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { AgentsView } from '../src/web/components/AgentsView';
 import { Sidebar } from '../src/web/components/Sidebar';
 import { paletteItems } from '../src/web/components/CommandPalette';
@@ -253,7 +225,7 @@ describe('Agents 画面', () => {
   });
 
   test('/settings/agents がルートになる', () => {
-    expect(parseRoute('/settings/agents', '')).toEqual({ page: 'settings-agents' });
+    expect(parseRoute('/settings/agents', '')).toEqual({ page: 'settings', section: 'agents' });
   });
 
   test('コマンドの確認日がコードコメントにある', () => {
@@ -305,5 +277,54 @@ describe("版の表示", () => {
     const { shortVersion } = await import("../src/web/components/AgentsView");
     expect(shortVersion("Warning: could not connect to a running Ollama instance\nclient version is 0.5.1")).toBe("0.5.1");
     expect(shortVersion(null)).toBeNull();
+  });
+});
+
+// ---- T6: Settings 5区分と承認の帯 ----
+describe('Settings 5区分', () => {
+  const sections = ['general', 'agents', 'tasks', 'config-files', 'keys'] as const;
+  const api = { settings: async () => ({ persistToken: true }), taskOptions: async () => ({ maxConcurrentTasks: 4 }) } as never;
+  test('5 区分が各 URL でルートになる（/settings は一般、旧 /settings/config も設定ファイル）', () => {
+    for (const x of sections) expect(parseRoute(`/settings/${x}`, '')).toEqual({ page: 'settings', section: x });
+    expect(parseRoute('/settings', '')).toEqual({ page: 'settings', section: 'general' });
+    expect(parseRoute('/settings/config', '')).toEqual({ page: 'settings', section: 'config-files' });
+  });
+  test('各区分の画面が出て、左の区分に 5 つのリンクと現在地がある', () => {
+    for (const x of sections) {
+      const html = renderToStaticMarkup(createElement(SettingsScreen, { api, section: x, tasks: [], workspaces: [], go() {}, pendingApproval: false, onReviewApproval() {} }));
+      expect(html, x).toContain('class="subnav"');
+      for (const href of sections) expect(html).toContain(`href="/settings/${href}"`);
+      expect(html.match(/aria-current="page"/g)).toHaveLength(1);
+      expect(html).toContain(`href="/settings/${x}" aria-current="page"`);
+    }
+  });
+  test('旧設定ダイアログが存在しない', () => {
+    expect(existsSync('src/web/components/SettingsDialog.tsx')).toBe(false);
+    for (const f of ['src/web/main.tsx', 'src/web/components/WorkspaceView.tsx']) expect(readFileSync(f, 'utf8')).not.toContain('SettingsDialog');
+  });
+  test('Agents の数の丸は「ログインが必要」と「不明」だけを数える', () => {
+    expect(agentsBadgeCount(four)).toBe(2);
+    expect(agentsBadgeCount([four[0], four[3]])).toBe(0);
+    const on = renderToStaticMarkup(createElement(SettingsNav, { section: 'general', agentsCount: 2, pendingApproval: false }));
+    expect(on).toMatch(/Agents<span class="count-pill attn num"[^>]*>2<\/span>/);
+    expect(renderToStaticMarkup(createElement(SettingsNav, { section: 'general', agentsCount: 0, pendingApproval: false }))).not.toContain('count-pill');
+    expect(renderToStaticMarkup(createElement(SettingsNav, { section: 'general', agentsCount: 0, pendingApproval: true }))).toMatch(/設定ファイル<span class="count-pill[^>]*>1<\/span>/);
+  });
+  test('⌘, が settings の合図になり、/settings/general へ移る', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    const e = (key: string, metaKey: boolean) => ({ key, metaKey, ctrlKey: false, shiftKey: false });
+    expect(appKey(e(',', true), false)).toBe('settings');
+    expect(appKey(e(',', true), true)).toBe('settings');
+    expect(appKey(e(',', false), false)).toBeNull();
+    expect(readFileSync('src/web/main.tsx', 'utf8')).toContain("'/settings/general'");
+  });
+});
+
+describe('承認待ちの帯の出る画面', () => {
+  test('設定ファイルの区分とタスク画面（タスクの帯がある）では出さず、ほかの画面では出る', () => {
+    expect(showApprovalBand({ page: 'settings', section: 'config-files' }, true)).toBe(false);
+    expect(showApprovalBand({ page: 'task', id: 'a' }, true)).toBe(false);
+    for (const r of [{ page: 'stats' }, { page: 'workspaces' }, { page: 'settings', section: 'general' }, { page: 'workspace', id: 'w' }] as const) expect(showApprovalBand(r, true), r.page).toBe(true);
+    expect(showApprovalBand({ page: 'stats' }, false)).toBe(false);
   });
 });

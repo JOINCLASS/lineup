@@ -1,4 +1,4 @@
-export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar';
+export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
 /** 画面全体のキー。入力中（typing）は 1 文字キーと Enter を無効にし、⌘/Ctrl 付きだけ受ける */
@@ -6,6 +6,7 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   const k = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
     if (k === 'k') return 'create';
+    if (e.key === ',' && e.metaKey) return 'settings';
     if (k === 'j') return 'terminal';
     if (e.key === 'Enter') return 'submit';
     return null;

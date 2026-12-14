@@ -85,6 +85,13 @@ describe('左の欄 240px の骨格', () => {
     expect(nav.filter((n) => n[1]).map((n) => n[0])).toEqual(['/stats']);
     expect(nav.map((n) => n[0])).toEqual(['/', '/stats', '/workspaces', '/settings/general']);
   });
+  test('Settings の各区分で左の欄の Settings が現在地になり、押すとダイアログでなくページへ行く（T6）', () => {
+    for (const section of ['general', 'agents', 'tasks', 'config-files', 'keys'] as const) {
+      const nav = select(parseHtml(html({ page: 'settings', section })), '.sidebar .nav-item').filter((n) => n.attrs['aria-current']);
+      expect(nav.map((n) => n.attrs.href), section).toEqual(['/settings/general']);
+    }
+    expect(readFileSync('src/web/components/Sidebar.tsx', 'utf8')).not.toContain('onSettings');
+  });
   test('要対応・競合・入力待ち／作業中だけが出る。停止・完了・Discard 済みは出ず、0 件の見出しも出ない', () => {
     const h = render({
       tasks: [mk('a', 'active', 'working'), mk('b', 'completed', 'done'), mk('c', 'discarded', 'stopped'), mk('d', 'conflict', 'working'), mk('e', 'active', 'stopped')],

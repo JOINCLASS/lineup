@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { createApi } from '../api';
 import { copyCommand, runInNewTerminal } from '../agentsState';
 import { errorMessage } from '../errors';
@@ -18,7 +18,11 @@ const rel = (ms: number) => {
 };
 
 /** /settings/agents。検出結果を読み、再検出・コピー・Terminal で実行をつなぐ */
-export function AgentsScreen({ api, tasks, workspaces, token, go }: {
+export function AgentsScreen({ api, tasks, workspaces, token, go, onDetected, nav }: {
+  /** Settings の左の区分 */
+  nav?: ReactNode;
+  /** 検出し直すたびに結果を知らせる（左の区分の数の丸用） */
+  onDetected?: (agents: AgentDetection[]) => void;
   api: Api;
   tasks: TaskRow[];
   workspaces: Workspace[];
@@ -32,7 +36,7 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
   const [, tick] = useState(0);
 
   useEffect(() => {
-    api.agentsStatus().then((r) => { setAgents(r.agents); setAt(Date.now()); }, (e) => notify.error(errorMessage(e)))
+    api.agentsStatus().then((r) => { setAgents(r.agents); setAt(Date.now()); onDetected?.(r.agents); }, (e) => notify.error(errorMessage(e)))
       .then(() => api.taskOptions()).then(setOpts, () => { /* モデル一覧が無くても状態は出す */ });
     const t = setInterval(() => tick((n) => n + 1), 30000);
     return () => clearInterval(t);
@@ -46,7 +50,9 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
   const rescan = useCallback(async () => {
     setBusy(true);
     try {
-      setAgents((await api.agentsRescan()).agents);
+      const r = await api.agentsRescan();
+      setAgents(r.agents);
+      onDetected?.(r.agents);
       setAt(Date.now());
       setOpts(await api.taskOptions().catch(() => null));
     } catch (e) {
@@ -86,6 +92,7 @@ export function AgentsScreen({ api, tasks, workspaces, token, go }: {
       models={opts?.models}
       hiddenModels={opts?.hiddenModels}
       counts={counts}
+      nav={nav}
       checked={at ? { rel: rel(Date.now() - at), title: new Date(at).toLocaleString('ja-JP') } : undefined}
       busy={busy}
       onRescan={() => void rescan()}

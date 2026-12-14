@@ -1,4 +1,3 @@
-import type { MouseEvent } from 'react';
 import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
 import { runningCount, sideGroups, todayCost } from '../sidebarState';
@@ -16,7 +15,6 @@ export interface SidebarProps {
   repoName?: string;
   /** 同時実行の上限（maxConcurrentTasks） */
   limit?: number;
-  onSettings?: () => void;
   onSearch?: () => void;
   /** 設定ファイルが承認待ちのとき「設定の承認待ち」を出す */
   pendingApproval?: boolean;
@@ -28,7 +26,7 @@ export interface SidebarProps {
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSettings, onSearch, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
@@ -38,11 +36,6 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
     { href: '/stats', label: 'Stats', Icon: ChartColumn, count: undefined, on: route?.page === 'stats' },
     { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaces.length, on: route?.page === 'workspaces' || route?.page === 'workspace' },
   ];
-  const openSettings = (e: MouseEvent) => {
-    if (!onSettings) return;
-    e.preventDefault();
-    onSettings();
-  };
   return (
     <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
       <div className="titlebar">
@@ -96,7 +89,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
           <div className="conn-line" role="status" title="接続が切れました · 再接続中" aria-label="接続が切れました · 再接続中"><WifiOff className="icon-sm" aria-hidden="true" /><span className="nl">接続が切れました · 再接続中</span></div>
         )}
         <div className="side-foot-row">
-          <a className="nav-item" href="/settings/general" style={{ flex: 1 }} onClick={openSettings} {...current(route?.page === 'settings-agents')}>
+          <a className="nav-item" href="/settings/general" title="Settings  ⌘," style={{ flex: 1 }} {...current(route?.page === 'settings')}>
             <Settings className="icon" aria-hidden="true" /><span className="nl">Settings</span>
           </a>
           <span className="nl muted brand" style={{ flex: 'none', fontSize: 'var(--text-sm)' }}>Lineup</span>

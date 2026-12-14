@@ -113,16 +113,10 @@ describe('エディタ領域の整理（T7）', () => {
     expect(html).not.toContain('class="changes"');
     expect(html).not.toContain('class="changes-head"');
   });
-  test('トークン設定は作業場画面に直置きせず設定ダイアログから操作する', async () => {
+  test('トークン設定は作業場画面に直置きせずSettings ページから操作する', async () => {
     const html = await view();
     expect(html).not.toContain('トークンを保存する');
     expect(html).toContain('aria-label="設定"');
-    const { SettingsDialog } = await import('../src/web/components/SettingsDialog');
-    const api = createApi((async () => json({ persistToken: true })) as unknown as typeof fetch);
-    expect(renderToStaticMarkup(createElement(SettingsDialog, { api, open: false, onClose: noop }))).toBe('');
-    const open = renderToStaticMarkup(createElement(SettingsDialog, { api, open: true, onClose: noop }));
-    expect(open).toContain('トークンを保存する');
-    expect(open).toContain('role="dialog"');
   });
 });
 
