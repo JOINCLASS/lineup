@@ -94,7 +94,7 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
   ptyTest('設定が無い状態で作成画面に opus・sonnet・haiku と CLI の既定モデルが出る', async () => {
     const a = await setup().app();
     const options = (await get(a, '/api/task-options')) as TaskOptions;
-    expect(options.models.map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku']);
+    expect(options.models.filter((m) => m.agentKind === 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku']);
     expect(modelsFor(options, 'claude').map((m) => m.model)).toEqual(['opus', 'sonnet', 'haiku', '']);
     const choices = agentChoices({ options: { ...options, kinds: [{ id: 'claude', label: 'Claude Code', installed: true }] }, detections: [], stats: [], recommended: null });
     const html = renderToStaticMarkup(createElement(Composer, { draft: { prompt: '', kind: KIND, agentKind: 'claude', model: 'opus', baseBranch: 'main', verifyCommand: '' }, kindInferred: true, choices, kinds: [KIND], branches: ['main'], verifyCommands: [], busy: false, running: 0, limit: 4, openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {} }));

@@ -2,8 +2,16 @@ import { CircleDashed, Copy, Info, RefreshCw, SquareTerminal } from 'lucide-reac
 import type { AgentDetection } from '../types';
 
 /** 使える Agent が0のときの案内（見本 first-run.html）。入力欄の代わりにホームへ出す */
-export function FirstRun({ agents, busy, onRescan, onRun, onCopy }: {
+export function searchedText(searched?: string[]): string {
+  if (!searched || searched.length === 0) return 'PATH が空です';
+  const shown = searched.slice(0, 4).join(' · ');
+  return searched.length > 4 ? `${shown} ほか ${searched.length - 4} 件` : shown;
+}
+
+export function FirstRun({ agents, searched, busy, onRescan, onRun, onCopy }: {
   agents: AgentDetection[];
+  /** 実際に探した PATH の各ディレクトリ */
+  searched?: string[];
   busy?: boolean;
   onRescan: () => void;
   /** 「Terminal で実行」。コマンドは検出 API が返す固定の文だけ */
@@ -38,7 +46,7 @@ export function FirstRun({ agents, busy, onRescan, onRun, onCopy }: {
         <button type="button" className="btn primary md" disabled={busy} onClick={onRescan}><RefreshCw className="icon-sm" aria-hidden="true" />再検出</button>
         <a className="btn ghost md" href="/settings/agents">Settings › Agents で詳しく見る</a>
       </div>
-      <div className="note-line"><Info className="icon-sm" aria-hidden="true" />探した場所: PATH（/opt/homebrew/bin · /usr/local/bin · ~/.local/bin ほか）。Aider・Ollama・自作の Agent は Settings › Agents から。</div>
+      <div className="note-line"><Info className="icon-sm" aria-hidden="true" />探した場所: PATH（{searchedText(searched)}）。Aider・Ollama・自作の Agent は Settings › Agents から。</div>
     </section>
   );
 }

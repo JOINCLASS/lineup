@@ -8,7 +8,8 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { detectAgents, refreshPathFromLoginShell } from '../agentDetect';
+import { detectAgents, refreshPathFromLoginShell, searchedPlaces } from '../agentDetect';
+import { homedir } from 'node:os';
 import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
 import { applyReplace, previewReplace, type ReplaceTarget } from '../replace';
 import { listFiles, search as searchWorkspace } from '../search';
@@ -387,12 +388,12 @@ export function defineRoutes(): Route[] {
   });
   get('/api/agents/status', '各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
     svc.refreshKinds();
-    return { agents: await detectAgents(svc.kinds) };
+    return { agents: await detectAgents(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
   });
   post('/api/agents/rescan', 'ログインシェルから PATH を取り直して Agent を再検出する（結果は /api/agents/status と同じ形）', {}, async ({ svc }) => {
     await refreshPathFromLoginShell();
     svc.refreshKinds();
-    return { agents: await detectAgents(svc.kinds) };
+    return { agents: await detectAgents(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
     svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null },
@@ -416,6 +417,7 @@ export function defineRoutes(): Route[] {
     const c = svc.taskConfig();
     return {
       models: effectiveModels(c.models),
+      hiddenModels: c.hiddenModels ?? [],
       taskKinds: c.taskKinds,
       verifyCommands: c.verifyCommands,
       allowCustomModel: c.allowCustomModel,

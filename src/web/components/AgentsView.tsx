@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, Copy, ExternalLink, Info, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react';
 import { agentDocs, agentNote, agentSteps } from '../agentsState';
 import type { AgentDetection } from '../types';
+import type { ModelOption } from '../taskNewState';
 
 const STATUS = {
   available: { cls: 's-done', Icon: CircleCheck },
@@ -18,8 +19,16 @@ export function shortVersion(v: string | null): string | null {
   return line ? line.slice(0, 16) : null;
 }
 
+function modelLine(models: ModelOption[], hidden?: { reason: string }): string {
+  if (models.length > 0) return `既定のモデル: ${models.map((m) => m.model).join(' · ')}`;
+  return hidden ? `モデル一覧に出していません: ${hidden.reason}` : '';
+}
+
 export interface AgentsViewProps {
   agents: AgentDetection[];
+  /** 入力欄に出る既定モデル一覧と、外した Agent の理由 */
+  models?: ModelOption[];
+  hiddenModels?: Array<{ agentKind: string; reason: string }>;
   /** 実績（Agent ごとのタスク件数） */
   counts?: Record<string, number>;
   /** 確かめた時刻の表示（相対・現地時刻） */
@@ -32,7 +41,7 @@ export interface AgentsViewProps {
 }
 
 /** Settings › Agents（見本 agents.html）。状態・場所・版・実績、導入とログインのコマンド、再検出 */
-export function AgentsView({ agents, counts = {}, checked, busy, onRescan, onCopy, onRun }: AgentsViewProps) {
+export function AgentsView({ agents, models, hiddenModels, counts = {}, checked, busy, onRescan, onCopy, onRun }: AgentsViewProps) {
   const attn = agents.filter((a) => a.status === 'login-required').length;
   return (
     <>
@@ -80,6 +89,11 @@ export function AgentsView({ agents, counts = {}, checked, busy, onRescan, onCop
                       {a.path ? <span className="loc" title={a.path}><bdi>{a.path}</bdi></span> : <span className="muted">PATH に {a.command} が見つかりません</span>}
                       <span className={`r num${n ? '' : ' muted'}`}>{n} 件</span>
                     </div>
+                    {models && (
+                      <div className="agent-models composer-meta" data-models={a.id}>
+                        {modelLine(models.filter((m) => m.agentKind === a.id), hiddenModels?.find((h) => h.agentKind === a.id))}
+                      </div>
+                    )}
                     {open && (
                       <div className="agent-detail">
                         {note && <p>{note}</p>}
