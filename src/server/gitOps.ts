@@ -123,20 +123,22 @@ function checkHunkPatch(path: string, patch: string): void {
 }
 
 /** 差分の hunk パッチを index にだけ反映する（stage）／index から外す（unstage = -R） */
-export const applyHunk = (cwd: string, path: string, patch: string, op: 'stage' | 'unstage'): Promise<void> =>
+export type HunkOpKind = 'stage' | 'unstage' | 'discard';
+/** discard は作業ツリーの変更だけを逆適用して取り消す（index は触らない） */
+export const applyHunk = (cwd: string, path: string, patch: string, op: HunkOpKind): Promise<void> =>
   withRepo(cwd, () => applyHunkUnlocked(cwd, path, patch, op));
-export async function applyHunkUnlocked(cwd: string, path: string, patch: string, op: 'stage' | 'unstage'): Promise<void> {
-  if (op !== 'stage' && op !== 'unstage') throw new GitError('op は stage か unstage');
+export async function applyHunkUnlocked(cwd: string, path: string, patch: string, op: HunkOpKind): Promise<void> {
+  if (op !== 'stage' && op !== 'unstage' && op !== 'discard') throw new GitError('op は stage・unstage・discard のいずれか');
   const [file] = await checkedPaths(cwd, [path]);
   checkHunkPatch(file, patch);
   const tracked = await git(cwd, ['--literal-pathspecs', 'ls-files', '--error-unmatch', '--', file]).then(() => true, () => false);
   if (!tracked) throw new GitError('untracked ファイルは hunk 単位の操作の対象外です');
-  await checkAgainstCurrentDiff(cwd, file, patch, op);
+  await checkAgainstCurrentDiff(cwd, file, patch, op === 'discard' ? 'stage' : op);
   const dir = await fs.mkdtemp(join(tmpdir(), 'wb-hunk-'));
   const patchFile = join(dir, 'p.patch');
   try {
     await fs.writeFile(patchFile, patch.endsWith('\n') ? patch : patch + '\n');
-    await git(cwd, ['apply', '--cached', '--whitespace=nowarn', ...(op === 'unstage' ? ['-R'] : []), patchFile]);
+    await git(cwd, ['apply', ...(op === 'discard' ? [] : ['--cached']), '--whitespace=nowarn', ...(op === 'stage' ? [] : ['-R']), patchFile]);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

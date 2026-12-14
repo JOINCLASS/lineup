@@ -3,7 +3,7 @@ import { parseDiff, type DiffFile, type DiffHunk } from './hunkDiff';
 
 type Api = ReturnType<typeof createApi>;
 
-export type HunkOp = 'stage' | 'unstage';
+export type HunkOp = 'stage' | 'unstage' | 'discard';
 
 /** hunk 1 つを stage / unstage する。失敗は例外で伝える */
 export async function runHunk(api: Api, id: string, file: DiffFile, hunk: DiffHunk, op: HunkOp): Promise<void> {
