@@ -85,7 +85,7 @@ describe('ダッシュボードの格子', () => {
   test('セルに種別・状態・経過時間・最後の出力・変更数が出る', () => {
     expect(html).toContain('Claude Code');
     expect(html).toContain('入力待ち');
-    expect(html).toContain('1分5秒');
+    expect(html).toContain('1分');
     expect(html).toContain('hello');
     expect(html).toContain('world');
     expect(html).not.toContain('\x1b');

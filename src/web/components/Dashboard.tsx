@@ -1,4 +1,5 @@
-import { elapsed, lastLines } from '../format';
+import { lastLines } from '../format';
+import { elapsedText } from '../../shared/format';
 import { baseLabel } from '../dashboardState';
 import { agentHref } from '../route';
 import type { AgentKind, AgentSession, Workspace } from '../types';
@@ -35,7 +36,7 @@ export function Dashboard({ workspaces, agents, kinds, now, onAdd }: { workspace
               </span>
             </div>
             <div className="meta">
-              {w.branch} · {elapsed(a.startedAt, now)} · 変更 {w.changedCount} · {baseLabel(w)}
+              {w.branch} · {elapsedText(now - a.startedAt)} · 変更 {w.changedCount} · {baseLabel(w)}
             </div>
             {a.status === 'needs-attention' && a.attentionReason && <p className="attention-reason">{a.attentionReason}</p>}
             <pre>{lastLines(a.lastOutput).join('\n')}</pre>

@@ -11,6 +11,10 @@ export function elapsedText(ms: number): string {
   return `${Math.floor(hours / 24)}日 ${hours % 24}時間`;
 }
 
+/** Agent 種別 ID → 表示名（画面ではこの対応表のみを使う）。未知の ID はそのまま返す */
+export const AGENT_DISPLAY_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI' };
+export const agentDisplayName = (id: string): string => AGENT_DISPLAY_NAMES[id] ?? id;
+
 /** 数と単位（複数形の s や半角空白を使わない） */
 export const unitText = (n: number, unit: string): string => `${n}${unit}`;
 

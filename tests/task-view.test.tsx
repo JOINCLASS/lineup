@@ -253,7 +253,7 @@ describe('タスク画面', () => {
   });
   test('Merge 後（確定値）のタスク画面がホームと同じ変更量を出す', () => {
     const t = task({ status: 'completed', state: 'done', changes: { files: 4, added: 7, deleted: 1 } });
-    expect(view(t)).toContain('<div class="v">4<small>files</small></div>');
+    expect(view(t)).toContain('<div class="v">4<small>ファイル</small></div>');
   });
 });
 
