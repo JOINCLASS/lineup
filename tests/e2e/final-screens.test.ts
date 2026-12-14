@@ -57,7 +57,7 @@ describe.skipIf(!browser)('e2e: 5画面の総合確認', () => {
       if (m.type() === 'error' && !/favicon/.test(m.location().url ?? '')) errors.push(`console: ${m.text()}`);
     });
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     const st = (await api('/config-trust')) as { required: boolean; approved: boolean; hash: string | null };
     if (st.required && !st.approved) await api('/config-trust', { hash: st.hash });
     created = await api('/tasks', { title: 'final task', prompt: 'do it', kind: '調査', agentKind: 'fake-a', model: '', baseBranch: 'main' });

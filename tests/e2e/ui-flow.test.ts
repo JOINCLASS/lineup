@@ -36,7 +36,7 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
     errors = [];
     expect(got, `${stage}: ページエラー`).toEqual([]);
   };
-  const nav = () => page.getByRole('navigation', { name: 'メイン' });
+  const nav = () => page.locator('.sidebar');
 
   beforeAll(async () => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-flow-')));
@@ -77,18 +77,18 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
 
   it('ホームを開くとエラー 0 件で、サイドバーの4つの行き先にアイコンがあり現在地が分かる', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     for (const name of ['Tasks', 'Stats', 'Workspaces', 'Settings']) {
-      const item = nav().getByRole(name === 'Settings' ? 'button' : 'link', { name });
+      const item = nav().getByRole('link', { name: new RegExp(`^${name}`) });
       await item.waitFor();
       expect(await item.locator('svg').count(), `${name} のアイコン`).toBeGreaterThan(0);
     }
-    expect(await nav().locator('a[aria-current="page"]').innerText()).toBe('Tasks');
+    expect(await nav().locator('a.nav-item[aria-current="page"]').innerText()).toMatch(/^Tasks/);
     expectNoErrors('ホーム');
   }, STEP);
 
   it('タスク作成を開き Agent・Base branch のラベルが操作できる', async () => {
-    await page.getByRole('link', { name: /New task/ }).click();
+    await page.getByRole('link', { name: /New task/ }).first().click();
     await page.getByLabel('Agent').first().waitFor();
     await page.getByLabel('Base branch').waitFor();
     await page.getByLabel('題名').fill('e2e task');
@@ -108,15 +108,15 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
   }, STEP);
 
   it('Stats を開き戻る導線でホームへ戻れる', async () => {
-    await nav().getByRole('link', { name: 'Stats' }).click();
+    await nav().getByRole('link', { name: /^Stats/ }).click();
     await page.locator('.stats-view').waitFor();
     await page.getByRole('link', { name: /戻る/ }).click();
-    await page.getByRole('link', { name: /New task/ }).waitFor();
+    await page.getByRole('link', { name: /New task/ }).first().waitFor();
     expectNoErrors('Stats');
   }, STEP);
 
   it('Workspace 画面を開くと New workspace が表示されエラー 0 件', async () => {
-    await nav().getByRole('link', { name: 'Workspaces' }).click();
+    await nav().getByRole('link', { name: /^Workspaces/ }).click();
     await page.getByRole('button', { name: 'New workspace' }).waitFor();
     await page.getByRole('button', { name: 'New workspace' }).click();
     await page.getByLabel('Base branch').waitFor();

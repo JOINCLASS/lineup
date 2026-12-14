@@ -63,7 +63,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
 
   it('API の失敗で右下にトーストが出て、詳細は既定で閉じ、バーのボタンが押せる', async () => {
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.getByRole('button', { name: 'New workspace' }).waitFor();
+    await page.locator('.sidebar .new-task').waitFor();
     await page.route('**/api/repo', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }));
     await page.goto(`${server.url}workspaces/${encodeURIComponent(wsId)}`);
     const toast = page.locator('.toast.error').first();
@@ -102,7 +102,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
     for (const u of urls) {
       await page.unroute('**/api/repo').catch(() => undefined);
       await page.goto(`${server.url}${u}${u.includes('?') ? '&' : '?'}token=${TOKEN}`);
-      await page.getByRole('button', { name: 'New workspace' }).waitFor();
+      await page.locator('.sidebar .new-task').waitFor();
       await page.waitForTimeout(300);
       const text = await page.locator('body').innerText();
       for (const word of ['並列で試す', '比較', '試行']) expect(text, `${u || '/'} に ${word}`).not.toContain(word);

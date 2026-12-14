@@ -25,9 +25,11 @@ describe('項番 14: 作業場の作成をモーダルにする', () => {
     expect(html).toContain('Workspace を作成');
     expect(html).toContain('stack-form');
   });
-  test('「＋作業場」はサイドバーにあり、ダッシュボードにはインラインの作成フォームを置かない', () => {
-    const side = renderToStaticMarkup(createElement(Sidebar, { workspaces: [], onAdd: noop }));
-    expect(side).toMatch(/<button[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>New workspace<\/button>/);
+  test('「New workspace」は Workspaces 画面にあり（左の欄には無い）、インラインの作成フォームを置かない', () => {
+    const side = renderToStaticMarkup(createElement(Sidebar, { workspaces: [] }));
+    expect(side).not.toContain('New workspace');
+    const dash = renderToStaticMarkup(createElement(Dashboard, { workspaces: [], agents: [], kinds: [], now: 0, onAdd: noop }));
+    expect(dash).toMatch(/<button[^>]*>New workspace<\/button>/);
     const main = read('src/web/main.tsx');
     expect(main).not.toMatch(/route\.page === 'dashboard' && <CreateWorkspaceDialog/);
     expect(main).toMatch(/\{creating && \(\s*<CreateWorkspaceDialog/);

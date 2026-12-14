@@ -104,27 +104,24 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
   });
   test('固定の項目が作業場の一覧より前に並び、「並列で試す」「比較」は無い', () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'dashboard' } }));
-    const i = ['Tasks', 'feat'].map((t) => html.indexOf(t));
+    const i = ['New task', 'Tasks', 'Stats', 'Workspaces', 'Settings'].map((t) => html.indexOf(t));
     expect(i.every((n) => n >= 0)).toBe(true);
     expect([...i].sort((a, b) => a - b)).toEqual(i);
+    expect(html).not.toContain('feat');
     expect(html).not.toContain('並列で試す');
     expect(html).not.toContain('比較');
   });
   test('現在地に aria-current="page" が付き、他には付かない', () => {
-    const two = [ws(), ws({ id: 'w2', branch: 'other' })];
-    const here = renderToStaticMarkup(createElement(Sidebar, { workspaces: two, route: { page: 'workspace', id: 'w2' } }));
+    const here = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws()], route: { page: 'workspaces' } }));
     expect(count(here, 'aria-current="page"')).toBe(1);
-    expect(here).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/workspaces\/w2"|<a[^>]*href="\/workspaces\/w2"[^>]*aria-current="page"/);
-    expect(css).toMatch(/\.sidebar [^{]*\[aria-current="page"\]\s*\{[^}]*background/);
+    expect(here).toMatch(/<a[^>]*aria-current="page"[^>]*href="\/workspaces"|<a[^>]*href="\/workspaces"[^>]*aria-current="page"/);
+    expect(css).toMatch(/\.nav-item\[aria-current="page"\]\s*\{[^}]*background/);
   });
-  test('状態の点（色＋文字）と入力待ちの数が出る', () => {
-    const agents = [agent({ id: 'a1', status: 'running' }), agent({ id: 'a2', status: 'idle' }), agent({ id: 'a3', status: 'idle' })];
-    const html = renderToStaticMarkup(createElement(Sidebar, { workspaces: [ws(), ws({ id: 'w2', branch: 'quiet' })], agents, route: { page: 'dashboard' } }));
-    expect(html).toContain('title="入力待ち"');
-    expect(html).toContain('state-dot idle');
-    expect(html).toMatch(/class="[^"]*badge[^"]*"[^>]*>2</);
-    const quiet = html.slice(html.indexOf('quiet'));
-    expect(quiet).not.toContain('state-dot');
+  test('作業中のタスクには状態の印（色＋形）と文字（title）が出る', () => {
+    const task = { id: 't1', title: '直す', status: 'active', state: 'attention', workspaceId: 'w1', createdAt: '', updatedAt: '' } as never;
+    const html = renderToStaticMarkup(createElement(Sidebar, { tasks: [task], route: { page: 'dashboard' } }));
+    expect(html).toContain('s-attention');
+    expect(html).toContain('title="直す"');
   });
   test('ヘッダーはリポジトリ名だけで、ブランチ名を出さない', () => {
     const html = renderToStaticMarkup(createElement(Header, { repo: { name: 'my-repo', branch: 'main' } }));
@@ -132,12 +129,12 @@ describe('項番 3: 上のタブを廃止し、左の欄に固定 3 項目と作
     expect(html).not.toContain('main');
     expect(html).not.toContain('⎇');
   });
-  test('ブランチ名が出るのはサイドバーと作業場バーの 2 か所だけ', () => {
+  test('ブランチ名が出るのは作業場バーだけ（左の欄は Workspace の一覧を持たない）', () => {
     const w = ws({ branch: 'uniq-branch' });
     const head = renderToStaticMarkup(createElement(Header, { repo: { name: 'r', branch: 'uniq-branch' } }));
     const side = renderToStaticMarkup(createElement(Sidebar, { workspaces: [w], route: { page: 'workspace', id: 'w1' } }));
     const bar = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: w, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
-    expect(count(head + side + bar, 'uniq-branch')).toBe(2);
+    expect(count(head + side + bar, 'uniq-branch')).toBe(1);
   });
 });
 

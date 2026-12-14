@@ -576,7 +576,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
               const title = window.prompt('PR のタイトル');
               if (!title) return;
               const body = window.prompt('PR の本文（任意）') ?? '';
-              await confirmAndRun((m) => confirmMessage(m, { confirmLabel: '作成' }), 'PR を作成しますか？', async () => window.alert((await api.pr(id, title, body)).url));
+              await confirmAndRun((m) => confirmMessage(m, { confirmLabel: '作成' }), 'PR を作成しますか？', async () => notify.success(`PR を作成しました: ${(await api.pr(id, title, body)).url}`));
             })
           }
         />

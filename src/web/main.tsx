@@ -42,6 +42,7 @@ function App() {
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [limit, setLimit] = useState(4);
   // 操作・未捕捉の失敗は通知（右下・閉じるまで残る）へ出す。定期更新の失敗は成功すれば消える
   const [loadError, setLoadError] = useState('');
 
@@ -65,6 +66,7 @@ function App() {
   useEffect(() => {
     api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
     api.agentKinds().then(setKinds).catch(() => {});
+    api.taskOptions().then((o) => setLimit(o.maxConcurrentTasks)).catch(() => {});
     api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
     refresh();
     const t = setInterval(refresh, 3000);
@@ -86,7 +88,7 @@ function App() {
   }, []);
   const navigate = (e: MouseEvent) => {
     const a = (e.target as HTMLElement).closest('a');
-    if (!a || !a.closest('.layout') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
+    if (e.defaultPrevented || !a || !a.closest('.app') || e.metaKey || e.ctrlKey || a.origin !== location.origin) return;
     e.preventDefault();
     void go(a.pathname, a.search);
   };
@@ -130,7 +132,7 @@ function App() {
   }, []);
 
   return (
-    <div className="layout">
+    <div className="app">
       <CompletionToasts />
       <ConfirmHost />
       {paletteOpen && (
@@ -140,7 +142,7 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action === 'settings') setSettingsOpen(true); else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSettings={() => setSettingsOpen(true)} onSearch={() => setPaletteOpen(true)} route={route} />
       <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
       {reviewOpen && (
         <ConfigTrustDialog
@@ -161,7 +163,7 @@ function App() {
           }}
         />
       )}
-      <main>
+      <main className="main">
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
         {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />}
         {route.page === 'stats' && <Stats api={api} />}
@@ -185,7 +187,7 @@ function App() {
         )}
         {route.page === 'workspaces' && (
           <>
-          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} />
+          <Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} onAdd={() => setCreating(true)} />
           <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} />
           </>
         )}
