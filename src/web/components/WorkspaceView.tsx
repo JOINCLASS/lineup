@@ -7,7 +7,6 @@ import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveK
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import { ConfigTrustDialog } from './ConfigTrustDialog';
-import { SettingsDialog } from './SettingsDialog';
 import type { AgentKind, AgentSession, Capabilities, Change, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
@@ -35,10 +34,12 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, initialAgent, initialFile }: {
+export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
+  /** 画面遷移（App の go）。未保存の確認を通す */
+  onNavigate?: (path: string) => void | Promise<void>;
   kinds?: AgentKind[];
   token?: string;
   initialAgent?: string;
@@ -84,7 +85,8 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
   const [dragging, setDragging] = useState<PaneKey | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  /** Settings はページ。遷移は App の go()（未保存の確認つき）に任せる */
+  const openSettings = () => void onNavigate?.('/settings/general');
 
   // 失敗は作業場バーに流さず、通知（右下）へ出す
   const fail = (e: unknown) => notify.error(e);
@@ -511,8 +513,7 @@ export function WorkspaceView({ api, workspace, onDeleted, kinds = [], token, in
         />
       )}
       <ConfigTrustDialog api={api} />
-      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
-      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={() => setSettingsOpen(true)} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
+      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (

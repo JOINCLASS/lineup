@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Composer } from '../src/web/components/Composer';
-import { TaskLimitView } from '../src/web/components/SettingsDialog';
+import { TaskLimitView } from '../src/web/components/SettingsScreen';
 import { agentChoices, composeKey, inferKind, startTask, titleFromPrompt, type Draft } from '../src/web/composeState';
 import { saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
