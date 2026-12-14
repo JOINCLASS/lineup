@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { TaskViewView } from '../src/web/components/TaskView';
 import { readFileSync } from 'node:fs';
+import { mergeGate, moreMenuItems, MORE_MENU_TABLE } from '../src/web/taskViewState';
 import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT, fixByAgent, fixInWorkspace } from '../src/web/taskViewState';
 import { appKey } from '../src/web/appKeys';
 import { TASK_RULES, violations, parseHtml, select } from './support/structure';
@@ -44,7 +45,7 @@ describe('タスク画面', () => {
     for (const b of ['送信', '検証を実行', 'Merge', 'Discard']) expect(h).toContain(b);
   });
   test('Merge ボタンは「Merge」表示で Merge アイコンを使う', () => {
-    const h = view(task());
+    const h = view(task({ state: 'waiting', verifyCommand: 'x', verifyResult: { ok: true, output: '', at: '2026-01-01T00:00:00Z', workspaceId: 'w1', taskId: 't1' } as never }));
     expect(h).not.toContain('完了にする');
     expect(h).toMatch(/<button[^>]*class="btn primary"[^>]*><svg[^>]*lucide-git-merge[^>]*>.*?<\/svg>Merge<\/button>/);
   });
@@ -305,5 +306,60 @@ describe('T7: 状態別表示と費用・時間', () => {
   test('作業中は Merge が無効になる', () => {
     expect(view(task({ state: 'working' }))).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
     expect(view(task({ state: 'waiting' }))).not.toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
+  });
+
+  describe('Merge 可否と「…」メニュー（T4）', () => {
+    test('作業中・検証中は Merge 不可で理由が返る', () => {
+      for (const s of ['working', 'verifying'] as const) {
+        const g = mergeGate({ state: s, verify: 'passed' });
+        expect(g.allowed).toBe(false);
+        expect(g.reason).toBeTruthy();
+        expect(g.primary).toBe(false);
+      }
+    });
+    test('未実行・失敗は確認が必要と判定される', () => {
+      for (const v of ['none', 'failed'] as const) expect(mergeGate({ state: 'waiting', verify: v })).toMatchObject({ allowed: true, needsConfirm: true, primary: false });
+    });
+    test('合格のみ primary になる', () => {
+      expect(mergeGate({ state: 'waiting', verify: 'passed' })).toMatchObject({ allowed: true, needsConfirm: false, primary: true });
+      expect(mergeGate({ state: 'waiting', verify: 'none' }).primary).toBe(false);
+      expect(mergeGate({ state: 'waiting', verify: 'failed' }).primary).toBe(false);
+      expect(mergeGate({ state: 'waiting', verify: 'unneeded' }).primary).toBe(false);
+    });
+    test('無効の Merge に title と近くの文で理由が出る', () => {
+      const h = view(task({ state: 'working' }));
+      expect(h).toMatch(/<button[^>]*disabled=""[^>]*title="[^"]+"[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge<\/button>/);
+      expect(h).toMatch(/<p class="merge-reason"[^>]*>[^<]*Merge できません/);
+      expect(h).not.toMatch(/class="btn primary"[^>]*>(<svg[^>]*>.*?<\/svg>)?Merge/);
+    });
+    test('確認ダイアログの見出しが問いで中に「検証を実行」がある', async () => {
+      const reqs: Array<{ title?: string; extraLabel?: string }> = [];
+      const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+      await completeTask(api, 't1', ((_m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ ...o }), false)) as never, task({ verifyCommand: 'npm test' }));
+      await completeTask(api, 't1', ((_m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ ...o }), true)) as never, task({ verifyCommand: 'npm test' }));
+      const r = reqs.find((x) => x.extraLabel);
+      expect(r?.title).toMatch(/[？?]$/);
+      expect(r?.extraLabel).toContain('検証を実行');
+    });
+    test('「…」メニューの項目が状態ごとの表と一致する', () => {
+      for (const [state, ids] of Object.entries(MORE_MENU_TABLE)) {
+        expect(moreMenuItems(state as never)).toEqual(ids);
+        const t = state === 'done' ? task({ status: 'done' as never, state: 'done' as never })
+          : state === 'discarded' ? task({ status: 'discarded', state: 'stopped' })
+          : state === 'conflict' ? task({ status: 'conflict' as never })
+          : task({ state: state as never });
+        const h = view(t, { onDuplicate: () => {} });
+        const got = [...h.matchAll(/data-menu-item="([a-z-]+)"/g)].map((m) => m[1]);
+        expect(got).toEqual(ids);
+      }
+    });
+    test('案内する / ? G を案内から外すか動作させる', () => {
+      const home = readFileSync('src/web/components/Home.tsx', 'utf8');
+      const foot = home.slice(home.indexOf('<footer className="list-foot">'), home.indexOf('</footer>'));
+      const keys = [...foot.matchAll(/<Kbd>([^<]+)<\/Kbd>/g)].map((m) => m[1]);
+      const state = readFileSync('src/web/taskListState.ts', 'utf8');
+      for (const k of ['?', 'G']) if (keys.includes(k)) expect(state).toContain(`'${k}'`);
+      expect(state).toContain("'/'");
+    });
   });
 });
