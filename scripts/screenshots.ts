@@ -1,14 +1,14 @@
 // LINEUP_DEMO=1 の見本データで全画面を撮り、見本 PNG と左右に並べた比較画像を docs/screenshots に出す。
 // 実行: npx tsx scripts/screenshots.ts（実 Chrome が必要）
-// 幅は 1024/1280/1440/1920。C 押下後は compose-after-c-<画面>-<幅>.png
+// 幅は 1024/1440（証跡用）。C 押下後は compose-after-c-<画面>-<幅>.png
 // 出力: <画面>-1440.png / <画面>-1280.png（実画面）と <画面>-compare-1440.png / -compare-1280.png（左: 見本 / 右: 実画面）。home.png・task.png は README 用（1440）
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { chromium, type Page } from 'playwright-core';
 import { loadLineupDemo } from '../src/server/lineupDemo';
 import { startServer } from '../src/server/start';
+import { buildWeb } from '../tests/e2e/buildWeb';
 
 const TOKEN = 'screenshot-token-0123456789';
 const out = resolve('docs/screenshots');
@@ -18,7 +18,8 @@ mkdirSync(out, { recursive: true });
 const demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp });
 if (!demo) throw new Error('LINEUP_DEMO の見本データを作れませんでした');
 process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
-execFileSync(process.execPath, [resolve('node_modules/vite/bin/vite.js'), 'build', '--outDir', join(tmp, 'web'), '--emptyOutDir'], { stdio: 'ignore' });
+process.env.LINEUP_DEMO_AGENTS = '1'; // Agents の検出結果を見本（3種が使える）にする
+await buildWeb(join(tmp, 'web')); // vite の同時 build を直列化するロック付き（e2e と並列で走っても落ちない）
 const server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot: join(tmp, 'web') });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 
@@ -32,9 +33,12 @@ const SCREENS: Array<{ name: string; path: string; mockup: string | null; ready?
   { name: 'task-discarded', path: `/tasks/${idOf('discarded')}`, mockup: 'task-discarded', ready: '.band.discarded' },
   { name: 'stats', path: '/stats', mockup: 'stats' },
   { name: 'agents', path: '/settings/agents', mockup: 'agents' },
-  { name: 'workspaces', path: '/workspaces', mockup: null },
+  { name: 'workspaces', path: '/workspaces', mockup: 'workspaces' },
+  { name: 'settings', path: '/settings/general', mockup: 'settings-general' },
+  // キー操作なしの URL 再現で Compose を開いた状態（見本 new-task と並べる）
+  { name: 'compose', path: '/?compose=1', mockup: 'new-task', ready: '[role=dialog] textarea' },
 ];
-const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }];
+const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 1024, height: 768 }];
 
 const dataUri = (file: string) => `data:image/png;base64,${readFileSync(file).toString('base64')}`;
 async function compare(page: Page, left: string, right: string, dest: string, label: string) {
@@ -65,7 +69,9 @@ try {
       await page.screenshot({ path: actual });
       if (vp.width === 1440 && s.name === 'home') await page.screenshot({ path: join(out, 'home.png') });
       if (vp.width === 1440 && s.name === 'task-attention') await page.screenshot({ path: join(out, 'task.png') });
-      const ref = s.mockup ? join(mockups, `${s.mockup}-${vp.width}.png`) : null;
+      // 見本に同じ幅が無ければ 1280 の見本で代用する
+      const exact = s.mockup ? join(mockups, `${s.mockup}-${vp.width}.png`) : null;
+      const ref = exact && existsSync(exact) ? exact : s.mockup ? join(mockups, `${s.mockup}-1280.png`) : null;
       if (ref && existsSync(ref)) {
         const cmp = await ctx.newPage();
         await compare(cmp, ref, actual, join(out, `${s.name}-compare-${vp.width}.png`), `${s.name} ${vp.width}`);
