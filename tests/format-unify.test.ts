@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { elapsedText, agentDisplayName } from '../src/shared/format';
+import { elapsedText } from '../src/shared/format';
+import { agentDisplayName } from '../src/shared/agentNames';
 
 const walk = (d: string): string[] =>
   readdirSync(d).flatMap((n) => {

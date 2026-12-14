@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Plus } from 'lucide-react';
-import { agentDisplayName, elapsedText } from '../../shared/format';
+import { elapsedText } from '../../shared/format';
+import { agentDisplayName } from '../../shared/agentNames';
 import { statusKeyOf, taskHref, type TaskRow } from '../taskListState';
 import { StatusBadge, type TaskStatusKey } from '../taskStatus';
 import { workspaceHref } from '../route';
