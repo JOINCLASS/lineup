@@ -217,7 +217,7 @@ describe('タスク API', () => {
     expect(l).toHaveLength(2);
     expect(l[0].id).toBe(a.id);
     expect(l[1].id).toBe(b.id);
-    expect(l[1].state).toBe('stopped');
+    expect(l[1].state).toBe('discarded'); // Discard 済みは discarded（第5版E3 T2）
   });
 
   ptyTest('verify と complete が動く', async () => {

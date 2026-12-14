@@ -27,7 +27,7 @@ import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats } from '../statsAggregate';
 import { computeTokenUsage } from '../tokenUsage';
 import { recommend } from '../statsRecommend';
-import { compareTasks, deriveTaskState, taskElapsedMs, taskWorkMs, verifyOf, type ModelPrice, type Task } from '../../shared/task';
+import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -609,6 +609,7 @@ export function defineRoutes(): Route[] {
         ...view(svc, t),
         ...(await taskChanges(t, ws?.path)),
         elapsedMs: t.workMs ?? taskWorkMs(t, now) ?? taskElapsedMs(t, now),
+        waitMs: taskWaitMs(t, now),
         tokens,
         cost,
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,

@@ -183,3 +183,20 @@ describe('作業時間の終端', () => {
     expect(taskElapsedMs(t, now + 999_999)).toBe(300_000);
   });
 });
+
+describe('待ち時間と作業時間の分離（第5版E3 T2）', () => {
+  const t0 = Date.parse('2026-01-01T00:00:00Z');
+  const iso = (min: number) => new Date(t0 + min * 60_000).toISOString();
+  test('要対応のまま 3 分で waitMs が約 3 分になり workMs に含まれない', async () => {
+    const { taskWaitMs } = await import('../src/shared/task');
+    const t = { status: 'active', createdAt: iso(0), stateHistory: [{ state: 'working', at: iso(0) }, { state: 'attention', at: iso(2) }] } as never;
+    expect(taskWaitMs(t, t0 + 5 * 60_000)).toBe(3 * 60_000);
+    expect(taskWorkMs(t, t0 + 5 * 60_000)).toBe(2 * 60_000);
+  });
+  test('入力待ちも待ちに数え、履歴が無ければ null', async () => {
+    const { taskWaitMs } = await import('../src/shared/task');
+    const t = { status: 'completed', finishedAt: iso(10), createdAt: iso(0), stateHistory: [{ state: 'working', at: iso(0) }, { state: 'waiting', at: iso(4) }, { state: 'done', at: iso(10) }] } as never;
+    expect(taskWaitMs(t, t0 + 99 * 60_000)).toBe(6 * 60_000);
+    expect(taskWaitMs({ status: 'active' } as never, t0)).toBeNull();
+  });
+});

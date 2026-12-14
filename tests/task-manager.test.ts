@@ -146,3 +146,32 @@ describe('TaskManager 独自 Agent', () => {
     await expect(tm.create(input({ agentKind: 'ollama', model: '' }))).rejects.toMatchObject({ status: 400 });
   });
 });
+
+describe('状態履歴の記録（第5版E3 T2）', () => {
+  const seed = (store: TaskStore, over: Record<string, unknown> = {}) => {
+    store.save({ id: 'x1', title: 'T', prompt: 'p', kind: '調査', agentKind: 'claude', model: '', baseBranch: 'main', workspaceId: 'w1', status: 'active', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...over } as never);
+  };
+  test('状態が変わるたび stateHistory に状態と時刻が追加される', () => {
+    const { tm, store } = setup();
+    seed(store, { stateHistory: [{ state: 'working', at: '2026-01-01T00:00:00.000Z' }] });
+    tm.recordAgentState('w1', 'needs-attention');
+    tm.recordAgentState('w1', 'needs-attention'); // 同じ状態は重ねない
+    tm.recordAgentState('w1', 'running');
+    const h = store.get('x1')!.stateHistory!;
+    expect(h.map((x) => x.state)).toEqual(['working', 'attention', 'working']);
+    expect(h.every((x) => Number.isFinite(Date.parse(x.at)))).toBe(true);
+  });
+  test('stateHistory 無しの既存タスクでも壊れない', () => {
+    const { tm, store } = setup();
+    seed(store);
+    expect(() => tm.recordAgentState('w1', 'idle')).not.toThrow();
+    expect(store.get('x1')!.stateHistory!.map((x) => x.state)).toEqual(['waiting']);
+  });
+  test('終了済みタスクと無関係な Workspace は記録しない', () => {
+    const { tm, store } = setup();
+    seed(store, { status: 'completed' });
+    tm.recordAgentState('w1', 'idle');
+    tm.recordAgentState('zzz', 'idle');
+    expect(store.get('x1')!.stateHistory).toBeUndefined();
+  });
+});

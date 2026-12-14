@@ -385,3 +385,20 @@ describe('T3 状態遷移（needs-attention・静穏判定）', () => {
     expect(writes).toEqual([]);
   });
 });
+
+describe('deriveTaskState の conflict・discarded（第5版E3 T2）', () => {
+  test('競合は conflict、Discard 済みは discarded', async () => {
+    const { deriveTaskState } = await import('../src/shared/task');
+    expect(deriveTaskState('running', { status: 'conflict' })).toBe('conflict');
+    expect(deriveTaskState(undefined, { status: 'discarded' })).toBe('discarded');
+  });
+  test('既存の値は変わらない', async () => {
+    const { deriveTaskState } = await import('../src/shared/task');
+    expect(deriveTaskState('needs-attention', { status: 'active' })).toBe('attention');
+    expect(deriveTaskState('idle', { status: 'active' })).toBe('waiting');
+    expect(deriveTaskState('running', { status: 'active' })).toBe('working');
+    expect(deriveTaskState('exited', { status: 'active' })).toBe('stopped');
+    expect(deriveTaskState('running', { status: 'completed' })).toBe('done');
+    expect(deriveTaskState(undefined, { status: 'active', demoState: 'attention' })).toBe('attention');
+  });
+});
