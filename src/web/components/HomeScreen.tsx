@@ -111,7 +111,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   keyCtx.current = { visible, selectedId, go };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (appKey(e, false) === 'commandPalette') return;
+      if (appKey(e, false) === 'create') return; // C・⌘K は画面全体が浮く入力欄で受ける
       const a = homeKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { visible: v, selectedId: sel } = keyCtx.current;

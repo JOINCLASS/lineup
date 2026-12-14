@@ -5,7 +5,7 @@ interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: b
 export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   const k = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
-    if (k === 'k') return 'commandPalette';
+    if (k === 'k') return 'create';
     if (k === 'j') return 'terminal';
     if (e.key === 'Enter') return 'submit';
     return null;
@@ -20,8 +20,8 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
 }
 
 /** C・New task で入力欄を出す方法。ホームは入力欄へフォーカス、ほかの画面は画面を移さず浮かせる */
-export function composeTarget(page: string): 'focus' | 'float' {
-  return page === 'dashboard' ? 'focus' : 'float';
+export function composeTarget(_page: string): 'float' {
+  return 'float';
 }
 
 /** フォーカスが入力欄・選択・編集領域にあるか */

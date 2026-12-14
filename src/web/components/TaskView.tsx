@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FileCode, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
+import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
@@ -284,7 +285,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }
 
 /** /tasks/:id。端末・変更差分・追加の指示・検証・Merge・Discard を既存部品で組み立てる */
-export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (prompt: string) => void }) {
+export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (d: ComposeInitial) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
@@ -357,7 +358,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
       onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
-      onDuplicate={() => onCompose(task.prompt)}
+      onDuplicate={() => onCompose(duplicateDraft(task))}
     />
   );
 }

@@ -281,7 +281,7 @@ describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
     expect(composeTarget('task')).toBe('float');
     expect(composeTarget('stats')).toBe('float');
     expect(composeTarget('workspace')).toBe('float');
-    expect(composeTarget('dashboard')).toBe('focus');
+    expect(composeTarget('dashboard')).toBe('float');
   });
   test('main は C でホームへ移らない', () => {
     const src = read('src/web/main.tsx');
@@ -293,5 +293,41 @@ describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
     const items = paletteItems([], 'ログインのバグを直して', false, true);
     expect(items[0]).toMatchObject({ key: 'start', label: '「ログインのバグを直して」で開始', action: 'compose', prompt: 'ログインのバグを直して' });
     expect(paletteItems([], '', false, true).some((i) => i.key === 'start')).toBe(false);
+  });
+});
+
+describe('浮く入力欄のキー操作（FR-1）', () => {
+  const k = (key: string, o: Record<string, unknown> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
+  test('C と ⌘K はどちらも入力欄を開く（URL は変えない）', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    expect(appKey(k('c'), false)).toBe('create');
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('create');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('create');
+    expect(readFileSync('src/web/main.tsx', 'utf8')).not.toMatch(/pushState\([^)]*quick/);
+  });
+  test('Esc は閉じるが IME 変換中は閉じない', () => {
+    expect(modalKey(k('Escape'), 3, 1)).toEqual({ type: 'close' });
+    expect(modalKey(k('Escape', { isComposing: true }), 3, 1)).toBeNull();
+    expect(modalKey(k('Escape', { keyCode: 229 }), 3, 1)).toBeNull();
+  });
+  test('↑↓ で選択が移動し端で止まる', async () => {
+    const { listKey } = await import('../src/web/modalState');
+    expect(listKey(k('ArrowDown'), 3, 0)).toBe(1);
+    expect(listKey(k('ArrowDown'), 3, 2)).toBe(2);
+    expect(listKey(k('ArrowUp'), 3, 2)).toBe(1);
+    expect(listKey(k('ArrowUp'), 3, 0)).toBe(0);
+    expect(listKey(k('ArrowDown'), 3, -1)).toBe(0);
+    expect(listKey(k('a'), 3, 0)).toBeNull();
+    expect(listKey(k('ArrowDown'), 0, -1)).toBeNull();
+  });
+  test('Tab でフォーカスが移る（末尾から先頭へ巡回）', () => {
+    expect(modalKey(k('Tab'), 4, 3)).toEqual({ type: 'focus', index: 0 });
+    expect(modalKey(k('Tab'), 4, 1)).toBeNull();
+  });
+  test('外クリックで閉じる', async () => {
+    const { QuickComposeView } = await import('../src/web/components/QuickCompose');
+    const html = renderToStaticMarkup(createElement(QuickComposeView, { composerProps: null, onClose: () => {} }));
+    expect(html).toContain('overlay-layer');
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/e\.target === e\.currentTarget/);
   });
 });

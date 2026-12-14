@@ -167,6 +167,6 @@ describe('浮かせた入力欄', () => {
   test('「指示を複製して書き直す」はホームへ移らず入力欄を開く', () => {
     const src = readFileSync('src/web/components/TaskView.tsx', 'utf8');
     expect(src).not.toMatch(/onLeave\('\/'\)/);
-    expect(src).toMatch(/onCompose\(task\.prompt\)/);
+    expect(src).toMatch(/onCompose\(duplicateDraft\(task\)\)/);
   });
 });
