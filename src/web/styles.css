@@ -228,6 +228,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .verify { display: inline-flex; align-items: center; gap: 4px; }
 .list-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 72px 64px 64px; column-gap: var(--space-4); align-items: center; height: 32px; padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
 .list-head .r { text-align: right; }
+.list-head > span { white-space: nowrap; overflow: hidden; }
+.more-row { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* ---------- パネル・表 ---------- */
 .panel { background: var(--bg-canvas); border: 1px solid var(--border); border-radius: var(--radius-lg); }
@@ -750,9 +752,8 @@ h2.sec-h .right { margin-left: auto; }
   .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }
   /* ホームの列: 状態｜題名（最低 240px）｜Agent · モデル 160｜検証（印だけ）｜経過 */
-  .row, .list-head { grid-template-columns: 20px minmax(240px, 1fr) 160px 16px 56px; }
-  .row .c-diff, .list-head .c-diff, .row .c-cost, .list-head .c-cost { display: none; }
-  .row .c-verify, .list-head .c-verify { font-size: 0; }
+  .row, .list-head { grid-template-columns: 20px minmax(240px, 1fr) 200px 120px 56px 64px; }
+  .row .c-kind, .list-head .c-kind, .row .c-verify, .list-head .c-verify { display: none; }
   .task-grid { grid-template-columns: 280px minmax(0, 1fr); }
   .head-actions .btn .bl { display: none; }
   .split { grid-template-columns: minmax(0, 1fr); }
