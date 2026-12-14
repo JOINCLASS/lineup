@@ -750,6 +750,7 @@ h2.sec-h .right { margin-left: auto; }
   .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
   .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
   .app:not(.side-open) .side-foot-row { justify-content: center; }
+  .app:not(.side-open) .side-foot-row .brand, .app:not(.side-open) .side-foot-row .kbds { display: none; }
   .app:not(.side-open) .side-foot-row .nav-item { flex: none !important; }
   .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }
