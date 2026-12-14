@@ -116,6 +116,8 @@ const TOOLS: Tool[] = [
   { name: 'task_verify', description: 'タスクの検証コマンドを実行する', properties: taskId, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/verify` }) },
   { name: 'task_complete', description: 'タスクを完了にする（commit して元ブランチへ取り込む）', properties: { ...taskId, acknowledgeUnverified: { type: 'boolean', description: '検証が不合格・未実行でも Merge する了承（任意）' } }, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/complete`, ...(a.acknowledgeUnverified === true ? { body: { acknowledgeUnverified: true } } : {}) }) },
   { name: 'task_abort', description: 'タスクをやめる（エージェントを止め、Workspaceとブランチを破棄する）', properties: { ...taskId, confirmDiscardDirty: { type: 'boolean', description: '未コミットの変更を失ってもやめる了承（任意）' } }, required: ['taskId'], request: (a) => ({ method: 'POST', path: `${tk(a)}/abort`, ...(a.confirmDiscardDirty === true ? { body: { confirmDiscardDirty: true } } : {}) }) },
+  { name: 'agents_status', description: '各 Agent の場所・版・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/agents/status' }) },
+  { name: 'agents_rescan', description: 'ログインシェルから PATH を取り直して Agent を再検出する', properties: {}, required: [], request: () => ({ method: 'POST', path: '/api/agents/rescan' }) },
   { name: 'list_workspaces', description: 'Workspace（worktree）の一覧', properties: {}, required: [], request: () => ({ method: 'GET', path: '/api/workspaces' }) },
   {
     name: 'create_workspace',

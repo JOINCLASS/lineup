@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Agents } from '../src/server/agents';
 import { spawnPty } from '../src/server/pty';
 import { TaskError, TaskManager } from '../src/server/taskManager';
@@ -44,6 +44,29 @@ function setup(max = 2, kinds: unknown[] = [fake()]) {
   return { repo, agents, store, ws, tm };
 }
 const input = (o: Record<string, unknown> = {}) => ({ title: 'T', prompt: 'PROMPT-X', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', ...o });
+
+describe('作成時刻の前倒し', () => {
+  ptyTest('createdAt はエージェント起動より前に確定する', async () => {
+    const { tm, agents } = setup();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const T0 = Date.parse('2026-01-01T00:00:00Z');
+      vi.setSystemTime(T0);
+      const real = agents.start.bind(agents);
+      let startedAt = 0;
+      vi.spyOn(agents, 'start').mockImplementation((...a: Parameters<typeof real>) => {
+        vi.setSystemTime(T0 + 50);
+        startedAt = Date.now();
+        return real(...a);
+      });
+      const t = await tm.create(input());
+      expect(startedAt).toBe(T0 + 50);
+      expect(Date.parse(t.createdAt)).toBeLessThan(startedAt);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
 
 describe('TaskManager.create', () => {
   ptyTest('作業場が作られ、指定モデルでエージェントが起動し、指示が渡される', async () => {

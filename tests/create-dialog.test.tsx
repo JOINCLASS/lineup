@@ -1,6 +1,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
+import { TaskNewView } from '../src/web/components/TaskNew';
+import { ApprovalBanner } from '../src/web/components/TaskList';
+import { emptyForm } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
 import { CreateWorkspaceView } from '../src/web/components/CreateWorkspaceDialog';
 import { approveSetup, loadCreateOptions, submitCreate } from '../src/web/createDialogState';
@@ -70,5 +73,28 @@ describe('作成ダイアログ', () => {
     await approveSetup(api, r.pending!);
     const call = f.mock.calls.find((c) => c[0] === '/api/workspaces/w1/setup/approve')!;
     expect(JSON.parse(String(call[1]?.body))).toEqual({ hash: 'h9' });
+  });
+});
+
+describe('作成画面の承認帯', () => {
+  test('作成画面の承認帯のボタンでダイアログが開く', () => {
+    const o = { models: [{ agentKind: 'claude', model: 'sonnet', label: 'Sonnet' }], taskKinds: ['不具合修正'], verifyCommands: [], allowCustomModel: false, maxConcurrentTasks: 4, kinds: [{ id: 'claude', label: 'Claude', installed: true }] };
+    const onReview = vi.fn();
+    const props = { options: o, branches: ['main'], form: emptyForm(o, 'main'), error: '', busy: false, pendingAgents: ['mine'], onChange: noop, onSubmit: noop, onCancel: noop, onReviewApproval: onReview };
+    expect(renderToStaticMarkup(createElement(TaskNewView, props))).toContain('内容を見て承認');
+    const find = (n: unknown): { props: { onReview?: () => void } } | null => {
+      if (!n || typeof n !== 'object') return null;
+      const e = n as { type?: unknown; props?: { children?: unknown } };
+      if (e.type === ApprovalBanner) return e as never;
+      for (const k of ([] as unknown[]).concat(e.props?.children ?? [])) {
+        const r = find(k);
+        if (r) return r;
+      }
+      return null;
+    };
+    const banner = find(TaskNewView(props as never));
+    expect(banner!.props.onReview).toBe(onReview);
+    banner!.props.onReview!();
+    expect(onReview).toHaveBeenCalledTimes(1);
   });
 });

@@ -108,6 +108,7 @@ describe('T4 needs-attention と指示の配送', () => {
     const s = a.start(attn(`${dialog}sleep 0.5; yes 'ordinary screen line' | head -n 200; echo READY\\>; cat`), 'w1', tmpdir(), 'PROMPT-F');
     await sleep(200);
     expect(a.output(s.id, 4000, true)).not.toContain('PROMPT-F');
+    a.input(s.id, 'y'); // 利用者が確認に答える（入力後に画面が変わると要対応が解ける）
     const r = await a.waitPattern(s.id, /PROMPT-F/, 5000);
     expect(r.timedOut).toBe(false);
   });

@@ -8,6 +8,7 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
+import { detectAgents, refreshPathFromLoginShell } from '../agentDetect';
 import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
 import { applyReplace, previewReplace, type ReplaceTarget } from '../replace';
 import { listFiles, search as searchWorkspace } from '../search';
@@ -23,9 +24,10 @@ import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../t
 import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
-import { aggregateStats } from '../statsAggregate';
+import { aggregateOverall, aggregateStats } from '../statsAggregate';
+import { computeTokenUsage } from '../tokenUsage';
 import { recommend } from '../statsRecommend';
-import { compareTasks, deriveTaskState, type Task } from '../../shared/task';
+import { compareTasks, deriveTaskState, taskElapsedMs, taskWorkMs, verifyOf, type ModelPrice, type Task } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -382,6 +384,15 @@ export function defineRoutes(): Route[] {
     svc.refreshKinds();
     return svc.kinds;
   });
+  get('/api/agents/status', '各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
+    svc.refreshKinds();
+    return { agents: await detectAgents(svc.kinds) };
+  });
+  post('/api/agents/rescan', 'ログインシェルから PATH を取り直して Agent を再検出する（結果は /api/agents/status と同じ形）', {}, async ({ svc }) => {
+    await refreshPathFromLoginShell();
+    svc.refreshKinds();
+    return { agents: await detectAgents(svc.kinds) };
+  });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
     svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null },
   );
@@ -517,14 +528,14 @@ export function defineRoutes(): Route[] {
     try {
       return await fn();
     } catch (e) {
-      if (e instanceof TaskError) throw new HttpError(e.message, e.status);
+      if (e instanceof TaskError) throw new HttpError(e.message, e.status, e.extra);
       throw e;
     }
   };
   const view = (svc: Services, t: Task) => {
     const l = svc.agents.list(t.workspaceId);
     const s = l[l.length - 1];
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? null, workEndedAt: t.status === 'active' ? null : (t.finishedAt ?? null) };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。端末で判断してください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -532,19 +543,28 @@ export function defineRoutes(): Route[] {
     { title: 'body: 題名', prompt: 'body: 指示文', kind: 'body: 種類', agentKind: 'body: エージェント種別 ID', model: 'body: モデル名', baseBranch: 'body: 元ブランチ', effort: 'body: effort（任意）', verifyCommand: 'body: 検証コマンド（承認済み設定の中から。任意）' },
     ({ svc, body }) => task(async () => view(svc, await svc.tasks.create(body as never))),
   );
-  get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数', {}, async ({ svc }) => {
+  /** 変更量と変更ファイル一覧。確定済み（Merge 後・Discard 後）は保存値、作業中は Base との現在の差分。ホームと詳細で同じ関数を使う */
+  const taskChanges = async (t: Task, cwd: string | undefined): Promise<{ changes?: { files: number; added: number; deleted: number }; changedFiles: string[] }> => {
+    const fixed = t.finalDiff ?? t.lastDiff;
+    if (fixed) {
+      const c = fixed.filesChanged == null ? undefined : { files: fixed.filesChanged, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 };
+      return { ...(c ? { changes: c } : {}), changedFiles: fixed.files };
+    }
+    // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
+    if (!cwd || (t.status !== 'active' && t.status !== 'conflict') || t.baseBranch.startsWith('-')) return { changedFiles: [] };
+    try {
+      const changes = await diffStat(cwd, t.baseBranch);
+      const mb = (await git(cwd, ['merge-base', '--end-of-options', t.baseBranch, 'HEAD'])).trim();
+      const tracked = (await git(cwd, ['diff', '--name-only', '-z', '--end-of-options', mb, '--'])).split('\0');
+      const untracked = (await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0');
+      return { changes, changedFiles: [...new Set([...tracked, ...untracked].filter(Boolean))].sort() };
+    } catch {
+      return { changedFiles: [] };
+    }
+  };
+  get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数（Merge・Discard 後は確定値）', {}, async ({ svc }) => {
     const paths = new Map((await svc.workspaces.list()).map((w) => [w.id, w.path]));
-    const stat = async (t: Task) => {
-      const cwd = paths.get(t.workspaceId);
-      // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
-      if (!cwd || t.status !== 'active' || t.baseBranch.startsWith('-')) return undefined;
-      try {
-        return await diffStat(cwd, t.baseBranch);
-      } catch {
-        return undefined;
-      }
-    };
-    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), changes: await stat(t) })));
+    const list = await Promise.all(svc.taskStore.list().map(async (t) => ({ ...view(svc, t), ...(await taskChanges(t, paths.get(t.workspaceId))) })));
     return list.sort(compareTasks);
   });
   const statsKind = (svc: Services, kind: string | undefined, required: boolean) => {
@@ -557,8 +577,11 @@ export function defineRoutes(): Route[] {
   };
   get('/api/stats/models', '種類×（種別・モデル）ごとの成績の集計（kind で種類を絞り込める）', { kind: 'query: 種類（任意）' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, false);
-    const rows = aggregateStats(svc.taskStore.list(), svc.taskConfig().stats.minCount);
-    return kind ? rows.filter((r) => r.kind === kind) : rows;
+    const tasks = svc.taskStore.list();
+    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount);
+    // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
+    const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
+    return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
   });
   get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, true)!;
@@ -566,10 +589,29 @@ export function defineRoutes(): Route[] {
     return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
   });
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
-    task(() => {
+    task(async () => {
       const t = svc.taskStore.get(params.id);
       if (!t) throw new TaskError('タスクが見つからない', 404);
-      return view(svc, t);
+      const now = Date.now();
+      const ws = (await svc.workspaces.list()).find((w) => w.id === t.workspaceId);
+      // 終了済みは確定した実績、作業中は現在までの途中値
+      let tokens = t.metrics?.tokens ?? null;
+      let cost = t.metrics?.cost ?? null;
+      if (!t.metrics && ws) {
+        const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
+        const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: ws.path, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
+        tokens = u.tokens;
+        cost = u.cost;
+      }
+      const v = verifyOf(t);
+      return {
+        ...view(svc, t),
+        ...(await taskChanges(t, ws?.path)),
+        elapsedMs: t.workMs ?? taskWorkMs(t, now) ?? taskElapsedMs(t, now),
+        tokens,
+        cost,
+        verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,
+      };
     }),
   );
   post('/api/tasks/:id/message', 'タスクのエージェントへ追加の指示を送る', { id: 'path: タスク ID', message: 'body: 指示' }, ({ svc, params, body }) =>

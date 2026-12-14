@@ -16,6 +16,7 @@ import { confirmMessage } from './confirmState';
 import { appKey, isTyping } from './appKeys';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { SettingsDialog } from './components/SettingsDialog';
+import { ConfigTrustDialog } from './components/ConfigTrustDialog';
 import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
@@ -99,6 +100,8 @@ function App() {
     return () => document.removeEventListener('click', h);
   }, []);
 
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [approvalVersion, setApprovalVersion] = useState(0);
   const [creating, setCreating] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -138,7 +141,14 @@ function App() {
         />
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} onAdd={() => setCreating(true)} onSettings={() => setSettingsOpen(true)} route={route} agents={agents} />
-      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsDialog api={api} open={settingsOpen} onClose={() => setSettingsOpen(false)} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+      {reviewOpen && (
+        <ConfigTrustDialog
+          api={api}
+          onClose={() => setReviewOpen(false)}
+          onApproved={() => { setPendingApproval(false); setApprovalVersion((v) => v + 1); refresh(); }}
+        />
+      )}
       {creating && (
         <CreateWorkspaceDialog
           api={api}
@@ -153,11 +163,13 @@ function App() {
       )}
       <main>
         {loadError && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
-        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} pendingApproval={pendingApproval} />}
+        {route.page === 'dashboard' && <TaskList tasks={tasks} now={now} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />}
         {route.page === 'stats' && <Stats api={api} />}
         {route.page === 'task-new' && (
           <TaskNew
             api={api}
+            onReviewApproval={() => setReviewOpen(true)}
+            approvalVersion={approvalVersion}
             onCancel={() => { history.pushState(null, '', '/'); setRoute(parseRoute('/', '')); }}
             onCreated={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
           />

@@ -31,8 +31,34 @@ function avgTokens(toks: TokenCounts[]): TokenCounts {
   };
 }
 
+export interface OverallCost {
+  /** 費用が1件も無い・通貨が混在するとき null */
+  totalCost: { amount: number; currency: string } | null;
+  /** 費用総額 ÷ 合格件数（変更なし完了を除く）。合格 0 件・費用不明なら null */
+  costPerPass: { amount: number; currency: string } | null;
+  /** 集計対象の最初の作成時刻と最後の時刻（終了時刻、無ければ作成時刻） */
+  period: { from: string; to: string } | null;
+}
+
+/** 全体の費用合計・合格1件あたり費用・期間（metrics を持つ Task が対象） */
+export function aggregateOverall(tasks: Task[]): OverallCost {
+  const items = tasks.filter((t) => t.metrics);
+  if (!items.length) return { totalCost: null, costPerPass: null, period: null };
+  const costs = items.flatMap((t) => (t.metrics!.cost ? [t.metrics!.cost] : []));
+  const same = costs.length > 0 && costs.every((c) => c.currency === costs[0].currency);
+  const totalCost = same ? { amount: costs.reduce((a, c) => a + c.amount, 0), currency: costs[0].currency } : null;
+  const passed = items.filter((t) => t.metrics!.verifyResult === 'passed' && !t.noChanges).length;
+  const costPerPass = totalCost && passed > 0 ? { amount: totalCost.amount / passed, currency: totalCost.currency } : null;
+  const valid = (x: string) => Number.isFinite(Date.parse(x));
+  const starts = items.map((t) => t.createdAt).filter(valid);
+  const ends = items.map((t) => t.finishedAt ?? t.createdAt).filter(valid);
+  const pick = (xs: string[], dir: 1 | -1) => xs.reduce((a, b) => (dir * (Date.parse(b) - Date.parse(a)) > 0 ? b : a));
+  const period = starts.length && ends.length ? { from: pick(starts, -1), to: pick(ends, 1) } : null;
+  return { totalCost, costPerPass, period };
+}
+
 export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
-  const groups = new Map<string, { kind: string; agentKind: string; model: string; items: NonNullable<Task['metrics']>[] }>();
+  const groups = new Map<string, { kind: string; agentKind: string; model: string; items: Array<{ m: NonNullable<Task['metrics']>; t: Task }> }>();
   for (const t of tasks) {
     const m = t.metrics;
     if (!m) continue;
@@ -40,14 +66,15 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
     const key = JSON.stringify([t.kind, t.agentKind, model]);
     let g = groups.get(key);
     if (!g) groups.set(key, (g = { kind: t.kind, agentKind: t.agentKind, model, items: [] }));
-    g.items.push(m);
+    g.items.push({ m, t });
   }
   const rows: StatsRow[] = [];
   for (const g of groups.values()) {
-    const ms = g.items;
-    const done = ms.filter((m) => m.outcome === 'done').length;
+    const ms = g.items.map((i) => i.m);
+    // 変更なし完了は件数には入れるが、完了率・合格率の分子には入れない
+    const done = g.items.filter((i) => i.m.outcome === 'done' && !i.t.noChanges).length;
     const verified = ms.filter((m) => m.verifyResult !== 'notRun');
-    const passed = verified.filter((m) => m.verifyResult === 'passed').length;
+    const passed = g.items.filter((i) => i.m.verifyResult === 'passed' && !i.t.noChanges).length;
     const toks = ms.flatMap((m) => (m.tokens ? [m.tokens] : []));
     const costs = ms.flatMap((m) => (m.cost ? [m.cost] : []));
     const sameCurrency = costs.length > 0 && costs.every((c) => c.currency === costs[0].currency);
@@ -59,7 +86,13 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
       count: ms.length,
       completionRate: done / ms.length,
       passRate: verified.length ? passed / verified.length : null,
-      avgDurationMs: mean(ms.flatMap((m) => (m.durationMs == null ? [] : [m.durationMs]))),
+      // 作業時間（作業中区間の和）を優先し、無い旧データは所要時間
+      avgDurationMs: mean(
+        g.items.flatMap((i) => {
+          const d = i.t.workMs ?? i.m.durationMs;
+          return d == null ? [] : [d];
+        }),
+      ),
       avgExtraPrompts: mean(ms.flatMap((m) => (m.extraPrompts == null ? [] : [m.extraPrompts]))),
       avgTokens: toks.length ? avgTokens(toks) : null,
       avgCost: avgCostAmount == null ? null : { amount: avgCostAmount, currency: costs[0].currency },

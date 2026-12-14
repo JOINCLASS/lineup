@@ -369,3 +369,88 @@ describe('merge 先の検証（作業場の元ブランチ）', () => {
     expect(res.json().currentBranch).toBe('other');
   });
 });
+
+describe('Agents 検出 API（FR-13）', () => {
+  const origPath = process.env.PATH;
+  const origHome = process.env.HOME;
+  afterEach(() => {
+    process.env.PATH = origPath;
+    process.env.HOME = origHome;
+  });
+
+  function fakeBin(files: Record<string, string>): string {
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-bin-')));
+    for (const [name, body] of Object.entries(files)) {
+      writeFileSync(join(dir, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+    }
+    return dir;
+  }
+  const find = (body: { agents: Array<{ id: string }> }, id: string) => body.agents.find((a) => a.id === id) as any;
+
+  test('PATH 上の Agent の場所・版・状態「使える」が返る', async () => {
+    const dir = fakeBin({ claude: 'echo "1.2.3 (Claude Code)"' });
+    process.env.PATH = `${dir}:${origPath}`;
+    const { app } = await start();
+    const res = await app.inject('/api/agents/status');
+    expect(res.statusCode).toBe(200);
+    const c = find(res.json(), 'claude');
+    expect(c.path).toBe(join(dir, 'claude'));
+    expect(c.version).toContain('1.2.3');
+    expect(c.status).toBe('available');
+    expect(c.statusLabel).toBe('使える');
+  });
+
+  test('PATH に無い Agent は「未導入」と導入コマンド例が返る', async () => {
+    const dir = fakeBin({});
+    process.env.PATH = `${dir}:/usr/bin:/bin`;
+    const { app } = await start();
+    const body = (await app.inject('/api/agents/status')).json();
+    const a = find(body, 'aider');
+    expect(a.status).toBe('not-installed');
+    expect(a.statusLabel).toBe('未導入');
+    expect(a.path).toBeNull();
+    expect(a.installCommand).toBe('pipx install aider-chat');
+    expect(find(body, 'ollama').installCommand).toBe('brew install ollama');
+    expect(find(body, 'codex').installCommand).toBe('npm install -g @openai/codex');
+  });
+
+  test('--version が3秒で打ち切られ状態が不明になる', async () => {
+    const dir = fakeBin({ claude: 'sleep 30' });
+    process.env.PATH = `${dir}:${origPath}`;
+    const { app } = await start();
+    const t0 = Date.now();
+    const c = find((await app.inject('/api/agents/status')).json(), 'claude');
+    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(c.status).toBe('unknown');
+    expect(c.version).toBeNull();
+    expect(c.path).toBe(join(dir, 'claude'));
+  }, 15000);
+
+  test('gemini は認証ファイル無しでログインが必要、有れば使える。判定できない CLI は不明', async () => {
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'wb-home-')));
+    process.env.HOME = home;
+    const dir = fakeBin({ gemini: 'echo 0.9.0', codex: 'exit 3' });
+    process.env.PATH = `${dir}:${origPath}`;
+    const { app } = await start();
+    const body = (await app.inject('/api/agents/status')).json();
+    expect(find(body, 'gemini').status).toBe('login-required');
+    expect(find(body, 'gemini').statusLabel).toBe('ログインが必要');
+    expect(find(body, 'codex').status).toBe('unknown');
+    mkdirSync(join(home, '.gemini'));
+    writeFileSync(join(home, '.gemini', 'oauth_creds.json'), '{}');
+    expect(find((await app.inject('/api/agents/status')).json(), 'gemini').status).toBe('available');
+  });
+
+  test('rescan 後に新しく入れた CLI が再起動なしで検出される', async () => {
+    const dir = fakeBin({});
+    process.env.PATH = `${dir}:/usr/bin:/bin`;
+    const { app } = await start();
+    expect(find((await app.inject('/api/agents/status')).json(), 'aider').status).toBe('not-installed');
+    writeFileSync(join(dir, 'aider'), '#!/bin/sh\necho aider 0.1\n', { mode: 0o755 });
+    const res = await app.inject({ method: 'POST', url: '/api/agents/rescan', payload: {} });
+    expect(res.statusCode).toBe(200);
+    const a = find(res.json(), 'aider');
+    expect(a.status).toBe('available');
+    expect(a.version).toContain('aider 0.1');
+  }, 20000);
+});

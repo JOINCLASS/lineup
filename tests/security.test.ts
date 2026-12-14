@@ -110,6 +110,16 @@ describe('Origin と X-Workbench ヘッダー', () => {
     expect(ok.statusCode).toBe(200);
   });
 
+  test('POST /api/agents/rescan も X-Workbench・Origin・Host の検査を通る', async () => {
+    const { app, port, good } = await start();
+    const post = (headers: Record<string, string>) => app.inject({ method: 'POST', url: '/api/agents/rescan', headers, payload: {} });
+    expect((await post({ host: good.host })).statusCode).toBe(403);
+    expect((await post({ ...good, 'x-workbench': '0' })).statusCode).toBe(403);
+    expect((await post({ ...good, origin: 'http://evil.example' })).statusCode).toBe(403);
+    expect((await post({ ...good, host: 'evil.example' })).statusCode).toBe(403);
+    expect((await post({ ...good, origin: `http://127.0.0.1:${port}` })).statusCode).toBe(200);
+  }, 20000);
+
   test('WebSocket は他のオリジンを 403', async () => {
     const { app, port, good } = await start();
     const main = (await app.inject({ url: '/api/workspaces', headers: good })).json()[0];
@@ -186,6 +196,24 @@ describe('CSP とフレーム禁止', () => {
       expect(csp).toMatch(/connect-src 'self' ws:\/\/127\.0\.0\.1:\*/);
       expect(csp).not.toMatch(/script-src[^;]*unsafe-inline/);
     }
+  });
+
+  test('CSP 文字列は従来の固定値のまま（T9: 緩めない）', async () => {
+    const { CSP } = await import('../src/server/app');
+    expect(CSP).toBe(
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline'",
+        "worker-src 'self' blob:",
+        "connect-src 'self' ws://127.0.0.1:*",
+        "img-src 'self' data: blob:",
+        "font-src 'self' data:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "frame-ancestors 'none'",
+      ].join('; '),
+    );
   });
 });
 
