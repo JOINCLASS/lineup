@@ -12,7 +12,8 @@ import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
 import type { Change } from '../types';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
-import { money, shortElapsed } from './Home';
+import { money } from './Home';
+import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/format';
 import { DemoDiff, DemoTerminal } from './DemoTerminal';
 import { Kbd } from './Kbd';
@@ -186,7 +187,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{shortElapsed(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${shortElapsed(work)} · うち待ち ${shortElapsed(wait)}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
