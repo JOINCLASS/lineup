@@ -6,13 +6,15 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
 import type { Change } from '../types';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money, shortElapsed } from './Home';
+import { agentDisplayName } from '../../shared/format';
+import { DemoDiff, DemoTerminal } from './DemoTerminal';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
@@ -264,7 +266,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             </section>
             <section className="term" aria-label="Terminal">
               <div className="pane-head">
-                <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />Agent<span className="muted" style={{ fontWeight: 400 }}>{task.agentKind}</span><TaskStatusIcon state={key} /></span>
+                <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
               <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
@@ -304,6 +306,8 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     api.task(id).then((t) => {
       setTask(t);
       if (t.status !== 'active' && t.status !== 'conflict') { setChanges([]); return undefined; }
+      // 見本モードの変更ファイルは Workspace の実体が無いので、見本の差分を使う
+      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); return undefined; }
       return api.changes(t.workspaceId).then(setChanges);
     }).catch((e: unknown) => setError(errorMessage(e)));
   }, [api, id]);
@@ -319,11 +323,12 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
 
   const current = firstFile(changes, selected);
   const workspaceId = task?.workspaceId;
-  const closedDiscard = !!task && task.status !== 'active' && task.status !== 'conflict';
+  const isDemo = !!task?.demoDiff;
+  const closedDiscard =!!task && task.status !== 'active' && task.status !== 'conflict';
   useEffect(() => {
-    if (!workspaceId || !current || closedDiscard) { setDiff(null); return; }
+    if (!workspaceId || !current || closedDiscard || isDemo) { setDiff(null); return; }
     api.diff(workspaceId, current).then(setDiff, (e: unknown) => setError(errorMessage(e)));
-  }, [api, workspaceId, current, changes, closedDiscard]);
+  }, [api, workspaceId, current, changes, closedDiscard, isDemo]);
 
   if (!task) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
 
@@ -346,7 +351,12 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     } finally { setVerifying(false); }
   };
 
-  const viewer = current && diff ? (
+  const liveId = task.agentId;
+  let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
+  if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
+  else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
+  const demoText =current ? demoDiffText(task, current) : null;
+  const viewer = demoText ? <DemoDiff text={demoText} /> : current && diff ? (
     <Suspense fallback={null}>
       <MonacoDiff path={current} original={diff.head} modified={diff.working} />
     </Suspense>
@@ -356,7 +366,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     <TaskViewView
       task={task} changes={changes} selected={current} message={message} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
-      terminal={task.agentId ? <XTerm key={task.agentId} path={`/ws/agent/${task.agentId}`} token={token} /> : <p className="empty">Agent は動いていません</p>}
+      terminal={termNode}
       viewer={viewer}
       onSelect={setSelected} onMessage={setMessage}
       onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
