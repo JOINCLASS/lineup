@@ -3,6 +3,7 @@ import { createElement, isValidElement, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ErrorView } from '../src/web/components/ErrorBoundary';
+import { Button } from '../src/web/components/Button';
 import { ToastStack } from '../src/web/components/Toasts';
 import { installGlobalErrorHandlers } from '../src/web/errors';
 import { createNotifier, type Notice } from '../src/web/toastState';
@@ -19,7 +20,7 @@ function findButton(node: ReactNode): ReactElement<{ onClick?: () => void }> | n
   }
   if (!isValidElement(node)) return null;
   const el = node as ReactElement<{ onClick?: () => void; children?: ReactNode }>;
-  if (el.type === 'button') return el;
+  if (el.type === 'button' || el.type === Button) return el;
   const kids = ([] as ReactNode[]).concat(el.props.children ?? []);
   for (const k of kids) {
     const r = findButton(k);

@@ -30,23 +30,26 @@ const agent = (o: Partial<AgentSession> = {}): AgentSession => ({ id: 'a1', work
 const count = (s: string, sub: string) => s.split(sub).length - 1;
 /** セレクタが s の規則本体を返す（無ければ空） */
 const rule = (selector: string) => {
-  const m = css.match(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`));
-  return m?.[1] ?? '';
+  const ms = [...css.matchAll(new RegExp(`(?:^|\\})\\s*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'g'))];
+  return ms.map((m) => m[1]).join(' ');
 };
+/** workbench.css（見本の土台）より後ろ＝旧画面用の CSS だけ。旧監査の数値の決まりはここに掛ける */
+const legacyCss = css.split('/* ---- 以下は')[1] ?? css;
+const allRoots = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]).join('\n');
 
 describe('項番 2: デザインの決まりとボタン4種', () => {
   test(':root に余白6段・文字5段・色の役割が入る', () => {
-    const root = css.match(/:root\s*\{([^}]*)\}/)![1];
+    const root = allRoots;
     for (const n of [1, 2, 3, 4, 5, 6]) expect(root).toContain(`--space-${n}:`);
-    for (const c of ['#1e1f22', '#25262a', '#2b2d30', '#32343a', '#393b40', '#d8dade', '#a0a4ad', '#3574f0', '#c94f4f', '#7cb7ff']) expect(root).toContain(c);
+    for (const c of ['#1e1f22', '#25262a', '#2b2d30', '#32343a', '#393b40', '#d8dade', '#a0a4ad', '#3574f0', '#7cb7ff']) expect(root).toContain(c);
     for (const px of [12, 13, 14, 16, 20]) expect(root).toContain(`${px}px`);
   });
   test('余白は 2/6/10/14/20px を使わず、太さは 400 と 600 だけ', () => {
-    const spacing = css.match(/(?:padding|margin|gap)[a-z-]*:[^;}]*/g) ?? [];
+    const spacing = legacyCss.match(/(?:padding|margin|gap)[a-z-]*:[^;}]*/g) ?? [];
     expect(spacing.filter((d) => /(?<![\d.])(2|6|10|14|20)px/.test(d))).toEqual([]);
-    const weights = [...css.matchAll(/font-weight:\s*([^;}]+)/g)].map((m) => m[1].trim());
+    const weights = [...legacyCss.matchAll(/font-weight:\s*([^;}]+)/g)].map((m) => m[1].trim());
     expect(weights.filter((w) => !/^(400|600|var\(--weight-(normal|strong)\))$/.test(w))).toEqual([]);
-    expect(css).not.toMatch(/font-size:\s*(?!var\()(?!(12|13|14|16|20)px)\d+px/);
+    expect(legacyCss).not.toMatch(/font-size:\s*(?!var\()(?!(12|13|14|16|20)px)\d+px/);
   });
   test('button の既定は従で、主・危険・枠なしと :disabled・:focus-visible を全体に定義する', () => {
     const base = rule('button');

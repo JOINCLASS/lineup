@@ -1,7 +1,8 @@
 import { Button } from './Button';
+import { Kbd } from './Kbd';
 import { Modal } from './Modal';
 
-/** 確認ダイアログ。Esc・外側クリックは取り消し。フォーカスは Modal が閉じ込める */
+/** 確認ダイアログ（見本 states.html）。Esc・外側クリックは取り消し。フォーカスは Modal が閉じ込める */
 export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, onResult }: {
   title: string;
   message: string;
@@ -10,12 +11,18 @@ export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, onR
   onResult: (ok: boolean) => void;
 }) {
   return (
-    <Modal title={title} role="alertdialog" onClose={() => onResult(false)}>
-      <p className="confirm-message">{message}</p>
-      <div className="modal-actions">
-        <Button onClick={() => onResult(false)}>キャンセル</Button>
-        <Button variant={danger ? 'danger' : 'primary'} onClick={() => onResult(true)}>{confirmLabel}</Button>
-      </div>
+    <Modal
+      title={title}
+      role="alertdialog"
+      onClose={() => onResult(false)}
+      footer={
+        <>
+          <Button variant="ghost" onClick={() => onResult(false)}>キャンセル<Kbd>Esc</Kbd></Button>
+          <Button variant={danger ? 'danger-solid' : 'primary'} onClick={() => onResult(true)}>{confirmLabel}</Button>
+        </>
+      }
+    >
+      <p>{message}</p>
     </Modal>
   );
 }
