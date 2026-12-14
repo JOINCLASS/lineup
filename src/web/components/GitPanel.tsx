@@ -47,7 +47,7 @@ export function GitPanel(p: Props) {
         </>
       )}
       <div className="git-merge">
-        <button type="button" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
+        <button type="button" className="btn sm" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
         <details className="git-merge-detail">
           <summary>Merge の方式</summary>
           <label>

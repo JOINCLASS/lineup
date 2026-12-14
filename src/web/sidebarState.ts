@@ -35,8 +35,11 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
   ].filter((g) => g.items.length > 0);
 }
 
-/** Agent のプロセスが動いているタスク（要対応・競合・入力待ち・作業中）の数 */
-export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => sideStatusOf(t) !== null).length;
+/** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
+export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => {
+  const s = sideStatusOf(t);
+  return s !== null && s !== 'conflict';
+}).length;
 
 /** 今日作ったタスクの費用の合計。費用が取れるタスクが 1 件も無ければ null */
 export function todayCost(tasks: TaskRow[], now = new Date()): number | null {

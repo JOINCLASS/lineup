@@ -1,5 +1,6 @@
 // LINEUP_DEMO=1 の見本データで全画面を撮り、見本 PNG と左右に並べた比較画像を docs/screenshots に出す。
 // 実行: npx tsx scripts/screenshots.ts（実 Chrome が必要）
+// 幅は 1024/1280/1440/1920。C 押下後は compose-after-c-<画面>-<幅>.png
 // 出力: <画面>-1440.png / <画面>-1280.png（実画面）と <画面>-compare-1440.png / -compare-1280.png（左: 見本 / 右: 実画面）。home.png・task.png は README 用（1440）
 import { mkdirSync, mkdtempSync, readFileSync, existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -33,7 +34,7 @@ const SCREENS: Array<{ name: string; path: string; mockup: string | null; ready?
   { name: 'agents', path: '/settings/agents', mockup: 'agents' },
   { name: 'workspaces', path: '/workspaces', mockup: null },
 ];
-const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }];
+const VIEWPORTS = [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }, { width: 1920, height: 1080 }];
 
 const dataUri = (file: string) => `data:image/png;base64,${readFileSync(file).toString('base64')}`;
 async function compare(page: Page, left: string, right: string, dest: string, label: string) {
@@ -70,6 +71,15 @@ try {
         await compare(cmp, ref, actual, join(out, `${s.name}-compare-${vp.width}.png`), `${s.name} ${vp.width}`);
         await cmp.close();
       }
+    }
+    // C を押した後の画面（浮く入力欄）。ホームと Stats の両方
+    for (const [name, path] of [['home', '/'], ['stats', '/stats']] as const) {
+      await page.goto(`${server.url}${path.replace(/^\//, '')}`);
+      await page.waitForTimeout(1000);
+      await page.keyboard.press('c');
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: join(out, `compose-after-c-${name}-${vp.width}.png`) });
+      await page.keyboard.press('Escape');
     }
     await ctx.close();
   }
