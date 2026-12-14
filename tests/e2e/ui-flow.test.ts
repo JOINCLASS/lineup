@@ -122,8 +122,8 @@ describe.skipIf(!browser)('e2e: 主要画面の一気通貫', () => {
 
   it('Stats を開き戻る導線でホームへ戻れる', async () => {
     await nav().getByRole('link', { name: /^Stats/ }).click();
-    await page.locator('.stats-view').waitFor();
-    await page.getByRole('link', { name: /戻る/ }).click();
+    await page.locator('.stats-wrap').waitFor();
+    await nav().getByRole('link', { name: /^Tasks/ }).click();
     await page.getByRole('link', { name: /New task/ }).first().waitFor();
     expectNoErrors('Stats');
   }, STEP);
