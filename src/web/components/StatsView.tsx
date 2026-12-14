@@ -1,128 +1,220 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
-import { Chip } from './Chip';
-import { Select } from './Select';
-import { durationText, filterRows, pct, recommendLine, tokensCostText, type RecommendResult, type StatsRow } from '../statsViewState';
+import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
 export type KindRecommend = { kind: string; result: RecommendResult };
 
-const modelLabel = (_agent: string, model: string) => model || 'CLI の既定';
+const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code', codex: 'Codex CLI', gemini: 'Gemini CLI' };
+const agentName = (k: string) => AGENT_NAMES[k] ?? k;
+const modelName = (m: string) => m || 'CLI の既定';
+const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
+const MIN_RATE = 0.8;
+const sum = <T,>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
+const isBest = (r: StatsRow, best?: RecommendResult['recommendation']) => !!best && best.agentKind === r.agentKind && best.model === r.model;
 
-/** 全体の数字（件数は行の合計、率は件数で重みづけ） */
-function overall(rows: StatsRow[]) {
-  const count = rows.reduce((a, r) => a + r.count, 0);
-  const weighted = (f: (r: StatsRow) => number | null) => {
-    const xs = rows.flatMap((r) => { const v = f(r); return v == null ? [] : [{ v, w: r.count }]; });
-    const w = xs.reduce((a, x) => a + x.w, 0);
-    return w ? xs.reduce((a, x) => a + x.v * x.w, 0) / w : null;
-  };
-  return { count, completion: weighted((r) => r.completionRate), pass: weighted((r) => r.passRate), duration: weighted((r) => r.avgDurationMs) };
+function AgentModel({ r }: { r: StatsRow }) {
+  return <span className="agent"><b>{agentName(r.agentKind)}</b><span className="secondary">· {modelName(r.model)}</span></span>;
 }
 
-/** 費用（横）と合格率（縦）の散布図。費用か合格率が無い行は描けない */
-function Scatter({ rows }: { rows: StatsRow[] }) {
+/** 上の数字5つ（費用は取れた行だけ足す。合格数は 件数×合格率 から戻す） */
+function summary(rows: StatsRow[], all: StatsRow[]) {
+  const withCost = rows.filter((r) => r.avgCost);
+  const cost = sum(withCost, (r) => r.count * r.avgCost!.amount);
+  const passOf = (r: StatsRow) => r.count * (r.passRate ?? 0);
+  const pass = sum(withCost, passOf);
+  const n = sum(rows, (r) => r.count);
+  const verified = rows.filter((r) => r.passRate != null);
+  const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
+  return {
+    n,
+    allN: sum(all, (r) => r.count),
+    done,
+    discard: n - done,
+    completion: n ? done / n : null,
+    pass: verified.length ? sum(verified, passOf) / sum(verified, (r) => r.count) : null,
+    cost,
+    allCost: sum(all.filter((r) => r.avgCost), (r) => r.count * r.avgCost!.amount),
+    perPass: pass > 0 ? cost / pass : null,
+    noCost: sum(rows.filter((r) => !r.avgCost), (r) => r.count),
+  };
+}
+
+type Cand = [number, number, 'start' | 'end'];
+const CANDS: Cand[] = [[10, 4, 'start'], [10, -8, 'start'], [-10, 16, 'end'], [10, 16, 'start'], [-10, -8, 'end']];
+
+/** 費用（横）と合格率（縦）の散布図。点に「Agent · モデル n件」、推奨は色で区別 */
+function Scatter({ rows, best }: { rows: StatsRow[]; best?: RecommendResult['recommendation'] }) {
   const pts = rows.filter((r) => r.avgCost && r.passRate != null);
-  const W = 480, H = 240, P = 36;
-  const max = Math.max(0.0001, ...pts.map((r) => r.avgCost!.amount));
-  const x = (v: number) => P + (v / max) * (W - P * 2);
-  const y = (v: number) => H - P - v * (H - P * 2);
+  const skipped = rows.filter((r) => !r.avgCost || r.passRate == null);
+  const W = 560, H = 276, L = 52, R = 24, T = 28, B = 44;
+  const maxCost = Math.max(0.2, ...pts.map((r) => r.avgCost!.amount));
+  const xMax = Math.ceil(maxCost / 0.2 - 1e-9) * 0.2;
+  const yMin = pts.some((r) => r.passRate! < 0.5) ? 0 : 0.5;
+  const sx = (v: number) => L + (v / xMax) * (W - L - R);
+  const sy = (v: number) => T + (1 - (v - yMin) / (1 - yMin)) * (H - T - B);
+  const yTicks: number[] = [];
+  for (let v = yMin; v <= 1 + 1e-9; v += 0.1) yTicks.push(v);
+  const xTicks: number[] = [];
+  for (let v = 0; v <= xMax + 1e-9; v += 0.2) xTicks.push(v);
+  // 名前は候補の方向から、すでに置いた名前と重ならないものを選ぶ
+  const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
+  const labelled = pts.map((r) => {
+    const b = isBest(r, best);
+    const w = `${agentName(r.agentKind)} · ${modelName(r.model)} ${r.count}件${b ? ' · 推奨' : ''}`.length * 7;
+    const px = sx(r.avgCost!.amount), py = sy(r.passRate!);
+    const box = ([dx, dy, a]: Cand) => {
+      const x0 = a === 'start' ? px + dx : px + dx - w;
+      return { x0, x1: x0 + w, y0: py + dy - 11, y1: py + dy + 3 };
+    };
+    const hit = (c: Cand) => {
+      const q = box(c);
+      return q.x0 < L || q.x1 > W || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
+    };
+    const pick = CANDS.find((c) => !hit(c)) ?? CANDS[0];
+    placed.push(box(pick));
+    return { r, b, px, py, pick };
+  });
+  const cur = pts[0]?.avgCost?.currency ?? 'USD';
   return (
-    <figure className="scatter-wrap">
-      <figcaption>費用と合格率（左上ほど安くて通る）</figcaption>
-      <svg className="scatter" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="費用と検証合格率の散布図">
-        <line x1={P} y1={H - P} x2={W - P} y2={H - P} stroke="currentColor" opacity="0.4" />
-        <line x1={P} y1={P} x2={P} y2={H - P} stroke="currentColor" opacity="0.4" />
-        <text x={W / 2} y={H - 8} textAnchor="middle" fontSize="11" fill="currentColor">平均費用（{pts[0]?.avgCost?.currency ?? 'USD'}）</text>
-        <text x={4} y={P} fontSize="11" fill="currentColor">100%</text>
-        <text x={4} y={H - P} fontSize="11" fill="currentColor">0%</text>
-        {pts.map((r) => (
-          <circle key={`${r.kind}|${r.agentKind}|${r.model}`} cx={x(r.avgCost!.amount)} cy={y(r.passRate!)} r={5} fill="var(--accent, #4c8dff)">
-            <title>{`${r.agentKind} / ${modelLabel(r.agentKind, r.model)}: 費用 ${Math.round(r.avgCost!.amount * 100) / 100}・合格率 ${pct(r.passRate)}`}</title>
-          </circle>
+    <div className="chart">
+      <svg className="scatter" viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
+        {yTicks.map((v) => (
+          <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#23252a" /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
+        {xTicks.map((v) => (
+          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#1c1e22" /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(2)}</text></g>
+        ))}
+        <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">1件あたりの平均費用（{cur}）</text>
+        <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
+        {MIN_RATE >= yMin && <line x1={L} x2={W - R} y1={sy(MIN_RATE)} y2={sy(MIN_RATE)} stroke="#3b3e45" strokeDasharray="4 4" />}
+        {labelled.map(({ r, b, px, py, pick }) => {
+          const col = b ? '#8ab0ff' : '#a8abb3';
+          return (
+            <g key={`${r.kind}|${r.agentKind}|${r.model}`}>
+              <circle cx={px} cy={py} r={5} fill={r.insufficient ? '#131417' : col} stroke={col} strokeWidth={1.5} />
+              <text x={px + pick[0]} y={py + pick[1]} textAnchor={pick[2]} className={b ? 'lbl-rec' : ''}>
+                {agentName(r.agentKind)} · {modelName(r.model)} <tspan className="axis">{r.count}件{b ? ' · 推奨' : ''}</tspan>
+              </text>
+            </g>
+          );
+        })}
       </svg>
-      {pts.length === 0 && <p className="empty">費用と合格率が揃った実績がまだありません</p>}
-    </figure>
+      <div className="chart-legend">
+        <span><i className="rec" />推奨</span><span><i className="fill" />3 件以上</span><span><i />3 件未満（実績不足）</span><span><i className="dash" />基準の合格率 80%</span>
+      </div>
+      {skipped.length > 0 && (
+        <div className="chart-legend">
+          <span>費用が取れないため図に出せない: {skipped.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
+        </div>
+      )}
+    </div>
   );
 }
 
 export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[] }) {
-  const shown = filterRows(rows, kind);
-  const o = overall(rows);
+  const mine = filterRows(rows, kind);
+  const s = summary(mine, rows);
+  const recOf = (k: string) => recommends.find((x) => x.kind === k)?.result;
+  const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
+  const kindN = (k: string) => sum(filterRows(rows, k), (r) => r.count);
+  const sorted = [...mine].sort((a, b) => Number(isBest(b, best)) - Number(isBest(a, best)) || b.count - a.count);
+  const title = kind || 'すべて';
   return (
-    <section className="stats-view">
-      <div className="task-list-head">
-        <h2>Stats</h2>
-        <a className="button" href="/">ホームへ戻る</a>
-      </div>
-      <h3>全体</h3>
-      <dl className="stats-overall">
-        <div><dt>件数</dt><dd>{o.count}</dd></div>
-        <div><dt>完了率</dt><dd>{pct(o.completion)}</dd></div>
-        <div><dt>検証合格率</dt><dd>{pct(o.pass)}</dd></div>
-        <div><dt>平均作業時間</dt><dd>{durationText(o.duration)}</dd></div>
-      </dl>
-      <h3>種類ごとの推奨</h3>
-      {recommends.length === 0 ? (
-        <p className="empty">推奨を出せる実績がまだありません</p>
-      ) : (
-        <ul className="stats-recs">
-          {recommends.map(({ kind: k, result }) => (
-            <li key={k}>
-              <strong>{k}</strong> {recommendLine(result, modelLabel)}
-              {result.excluded && result.excluded.length > 0 && (
-                <ul className="stats-excluded">
-                  {result.excluded.map((e) => (
-                    <li key={`${e.agentKind}|${e.model}`}>
-                      <Chip tone="danger">除外</Chip> {e.agentKind} / {modelLabel(e.agentKind, e.model)}: {e.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </li>
+    <>
+      <header className="page-head">
+        <h1 className="page-title">Stats</h1>
+        <div className="segmented" role="radiogroup" aria-label="種類">
+          {['', ...kinds].map((k) => (
+            <button key={k} type="button" className="chip" aria-pressed={k === kind} onClick={() => onKind(k)}>
+              {k || 'すべて'} <span className="n num">{kindN(k)}</span>
+            </button>
           ))}
-        </ul>
-      )}
-      <Scatter rows={rows} />
-      <h3>組み合わせ</h3>
-      <label>種類
-        <Select name="kind" value={kind} onChange={onKind} options={[{ value: '', label: 'すべて' }, ...kinds.map((k) => ({ value: k, label: k }))]} />
-      </label>
-      {shown.length === 0 ? (
-        <div className="empty-guide">
-          <p className="empty">実績がありません。タスクを完了またはやめると、ここに成績が貯まります</p>
         </div>
-      ) : (
-        <table className="stats-table">
-          <thead>
-            <tr>
-              <th>種類</th><th>Agent</th><th>モデル</th><th>件数</th><th>完了率</th><th>検証合格率</th>
-              <th>平均作業時間</th><th>平均追加指示</th><th>平均トークン／費用</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r) => (
-              <tr key={`${r.kind}|${r.agentKind}|${r.model}`}>
-                <td>{r.kind}</td>
-                <td>{r.agentKind}</td>
-                <td>{r.model || 'CLI の既定'}</td>
-                <td>
-                  {r.count}
-                  {r.insufficient && <> <span className="mark stopped">●</span> <span className="insufficient">実績不足</span></>}
-                </td>
-                <td>{pct(r.completionRate)}</td>
-                <td>{pct(r.passRate)}</td>
-                <td>{durationText(r.avgDurationMs)}</td>
-                <td>{r.avgExtraPrompts == null ? '—' : Math.round(r.avgExtraPrompts * 10) / 10}</td>
-                <td>{tokensCostText(r)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+      </header>
+      <div className="page-body">
+        <div className="stats-wrap">
+          <div className="summary" aria-label={`${title}の数字`}>
+            <div className="metric"><div className="k">タスク</div><div className="v">{s.n}<small>件</small></div><div className="sub">全体 {s.allN} 件</div></div>
+            <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
+            <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
+            <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
+            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
+          </div>
+          {rows.length === 0 ? (
+            <div className="empty-guide"><p className="empty">実績がありません。タスクを完了またはやめると、ここに成績が貯まります</p></div>
+          ) : (
+            <>
+              <div className="split">
+                <section>
+                  <h2 className="sec-h">費用と合格率<span className="sub">{title} · Agent · モデルごと</span></h2>
+                  <Scatter rows={mine} best={best} />
+                </section>
+                <section>
+                  <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
+                  <div className="tbl-wrap">
+                    <table className="table">
+                      <thead><tr><th>種類</th><th>推奨</th><th className="r">平均費用</th></tr></thead>
+                      <tbody>
+                        {kinds.map((k) => {
+                          const res = recOf(k);
+                          const b = res?.recommendation;
+                          const on = k === kind ? 'rec' : undefined;
+                          if (!b) return <tr key={k} className={on}><td className="kind-cell">{k}</td><td colSpan={2} className="why">推奨なし · {res?.reason ?? '実績がありません'}</td></tr>;
+                          return (
+                            <tr key={k} className={on}>
+                              <td className="kind-cell">{k}</td>
+                              <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
+                              <td className="r">{usd(b.avgCost?.amount ?? null)}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+              <section>
+                <h2 className="sec-h">{title}の組み合わせ<span className="sub">完了または Discard したタスクを数えます。時間は Agent が動いていた時間</span></h2>
+                <div className="tbl-wrap">
+                  <table className="table">
+                    <thead><tr><th>Agent · モデル</th><th className="r">件数</th><th className="r">完了率</th><th className="r">検証合格率</th><th className="r">平均時間</th><th className="r">追加の指示</th><th className="r">平均費用</th><th className="r">合格1件あたり</th></tr></thead>
+                    <tbody>
+                      {sorted.map((r) => {
+                        const passed = r.passRate == null ? 0 : r.count * r.passRate;
+                        return (
+                          <tr key={`${r.kind}|${r.agentKind}|${r.model}`} className={r.insufficient ? 'thin' : undefined}>
+                            <td>
+                              <span className="agent"><AgentModel r={r} />
+                                {isBest(r, best) && <span className="badge accent">推奨</span>}
+                                {r.insufficient && <span className="badge warn">実績不足</span>}
+                                {!r.avgCost && <span className="badge">費用不明</span>}
+                              </span>
+                            </td>
+                            <td className="r">{r.count}</td>
+                            <td className="r">{pct(r.completionRate)}</td>
+                            <td className="r">
+                              {r.passRate == null ? <span className="muted">未実行</span> : (
+                                <span className="bar">{pct(r.passRate)}<i><b className={r.passRate < MIN_RATE ? 'low' : ''} style={{ width: `${r.passRate * 100}%` }} /></i></span>
+                              )}
+                            </td>
+                            <td className="r">{r.avgDurationMs == null ? '—' : `${Math.round(r.avgDurationMs / 60000)}分`}</td>
+                            <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
+                            <td className="r">{usd(r.avgCost?.amount ?? null)}</td>
+                            <td className="r">{passed > 0 && r.avgCost ? usd((r.count * r.avgCost.amount) / passed) : '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -130,7 +222,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [] }: { rows
 export function Stats({ api }: { api: Api }) {
   const [rows, setRows] = useState<StatsRow[]>([]);
   const [kinds, setKinds] = useState<string[]>([]);
-  const [kind, setKind] = useState('');
+  const [picked, setPicked] = useState<string | null>(null);
   const [recs, setRecs] = useState<KindRecommend[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -143,10 +235,12 @@ export function Stats({ api }: { api: Api }) {
       })
       .catch(() => {});
   }, [api]);
+  // 既定は件数のいちばん多い種類
+  const top = [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={setKind} recommends={recs} />
+      <StatsView rows={rows} kinds={kinds} kind={picked ?? top} onKind={setPicked} recommends={recs} />
     </>
   );
 }

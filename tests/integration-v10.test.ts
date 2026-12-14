@@ -115,7 +115,7 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
     expect(html).toContain('実績');
     expect(html).toContain('opus');
     expect(html).toContain('sonnet');
-    expect(html.match(/実績不足/g)).toHaveLength(1);
+    expect(html.match(/badge warn">実績不足/g)).toHaveLength(1);
   });
 
   ptyTest('作成画面で種類を選ぶと基準を満たす安い方が初期選択され、根拠が出る。該当が無い種類では理由が出る', async () => {
