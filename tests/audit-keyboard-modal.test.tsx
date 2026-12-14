@@ -103,7 +103,7 @@ describe('項番 8: ショートカットは window で受け、操作部品は 
     for (const [name, src] of COMPONENTS) expect(src, name).not.toMatch(/<(span|div|a|li)\b[^>]*onClick/);
   });
   test('button の :focus-visible が全体に定義されている', () => {
-    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid #7cb7ff/);
+    expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid var\(--focus-ring\)/);
   });
 });
 
