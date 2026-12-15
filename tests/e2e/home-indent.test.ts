@@ -1,0 +1,75 @@
+// 12/15 CEO「こういうリストは字下げをしてください」: グループの中の行は見出しの矢印の分だけ字下げし、状態の印を見出しの状態の印の真下に揃える
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type BrowserContext, type Page } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
+import { startServer, type Started } from '../../src/server/start';
+import { buildWeb } from './buildWeb';
+
+const TOKEN = 'e2e-indent-token-0123456789';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 }).catch(() => null);
+
+describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
+  let tmp: string;
+  let demo: LineupDemo;
+  let server: Started;
+  let ctx: BrowserContext;
+  let page: Page;
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+  const prevFlag = process.env.LINEUP_DEMO_AGENTS;
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-indent-')));
+    demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp })!;
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    process.env.LINEUP_DEMO_AGENTS = '1';
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot });
+    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+    page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    await page.goto(`${server.url}?token=${TOKEN}`);
+  }, 300_000);
+
+  afterAll(async () => {
+    await ctx?.close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (prevFlag === undefined) delete process.env.LINEUP_DEMO_AGENTS;
+    else process.env.LINEUP_DEMO_AGENTS = prevFlag;
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }, 60_000);
+
+  for (const width of [1024, 1440]) {
+    it(`${width}: 行の状態の印が見出しの状態の印の真下にあり、見出しの矢印より右に字下げされている`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(server.url);
+      await page.locator('.group-head').first().waitFor();
+      const m = await page.evaluate(() => {
+        const heads = Array.from(document.querySelectorAll<HTMLElement>('.group-head'));
+        return heads.map((h) => {
+          const chev = h.querySelector('.chev')!.getBoundingClientRect();
+          const icon = h.querySelector('.chev ~ svg, .chev ~ * svg, .chev + *')!.getBoundingClientRect();
+          let row = h.parentElement!.children[Array.from(h.parentElement!.children).indexOf(h) + 1] as HTMLElement | undefined;
+          while (row && !row.matches('.row')) row = row.nextElementSibling as HTMLElement | undefined;
+          const rowIcon = row?.querySelector('svg')?.getBoundingClientRect();
+          const title = row?.querySelector('.title')?.getBoundingClientRect();
+          const headTitle = document.querySelector('.list-head > :nth-child(2)')!.getBoundingClientRect();
+          return { chevLeft: chev.left, iconLeft: icon.left, rowIconLeft: rowIcon?.left, titleLeft: title?.left, headTitleLeft: headTitle.left };
+        });
+      });
+      expect(m.length).toBeGreaterThan(1);
+      for (const g of m) {
+        if (g.rowIconLeft === undefined) continue;
+        expect(Math.abs(g.rowIconLeft - g.iconLeft)).toBeLessThanOrEqual(1);
+        expect(g.rowIconLeft - g.chevLeft).toBeGreaterThanOrEqual(14);
+        expect(Math.abs(g.titleLeft! - g.headTitleLeft)).toBeLessThanOrEqual(1);
+      }
+    }, 60_000);
+  }
+});

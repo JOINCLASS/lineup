@@ -215,9 +215,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 /* ---------- 一覧（タスクの行） ---------- */
 .group-head { display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-6); background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); position: sticky; top: 0; }
-.group-head .chev { color: var(--text-tertiary); }
+.group-head .chev { color: var(--text-tertiary); width: 14px; height: 14px; flex: none; }
+/* グループの中の行は、見出しの矢印の分だけ字下げして、行の状態の印を見出しの状態の印の真下に揃える（12/15 CEO） */
+:root { --group-indent: calc(14px + var(--space-2)); }
 .group-head .gcount { color: var(--text-tertiary); font-weight: var(--weight-regular); }
-.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; align-items: center; column-gap: var(--space-4); height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); text-decoration: none; }
+.row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; align-items: center; column-gap: var(--space-4); height: var(--row-h); padding: 0 var(--space-6) 0 calc(var(--space-6) + var(--group-indent)); border-bottom: 1px solid var(--border-subtle); color: var(--text-primary); text-decoration: none; }
 .row:hover { background: var(--bg-hover); }
 .row.selected { background: var(--bg-active); box-shadow: inset 2px 0 0 var(--accent); }
 .row .title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
@@ -228,10 +230,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .agent { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .agent b { font-weight: var(--weight-medium); color: var(--text-primary); }
 .verify { display: inline-flex; align-items: center; gap: 4px; }
-.list-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; column-gap: var(--space-4); align-items: center; height: 32px; padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
+.list-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) 96px 200px 128px 88px 64px 64px; column-gap: var(--space-4); align-items: center; height: 32px; padding: 0 var(--space-6) 0 calc(var(--space-6) + var(--group-indent)); border-bottom: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
 .list-head .r { text-align: right; }
 .list-head > span { white-space: nowrap; overflow: hidden; }
-.more-row { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); }
+.more-row { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--space-6) 0 calc(var(--space-6) + var(--group-indent)); border-bottom: 1px solid var(--border-subtle); }
 
 /* ---------- パネル・表 ---------- */
 .panel { background: var(--bg-canvas); border: 1px solid var(--border); border-radius: var(--radius-lg); }
