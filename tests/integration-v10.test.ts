@@ -19,6 +19,12 @@ import { agentChoices } from '../src/web/composeState';
 import { modelsFor, type TaskOptions } from '../src/web/taskNewState';
 import type { RecommendResult, StatsRow } from '../src/web/statsViewState';
 import { withDefaults } from './helpers';
+import { rmSync } from 'node:fs';
+import { chromium, type Page } from 'playwright-core';
+import { afterAll, beforeAll } from 'vitest';
+import { loadLineupDemo, type LineupDemo } from '../src/server/lineupDemo';
+import { startServer, type Started } from '../src/server/start';
+import { buildWeb } from './e2e/buildWeb';
 
 const ptyAvailable = (() => {
   try {
@@ -147,5 +153,135 @@ describe('第10版 統合（擬似エージェント・実配線）', () => {
       expect(s).toContain('実績');
       expect(s).toContain('推奨');
     }
+  });
+});
+
+// T8: 受け入れ条件の主要な流れを実配線（見本データ + 実サーバ + 実ブラウザ）で一気通貫に通す
+const TOKEN_R2 = 'it-v10-r2-token-0123456789';
+const browserR2 = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 }).catch(() => null);
+
+describe.skipIf(!browserR2)('第2回レビュー是正: 主要な流れの統合', () => {
+  let tmp: string;
+  let demo: LineupDemo;
+  let server: Started;
+  let page: Page;
+  const errors: string[] = [];
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+  const prevFlag = process.env.LINEUP_DEMO_AGENTS;
+  const open = async (p: string) => {
+    await page.goto(`${server.url}${p.replace(/^\//, '')}`);
+    await page.waitForTimeout(500);
+  };
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-it10r2-')));
+    demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp })!;
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    process.env.LINEUP_DEMO_AGENTS = '1';
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo: demo.repo, port: 0, token: TOKEN_R2, webRoot });
+    const ctx = await browserR2!.newContext({ viewport: { width: 1440, height: 900 } });
+    page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+    await page.goto(`${server.url}?token=${TOKEN_R2}`);
+    await page.waitForTimeout(500);
+  }, 300_000);
+
+  afterAll(async () => {
+    await page?.context().close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    await browserR2?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (prevFlag === undefined) delete process.env.LINEUP_DEMO_AGENTS;
+    else process.env.LINEUP_DEMO_AGENTS = prevFlag;
+    if (tmp) rmSync(tmp, { recursive: true, force: true });
+  }, 60_000);
+
+  test('ホームで C から浮く入力欄を開いて Agent · モデルを選び、タスクを作成できる', async () => {
+    await open('/');
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('c');
+    const dlg = page.getByRole('dialog').filter({ has: page.locator('textarea') });
+    await dlg.waitFor({ state: 'visible' });
+    await dlg.locator('.composer-bar button.opt').nth(1).click();
+    const box = page.getByRole('listbox', { name: /Agent/ });
+    await box.waitFor({ state: 'visible' });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await box.waitFor({ state: 'detached' });
+    await dlg.locator('textarea').fill('統合テストで作るタスク');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await page.locator('.row', { hasText: '統合テストで作るタスク' }).first().waitFor();
+  }, 60_000);
+
+  test('⌘K でタスクを検索して開き、Workspace で開くからファイルを表示できる', async () => {
+    const t = demo.tasks.find((x) => x.status === 'active' && x.demoDiff && Object.keys(x.demoDiff).length > 0)!;
+    await open('/');
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Meta+k');
+    await page.getByLabel('操作・タスクを検索').fill(t.title);
+    await page.getByRole('option').filter({ hasText: t.title }).filter({ hasNotText: 'で開始' }).first().click();
+    await page.waitForURL(new RegExp(`/tasks/${t.id}`));
+    await page.getByRole('link', { name: 'Workspace で開く' }).first().click();
+    await page.waitForURL(new RegExp(`/workspaces/${t.workspaceId}`));
+    const file = Object.keys(t.demoDiff!)[0];
+    const dirs = file.split('/').slice(0, -1);
+    for (let i = 1; i <= dirs.length; i++) {
+      const d = page.locator(`[data-path="${dirs.slice(0, i).join('/')}"]`);
+      if ((await d.getAttribute('aria-expanded')) === 'false') await d.click();
+    }
+    await page.locator(`[data-path="${file}"]`).click();
+    await page.locator('.monaco-editor').first().waitFor({ state: 'visible' });
+    expect(await page.locator('body').innerText()).not.toContain('このファイルは開けません');
+  }, 60_000);
+
+  test('完了・競合・停止の各タスク画面で数字と中身が一致する', async () => {
+    const done = demo.tasks.find((x) => x.status === 'completed')!;
+    await open(`/tasks/${done.id}`);
+    expect(await page.locator('ul.files li').count()).toBe(done.finalDiff?.filesChanged ?? done.finalDiff?.files?.length ?? 0);
+    const conflict = demo.tasks.find((x) => x.status === 'conflict')!;
+    await open(`/tasks/${conflict.id}`);
+    const ctext = await page.locator('.band.conflict').innerText();
+    expect(ctext).toContain(`${conflict.conflictFiles!.length} 件`);
+    for (const f of conflict.conflictFiles!) expect(ctext).toContain(f);
+    const stopped = demo.tasks.find((x) => x.demoExitCode !== undefined)!;
+    await open(`/tasks/${stopped.id}`);
+    const stext = await page.locator('.band.stopped').innerText();
+    expect(stext).toContain(`終了コード ${stopped.demoExitCode}`);
+    expect(stext).toContain(stopped.demoLastOutput![0]);
+  }, 60_000);
+
+  test('全画面で console error と pageerror が 0 で、1024・1440 の横スクロールが 0 である', async () => {
+    const t = demo.tasks.find((x) => x.status === 'active')!;
+    const paths = ['/', '/workspaces', `/workspaces/${t.workspaceId}`, `/tasks/${t.id}`, '/agents', '/stats', '/settings'];
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: width === 1024 ? 768 : 900 });
+      for (const p of paths) {
+        await open(p);
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(over, `${p} @${width}`).toBeLessThanOrEqual(0);
+      }
+    }
+    expect(errors).toEqual([]);
+  }, 120_000);
+});
+
+describe('対応表 review-r2-fixes.md', () => {
+  const doc = readFileSync(join(__dirname, '..', 'docs/design/review-r2-fixes.md'), 'utf8');
+
+  test('第1回の34件・S1〜S4 の全指摘に、テスト名または直さない理由がある', () => {
+    const rows = doc.split('\n').filter((l) => l.startsWith('|'));
+    const keys = [...Array.from({ length: 34 }, (_, i) => String(i + 1)), 'S1', 'S2', 'S3', 'S4'];
+    for (const k of keys) {
+      const row = rows.find((l) => l.split('|')[1]?.trim() === k);
+      expect(row, `指摘 ${k} の行`).toBeTruthy();
+      const cells = row!.split('|').map((c) => c.trim());
+      expect(cells[3] || cells[4], `指摘 ${k} のテスト名または理由`).toBeTruthy();
+    }
+    expect(doc).toContain('修正前');
   });
 });
