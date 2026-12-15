@@ -106,6 +106,17 @@ export function firstFile(changes: Array<{ path: string }>, selected: string | n
   return changes[0]?.path ?? null;
 }
 
+/** 保存した unified diff（複数ファイル）から 1 ファイル分の hunk 本文（@@ 以降）を取り出す。無ければ null */
+export function savedFileDiff(text: string, path: string): string | null {
+  for (const section of text.split(/^(?=diff --git )/m)) {
+    const head = section.split('\n', 1)[0];
+    if (!head.endsWith(` b/${path}`)) continue;
+    const at = section.search(/^@@ /m);
+    return at < 0 ? '' : section.slice(at).replace(/\n+$/, '');
+  }
+  return null;
+}
+
 /** 見本モード専用: 見本タスクの変更ファイル（通常のタスクは空） */
 export function demoChanges(t: Pick<Task, 'demoDiff'>): Array<{ path: string; status: string }> {
   return Object.keys(t.demoDiff ?? {}).map((path) => ({ path, status: 'M' }));

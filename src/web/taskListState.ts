@@ -14,6 +14,10 @@ export interface TaskRow extends Task {
   waitMs?: number | null;
   /** 変更ファイル一覧（確定済みは保存した差分、作業中は merge-base 差分） */
   changedFiles?: string[];
+  /** 変更ファイルと札（A 新規 / D 削除 / R 改名 / M 変更） */
+  changedEntries?: Array<{ path: string; status: string }>;
+  /** 完了・Discard 済みで返る、保存した Diff の本文 */
+  savedDiff?: string;
 }
 
 const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '入力待ち', working: '作業中', stopped: '停止', conflict: '競合', done: '完了', discarded: 'Discard 済み' };

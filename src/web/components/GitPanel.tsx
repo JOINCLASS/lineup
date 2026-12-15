@@ -5,6 +5,8 @@ import { canCommit, showRemoteActions, type MergeMode } from '../gitPanelState';
 
 interface Props {
   changes: Change[];
+  /** 元ブランチとの差の変更件数（タスク画面と同じ数え方）。無ければ出さない */
+  branchCount?: number | null;
   message: string;
   mergeMode: MergeMode;
   conflicts: string[];
@@ -24,7 +26,7 @@ export function GitPanel(p: Props) {
   const stagedCount = p.changes.filter((c) => c.staged).length;
   return (
     <section className="git-panel">
-      <div className="git-changes-head">変更 {p.changes.length}</div>
+      <div className="git-changes-head">変更 {p.changes.length}{p.branchCount != null && <span className="muted" data-testid="branch-count"> · Base との差 {p.branchCount} 件</span>}</div>
       <ul className="git-changes">
         {p.changes.map((c) => (
           <li key={c.path} className={c.path === p.selected ? 'active' : undefined}>

@@ -40,6 +40,10 @@ export interface DiffSummary {
   linesAdded: number | null;
   linesDeleted: number | null;
   files: string[];
+  /** ファイルごとの札（A 新規 / D 削除 / R 改名 / M 変更）。旧データには無い */
+  statuses?: Record<string, string>;
+  /** 確定時に保存した unified diff（merge-base 基準）。完了・Discard 済みはこれを返す */
+  text?: string;
 }
 
 /** 作業時間（ms）= 履歴のうち「working」だった区間の和。履歴が無い旧データは null。最後が working なら now まで（終了済みは終了時刻まで） */

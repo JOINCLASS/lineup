@@ -111,8 +111,19 @@ const DEMO_DIFFS: Record<string, string> = {
   'src/api/client.ts': "@@ -30,8 +30,6 @@ export async function request(url: string) {\n-  for (let i = 0; i < 3; i++) {\n-    try { return await fetch(url); } catch { await sleep(200 * i); }\n-  }\n+  return withRetry(() => fetch(url));\n }",
   'src/api/retry.ts': "@@ -0,0 +1,8 @@\n+export async function withRetry<T>(fn: () => Promise<T>, times = 3): Promise<T> {\n+  let last: unknown;\n+  for (let i = 0; i < times; i++) {\n+    try { return await fn(); } catch (e) { last = e; await sleep(200 * i); }\n+  }\n+  throw last;\n+}",
 };
+/** 1 ファイルあたりの見本の変更行数。一覧の「+48 −12」（2 ファイル）はこの本文の実際の +/− 行数と一致させる */
+export const DEMO_ADDED_PER_FILE = 24;
+export const DEMO_DELETED_PER_FILE = 6;
+/** 本文の + / − が見本の行数ちょうどになるよう、足りない分を同じ hunk の末尾の行で補う */
+function fitDemoDiff(f: string, text: string): string {
+  const lines = text.split('\n');
+  const count = (c: string) => lines.filter((l) => l.startsWith(c)).length;
+  const dels = Array.from({ length: Math.max(0, DEMO_DELETED_PER_FILE - count('-')) }, (_, i) => `-// ${f} 旧メモ ${i + 1}`);
+  const adds = Array.from({ length: Math.max(0, DEMO_ADDED_PER_FILE - count('+')) }, (_, i) => `+// ${f} 追記 ${i + 1}`);
+  return [...lines, ...dels, ...adds].join('\n');
+}
 const demoDiffOf = (files: string[]): Record<string, string> =>
-  Object.fromEntries(files.map((f) => [f, DEMO_DIFFS[f] ?? `@@ -1,3 +1,4 @@\n // ${f}\n+// 見本の変更\n export {};`]));
+  Object.fromEntries(files.map((f) => [f, fitDemoDiff(f, DEMO_DIFFS[f] ?? `@@ -1,3 +1,4 @@\n // ${f}\n export {};`)]));
 
 const OUTPUT: Record<'attention' | 'waiting' | 'working', string[]> = {
   attention: ['> {title}', 'src/settings.ts を読み込みました', 'src/settings.ts を編集します。よろしいですか？ (y/n)'],
@@ -123,7 +134,10 @@ const OUTPUT: Record<'attention' | 'waiting' | 'working', string[]> = {
 const demoCostOf = (s: Spec): { amount: number; currency: string } => ({ amount: s.cost ?? 0.1, currency: 'USD' });
 
 function diffOf(files: string[]): DiffSummary {
-  return { filesChanged: files.length, linesAdded: files.length * 24, linesDeleted: files.length * 6, files };
+  const bodies = demoDiffOf(files);
+  const text = files.map((f) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n${bodies[f]}\n`).join('');
+  const count = (c: string) => files.reduce((n, f) => n + bodies[f].split('\n').filter((l) => l.startsWith(c)).length, 0);
+  return { filesChanged: files.length, linesAdded: count('+'), linesDeleted: count('-'), files, statuses: Object.fromEntries(files.map((f) => [f, 'M'])), text };
 }
 
 const demoIdOf = (i: number) => `demo-${String(i + 1).padStart(2, '0')}`;

@@ -383,7 +383,7 @@ body:has(.quick-compose) .home-compose { visibility: hidden; }
 .files .open { color: var(--text-tertiary); visibility: hidden; }
 .files li:hover .open, .files li.on .open { visibility: visible; }
 .fs { width: 16px; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-semibold); text-align: center; flex: none; }
-.fs.m { color: var(--status-waiting); } .fs.a { color: var(--diff-add); } .fs.d { color: var(--diff-del); } .fs.c { color: var(--status-conflict); }
+.fs.m { color: var(--status-waiting); } .fs.a { color: var(--diff-add); } .fs.d { color: var(--diff-del); } .fs.r { color: var(--status-working); } .fs.u, .fs.c { color: var(--status-conflict); }
 
 .work { display: grid; grid-template-rows: minmax(0, 1fr) 360px; min-width: 0; min-height: 0; }
 .pane-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); flex: none; min-width: 0; }
