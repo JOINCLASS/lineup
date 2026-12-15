@@ -95,7 +95,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     stage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/stage`, { method: 'POST', body: JSON.stringify({ files }) }),
     unstage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/unstage`, { method: 'POST', body: JSON.stringify({ files }) }),
     commit: (id: string, message: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
-    merge: (id: string, mode: 'ff' | 'merge') => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode }) }),
+    merge: (id: string, mode: 'ff' | 'merge', acknowledgeUnverified?: boolean) => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode, ...(acknowledgeUnverified ? { acknowledgeUnverified: true } : {}) }) }),
     settings: () => call<{ persistToken: boolean }>('/api/settings'),
     setSettings: (s: { persistToken: boolean }) => call<{ persistToken: boolean }>('/api/settings', { method: 'PUT', body: JSON.stringify(s) }),
     configTrust: () => call<TrustStatus>('/api/config-trust'),

@@ -18,6 +18,8 @@ interface Props {
   onCommit: () => void;
   onMergeMode: (m: MergeMode) => void;
   onMerge: () => void;
+  /** 押せない理由（タスクが作業中など）。あれば Merge を無効にして理由を出す */
+  mergeDisabledReason?: string;
   onPush: () => void;
   onPr: () => void;
 }
@@ -49,7 +51,8 @@ export function GitPanel(p: Props) {
         </>
       )}
       <div className="git-merge">
-        <button type="button" className="btn sm" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
+        <button type="button" className="btn sm" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}><GitMerge aria-hidden="true" />Merge</button>
+        {p.mergeDisabledReason && <p className="meta" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
         <div className="git-merge-detail" role="radiogroup" aria-label="Merge の方式">
           <label className="radio">
             <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
