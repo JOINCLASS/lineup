@@ -3,7 +3,8 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf, verifyTail, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { worktreeState } from './worktreeHash';
+import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -269,9 +270,26 @@ export class TaskManager {
         resolve({ ok: !err, output: out, ...(exitCode !== undefined ? { exitCode } : {}), at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
+    const state = await worktreeState(ws.path).catch(() => undefined);
+    if (state) {
+      result.verifiedHead = state.head;
+      result.verifiedTreeHash = state.treeHash;
+    }
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
     this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));
     return result;
+  }
+
+  /** 検証が今のコードのものか（Workspace が取れなければ stale） */
+  async freshnessOf(task: Task): Promise<VerifyFreshness> {
+    const v = verifyOf(task);
+    if (!v) return 'none';
+    try {
+      const ws = await this.d.workspaces.get(task.workspaceId);
+      return verifyFreshness(v, await worktreeState(ws.path));
+    } catch {
+      return 'stale';
+    }
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
@@ -279,7 +297,9 @@ export class TaskManager {
     const task = this.open(id);
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
+      const fresh = await this.freshnessOf(task);
       if (!v) throw new TaskError('検証が未実行のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+      if (fresh === 'stale') throw new TaskError('検証が古い（コードが変わった）ため Merge できない。検証を再実行するか acknowledgeUnverified を指定', 409);
       if (!v.ok) throw new TaskError('検証が不合格のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
     }
     this.claim(id, 'close');
@@ -297,6 +317,7 @@ export class TaskManager {
       if (!main) throw new TaskError('メインWorkspaceが見つからない', 404);
       if (main.detached || main.branch !== task.baseBranch)
         throw new TaskError(`メインWorkspaceの現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
+      const fresh = await this.freshnessOf(task); // commit で HEAD が動く前に測る
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
       // 取り込み前に Base との差分を測って保存する（取り込み後は差が消える。以後の応答はこの保存値を返す）
@@ -317,7 +338,7 @@ export class TaskManager {
         });
       }
       const now = new Date().toISOString();
-      const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now);
+      const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now, fresh);
       this.d.store.update(id, (t) => {
         const done = { ...t, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
         const workMs = taskWorkMs(done, Date.parse(now));
@@ -428,7 +449,7 @@ export class TaskManager {
     }
   }
 
-  private async buildMetrics(task: Task, wsPath: string, stats: DiffStats, outcome: TaskMetrics['outcome'], endIso: string): Promise<TaskMetrics> {
+  private async buildMetrics(task: Task, wsPath: string, stats: DiffStats, outcome: TaskMetrics['outcome'], endIso: string, freshness?: VerifyFreshness): Promise<TaskMetrics> {
     const startMs = Date.parse(task.createdAt);
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
@@ -443,7 +464,7 @@ export class TaskManager {
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
-    const vr = verifyOf(task);
+    const vr = (freshness ?? (await this.freshnessOf(task))) === 'fresh' ? verifyOf(task) : undefined;
     return {
       durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
       extraPrompts: task.extraPrompts ?? 0,

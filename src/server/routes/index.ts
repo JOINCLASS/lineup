@@ -648,6 +648,8 @@ export function defineRoutes(): Route[] {
         waitMs: taskWaitMs(t, now),
         tokens,
         cost,
+        // 終了済みは Workspace が無く、コードも動かないので測らない
+        ...(t.status === 'active' || t.status === 'conflict' ? { verifyFreshness: await svc.tasks.freshnessOf(t) } : {}),
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,
       };
     }),

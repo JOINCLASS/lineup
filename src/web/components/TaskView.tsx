@@ -115,7 +115,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const shown: Change[] = !closed || changes.length > 0 ? changes : saved.map((path) => ({ path, status: 'M' }));
   // 完了は保存した Diff を出す。Discard 済みは Workspace ごと消えるので Diff の欄を出さない（設計 14 章）
   const showDiffPane = !closed || (!discarded && !!task.savedDiff);
-  const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v ? (v.ok ? 'passed' : 'failed') : 'none' });
+  const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v && task.verifyFreshness !== 'stale' ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
   const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
   const conflict = task.status === 'conflict';
