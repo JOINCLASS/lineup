@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { DiffSummary, Task, TaskMetrics, TaskState } from '../shared/task';
 import type { AgentDetection } from './agentDetect';
 import { TaskStore } from './taskStore';
@@ -126,14 +126,20 @@ function diffOf(files: string[]): DiffSummary {
   return { filesChanged: files.length, linesAdded: files.length * 24, linesDeleted: files.length * 6, files };
 }
 
-function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
+const demoIdOf = (i: number) => `demo-${String(i + 1).padStart(2, '0')}`;
+
+/** 停止タスクの終了コードと最後の出力（見本） */
+const STOPPED_EXIT = { code: 1, lastOutput: ['> README の導入手順を更新', 'npm install を実行しています…', 'npm ERR! code ENOTFOUND', 'Agent が終了コード 1 で終了しました'] };
+
+function buildTasks(wsIds: string[], baseBranch: string, now: number): Task[] {
   return ALL_SPECS.map((s, i) => {
+    const wsId = wsIds[i];
     // 先頭の見本タスク（SPECS）は直近、履歴は 2 時間おきに遡る
     const created = i < SPECS.length ? now - (SPECS.length - i) * 3_600_000 : now - (SPECS.length + (i - SPECS.length) * 2) * 3_600_000;
     const finished = created + s.workMin * 60_000;
     const iso = (ms: number) => new Date(ms).toISOString();
     const base: Task = {
-      id: `demo-${String(i + 1).padStart(2, '0')}`,
+      id: demoIdOf(i),
       title: s.title,
       prompt: `${s.title}。関連するテストも確認してください。`,
       kind: s.kind,
@@ -197,7 +203,7 @@ function buildTasks(wsId: string, baseBranch: string, now: number): Task[] {
     if (s.state === 'attention' || s.state === 'waiting' || s.state === 'working') {
       return { ...base, demoState: s.state, demoOutput: OUTPUT[s.state].map((l) => l.replace('{title}', s.title)), demoDiff: demoDiffOf(s.files ?? []), demoCost: demoCostOf(s), lastDiff: diffOf(s.files ?? []) };
     }
-    return { ...base, demoCost: demoCostOf(s) };
+    return { ...base, demoCost: demoCostOf(s), ...(s.state === 'stopped' ? { demoExitCode: STOPPED_EXIT.code, demoLastOutput: STOPPED_EXIT.lastOutput } : {}) };
   });
 }
 
@@ -210,6 +216,8 @@ export interface LineupDemo {
   stateOf(id: string): DemoState;
   /** Terminal に渡す環境。ホスト名・ユーザー名を出さないプロンプト */
   terminalEnv: { PS1: string };
+  /** タスク id → 一時フォルダ上の worktree（実在する Workspace） */
+  workspaces: Record<string, { id: string; path: string }>;
 }
 
 export function loadLineupDemo(o: { env?: Record<string, string | undefined>; dev: boolean; baseDir?: string }): LineupDemo | null {
@@ -224,11 +232,37 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   writeFileSync(join(repo, 'README.md'), '# Lineup 見本\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
-  const tasks = buildTasks(workspaceId(repo), 'main', Date.now());
+  // タスクごとの worktree（一時フォルダ内。リポジトリ本体の作業ツリーは変えない）
+  const wsRoot = join(root, 'worktrees');
+  mkdirSync(wsRoot);
+  const workspaces: LineupDemo['workspaces'] = {};
+  const wsIds = ALL_SPECS.map((s, i) => {
+    const id = demoIdOf(i);
+    const path = join(wsRoot, id);
+    // 履歴（完了・Discard）は 30 件超で git の状態取得が遅くなるため、git worktree にせず同じ配置の通常フォルダにする
+    if (s.state === 'done' || s.state === 'discarded') {
+      mkdirSync(path);
+      writeFileSync(join(path, 'README.md'), '# Lineup 見本\n');
+    } else git('worktree', 'add', '-q', '-b', `demo/${id}`, path);
+    for (const f of s.files ?? []) {
+      const file = join(path, f);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, s.state === 'conflict' ? `<<<<<<< HEAD\n// base 側の ${f}\n=======\n// ${s.title} の変更\n>>>>>>> ${id}\n` : `// ${f}\n// ${s.title}\nexport {};\n`);
+    }
+    // worktree には変更を commit しておく（作業ツリーは clean。Base との差分として見える）
+    if (s.state !== 'done' && s.state !== 'discarded' && s.files?.length) {
+      const wgit = (...a: string[]) => execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', ...a], { cwd: path, stdio: 'ignore' });
+      wgit('add', '-A');
+      wgit('commit', '-q', '-m', s.title);
+    }
+    workspaces[id] = { id: workspaceId(path), path };
+    return workspaces[id].id;
+  });
+  const tasks = buildTasks(wsIds, 'main', Date.now());
   const store = new TaskStore(repo, configDir);
   for (const t of tasks) store.save(t);
   const states = new Map(ALL_SPECS.map((s, i) => [tasks[i].id, s.state]));
-  return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, stateOf: (id) => states.get(id) ?? 'stopped' };
+  return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, workspaces, stateOf: (id) => states.get(id) ?? 'stopped' };
 }
 
 /** 見本データの Agents 検出結果。Claude Code・Codex CLI・Gemini CLI を「使える」にする（実機の PATH に依らない） */
