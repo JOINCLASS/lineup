@@ -347,4 +347,9 @@ describe('Workspaces の件数の判定関数（T5）', () => {
     expect(html).not.toContain('完了した件');
     expect(html).toContain('<span class="count-pill">1</span>');
   });
+  test('行のタイトルがそのタスクの Workspace 画面へのリンクになる', () => {
+    const t = { id: 't', title: '作業中の件', kind: '不具合修正', agentKind: 'claude', model: '', workspaceId: 'w1', baseBranch: 'main', createdAt: '2026-01-01T00:00:00Z', updatedAt: '', state: 'working', status: 'active' };
+    const html = renderToStaticMarkup(createElement(WorkspacesView, { workspaces: [{ id: 'w1', branch: 'feat/live' }] as never, tasks: [t] as never }));
+    expect(html).toMatch(/href="\/workspaces\/w1"[^>]*>作業中の件/);
+  });
 });

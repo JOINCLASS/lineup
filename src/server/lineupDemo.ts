@@ -29,6 +29,7 @@ interface Spec {
 }
 
 const SPECS: Spec[] = [
+  { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', cost: 0.46, files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
   { title: '設定画面の保存ボタンが反応しない', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'attention', cost: 0.18, files: ['src/settings.ts', 'tests/settings.test.ts'], workMin: 12 },
   { title: '検索結果のページ送りを追加', kind: '機能追加', agentKind: 'codex', model: 'gpt-5', state: 'waiting', cost: 0.31, files: ['src/search.ts'], workMin: 25 },
   { title: 'API クライアントのリトライ処理を整理', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'working', cost: 0.52, files: ['src/api/client.ts', 'src/api/retry.ts'], workMin: 40 },
@@ -38,7 +39,6 @@ const SPECS: Spec[] = [
   { title: '古い設定項目の削除', kind: 'リファクタ', agentKind: 'claude', model: 'opus', state: 'done', cost: 1.9, verify: 'failed', files: ['src/config.ts', 'src/legacy.ts', 'docs/config.md'], workMin: 55 },
   { title: '依存パッケージの更新調査', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', state: 'done', cost: 0.12, verify: 'passed', files: ['package.json'], workMin: 6 },
   { title: '一括エクスポート機能（方針転換）', kind: '機能追加', agentKind: 'claude', model: 'sonnet', state: 'discarded', cost: 0.64, files: ['src/export.ts'], workMin: 22 },
-  { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', cost: 0.46, files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
 ];
 
 /** 履歴（完了・Discard）の生成元: 種類×Agent×モデルごとの件数・平均費用。組合せで合格率と費用に差をつけ、種類ごとの推奨を変える */

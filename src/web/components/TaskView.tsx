@@ -161,13 +161,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
-            <span className="main-line">{task.baseBranch} に Merge できませんでした。変更が {task.baseBranch} の変更と競合しています</span>
+            <span className="main-line">{task.baseBranch} に Merge できませんでした。{task.conflictFiles && task.conflictFiles.length > 0 ? `${task.conflictFiles.length} 件が` : '変更が'} {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
             <button type="button" className="btn primary" onClick={onFixByAgent} disabled={busy}><Bot className="icon-sm" aria-hidden="true" />Agent に直させる</button>
+          </div>
+        </div>
+      )}
+      {key === 'stopped' && !closed && (
+        <div className="band stopped" role="status">
+          <TaskStatusIcon state="stopped" />
+          <div className="bt">
+            <span className="main-line">Agent が停止しています{typeof task.demoExitCode === 'number' ? `（終了コード ${task.demoExitCode}）` : ''}</span>
+            {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{task.demoLastOutput.join('\n')}</pre>}
           </div>
         </div>
       )}
