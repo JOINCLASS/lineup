@@ -393,6 +393,14 @@ describe('T7: 状態別表示と費用・時間', () => {
       expect(r?.title).toMatch(/[？?]$/);
       expect(r?.extraLabel).toContain('検証を実行');
     });
+    test('Merge の最初の確認の見出しが「Merge しますか？」で、未実行の確認に検証への言及がある', async () => {
+      const reqs: Array<{ m: string; title?: string; extraLabel?: string }> = [];
+      const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+      await completeTask(api, 't1', ((m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ m, ...o }), true)) as never, task({ verifyCommand: 'npm test' }));
+      expect(reqs[0].title).toBe('Merge しますか？');
+      expect(reqs[1].m).toContain('検証');
+      expect(reqs[1].extraLabel).toBe('検証を実行');
+    });
     test('「…」メニューの項目が状態ごとの表と一致する', () => {
       for (const [state, ids] of Object.entries(MORE_MENU_TABLE)) {
         expect(moreMenuItems(state as never)).toEqual(ids);

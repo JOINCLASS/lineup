@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FileCode, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
@@ -15,11 +15,11 @@ import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
-import { DemoDiff, DemoTerminal } from './DemoTerminal';
+import { DemoTerminal } from './DemoTerminal';
+import { DiffViewer, hunkSides } from './DiffViewer';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
-const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 
 type Api = ReturnType<typeof createApi>;
 
@@ -365,12 +365,11 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
-  const demoText =current ? demoDiffText(task, current) : null;
-  const viewer = demoText ? <DemoDiff text={demoText} /> : current && diff ? (
-    <Suspense fallback={null}>
-      <MonacoDiff path={current} original={diff.head} modified={diff.working} />
-    </Suspense>
-  ) : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
+  const demoText = current ? demoDiffText(task, current) : null;
+  const demoSides = demoText ? hunkSides(demoText) : null;
+  const viewer = current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
+    : current && diff ? <DiffViewer path={current} original={diff.head} modified={diff.working} />
+    : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
     <TaskViewView
