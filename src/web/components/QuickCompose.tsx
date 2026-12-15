@@ -27,6 +27,8 @@ export function QuickComposeView({ composerProps, onClose }: { composerProps: Co
   );
 }
 
+const NO_CHOICES: ComposerProps['choices'] = { usable: [], unusable: [] };
+
 /** どの画面からでも開ける浮かせた入力。始めても画面は移らない（⌘⇧↵ のときだけタスク画面へ） */
 export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, onClose, onStarted, go }: {
   api: Api;
@@ -72,8 +74,10 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
   const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };
 
-  const ready = !!choices && choices.usable.length > 0;
-  useEffect(() => { if (ready) { const t = textarea.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); } }, [ready]);
+  const loaded = !!choices && !!options;
+  const noAgent = loaded && choices.usable.length === 0;
+  // 入力欄は読み込みを待たずに出し、開いた瞬間から書けるようにする
+  useEffect(() => { const t = textarea.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, []);
 
   const start = useCallback(async (open: boolean) => {
     if (!choices || !prompt.trim()) return;
@@ -108,9 +112,9 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
     return () => removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const props: ComposerProps | null = choices && options && ready ? {
-    draft, kindInferred: pinnedKind === null, choices, kinds: options.taskKinds, branches: branches.list, verifyCommands: options.verifyCommands,
-    busy, running, limit, openMenu, error, textareaRef: textarea,
+  const props: ComposerProps | null = noAgent ? null : {
+    draft, kindInferred: pinnedKind === null, choices: choices ?? NO_CHOICES, kinds: options?.taskKinds ?? [], branches: branches.list, verifyCommands: options?.verifyCommands ?? [],
+    busy, running, limit, openMenu, error, textareaRef: textarea, loading: !loaded,
     onChange: (p, by) => {
       if (p.prompt !== undefined) setPrompt(p.prompt);
       if (p.kind !== undefined && by) setPinnedKind(p.kind);
@@ -120,6 +124,6 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
     },
     onMenu: setOpenMenu,
     onStart: (open) => void start(open),
-  } : null;
+  };
   return <QuickComposeView composerProps={props} onClose={onClose} />;
 }

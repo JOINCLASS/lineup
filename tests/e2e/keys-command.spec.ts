@@ -61,6 +61,24 @@ describe.skipIf(!browser)('e2e: キーとコマンド', () => {
     await closeAll();
   });
 
+  it('⌘K の入力欄に四角いフォーカスの枠が出ず、幕は確認ダイアログより薄い', async () => {
+    await page.keyboard.press('Meta+k');
+    const dlg = page.getByRole('dialog');
+    await dlg.waitFor({ state: 'visible' });
+    const r = await page.evaluate(() => {
+      const input = document.querySelector<HTMLInputElement>('.command-palette input')!;
+      const cs = getComputedStyle(input);
+      const bg = getComputedStyle(document.querySelector('.modal-backdrop')!).backgroundColor;
+      return { focused: document.activeElement === input, outline: cs.outlineStyle, ring: cs.boxShadow, bg };
+    });
+    expect(r.focused).toBe(true);
+    expect(r.outline).toBe('none');
+    expect(r.ring).toBe('none');
+    const alpha = Number(/rgba?\([^)]*?([\d.]+)\)$/.exec(r.bg.replace(/\s*\/\s*/, ', '))?.[1] ?? 1);
+    expect(alpha).toBeLessThanOrEqual(0.4);
+    await closeAll();
+  });
+
   it('C で浮く入力欄が開く', async () => {
     await page.keyboard.press('c');
     await compose().waitFor({ state: 'visible' });

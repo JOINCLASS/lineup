@@ -25,6 +25,8 @@ export interface ComposerProps {
   approvalPending?: boolean;
   onReviewApproval?: () => void;
   textareaRef?: Ref<HTMLTextAreaElement>;
+  /** Agent の検出・設定の読み込み中。入力欄は先に出して書けるようにし、開始だけ止める */
+  loading?: boolean;
   onChange: (patch: Partial<Draft>, by?: 'user') => void;
   onMenu: (m: ComposeMenu | null) => void;
   /** open が true なら開始してタスク画面へ */
@@ -56,10 +58,11 @@ export function Composer(p: ComposerProps) {
   const { draft, choices } = p;
   const cur = choices.usable.find((c) => c.agentKind === draft.agentKind && c.model === draft.model);
   const atLimit = p.running >= p.limit;
-  const canStart = !!draft.prompt.trim() && !p.busy && !atLimit;
+  const canStart = !p.loading && !!draft.prompt.trim() && !p.busy && !atLimit;
   const toggle = (m: ComposeMenu) => p.onMenu(p.openMenu === m ? null : m);
   const pick = (patch: Partial<Draft>) => { p.onChange(patch, 'user'); p.onMenu(null); };
   const verifyNote = p.approvalPending ? '承認待ち' : '';
+  const agentPlaceholder = p.loading ? <span className="muted">Agent を確認中…</span> : 'Agent を選ぶ';
   return (
     <form
       className="composer"
@@ -79,16 +82,16 @@ export function Composer(p: ComposerProps) {
         onChange={(e) => p.onChange({ prompt: e.target.value })}
         onKeyDown={(e) => {
           const a = composeKey(e);
-          if (a) { e.preventDefault(); if (canStart || !cur) p.onStart(a === 'startOpen'); }
+          if (a) { e.preventDefault(); if (!p.loading && (canStart || !cur)) p.onStart(a === 'startOpen'); }
         }}
       />
       <div className="composer-bar">
         <button type="button" className={`opt kind${p.kindInferred ? ' inferred' : ''}`} aria-haspopup="listbox" aria-expanded={p.openMenu === 'kind'} title="指示から推定しました。押すと変えられます" onClick={() => toggle('kind')}>
           <Tag className="icon-sm" aria-hidden="true" />{draft.kind || '種類'}<ChevronDown className="chev" aria-hidden="true" />
         </button>
-        <button type="button" className="opt" aria-haspopup="listbox" aria-expanded={p.openMenu === 'agent'} style={cur ? undefined : { color: 'var(--status-waiting)' }} onClick={() => toggle('agent')}>
+        <button type="button" className="opt" aria-haspopup="listbox" aria-expanded={p.openMenu === 'agent'} disabled={p.loading} style={cur || p.loading ? undefined : { color: 'var(--status-waiting)' }} onClick={() => toggle('agent')}>
           <Bot className="icon-sm" aria-hidden="true" />
-          {cur ? <><b>{cur.label}</b>· {cur.modelLabel}{cur.recommended && <span className="badge accent">推奨</span>}</> : 'Agent を選ぶ'}
+          {cur ? <><b>{cur.label}</b>· {cur.modelLabel}{cur.recommended && <span className="badge accent">推奨</span>}</> : agentPlaceholder}
           <ChevronDown className="chev" aria-hidden="true" />
         </button>
         <button type="button" className="opt" aria-haspopup="listbox" aria-expanded={p.openMenu === 'branch'} title="Base branch" onClick={() => toggle('branch')}>

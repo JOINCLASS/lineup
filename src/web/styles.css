@@ -51,6 +51,8 @@
   --diff-del-bg: rgb(229 72 77 / .13);
 
   --overlay: rgb(0 0 0 / .6);
+  /* 浮く入力欄・⌘K の幕。作業の上に軽く重ねるだけなので確認ダイアログより薄く */
+  --overlay-soft: rgb(0 0 0 / .32);
   --shadow-popover: 0 8px 24px rgb(0 0 0 / .45);
 
   /* 文字の段階 */
@@ -310,7 +312,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .home-compose { flex: none; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
-.overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+.overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay-soft); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
 /* 幕の下で常設の入力欄が透けて二重に見えないようにする */
 body:has(.quick-compose) .home-compose { visibility: hidden; }
 .quick-compose { flex: none; width: 640px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
@@ -566,7 +568,7 @@ h2.sec-h .right { margin-left: auto; }
 
 /* フォーカスの輪は1つの決まり。角丸に沿う outline（Chrome 94 以降）。中に入力がある枠は外枠の :focus-within で示す */
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.composer-input:focus-visible, .palette-input:focus-visible, .title-edit input:focus-visible, .pop-search input:focus-visible { outline: none; }
+.composer-input:focus-visible, .palette-input:focus-visible, .command-palette input:focus-visible, .title-edit input:focus-visible, .pop-search input:focus-visible { outline: none; }
 .row:focus-visible, .ws-row:focus-visible, .tree-row:focus-visible, .combo:focus-visible, .menu-item:focus-visible, .chg-row:focus-visible { outline-offset: -2px; }
 .focus-demo { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
@@ -1146,8 +1148,8 @@ button.primary:hover { background: var(--accent-hover); }
 .select-list li[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); }
 .select-list li[aria-disabled="true"] { color: var(--text-disabled); cursor: not-allowed; }
 .confirm-message { margin: 0 0 var(--space-3); color: var(--text-secondary); white-space: pre-wrap; }
-.modal-backdrop:has(.command-palette) { align-items: flex-start; padding-top: 96px; }
-.modal.command-palette { width: 560px; max-width: calc(100vw - 32px); padding: 0; background: var(--bg-elevated); border-color: var(--border-strong); box-shadow: var(--shadow-popover); }
+.modal-backdrop:has(.command-palette) { align-items: flex-start; padding-top: 96px; background: var(--overlay-soft); }
+.modal.command-palette { overflow: hidden; width: 560px; max-width: calc(100vw - 32px); padding: 0; background: var(--bg-elevated); border-color: var(--border-strong); box-shadow: var(--shadow-popover); }
 .command-palette h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .command-palette input { width: 100%; height: 48px; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; }
 .command-palette ul { list-style: none; margin: 0; padding: var(--space-1); max-height: 50vh; overflow: auto; }

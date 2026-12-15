@@ -83,7 +83,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
 
   // フォーカスの指示（C・/tasks/new）。入力欄が出てから渡す
   const ready = !!choices && choices.usable.length > 0;
-  useEffect(() => { if (focusSignal > 0 && ready) textarea.current?.focus(); }, [focusSignal, ready]);
+  useEffect(() => { if (focusSignal > 0) textarea.current?.focus(); }, [focusSignal]);
 
   const start = useCallback(async (open: boolean) => {
     if (!choices || !prompt.trim()) return;
@@ -162,14 +162,15 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
       onToggleGroup={(s) => setCollapsed((c) => (c.includes(s) ? c.filter((x) => x !== s) : [...c, s]))}
       firstRun={noAgent ? <FirstRun agents={detections ?? []} searched={searched} busy={rescanning} onRescan={rescan} onCopy={copy} onRun={(a) => void go(`/settings/agents#${a.id}`)} /> : undefined}
       composer={
-        choices && options && !noAgent ? (
+        !noAgent ? (
           <Composer
             draft={draft}
             kindInferred={pinnedKind === null}
-            choices={choices}
-            kinds={options.taskKinds}
+            choices={choices ?? { usable: [], unusable: [] }}
+            kinds={options?.taskKinds ?? []}
             branches={branches.list}
-            verifyCommands={options.verifyCommands}
+            verifyCommands={options?.verifyCommands ?? []}
+            loading={!choices || !options}
             busy={busy}
             running={running}
             limit={limit}

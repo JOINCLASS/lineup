@@ -106,4 +106,30 @@ describe.skipIf(!browser)('e2e: Compose', () => {
       await check();
     }
   }, 60_000);
+
+  it('Agent の検出が遅くても、開いた瞬間から入力欄が出て書ける（開始は検出の後）', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route('**/api/agents/status**', async (route) => { await gate; await route.continue(); });
+    try {
+      for (const u of ['tasks/demo-01', '']) {
+        await page.goto(`${server.url}${u}`);
+        await page.locator('body').click({ position: { x: 5, y: 5 } }).catch(() => undefined);
+        await page.keyboard.press('c');
+        const dlg = page.getByRole('dialog');
+        const ta = dlg.locator('textarea');
+        await ta.waitFor({ state: 'visible', timeout: 1_000 });
+        expect(await dlg.innerText()).not.toContain('使える Agent がありません');
+        await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('TEXTAREA');
+        await page.keyboard.type('先に書く');
+        expect(await ta.inputValue()).toBe('先に書く');
+        expect(await dlg.locator('button[type=submit]').isDisabled()).toBe(true);
+        await page.keyboard.press('Escape');
+        await dlg.waitFor({ state: 'detached' });
+      }
+    } finally {
+      release();
+      await page.unroute('**/api/agents/status**');
+    }
+  }, 60_000);
 });

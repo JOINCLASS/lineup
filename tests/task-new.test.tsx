@@ -182,8 +182,8 @@ describe('浮く入力欄の位置と暗転なし（FR-4）', () => {
     expect(rule('.overlay-layer')).toMatch(/justify-content: center/);
     expect(rule('.overlay-layer')).toMatch(/padding-top: 96px/);
   });
-  test('浮く入力欄を開くと暗い幕が出る（T6）', () => {
-    expect(rule('.overlay-layer')).toMatch(/background: var\(--overlay\)/);
+  test('浮く入力欄を開くと幕が出る（T6。12/15 CEO「オーバーレイが目立ちすぎる」で確認ダイアログより薄い幕に）', () => {
+    expect(rule('.overlay-layer')).toMatch(/background: var\(--overlay-soft\)/);
   });
   test('ホームでは常設の入力欄が二重に見えない（T6）', () => {
     expect(css).toMatch(/:has\(\.quick-compose\) \.home-compose[^{]*\{[^}]*visibility: hidden/);
