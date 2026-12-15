@@ -23,11 +23,37 @@ export interface DiffStat {
  * 変更量。Base branch との merge-base から作業ツリーまでの差分（Base 側が進んでも削除として数えない）に、
  * untracked ファイルの行数を足す。base は利用者入力なのでオプション注入を防ぐ。
  */
+export interface ChangedEntry {
+  path: string;
+  /** A 新規 / D 削除 / R 改名 / M 変更 */
+  status: 'A' | 'D' | 'R' | 'M';
+}
+
+/** Base branch との merge-base から作業ツリーまでの変更ファイル（commit 済み・未 commit・未追跡）。タスク画面と Workspace の Git 欄が共有する */
+export async function changedEntries(cwd: string, base: string): Promise<ChangedEntry[]> {
+  if (base.startsWith('-')) throw new GitError('不正なブランチ名');
+  const mb = (await git(cwd, ['merge-base', '--end-of-options', base, 'HEAD'])).trim();
+  const parts = (await git(cwd, ['diff', '--name-status', '-z', '-M', '--end-of-options', mb, '--'])).split('\0');
+  const map = new Map<string, ChangedEntry['status']>();
+  for (let i = 0; i < parts.length && parts[i]; i++) {
+    const code = parts[i][0];
+    if (code === 'R' || code === 'C') {
+      map.set(parts[i + 2], code === 'R' ? 'R' : 'A');
+      i += 2;
+    } else {
+      map.set(parts[i + 1], code === 'A' ? 'A' : code === 'D' ? 'D' : 'M');
+      i += 1;
+    }
+  }
+  for (const f of (await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean)) map.set(f, 'A');
+  return [...map].map(([path, status]) => ({ path, status })).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
 export async function diffStat(cwd: string, base: string): Promise<DiffStat> {
   if (base.startsWith('-')) throw new GitError('不正なブランチ名');
   const mergeBase = (await git(cwd, ['merge-base', '--end-of-options', base, 'HEAD'])).trim();
   const n = (x: string) => (x === '-' ? 0 : Number(x) || 0);
-  const rows = (await git(cwd, ['diff', '--numstat', '--end-of-options', mergeBase, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
+  const rows = (await git(cwd, ['diff', '--numstat', '-M', '--end-of-options', mergeBase, '--'])).split('\n').filter(Boolean).map((l) => l.split('\t'));
   const stat = { files: rows.length, added: rows.reduce((a, r) => a + n(r[0]), 0), deleted: rows.reduce((a, r) => a + n(r[1]), 0) };
   const untracked = (await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean);
   for (const f of untracked) {

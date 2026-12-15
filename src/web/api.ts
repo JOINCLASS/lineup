@@ -75,8 +75,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     replaceApply: (id: string, q: string, replace: string, caseSensitive: boolean, files: ReplaceTarget[]) =>
       call<{ results: ReplaceFileResult[] }>(`/api/workspaces/${id}/replace/apply`, { method: 'POST', body: JSON.stringify({ q, replace, case: caseSensitive, files }) }),
     files: (id: string) => call<{ files: string[] }>(`/api/workspaces/${id}/files`),
-    changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
-    diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
+    changes: (id: string, base?: string) => call<Change[]>(`/api/workspaces/${id}/changes${base ? `?base=${encodeURIComponent(base)}` : ''}`),
+    diff: (id: string, path: string, base?: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}${base ? `&base=${encodeURIComponent(base)}` : ''}`),
     diffScope: (id: string, scope: 'staged' | 'unstaged') =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?scope=${scope}`),
     hunk: (id: string, path: string, patch: string, op: 'stage' | 'unstage' | 'discard') =>

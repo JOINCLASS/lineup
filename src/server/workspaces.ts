@@ -260,9 +260,12 @@ export class Workspaces {
     }
   }
 
-  async diff(id: string, path: string) {
+  /** base 指定時は merge-base 時点の内容と作業ツリーを比べる（commit 済みの変更も差分に出る） */
+  async diff(id: string, path: string, base?: string) {
     const ws = await this.get(id);
-    const head = await git(ws.path, ['show', `HEAD:${path}`]).catch(() => '');
+    let ref = 'HEAD';
+    if (base && !base.startsWith('-')) ref = (await git(ws.path, ['merge-base', '--end-of-options', base, 'HEAD']).catch(() => 'HEAD')).trim();
+    const head = await git(ws.path, ['show', `${ref}:${path}`]).catch(() => '');
     const working = await readFile(ws.path, path).catch(() => '');
     return { path, head, working };
   }

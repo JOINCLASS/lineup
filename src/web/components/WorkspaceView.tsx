@@ -100,6 +100,21 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   // 変更一覧の取得は重なりうる（監視イベントと stage 後の取り直し）。古い応答が新しい状態を上書きしないよう、最後に始めた取得だけを反映する
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
+  // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
+  const [branchCount, setBranchCount] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => api.workspaces())
+      .then((list) => {
+        const w = list.find((x) => x.id === id);
+        return w && !w.isMain && !w.baseReason && w.baseBranch ? api.changes(id, w.baseBranch) : null;
+      })
+      .then((l) => live && setBranchCount(l ? l.length : null), () => live && setBranchCount(null));
+    return () => {
+      live = false;
+    };
+  }, [api, id, changes]);
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
     let live = true;
@@ -553,6 +568,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           selected={selected}
           onSelect={select}
           changes={changes}
+          branchCount={branchCount}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
