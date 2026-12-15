@@ -1,0 +1,48 @@
+/** Stats の集計（API・Stats 画面・入力欄の推奨が共有する唯一の定義）。
+ *  検証済み = 検証を実行した（metrics.verifyResult が notRun でない。古い検証は完了時に notRun になる）。Discard 済みも含む。
+ *  合格 = 検証済みのうち passed（変更なし完了を除く）。分子は常に分母の部分集合なので 100% を超えない。 */
+import type { Task } from './task';
+
+export interface Money { amount: number; currency: string }
+
+export interface StatsSummary {
+  verifiedCount: number;
+  passCount: number;
+  /** 合格 ÷ 検証済み。検証済み 0 件なら null */
+  passRate: number | null;
+  /** 費用が1件も無い・通貨が混在するとき null */
+  totalCost: Money | null;
+  /** 費用合計 ÷ 合格件数（Discard の費用を含む）。合格 0 件・費用不明なら null */
+  costPerPass: Money | null;
+  /** 費用が取れた件の平均 */
+  avgCost: Money | null;
+  /** passCount のうち費用が分かるもの */
+  costedPassCount: number;
+}
+
+/** 金額の丸め（全画面共通。小数4桁） */
+export const roundMoney = (amount: number): number => Math.round(amount * 1e4) / 1e4;
+
+export const isVerified = (t: Pick<Task, 'metrics'>): boolean => !!t.metrics && t.metrics.verifyResult !== 'notRun';
+export const isPassed = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => isVerified(t) && t.metrics!.verifyResult === 'passed' && !t.noChanges;
+
+/** metrics を持つタスクの集計 */
+export function summarizeStats(tasks: Task[]): StatsSummary {
+  const items = tasks.filter((t) => t.metrics);
+  const verifiedCount = items.filter(isVerified).length;
+  const passedItems = items.filter(isPassed);
+  const passCount = passedItems.length;
+  const costs = items.flatMap((t) => (t.metrics!.cost ? [t.metrics!.cost] : []));
+  const same = costs.length > 0 && costs.every((c) => c.currency === costs[0].currency);
+  const sum = same ? costs.reduce((a, c) => a + c.amount, 0) : 0;
+  const currency = same ? costs[0].currency : '';
+  return {
+    verifiedCount,
+    passCount,
+    passRate: verifiedCount > 0 ? passCount / verifiedCount : null,
+    totalCost: same ? { amount: roundMoney(sum), currency } : null,
+    costPerPass: same && passCount > 0 ? { amount: roundMoney(sum / passCount), currency } : null,
+    avgCost: same ? { amount: roundMoney(sum / costs.length), currency } : null,
+    costedPassCount: passedItems.filter((t) => t.metrics!.cost).length,
+  };
+}

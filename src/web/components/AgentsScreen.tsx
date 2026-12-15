@@ -93,6 +93,11 @@ export function AgentsScreen({ api, tasks, workspaces, token, go, agents, checke
       nav={nav}
       checked={at ? { rel: rel(Date.now() - at), title: new Date(at).toLocaleString('ja-JP') } : undefined}
       busy={busy}
+      onAddModel={async (kind, model) => {
+        await api.addModel(kind, model);
+        setOpts(await api.taskOptions().catch(() => null));
+        notify.success('モデルを追加しました');
+      }}
       onRescan={() => void rescan()}
       onCopy={(c) => void copy(c)}
       onRun={(c) => void run(c)}

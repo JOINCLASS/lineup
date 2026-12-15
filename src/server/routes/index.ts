@@ -1,6 +1,6 @@
 // HTTP / WebSocket ルートの定義。Fastify への登録と GET /api の一覧は、ここから生成する。
 import { basename } from 'node:path';
-import { effectiveModels } from '../../shared/models';
+import { checkTaskModel, effectiveModels } from '../../shared/models';
 import type { WebSocket } from 'ws';
 import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
@@ -18,11 +18,11 @@ import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
 import { withRepo } from '../repoMutex';
 import type { Terminals } from '../terminals';
 import { readSetupCommands } from '../config';
-import { applyHunk, commit, diff as gitDiff, diffStat, merge, stage, unstage } from '../gitOps';
+import { applyHunk, changedEntries, commit, diff as gitDiff, diffStat, merge, stage, unstage } from '../gitOps';
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
-import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
+import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
 import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
@@ -279,16 +279,18 @@ export function defineRoutes(): Route[] {
   get('/api/workspaces/:id/files', 'ファイル一覧（.git と git 管理外の無視対象を除く）', { id: 'path: Workspace ID' }, async ({ svc, params }) => ({
     files: await listFiles((await svc.workspaces.get(params.id)).path),
   }));
-  get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）', { id: 'path: Workspace ID' }, async ({ svc, params }) =>
-    changes((await svc.workspaces.get(params.id)).path),
-  );
+  get('/api/workspaces/:id/changes', '変更ファイル一覧（git status 相当）。base 指定でその merge-base からの変更（commit 済み・未 commit・未追跡。札は A/D/R/M）', { id: 'path: Workspace ID', base: 'query: 比較元ブランチ（任意）' }, async ({ svc, params, query }) => {
+    const path = (await svc.workspaces.get(params.id)).path;
+    if (query.base === undefined) return changes(path);
+    return (await changedEntries(path, query.base)).map((e) => ({ ...e, staged: false }));
+  });
   get(
     '/api/workspaces/:id/diff',
     'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
     { id: 'path: Workspace ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
     async ({ svc, params, query }) =>
       query.path !== undefined
-        ? svc.workspaces.diff(params.id, str(query.path, 'path'))
+        ? svc.workspaces.diff(params.id, str(query.path, 'path'), query.base)
         : gitDiff((await svc.workspaces.get(params.id)).path, {
             base: query.base,
             scope: query.scope === 'staged' || query.scope === 'unstaged' ? query.scope : undefined,
@@ -328,10 +330,13 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/merge',
     'このWorkspaceのブランチを元ブランチ（メインWorkspace）へ merge する。衝突時は中止して 409 と衝突ファイル一覧を返す',
-    { id: 'path: Workspace ID', mode: 'body: ff | merge（既定 ff）' },
+    { id: 'path: Workspace ID', mode: 'body: ff | merge（既定 ff）', acknowledgeUnverified: 'body: タスクの Workspace で検証が不合格・未実行・古くても Merge する了承（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       if (ws.isMain) throw new HttpError('メインのWorkspaceは merge できない');
+      // タスクの Workspace はタスクの Merge（条件・後片付け）をそのまま呼ぶ
+      const owner = svc.taskStore.list().find((t) => t.workspaceId === ws.id && (t.status === 'active' || t.status === 'conflict'));
+      if (owner) return task(async () => view(svc, await svc.tasks.mergeTask(owner.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true })));
       const main = (await svc.workspaces.list()).find((w) => w.isMain);
       if (!main) throw new HttpError('メインWorkspaceが見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
@@ -399,7 +404,7 @@ export function defineRoutes(): Route[] {
     return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
-    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null },
+    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null, previousContent: null },
   );
   post('/api/config-trust', 'workbench.config.json を承認する（hash が現在の設定と違えば 409）', { hash: 'body: GET で見たハッシュ' }, ({ svc, body }) => {
     if (!svc.trust) throw new HttpError('承認は不要', 400);
@@ -435,6 +440,16 @@ export function defineRoutes(): Route[] {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) throw new HttpError('maxConcurrentTasks は 1 以上 100 以下の整数', 400);
     writeMaxConcurrentTasks(svc.settingsDir, n);
     return { maxConcurrentTasks: svc.taskConfig().maxConcurrentTasks };
+  });
+  post('/api/models', '画面からモデルを追加する（ユーザー設定に保存。リポジトリの設定は変えない）', { agentKind: 'body: 種別 ID', model: 'body: モデル名' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    const agentKind = String(body.agentKind ?? '');
+    const model = String(body.model ?? '').trim();
+    if (!svc.kinds.some((k) => k.id === agentKind)) throw new HttpError(`不明なエージェント種別: ${agentKind}`, 400);
+    const chk = checkTaskModel(agentKind, model);
+    if (!model || !chk.ok) throw new HttpError(chk.ok ? 'モデル名を入力してください' : chk.reason, 400);
+    addExtraModel(svc.settingsDir, agentKind, model);
+    return { ok: true, models: effectiveModels(svc.taskConfig().models) };
   });
   get('/api/workspaces/:id/agents', 'Workspaceのエージェント一覧', { id: 'path: Workspace ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
@@ -551,23 +566,21 @@ export function defineRoutes(): Route[] {
     ({ svc, body }) => task(async () => view(svc, await svc.tasks.create(body as never))),
   );
   /** 変更量と変更ファイル一覧。確定済み（Merge 後・Discard 後）は保存値、作業中は Base との現在の差分。ホームと詳細で同じ関数を使う */
-  const taskChanges = async (t: Task, cwd: string | undefined): Promise<{ changes?: { files: number; added: number; deleted: number }; changedFiles: string[] }> => {
+  const taskChanges = async (t: Task, cwd: string | undefined): Promise<{ changes?: { files: number; added: number; deleted: number }; changedFiles: string[]; changedEntries: Array<{ path: string; status: string }> }> => {
     // 競合中は Workspace が生きていて作業が続くので、Merge 前に保存した値ではなく現在の merge-base 差分を出す
     const fixed = t.status === 'conflict' ? undefined : (t.finalDiff ?? t.lastDiff);
     if (fixed) {
       const c = fixed.filesChanged == null ? undefined : { files: fixed.filesChanged, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 };
-      return { ...(c ? { changes: c } : {}), changedFiles: fixed.files };
+      return { ...(c ? { changes: c } : {}), changedFiles: fixed.files, changedEntries: fixed.files.map((path) => ({ path, status: fixed.statuses?.[path] ?? 'M' })) };
     }
     // baseBranch は利用者入力。先頭が - の値は git のオプションになるので使わない（オプション注入の防止）
-    if (!cwd || (t.status !== 'active' && t.status !== 'conflict') || t.baseBranch.startsWith('-')) return { changedFiles: [] };
+    if (!cwd || (t.status !== 'active' && t.status !== 'conflict') || t.baseBranch.startsWith('-')) return { changedFiles: [], changedEntries: [] };
     try {
       const changes = await diffStat(cwd, t.baseBranch);
-      const mb = (await git(cwd, ['merge-base', '--end-of-options', t.baseBranch, 'HEAD'])).trim();
-      const tracked = (await git(cwd, ['diff', '--name-only', '-z', '--end-of-options', mb, '--'])).split('\0');
-      const untracked = (await git(cwd, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0');
-      return { changes, changedFiles: [...new Set([...tracked, ...untracked].filter(Boolean))].sort() };
+      const entries = await changedEntries(cwd, t.baseBranch);
+      return { changes, changedFiles: entries.map((e) => e.path), changedEntries: entries };
     } catch {
-      return { changedFiles: [] };
+      return { changedFiles: [], changedEntries: [] };
     }
   };
   /** トークンと費用。終了済みは確定値、作業中は現在までの途中値。一覧と詳細で同じ関数を使う */
@@ -631,11 +644,15 @@ export function defineRoutes(): Route[] {
       return {
         ...view(svc, t),
         ...(await taskChanges(t, ws?.path)),
+        // 完了・Discard 済みは確定時に保存した Diff の中身を返す
+        ...(t.status !== 'active' && t.status !== 'conflict' && (t.finalDiff ?? t.lastDiff)?.text !== undefined ? { savedDiff: (t.finalDiff ?? t.lastDiff)!.text } : {}),
         elapsedMs: t.workMs ?? taskWorkMs(t, now) ?? taskElapsedMs(t, now),
         workMs: t.workMs ?? taskWorkMs(t, now),
         waitMs: taskWaitMs(t, now),
         tokens,
         cost,
+        // 終了済みは Workspace が無く、コードも動かないので測らない
+        ...(t.status === 'active' || t.status === 'conflict' ? { verifyFreshness: await svc.tasks.freshnessOf(t) } : {}),
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,
       };
     }),
@@ -651,7 +668,7 @@ export function defineRoutes(): Route[] {
   );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
-    task(async () => view(svc, await svc.tasks.complete(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
+    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
   );
   post('/api/tasks/:id/conflict/prepare', '競合タスクで Base 最新を merge 試行して競合状態にし、競合ファイル名と修復の指示文を返す（指示は送らない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => svc.tasks.prepareConflictFix(params.id)),
@@ -689,9 +706,10 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage', 'discard') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
-  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
+  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')), acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
+  'POST /api/models': { body: d.object({ agentKind: d.text(), model: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
   'GET /api/workspaces/:id/search': { query: d.object({ q: d.string(), case: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/replace/preview': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()) }) },

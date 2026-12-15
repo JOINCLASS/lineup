@@ -6,7 +6,7 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { statusKeyOf, type TaskRow } from '../taskListState';
-import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { workspaceHref } from '../route';
@@ -112,8 +112,10 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const closed = task.status !== 'active' && task.status !== 'conflict';
   // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
   const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
-  const shown: Change[] = closed ? saved.map((path) => ({ path, status: 'M' })) : changes;
-  const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v ? (v.ok ? 'passed' : 'failed') : 'none' });
+  const shown: Change[] = !closed || changes.length > 0 ? changes : saved.map((path) => ({ path, status: 'M' }));
+  // 完了は保存した Diff を出す。Discard 済みは Workspace ごと消えるので Diff の欄を出さない（設計 14 章）
+  const showDiffPane = !closed || (!discarded && !!task.savedDiff);
+  const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v && task.verifyFreshness !== 'stale' ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
   const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
   const conflict = task.status === 'conflict';
@@ -196,8 +198,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}`}</div></div>
-              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line">{wait > 0 ? `作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}` : `作業 ${elapsedText(work)}`}</div></div>
+              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : tokens ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>
@@ -220,6 +222,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               {!closed && v && <button type="button" className="btn ghost sm act" onClick={onVerify} disabled={busy}><RefreshCw className="icon-sm" aria-hidden="true" />再実行</button>}
             </h2>
             {task.verifyCommand && <div className="mono secondary">{task.verifyCommand}</div>}
+            {v && !v.ok && v.exitCode !== undefined && <p className="help" data-testid="verify-exit">終了コード {v.exitCode}</p>}
             {v ? <div className="verify-box">{v.output}</div> : <p className="help">検証は未実行</p>}
           </section>
           <section className="sec">
@@ -242,7 +245,18 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             )}
           </section>
         </aside>
-        {closed ? (
+        {closed && showDiffPane ? (
+          <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
+            <section className="diff-pane" aria-label="Diff">
+              <div className="pane-head">
+                <FileCode className="icon-sm muted" aria-hidden="true" />
+                <span className="ttl mono" style={{ fontSize: 'var(--text-base)' }}>{selected ?? '変更ファイルなし'}</span>
+                <span className="muted">{discarded ? 'Discard 前に保存した差分' : 'Merge 前に保存した差分'}</span>
+              </div>
+              <div className="diff-body">{viewer}</div>
+            </section>
+          </div>
+        ) : closed ? (
           <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
             <div className="pane-empty">
               <div className="empty">
@@ -315,10 +329,17 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   const load = useCallback(() => {
     api.task(id).then((t) => {
       setTask(t);
-      if (t.status !== 'active' && t.status !== 'conflict') { setChanges([]); return undefined; }
+      // 競合ファイルには競合の札（U）を付ける
+      const mark = (list: Array<{ path: string; status: string }>): Change[] => list.map((c) => (t.conflictFiles?.includes(c.path) ? { ...c, status: 'U' } : c));
+      if (t.status !== 'active' && t.status !== 'conflict') {
+        // 完了・Discard 済みは保存した差分の一覧
+        setChanges(mark(t.changedEntries ?? (t.changedFiles ?? []).map((path) => ({ path, status: 'M' }))));
+        return undefined;
+      }
       // 見本モードの変更ファイルは Workspace の実体が無いので、見本の差分を使う
       if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); return undefined; }
-      return api.changes(t.workspaceId).then(setChanges);
+      // merge-base 基準（commit 済み・未 commit を含む）。競合中も読める
+      return api.changes(t.workspaceId, t.baseBranch).then((l) => setChanges(mark(l)));
     }).catch((e: unknown) => setError(errorMessage(e)));
   }, [api, id]);
   useEffect(load, [load]);
@@ -333,12 +354,13 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
 
   const current = firstFile(changes, selected);
   const workspaceId = task?.workspaceId;
+  const baseBranch = task?.baseBranch;
   const isDemo = !!task?.demoDiff;
   const closedDiscard =!!task && task.status !== 'active' && task.status !== 'conflict';
   useEffect(() => {
     if (!workspaceId || !current || closedDiscard || isDemo) { setDiff(null); return; }
-    api.diff(workspaceId, current).then(setDiff, (e: unknown) => setError(errorMessage(e)));
-  }, [api, workspaceId, current, changes, closedDiscard, isDemo]);
+    api.diff(workspaceId, current, baseBranch).then(setDiff, (e: unknown) => setError(errorMessage(e)));
+  }, [api, workspaceId, current, changes, closedDiscard, isDemo, baseBranch]);
 
   if (!task) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
 
@@ -367,7 +389,10 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
   const demoText = current ? demoDiffText(task, current) : null;
   const demoSides = demoText ? hunkSides(demoText) : null;
-  const viewer = current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
+  const savedText = current && task.savedDiff ? savedFileDiff(task.savedDiff, current) : null;
+  const savedSides = savedText ? hunkSides(savedText) : null;
+  const viewer = current && savedSides ? <DiffViewer path={current} original={savedSides.original} modified={savedSides.modified} />
+    : current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
     : current && diff ? <DiffViewer path={current} original={diff.head} modified={diff.working} />
     : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 

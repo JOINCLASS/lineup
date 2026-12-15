@@ -68,7 +68,16 @@ function App() {
   // 未捕捉の Promise 拒否・error も画面に出す
   useEffect(() => installGlobalErrorHandlers(window, (m) => notify.error(m)), []);
   // 作業場・エージェントの変化は SSE で即時に反映する（定期更新は保険として残す）
-  useEvents(() => refresh(), token);
+  useEvents((e) => {
+    // 設定ファイルが変わったら承認状態を取り直し、帯を出す（FR-7）。入力欄の上限・選択肢も次の読み込みで更新する
+    if (e.type === 'config-changed') {
+      api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
+      void reloadLimit(api, setLimit);
+      setApprovalVersion((v) => v + 1);
+      return;
+    }
+    refresh();
+  }, token);
 
   useEffect(() => {
     api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
@@ -173,7 +182,7 @@ function App() {
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.href) void go(it.href); }}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
@@ -220,7 +229,7 @@ function App() {
             onStarted={refresh}
           />
         )}
-        {route.page === 'stats' && <Stats api={api} />}
+        {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} />}
         {route.page === 'settings' && (
           <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
         )}
@@ -238,7 +247,9 @@ function App() {
           <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
-          const ws = workspaces.find((w) => w.id === route.id);
+          // タスク ID（例: demo-02）でも開けるようにし、そのタスクの Workspace を出す
+          const byTask = tasks.find((t) => t.id === route.id);
+          const ws = workspaces.find((w) => w.id === route.id) ?? (byTask ? workspaces.find((w) => w.id === byTask.workspaceId) : undefined);
           return ws ? (
             <WorkspaceView
               api={api}
@@ -247,6 +258,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
+              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && t.status === 'active') ?? null)}
               onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');

@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, Copy, ExternalLink, Info, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { agentDocs, agentNote, agentSteps } from '../agentsState';
 import type { AgentDetection } from '../types';
 import type { ModelOption } from '../taskNewState';
@@ -41,10 +41,37 @@ export interface AgentsViewProps {
   onCopy: (command: string) => void;
   /** 固定のコマンドだけを渡す */
   onRun: (command: string) => void;
+  /** 画面からモデルを足す。無ければ追加欄を出さない */
+  onAddModel?: (agentKind: string, model: string) => Promise<void>;
 }
 
 /** Settings › Agents（見本 agents.html）。状態・場所・版・実績、導入とログインのコマンド、再検出 */
-export function AgentsView({ agents, models, hiddenModels, counts = {}, checked, busy, nav, onRescan, onCopy, onRun }: AgentsViewProps) {
+/** モデル名を入れて足す（ユーザー設定に保存。リポジトリの設定は変えない） */
+function AddModelForm({ agentKind, onAdd }: { agentKind: string; onAdd: (agentKind: string, model: string) => Promise<void> }) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const submit = () => {
+    const m = name.trim();
+    if (!m) { setError('モデル名を入力してください'); return; }
+    onAdd(agentKind, m).then(() => { setName(''); setError(''); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  return (
+    <div className="agent-models composer-meta add-model">
+      <input
+        className="input"
+        aria-label={`${agentKind} のモデル名`}
+        placeholder="モデル名を入力"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+      />
+      <button type="button" className="btn sm" data-add-model={agentKind} onClick={submit}><Plus className="icon-sm" aria-hidden="true" />モデルを追加</button>
+      {error && <span className="field-error" role="alert">{error}</span>}
+    </div>
+  );
+}
+
+export function AgentsView({ agents, models, hiddenModels, counts = {}, checked, busy, nav, onRescan, onCopy, onRun, onAddModel }: AgentsViewProps) {
   return (
     <>
       <header className="page-head">
@@ -90,6 +117,7 @@ export function AgentsView({ agents, models, hiddenModels, counts = {}, checked,
                         {modelLine(models.filter((m) => m.agentKind === a.id), hiddenModels?.find((h) => h.agentKind === a.id))}
                       </div>
                     )}
+                    {models && onAddModel && <AddModelForm agentKind={a.id} onAdd={onAddModel} />}
                     {open && (
                       <div className="agent-detail">
                         {note && <p>{note}</p>}

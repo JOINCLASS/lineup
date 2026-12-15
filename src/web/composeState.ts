@@ -22,12 +22,14 @@ const KIND_RULES: Array<[string, RegExp]> = [
   // 「失敗する原因を調べて」は直す依頼ではなく調査。調べる言葉が明示されたときだけ最優先。
   // 「確かめて」は直した後の確認にも使うので最優先にしない（下の弱い調査語）
   ['調査', /調べ|調査|なぜ|investigat|\bwhy\b/i],
+  // 文書の更新は「エラー表」のような語を含んでも不具合修正にしない
+  ['ドキュメント', /README|ドキュメント|\bdocs?\b/i],
   ['不具合修正', /直して|直す|修正|バグ|不具合|落ちる|エラー|失敗する|\bfix|\bbugs?\b/i],
   // 「テストも足す」は付け足しなので、テスト追加にはしない
   ['テスト追加', /テスト(?!も)|^\W*(?:add|write)\s+(?:\w+\s+)?tests?\b|再現する/i],
   ['リファクタ', /まとめる|整理|リファクタ|分ける|重複|refactor/i],
   ['ドキュメント', /README|ドキュメント|手順|説明を書く|\bdocs?\b/i],
-  ['機能追加', /追加|足して|足す|作って|できるように|対応する|\bfeature|\badd\b/i],
+  ['機能追加', /追加|足して|足す|付けて|付ける|つけて|作って|できるように|対応する|\bfeature|\badd\b/i],
   ['調査', /原因|確かめ|\bresearch|\bexplore/i],
 ];
 export function inferKind(prompt: string): string | null {
@@ -102,7 +104,8 @@ export function agentChoices(i: {
   for (const k of i.options.kinds) {
     const det = i.detections.find((d) => d.id === k.id);
     const label = det?.label ?? k.label;
-    const ok = det ? det.status === 'available' : k.installed;
+    // ログイン判定が「不明」でも、PATH にあれば選べる（Gemini は oauth_creds.json が無いだけで未ログインと断定できない）
+    const ok = det ? det.status === 'available' || (det.status === 'unknown' && !!det.path) : k.installed;
     if (!ok) {
       unusable.push({ id: k.id, label, reason: det?.statusLabel ?? k.reason ?? '未導入', href: `/settings/agents#${k.id}` });
       continue;

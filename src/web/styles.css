@@ -383,7 +383,7 @@ body:has(.quick-compose) .home-compose { visibility: hidden; }
 .files .open { color: var(--text-tertiary); visibility: hidden; }
 .files li:hover .open, .files li.on .open { visibility: visible; }
 .fs { width: 16px; font-family: var(--font-mono); font-size: var(--text-xs); font-weight: var(--weight-semibold); text-align: center; flex: none; }
-.fs.m { color: var(--status-waiting); } .fs.a { color: var(--diff-add); } .fs.d { color: var(--diff-del); } .fs.c { color: var(--status-conflict); }
+.fs.m { color: var(--status-waiting); } .fs.a { color: var(--diff-add); } .fs.d { color: var(--diff-del); } .fs.r { color: var(--status-working); } .fs.u, .fs.c { color: var(--status-conflict); }
 
 .work { display: grid; grid-template-rows: minmax(0, 1fr) 360px; min-width: 0; min-height: 0; }
 .pane-head { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); flex: none; min-width: 0; }
@@ -505,6 +505,8 @@ h2.sec-h .right { margin-left: auto; }
 .change-group:last-child { border-bottom: 0; }
 .change-group .k { font-size: var(--text-sm); color: var(--text-tertiary); }
 .change { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); white-space: nowrap; overflow: hidden; }
+.change.changed { color: var(--text-primary); }
+.change .tag { margin-left: auto; font-family: var(--font-sans); color: var(--status-working); }
 .change .mk { width: 12px; flex: none; font-weight: var(--weight-semibold); }
 .change .why { font-family: var(--font-sans); margin-left: auto; }
 .dialog-foot .left { margin-right: auto; }
@@ -526,6 +528,7 @@ h2.sec-h .right { margin-left: auto; }
   .agent-head, .agent-row { grid-template-columns: 16px 164px 140px 80px minmax(0, 1fr) 72px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
+.figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: #c9ccd3; }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
@@ -1035,6 +1038,11 @@ main:has(.workspace-view) { overflow: hidden; }
 .tab-dot.idle { color: var(--state-idle); }
 .tab-x { min-height: 0; padding: 0 var(--space-1); font-size: var(--font-xs); }
 .tree-new{width:100%}
+.radio { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
+.radio input { margin: 0; accent-color: var(--accent); }
+.git-commit .btn { flex: none; white-space: nowrap; }
+.ws-bar > .task-back { flex: 0 1 auto; max-width: 40%; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); text-decoration: none; }
+.ws-bar > .task-back:hover { color: var(--text-primary); }
 .workspace-view { position: relative; }
 .pane-handle { z-index: 5; }
 .pane-handle:hover, .pane-handle.dragging { background: var(--primary); }
@@ -1222,3 +1230,10 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .diff-tabs .seg button { background: transparent; border: 0; color: var(--text-tertiary); padding: var(--space-1) var(--space-3); cursor: pointer; font: inherit; }
 .diff-tabs .seg button.on { background: var(--bg-active); color: var(--text-primary); }
 .diff-editor { flex: 1; min-height: 0; position: relative; }
+
+/* 浮く入力欄: 要素どうしの間隔は 8px 以上。幅が足りなければ折り返し、1100px 以下では「Agent n / 上限」を隠す（FR-10） */
+.quick-compose .composer-bar { flex-wrap: wrap; gap: var(--space-2); }
+.quick-compose .composer-bar .opt { gap: var(--space-2); }
+.quick-compose .composer-bar .opt .badge { margin-left: var(--space-2); }
+.quick-compose .composer-bar .spacer { flex: 1 1 0; min-width: 0; }
+@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } }

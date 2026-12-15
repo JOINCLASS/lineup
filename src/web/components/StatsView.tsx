@@ -3,6 +3,7 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { agentDisplayName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
+import type { StatsSummary } from '../../shared/stats';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
@@ -16,7 +17,7 @@ export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
-type Overall = { verifiedCount: number; passCount: number; costedPassCount: number; totalCost: { amount: number; currency: string } | null } | null | undefined;
+type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost'> | null | undefined;
 /** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
 const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
 /** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
@@ -44,8 +45,8 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
   const cost = sum(withCost, (r) => r.count * r.avgCost!.amount);
   const n = sum(rows, (r) => r.count);
   // 合格率・合格1件あたり費用は API の件数の割り算だけ（未検証を分母に入れない）
-  const passRate = overall && overall.verifiedCount > 0 ? overall.passCount / overall.verifiedCount : null;
-  const perPass = overall?.totalCost && overall.costedPassCount > 0 ? overall.totalCost.amount / overall.costedPassCount : null;
+  const passRate = overall?.passRate ?? null;
+  const perPass = overall?.costPerPass?.amount ?? null;
   const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
   return {
     n,
@@ -61,7 +62,40 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
   };
 }
 
-type Cand = [number, number, 'start' | 'end'];
+/** 種類をまたいで同じ Agent · モデルの行を 1 行にする（件数で重みづけ。local の表記は統一） */
+export function mergeByModel(rows: StatsRow[]): StatsRow[] {
+  const groups = new Map<string, StatsRow[]>();
+  for (const r of rows) {
+    const key = `${r.agentKind}|${modelName(r.model)}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const wavg = (g: StatsRow[], f: (r: StatsRow) => number | null) => {
+    const xs = g.filter((r) => f(r) != null);
+    const n = sum(xs, (r) => r.count);
+    return n ? sum(xs, (r) => r.count * f(r)!) / n : null;
+  };
+  return [...groups.values()].map((g) => {
+    if (g.length === 1) return { ...g[0], kind: '', model: modelName(g[0].model) === 'local' ? 'local' : g[0].model };
+    const cur = g.find((r) => r.avgCost)?.avgCost?.currency;
+    const costs = g.filter((r) => r.avgCost && r.avgCost.currency === cur);
+    const cn = sum(costs, (r) => r.count);
+    return {
+      ...g[0],
+      kind: '',
+      model: modelName(g[0].model) === 'local' ? 'local' : g[0].model,
+      count: sum(g, (r) => r.count),
+      completionRate: wavg(g, (r) => r.completionRate) ?? 0,
+      passRate: wavg(g, (r) => r.passRate),
+      avgDurationMs: wavg(g, (r) => r.avgDurationMs),
+      avgExtraPrompts: wavg(g, (r) => r.avgExtraPrompts),
+      avgTokens: null,
+      avgCost: cn && cur && costs.length === g.filter((r) => r.avgCost).length ? { amount: sum(costs, (r) => r.count * r.avgCost!.amount) / cn, currency: cur } : null,
+      insufficient: g.every((r) => r.insufficient),
+    };
+  });
+}
+
+type Cand =[number, number, 'start' | 'end'];
 const CANDS: Cand[] = [[10, 4, 'start'], [10, -8, 'start'], [-10, 16, 'end'], [10, 16, 'start'], [-10, -8, 'end']];
 
 /** 費用（横）と合格率（縦）の散布図。点に「Agent · モデル n件」、推奨は色で区別 */
@@ -82,12 +116,14 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   // 名前は候補の方向から、すでに置いた名前と重ならないものを選ぶ
   const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
   // 同じ座標の点は 1 つにまとめ、名前を「Agent · モデル, モデル」と並べる
-  const groups = new Map<string, StatsRow[]>();
+  // 円（半径 5）が重なる近さの点も 1 つにまとめる
+  const groups: StatsRow[][] = [];
   for (const r of pts) {
-    const key = `${sx(r.avgCost!.amount).toFixed(1)},${sy(r.passRate!).toFixed(1)}`;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const x = sx(r.avgCost!.amount), y = sy(r.passRate!);
+    const hit = groups.find((g) => Math.hypot(sx(g[0].avgCost!.amount) - x, sy(g[0].passRate!) - y) < 12);
+    if (hit) hit.push(r); else groups.push([r]);
   }
-  const merged = [...groups.values()].map((g) => {
+  const merged = groups.map((g) => {
     const byAgent = new Map<string, string[]>();
     for (const r of g) byAgent.set(r.agentKind, [...(byAgent.get(r.agentKind) ?? []), modelName(r.model)]);
     const name = [...byAgent].map(([a, ms]) => `${agentName(a)} · ${ms.join(', ')}`).join(' / ');
@@ -136,19 +172,24 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
       <div className="chart-legend">
         <span><i className="rec" />推奨</span><span><i className="fill" />{minCount} 件以上</span><span><i />{minCount} 件未満（実績不足）</span><span><i className="dash" />基準の合格率 {Math.round(minPassRate * 100)}%</span>
       </div>
-      {skipped.length > 0 && (
-        <div className="chart-legend">
-          <span>費用が取れないため図に出せない: {skipped.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
+      {([
+        ['費用が取れないため', skipped.filter((r) => !r.avgCost)],
+        ['検証が未実行のため', skipped.filter((r) => r.avgCost && r.passRate == null)],
+      ] as const).map(([why, xs]) => xs.length > 0 && (
+        <div className="chart-legend" key={why}>
+          <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
 export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8, period = null, onPeriod }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void }) {
   const empty = rows.length === 0;
-  const mine = filterRows(rows, kind);
-  const s = summary(mine, rows, overall);
+  const picked = filterRows(rows, kind);
+  const s = summary(picked, rows, overall);
+  // 「すべて」は同じ Agent · モデルを 1 行にまとめる
+  const mine = kind ? picked : mergeByModel(picked);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
   const recOf = (k: string): RecommendResult | null | undefined => recommends.find((x) => x.kind === k)?.result;
   const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
@@ -187,7 +228,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
             <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
             <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
+            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
           </div>
               <div className="split">
                 <section>
@@ -269,7 +310,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
 }
 
 /** /stats */
-export function Stats({ api }: { api: Api }) {
+export function Stats({ api, approvalVersion = 0 }: { api: Api; approvalVersion?: number }) {
   const [rows, setRows] = useState<StatsRow[]>([]);
   const [kinds, setKinds] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -292,7 +333,7 @@ export function Stats({ api }: { api: Api }) {
         setRecs(rs);
       })
       .catch(() => {});
-  }, [api]);
+  }, [api, approvalVersion]);
   // 既定は件数のいちばん多い種類
   const top = [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
   const kind = picked ?? top;

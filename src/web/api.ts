@@ -45,6 +45,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),
     taskConflictFix: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/fix`, { method: 'POST' }),
     taskOptions: () => call<TaskOptions>('/api/task-options'),
+    addModel: (agentKind: string, model: string) => call<unknown>('/api/models', { method: 'POST', body: JSON.stringify({ agentKind, model }) }),
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),
@@ -75,8 +76,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     replaceApply: (id: string, q: string, replace: string, caseSensitive: boolean, files: ReplaceTarget[]) =>
       call<{ results: ReplaceFileResult[] }>(`/api/workspaces/${id}/replace/apply`, { method: 'POST', body: JSON.stringify({ q, replace, case: caseSensitive, files }) }),
     files: (id: string) => call<{ files: string[] }>(`/api/workspaces/${id}/files`),
-    changes: (id: string) => call<Change[]>(`/api/workspaces/${id}/changes`),
-    diff: (id: string, path: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}`),
+    changes: (id: string, base?: string) => call<Change[]>(`/api/workspaces/${id}/changes${base ? `?base=${encodeURIComponent(base)}` : ''}`),
+    diff: (id: string, path: string, base?: string) => call<DiffResult>(`/api/workspaces/${id}/diff?path=${encodeURIComponent(path)}${base ? `&base=${encodeURIComponent(base)}` : ''}`),
     diffScope: (id: string, scope: 'staged' | 'unstaged') =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?scope=${scope}`),
     hunk: (id: string, path: string, patch: string, op: 'stage' | 'unstage' | 'discard') =>
@@ -94,7 +95,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     stage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/stage`, { method: 'POST', body: JSON.stringify({ files }) }),
     unstage: (id: string, files: string[]) => call<{ ok: boolean }>(`/api/workspaces/${id}/unstage`, { method: 'POST', body: JSON.stringify({ files }) }),
     commit: (id: string, message: string) => call<{ ok: boolean }>(`/api/workspaces/${id}/commit`, { method: 'POST', body: JSON.stringify({ message }) }),
-    merge: (id: string, mode: 'ff' | 'merge') => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode }) }),
+    merge: (id: string, mode: 'ff' | 'merge', acknowledgeUnverified?: boolean) => call<{ ok: boolean; output?: string }>(`/api/workspaces/${id}/merge`, { method: 'POST', body: JSON.stringify({ mode, ...(acknowledgeUnverified ? { acknowledgeUnverified: true } : {}) }) }),
     settings: () => call<{ persistToken: boolean }>('/api/settings'),
     setSettings: (s: { persistToken: boolean }) => call<{ persistToken: boolean }>('/api/settings', { method: 'PUT', body: JSON.stringify(s) }),
     configTrust: () => call<TrustStatus>('/api/config-trust'),

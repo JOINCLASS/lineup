@@ -105,7 +105,7 @@ describe('タスク画面', () => {
     const h = view(task({ changes: { files: 3, added: 42, deleted: 11 }, extraPrompts: 1 }));
     expect(select(parseHtml(h), '.task-grid > .info .figures > .figure')).toHaveLength(4);
     for (const k of ['経過', '費用', '変更', '追加の指示']) expect(h).toContain(`<div class="k">${k}</div>`);
-    expect(h).toContain('うち待ち');
+    expect(h).not.toContain('うち待ち');
     const css = readFileSync('src/web/styles.css', 'utf8');
     expect(css).toMatch(/\.task-grid\s*\{[^}]*grid-template-columns:\s*320px/);
   });
@@ -317,8 +317,9 @@ describe('T7: 状態別表示と費用・時間', () => {
     expect(h).toContain('途中');
     expect(h).not.toContain('単価が未設定');
   });
-  test('「単価が未設定」は費用が無いときだけ', () => {
-    expect(view(task())).toContain('単価が未設定');
+  test('「単価が未設定」は使用量があって費用が無いときだけ（T8: 使用量が無ければ出さない）', () => {
+    expect(view(task({ metrics: { tokens: { input: 10, output: 5 } } } as never))).toContain('単価が未設定');
+    expect(view(task())).not.toContain('単価が未設定');
   });
   test('Merge 済みタスクは Workspace のリンク・送信欄・見つからない文言を出さず保存差分を出す', () => {
     const t = task({ status: 'completed', state: 'done', finalDiff: { filesChanged: 1, linesAdded: 3, linesDeleted: 1, files: ['src/a.ts'] } as never, changes: { files: 1, added: 3, deleted: 1 }, changedFiles: ['src/a.ts'] } as never);

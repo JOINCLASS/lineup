@@ -14,6 +14,7 @@ import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../termina
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
+import { completeTask, mergeGate } from '../taskViewState';
 import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
@@ -34,7 +35,7 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile }: {
+export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile, task }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
@@ -45,6 +46,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   initialAgent?: string;
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
+  /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
+  task?: { id: string; title: string; state?: string } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -100,6 +103,21 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   // 変更一覧の取得は重なりうる（監視イベントと stage 後の取り直し）。古い応答が新しい状態を上書きしないよう、最後に始めた取得だけを反映する
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
+  // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
+  const [branchCount, setBranchCount] = useState<number | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.resolve()
+      .then(() => api.workspaces())
+      .then((list) => {
+        const w = list.find((x) => x.id === id);
+        return w && !w.isMain && !w.baseReason && w.baseBranch ? api.changes(id, w.baseBranch) : null;
+      })
+      .then((l) => live && setBranchCount(l ? l.length : null), () => live && setBranchCount(null));
+    return () => {
+      live = false;
+    };
+  }, [api, id, changes]);
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
     let live = true;
@@ -513,7 +531,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
         />
       )}
       <ConfigTrustDialog api={api} />
-      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
+      <WorkspaceBar workspace={workspace} task={task}onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (
@@ -553,6 +571,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           selected={selected}
           onSelect={select}
           changes={changes}
+          branchCount={branchCount}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
@@ -567,8 +586,20 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             })
           }
           onMergeMode={setMergeMode}
+          mergeDisabledReason={task?.state === 'working' ? mergeGate({ state: 'working', verify: 'none' }).reason : undefined}
           onMerge={() =>
             void act(async () => {
+              if (task) {
+                // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
+                const full = await api.task(task.id);
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), full, (ack) => api.merge(id, mergeMode, ack));
+                if (r.ok) {
+                  notify.success(SUCCESS.merge);
+                  void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
+                } else if (r.runVerify) void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
+                else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
+                return;
+              }
               const r = await runMerge(api, id, mergeMode);
               setConflicts(r.ok ? [] : r.conflicts);
               if (r.ok) notify.success(SUCCESS.merge);

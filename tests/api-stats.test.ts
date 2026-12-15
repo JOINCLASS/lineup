@@ -81,7 +81,7 @@ describe('T5: 全体費用', () => {
       { metrics: metrics({ verifyResult: 'notRun', cost: c(3) }) },
       { metrics: metrics({ verifyResult: 'failed', outcome: 'abandoned' }) },
     ]);
-    expect(rows[0].overall).toMatchObject({ verifiedCount: 3, passCount: 2, costedPassCount: 1, totalCost: { amount: 6 } });
+    expect(rows[0].overall).toMatchObject({ verifiedCount: 4, passCount: 2, passRate: 0.5, costedPassCount: 1, totalCost: { amount: 6 } });
   });
   test('合格0件でも破綻しない', async () => {
     const rows = await seeded([{ metrics: metrics({ verifyResult: 'failed', cost: { amount: 1, currency: 'USD' } }) }]);

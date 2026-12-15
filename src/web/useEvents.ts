@@ -4,9 +4,10 @@ export type WorkbenchEvent =
   | { type: 'agent-state'; data: { id: string; state: string } }
   | { type: 'files-changed'; data: { workspaceId: string; paths?: string[] } }
   | { type: 'workspace-added'; data: { id: string } }
-  | { type: 'workspace-removed'; data: { id: string } };
+  | { type: 'workspace-removed'; data: { id: string } }
+  | { type: 'config-changed'; data: { hash: string | null } };
 
-const TYPES = ['agent-state', 'files-changed', 'workspace-added', 'workspace-removed'] as const;
+export const TYPES = ['agent-state', 'files-changed', 'workspace-added', 'workspace-removed', 'config-changed'] as const;
 
 /** /api/events を購読する。戻り値で購読を解除（接続を閉じる） */
 export function connectEvents(

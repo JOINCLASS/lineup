@@ -10,9 +10,27 @@ export interface VerifyResult {
   /** 出力の末尾 */
   output: string;
   at: string;
+  /** 検証コマンドの終了コード（旧データや起動失敗では無い） */
+  exitCode?: number;
+  /** 検証した時点の HEAD と作業ツリーのハッシュ。旧データには無い（無ければ「古い」扱い） */
+  verifiedHead?: string;
+  verifiedTreeHash?: string;
   /** 結果の持ち主（Workspace とタスク）。taskId の無い既存の結果はどのタスクにも紐づけない */
   workspaceId?: string;
   taskId?: string;
+}
+
+/** 検証出力の末尾 max 文字 */
+export function verifyTail(out: string, max: number): string {
+  return out.length > max ? out.slice(-max) : out;
+}
+
+export type VerifyFreshness = 'fresh' | 'stale' | 'none';
+
+/** 検証結果が今のコードのものか。未実行は none、記録が現在と違う・記録が無い既存の結果は stale */
+export function verifyFreshness(v: VerifyResult | undefined, current: { head: string; treeHash: string }): VerifyFreshness {
+  if (!v) return 'none';
+  return v.verifiedHead === current.head && v.verifiedTreeHash === current.treeHash ? 'fresh' : 'stale';
 }
 
 /** タスク自身の検証結果（taskId・workspaceId が一致するものだけ。無ければ未実行） */
@@ -40,6 +58,10 @@ export interface DiffSummary {
   linesAdded: number | null;
   linesDeleted: number | null;
   files: string[];
+  /** ファイルごとの札（A 新規 / D 削除 / R 改名 / M 変更）。旧データには無い */
+  statuses?: Record<string, string>;
+  /** 確定時に保存した unified diff（merge-base 基準）。完了・Discard 済みはこれを返す */
+  text?: string;
 }
 
 /** 作業時間（ms）= 履歴のうち「working」だった区間の和。履歴が無い旧データは null。最後が working なら now まで（終了済みは終了時刻まで） */
@@ -91,6 +113,8 @@ export interface Task {
   workspaceId: string;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
+  /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
+  verifyFreshness?: VerifyFreshness;
   status: TaskRecordStatus;
   createdAt: string;
   updatedAt: string;

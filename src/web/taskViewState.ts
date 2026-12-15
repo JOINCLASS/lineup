@@ -46,25 +46,26 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
   }
 }
 
-type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult'> & { changes?: { files: number } };
+type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number } };
 
 /** 検証が要るのに不合格・未実行のときの Merge 確認の理由（要らない・合格なら null） */
 export function unverifiedReason(task?: VerifyTask): string | null {
   if (!task?.verifyCommand) return null;
   const v = verifyOf(task);
   if (!v) return '検証は未実行。';
+  if (task.verifyFreshness === 'stale') return '検証が古い（コードが変わった）。';
   return v.ok ? null : '検証が不合格です。';
 }
 
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
-export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask) {
+export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask, call: (ack?: boolean) => Promise<unknown> = (ack) => api.taskComplete(id, ack)) {
   const reason = unverifiedReason(task);
   const first = task?.changes?.files === 0
     ? '変更がありません。Merge しても何も取り込まれず、「変更なしで完了」として記録されます。完了にしますか？'
     : '変更を Commit して Merge し、完了にしますか？';
   const messages: Step[] = [[first, { title: 'Merge しますか？', confirmLabel: 'Merge' }]];
   if (reason) messages.push([`${reason}このまま Merge しますか？`, { title: '検証が合格していません。Merge しますか？', confirmLabel: 'このまま Merge', extraLabel: '検証を実行' }]);
-  return confirmed(confirm, messages, () => api.taskComplete(id, reason ? true : undefined));
+  return confirmed(confirm, messages, () => call(reason ? true : undefined));
 }
 
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する。未コミットの変更があれば失われる旨を示して了承を得る */
@@ -104,6 +105,17 @@ export async function fixInWorkspace(api: Api, id: string, workspaceId: string):
 export function firstFile(changes: Array<{ path: string }>, selected: string | null): string | null {
   if (selected && changes.some((c) => c.path === selected)) return selected;
   return changes[0]?.path ?? null;
+}
+
+/** 保存した unified diff（複数ファイル）から 1 ファイル分の hunk 本文（@@ 以降）を取り出す。無ければ null */
+export function savedFileDiff(text: string, path: string): string | null {
+  for (const section of text.split(/^(?=diff --git )/m)) {
+    const head = section.split('\n', 1)[0];
+    if (!head.endsWith(` b/${path}`)) continue;
+    const at = section.search(/^@@ /m);
+    return at < 0 ? '' : section.slice(at).replace(/\n+$/, '');
+  }
+  return null;
 }
 
 /** 見本モード専用: 見本タスクの変更ファイル（通常のタスクは空） */

@@ -53,13 +53,39 @@ export function showApprovalBand(route: Route, pending: boolean): boolean {
 export interface ChangeGroup {
   title: string;
   rows: string[];
+  /** rows と同じ並び。前回承認した設定に無い行が true（初回は付けない） */
+  changed?: boolean[];
 }
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter((x): x is string => !!x) : []);
 
 /** 承認ダイアログに出す「変更の一覧」。設定の鍵名と JSON は出さず、利用者の言葉の文だけにする */
-export function trustChanges(status: Pick<TrustStatus, 'agents' | 'setupCommands' | 'content'>): ChangeGroup[] {
+export function trustChanges(status: Pick<TrustStatus, 'agents' | 'setupCommands' | 'content' | 'previousContent'>): ChangeGroup[] {
+  const groups = currentChanges(status);
+  if (!status.previousContent) return groups;
+  const prev = new Set(currentChanges(statusFromContent(status.previousContent)).flatMap((g) => g.rows.map((r) => `${g.title}\n${r}`)));
+  return groups.map((g) => ({ ...g, changed: g.rows.map((r) => !prev.has(`${g.title}\n${r}`)) }));
+}
+
+/** 設定の本文から、承認ダイアログが使う形（agents・setupCommands・content）を作る */
+function statusFromContent(content: string): Pick<TrustStatus, 'agents' | 'setupCommands' | 'content'> {
+  let agents: TrustStatus['agents'] = [];
+  let setup: string | null = null;
+  try {
+    const p = JSON.parse(content) as Record<string, unknown>;
+    if (Array.isArray(p.agents)) {
+      agents = p.agents
+        .filter((x): x is { id: string; command: string; args?: unknown[] } => !!x && typeof (x as { id?: unknown }).id === 'string' && typeof (x as { command?: unknown }).command === 'string')
+        .map((x) => ({ id: x.id, command: x.command, args: Array.isArray(x.args) ? x.args.map(String) : [] }));
+    }
+    const sc = Array.isArray(p.setupCommands) ? p.setupCommands.map(String) : typeof p.setupCommands === 'string' ? p.setupCommands.split('\n') : [];
+    setup = sc.map((l) => l.trim()).filter(Boolean).join('\n') || null;
+  } catch { /* 読めなければ本文だけ */ }
+  return { agents, setupCommands: setup, content };
+}
+
+function currentChanges(status: Pick<TrustStatus, 'agents' | 'setupCommands' | 'content'>): ChangeGroup[] {
   const groups: ChangeGroup[] = [];
   if (status.agents.length) groups.push({ title: 'Agent', rows: status.agents.map((a) => `${a.id}: ${[a.command, ...a.args].join(' ')}`) });
   const setup = (status.setupCommands ?? '').split('\n').map((l) => l.trim()).filter(Boolean);

@@ -3,13 +3,14 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { worktreeState } from './worktreeHash';
+import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
-import { diffStat, mergeUnlocked } from './gitOps';
+import { changedEntries, diff as gitDiff, diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
 import type { TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
@@ -264,21 +265,44 @@ export class TaskManager {
     const ws = await this.d.workspaces.get(task.workspaceId);
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        const out = (stdout + stderr + (err && !stdout && !stderr ? err.message : '')).slice(-VERIFY_TAIL);
-        resolve({ ok: !err, output: out, at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
+        const out = verifyTail(stdout + stderr + (err && !stdout && !stderr ? err.message : ''), VERIFY_TAIL);
+        const exitCode = err ? (typeof err.code === 'number' ? err.code : undefined) : 0;
+        resolve({ ok: !err, output: out, ...(exitCode !== undefined ? { exitCode } : {}), at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
+    const state = await worktreeState(ws.path).catch(() => undefined);
+    if (state) {
+      result.verifiedHead = state.head;
+      result.verifiedTreeHash = state.treeHash;
+    }
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
     this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));
     return result;
   }
 
+  /** 検証が今のコードのものか（Workspace が取れなければ stale） */
+  async freshnessOf(task: Task): Promise<VerifyFreshness> {
+    const v = verifyOf(task);
+    if (!v) return 'none';
+    try {
+      const ws = await this.d.workspaces.get(task.workspaceId);
+      return verifyFreshness(v, await worktreeState(ws.path));
+    } catch {
+      return 'stale';
+    }
+  }
+
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
     const task = this.open(id);
+    // Agent が作業中のコードは取り込めない（Workspace 画面の Merge はこれを要求する。タスク画面は画面側で無効にする）
+    if (opts.refuseWhileWorking && task.status === 'active' && this.d.agents.list(task.workspaceId).some((a) => a.status === 'running'))
+      throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
+      const fresh = await this.freshnessOf(task);
       if (!v) throw new TaskError('検証が未実行のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
+      if (fresh === 'stale') throw new TaskError('検証が古い（コードが変わった）ため Merge できない。検証を再実行するか acknowledgeUnverified を指定', 409);
       if (!v.ok) throw new TaskError('検証が不合格のため Merge できない（了承する場合は acknowledgeUnverified を指定）', 409);
     }
     this.claim(id, 'close');
@@ -289,6 +313,11 @@ export class TaskManager {
     }
   }
 
+  /** 互換の別名。Merge の実体は mergeTask */
+  complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
+    return this.mergeTask(id, opts);
+  }
+
   private async completeLocked(id: string, task: Task): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
@@ -296,11 +325,12 @@ export class TaskManager {
       if (!main) throw new TaskError('メインWorkspaceが見つからない', 404);
       if (main.detached || main.branch !== task.baseBranch)
         throw new TaskError(`メインWorkspaceの現在ブランチ ${main.detached ? '(detached HEAD)' : main.branch} が元ブランチ ${task.baseBranch} と違うため取り込めない`, 409);
+      const fresh = await this.freshnessOf(task); // commit で HEAD が動く前に測る
       await git(ws.path, ['add', '-A']);
       if ((await git(ws.path, ['diff', '--cached', '--name-only'])).trim()) await git(ws.path, ['commit', '-q', '-m', task.title]);
       // 取り込み前に Base との差分を測って保存する（取り込み後は差が消える。以後の応答はこの保存値を返す）
       const stats = await this.diffStats(task, ws.path, ws.branch);
-      const finalDiff = { ...stats, files: await this.diffFiles(task, ws.path) };
+      const finalDiff = { ...stats, ...(await this.diffFiles(task, ws.path)) };
       this.d.store.update(id, (t) => ({ ...t, finalDiff }));
       const res = await mergeUnlocked(main.path, ws.branch, 'merge');
       if (!res.ok) {
@@ -316,7 +346,7 @@ export class TaskManager {
         });
       }
       const now = new Date().toISOString();
-      const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now);
+      const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now, fresh);
       this.d.store.update(id, (t) => {
         const done = { ...t, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
         const workMs = taskWorkMs(done, Date.parse(now));
@@ -383,37 +413,40 @@ export class TaskManager {
         throw e;
       }
       const stats = await this.diffStats(task, ws.path, ws.branch);
-      const lastDiff = { ...stats, files: await this.diffFiles(task, ws.path) }; // 削除前に確定する最後の変更量
+      const lastDiff = { ...stats, ...(await this.diffFiles(task, ws.path)) }; // 削除前に確定する最後の変更量
       const metrics = await this.buildMetrics(task, ws.path, stats, 'abandoned', new Date().toISOString());
       await this.stopAgents(ws.id);
       await this.d.workspaces.removeUnlocked(ws.id, discardDirty);
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => ({
-        ...t,
-        status: 'discarded',
-        updatedAt: now,
-        finishedAt: now,
-        discardedAt: now,
-        lastDiff,
-        finalDiff: lastDiff,
-        metrics,
-        stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
-      }))!;
+      return this.d.store.update(id, (t) => {
+        const workMs = taskWorkMs({ ...t, status: 'discarded', finishedAt: now }, Date.parse(now));
+        return {
+          ...t,
+          status: 'discarded',
+          updatedAt: now,
+          finishedAt: now,
+          discardedAt: now,
+          lastDiff,
+          finalDiff: lastDiff,
+          metrics,
+          ...(workMs !== null ? { workMs } : {}),
+          stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
+        };
+      })!;
     });
   }
 
-  /** Base との差分の変更ファイル一覧（追跡中の差分＋未追跡）。取れなければ空 */
-  private async diffFiles(task: Task, wsPath: string): Promise<string[]> {
-    if (task.baseBranch.startsWith('-')) return [];
+  /** Base との差分の変更ファイル・札・Diff 本文（確定時に保存する）。取れなければ空 */
+  private async diffFiles(task: Task, wsPath: string): Promise<{ files: string[]; statuses: Record<string, string>; text?: string }> {
+    if (task.baseBranch.startsWith('-')) return { files: [], statuses: {} };
     try {
-      const mb = (await git(wsPath, ['merge-base', '--end-of-options', task.baseBranch, 'HEAD'])).trim();
-      const tracked = (await git(wsPath, ['diff', '--name-only', '-z', '--end-of-options', mb, '--'])).split('\0');
-      const untracked = (await git(wsPath, ['ls-files', '--others', '--exclude-standard', '-z'])).split('\0');
-      return [...new Set([...tracked, ...untracked].filter(Boolean))].sort();
+      const entries = await changedEntries(wsPath, task.baseBranch);
+      const text = (await gitDiff(wsPath, { base: task.baseBranch })).text;
+      return { files: entries.map((e) => e.path), statuses: Object.fromEntries(entries.map((e) => [e.path, e.status])), text };
     } catch {
-      return [];
+      return { files: [], statuses: {} };
     }
   }
 
@@ -428,7 +461,7 @@ export class TaskManager {
     }
   }
 
-  private async buildMetrics(task: Task, wsPath: string, stats: DiffStats, outcome: TaskMetrics['outcome'], endIso: string): Promise<TaskMetrics> {
+  private async buildMetrics(task: Task, wsPath: string, stats: DiffStats, outcome: TaskMetrics['outcome'], endIso: string, freshness?: VerifyFreshness): Promise<TaskMetrics> {
     const startMs = Date.parse(task.createdAt);
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
@@ -443,7 +476,7 @@ export class TaskManager {
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
-    const vr = verifyOf(task);
+    const vr = (freshness ?? (await this.freshnessOf(task))) === 'fresh' ? verifyOf(task) : undefined;
     return {
       durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
       extraPrompts: task.extraPrompts ?? 0,

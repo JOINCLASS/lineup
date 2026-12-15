@@ -63,6 +63,29 @@ export function writeMaxConcurrentTasks(dir: string, n: number): void {
   renameSync(tmp, file);
 }
 
+export interface ExtraModel { agentKind: string; model: string; label: string }
+
+/** 画面から足したモデル（settings.json の extraModels）。不正な項目は読み飛ばす */
+export function readExtraModels(dir: string | undefined): ExtraModel[] {
+  if (!dir) return [];
+  const v = readSettings(dir).extraModels;
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((x): x is ExtraModel => !!x && typeof x.agentKind === 'string' && typeof x.model === 'string')
+    .map((x) => ({ agentKind: x.agentKind, model: x.model, label: x.model }));
+}
+
+export function addExtraModel(dir: string, agentKind: string, model: string): void {
+  const cur = readSettings(dir);
+  const list = readExtraModels(dir);
+  if (!list.some((m) => m.agentKind === agentKind && m.model === model)) list.push({ agentKind, model, label: model });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = join(dir, 'settings.json');
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...cur, extraModels: list }, null, 2) + '\n', { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
 function readValid(file: string): string | null {
   try {
     const st = statSync(file);
