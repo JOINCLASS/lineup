@@ -9,6 +9,7 @@ import type { TaskOptions } from '../taskNewState';
 import type { StatsRow } from '../statsViewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
+import { loadRecommendation } from '../recommendState';
 import { Composer, type ComposeMenu } from './Composer';
 import { FirstRun } from './FirstRun';
 import { HomeView } from './Home';
@@ -67,9 +68,10 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   const kind = pinnedKind ?? inferKind(prompt) ?? options?.taskKinds[0] ?? '';
   useEffect(() => {
     if (!kind) return;
-    api.statsModels(kind).then(setStats).catch(() => setStats([]));
-    api.statsRecommend(kind).then((r) => setRec(r.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null)).catch(() => setRec(null));
-  }, [api, kind]);
+    let live = true;
+    void loadRecommendation(api, kind).then((r) => { if (live) { setStats(r.stats); setRec(r.rec); } });
+    return () => { live = false; };
+  }, [api, kind, approvalVersion]);
 
   useEffect(() => { try { if (prompt) localStorage.setItem(draftKey(repoName), prompt); else localStorage.removeItem(draftKey(repoName)); } catch { /* 保存できなくても書ける */ } }, [prompt, repoName]);
 

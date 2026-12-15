@@ -219,7 +219,8 @@ describe('Agent · モデルの初期値と listbox（T6）', () => {
     expect(pickAgent(c, { agentKind: 'claude', model: 'sonnet' })).toMatchObject({ model: 'sonnet' });
     expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/pickAgent\(/);
     expect(readFileSync('src/web/components/HomeScreen.tsx', 'utf8')).toMatch(/pickAgent\(/);
-    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/statsRecommend/);
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/loadRecommendation/); // 推奨の取得は recommendState に共通化（statsRecommend を呼ぶ）
+    expect(readFileSync('src/web/recommendState.ts', 'utf8')).toMatch(/statsRecommend/);
   });
   test('推奨の行が先頭に並ぶ', () => {
     expect(orderedChoices(two().usable).map((c) => c.model)).toEqual(['opus', 'sonnet', '']);
