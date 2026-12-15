@@ -48,15 +48,14 @@ export function GitPanel(p: Props) {
       )}
       <div className="git-merge">
         <button type="button" className="btn sm" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
-        <details className="git-merge-detail">
-          <summary>Merge の方式</summary>
+        <div className="git-merge-detail" role="radiogroup" aria-label="Merge の方式">
           <label>
             <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
           </label>
           <label>
             <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
           </label>
-        </details>
+        </div>
       </div>
       {p.conflicts.length > 0 && (
         <div className="error" role="alert">

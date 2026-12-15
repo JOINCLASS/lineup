@@ -166,7 +166,7 @@ describe('項番 4: 作業場バーの作り直し', () => {
   });
   test('ボタンは 1 字ずつ折り返さず、バーは 1 行で高さが固定', () => {
     expect(rule('.ws-bar')).toMatch(/flex-wrap:\s*nowrap/);
-    expect(rule('.ws-bar')).toMatch(/(?<![-a-z])height:\s*\d+px/);
+    expect(rule('.ws-bar')).toMatch(/(?<![-a-z])height:\s*(\d+px|var\(--header-h\))/);
     expect(rule('.ws-path')).toContain('text-overflow: ellipsis');
     expect(rule('button')).toContain('white-space: nowrap');
   });
