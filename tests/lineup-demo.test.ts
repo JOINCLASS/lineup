@@ -1,6 +1,6 @@
 // T10: LINEUP_DEMO 見本データ（開発モード限定）と、主要な流れの統合確認（本物の配線: buildApp + 実 git）
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -207,6 +207,58 @@ describe('LINEUP_DEMO 見本データの拡充（第5版F）', () => {
     expect(loadLineupDemo({ env: ON, dev: false, baseDir: base })).toBeNull();
     expect(readdirSync(base)).toEqual([]);
     expect(new TaskStore(tmp('wb-real-repo-'), tmp('wb-real-cfg-')).list()).toEqual([]);
+  });
+});
+
+describe('LINEUP_DEMO 見本の Workspace（T2）', () => {
+  const base = tmp('wb-demo-');
+  const d = loadLineupDemo({ env: ON, dev: true, baseDir: base })!;
+
+  test('各タスクが実在するディレクトリの Workspace を持つ', () => {
+    for (const t of d.tasks) {
+      const w = d.workspaces[t.id];
+      expect(w, t.title).toBeTruthy();
+      expect(existsSync(w.path), t.title).toBe(true);
+      expect(existsSync(join(w.path, 'README.md')), t.title).toBe(true);
+      expect(w.id, t.title).toBe(t.workspaceId);
+    }
+    expect(new Set(d.tasks.map((t) => t.workspaceId)).size).toBe(d.tasks.length);
+  });
+
+  test('Workspace は一時フォルダ内にあり、リポジトリ本体を変更しない', () => {
+    for (const w of Object.values(d.workspaces)) expect(w.path.startsWith(base)).toBe(true);
+    expect(execFileSync('git', ['status', '--porcelain'], { cwd: d.repo, encoding: 'utf8' })).toBe('');
+    expect(readdirSync(d.repo).sort()).toEqual(['.git', 'README.md']);
+  });
+
+  test('完了タスクが確定差分のファイル一覧を持ち、Workspace にそのファイルがある', () => {
+    const done = d.tasks.filter((t) => t.status === 'completed');
+    expect(done.length).toBeGreaterThan(0);
+    for (const t of done) {
+      expect(t.finalDiff!.files.length, t.title).toBeGreaterThan(0);
+      expect(t.finalDiff!.filesChanged).toBe(t.finalDiff!.files.length);
+      for (const f of t.finalDiff!.files) expect(existsSync(join(d.workspaces[t.id].path, f)), `${t.title}:${f}`).toBe(true);
+    }
+  });
+
+  test('競合タスクが競合ファイルの一覧を持ち、件数と一致する', () => {
+    const c = d.tasks.filter((t) => t.status === 'conflict');
+    expect(c.length).toBeGreaterThan(0);
+    for (const t of c) {
+      expect(t.conflictFiles!.length).toBeGreaterThan(0);
+      expect(t.finalDiff!.filesChanged).toBe(t.conflictFiles!.length);
+      for (const f of t.conflictFiles!) expect(readFileSync(join(d.workspaces[t.id].path, f), 'utf8')).toContain('<<<<<<<');
+    }
+  });
+
+  test('停止タスクが終了コードと最後の出力を持つ', () => {
+    const s = d.tasks.filter((t) => d.stateOf(t.id) === 'stopped');
+    expect(s.length).toBeGreaterThan(0);
+    for (const t of s) {
+      expect(Number.isInteger(t.demoExitCode)).toBe(true);
+      expect(t.demoExitCode).not.toBe(0);
+      expect(t.demoLastOutput!.join('\n').length).toBeGreaterThan(0);
+    }
   });
 });
 

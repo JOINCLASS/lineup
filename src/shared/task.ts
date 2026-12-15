@@ -122,6 +122,9 @@ export interface Task {
   demoDiff?: Record<string, string>;
   /** LINEUP_DEMO 専用: 使用ログが無い見本タスクの費用（単価） */
   demoCost?: { amount: number; currency: string };
+  /** LINEUP_DEMO 専用: 停止タスクの終了コードと最後の出力 */
+  demoExitCode?: number;
+  demoLastOutput?: string[];
   lastDiff?: DiffSummary;
   /** Merge 成功後の後始末で消せなかった残存物（無ければ空か未設定） */
   cleanupLeftovers?: string[];
