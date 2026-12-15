@@ -140,12 +140,12 @@ describe('/stats（T6）', () => {
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false)));
   });
   test('Stats 画面は API の件数から割り算だけで 89%・$1.575 を出す', () => {
-    const overall = { verifiedCount: 9, passCount: 8, costedPassCount: 4, totalCost: { amount: 6.3, currency: 'USD' }, costPerPass: null, period: null };
+    const overall = { passRate: 8 / 9, totalCost: { amount: 6.3, currency: 'USD' }, costPerPass: { amount: 1.575, currency: 'USD' } };
     const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall }));
     expect(h).toContain('89%');
     expect(h).toContain('$1.575');
     // 未検証だけなら合格率は出さない
-    const none = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall: { ...overall, verifiedCount: 0, passCount: 0, costedPassCount: 0 } }));
+    const none = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall: { ...overall, passRate: null, costPerPass: null } }));
     expect(none).not.toContain('89%');
   });
 });

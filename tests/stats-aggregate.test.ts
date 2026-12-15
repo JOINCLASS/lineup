@@ -109,7 +109,7 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
     const o = aggregateOverall([mk({ cost: c(1), verifyResult: 'failed' })]);
     expect(o.totalCost).toEqual(c(1));
     expect(o.costPerPass).toBeNull();
-    expect(aggregateOverall([])).toEqual({ totalCost: null, costPerPass: null, period: null, verifiedCount: 0, passCount: 0, costedPassCount: 0 });
+    expect(aggregateOverall([])).toEqual({ totalCost: null, costPerPass: null, avgCost: null, passRate: null, period: null, verifiedCount: 0, passCount: 0, costedPassCount: 0 });
   });
   test('未検証タスクは verifiedCount に含まれない', () => {
     const o = aggregateOverall([mk({ verifyResult: 'passed' }), mk({ verifyResult: 'failed' }), mk({ verifyResult: 'notRun' })]);
@@ -128,9 +128,9 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
     expect(o.costedPassCount).toBe(2);
     expect(o.totalCost).toEqual(c(12.5));
   });
-  test('Discard 済みタスクは合格率の分母に入らない', () => {
+  test('検証を実行した Discard 済みタスクは分母に入る（分子と同じ集合）', () => {
     const o = aggregateOverall([mk({ verifyResult: 'passed' }), mk({ verifyResult: 'failed', outcome: 'abandoned' })]);
-    expect(o.verifiedCount).toBe(1);
+    expect(o.verifiedCount).toBe(2);
     expect(o.passCount).toBe(1);
   });
   test('変更なし完了は合格件数に入れない', () => {
