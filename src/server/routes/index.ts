@@ -330,10 +330,13 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/merge',
     'このWorkspaceのブランチを元ブランチ（メインWorkspace）へ merge する。衝突時は中止して 409 と衝突ファイル一覧を返す',
-    { id: 'path: Workspace ID', mode: 'body: ff | merge（既定 ff）' },
+    { id: 'path: Workspace ID', mode: 'body: ff | merge（既定 ff）', acknowledgeUnverified: 'body: タスクの Workspace で検証が不合格・未実行・古くても Merge する了承（任意）' },
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       if (ws.isMain) throw new HttpError('メインのWorkspaceは merge できない');
+      // タスクの Workspace はタスクの Merge（条件・後片付け）をそのまま呼ぶ
+      const owner = svc.taskStore.list().find((t) => t.workspaceId === ws.id && (t.status === 'active' || t.status === 'conflict'));
+      if (owner) return task(async () => view(svc, await svc.tasks.mergeTask(owner.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true })));
       const main = (await svc.workspaces.list()).find((w) => w.isMain);
       if (!main) throw new HttpError('メインWorkspaceが見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
@@ -665,7 +668,7 @@ export function defineRoutes(): Route[] {
   );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
-    task(async () => view(svc, await svc.tasks.complete(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
+    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
   );
   post('/api/tasks/:id/conflict/prepare', '競合タスクで Base 最新を merge 試行して競合状態にし、競合ファイル名と修復の指示文を返す（指示は送らない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => svc.tasks.prepareConflictFix(params.id)),
@@ -703,7 +706,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/unstage': { body: d.object({ files }) },
   'POST /api/workspaces/:id/hunk': { body: d.object({ path: d.string(), patch: d.string(), op: d.enum('stage', 'unstage', 'discard') }) },
   'POST /api/workspaces/:id/commit': { body: d.object({ message: d.optional(d.text()) }) },
-  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
+  'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')), acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
   'POST /api/models': { body: d.object({ agentKind: d.text(), model: d.text() }) },

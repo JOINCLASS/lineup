@@ -14,6 +14,7 @@ import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../termina
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
+import { completeTask, mergeGate } from '../taskViewState';
 import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
@@ -46,7 +47,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
   /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
-  task?: { id: string; title: string } | null;
+  task?: { id: string; title: string; state?: string } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -585,8 +586,20 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             })
           }
           onMergeMode={setMergeMode}
+          mergeDisabledReason={task?.state === 'working' ? mergeGate({ state: 'working', verify: 'none' }).reason : undefined}
           onMerge={() =>
             void act(async () => {
+              if (task) {
+                // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
+                const full = await api.task(task.id);
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), full, (ack) => api.merge(id, mergeMode, ack));
+                if (r.ok) {
+                  notify.success(SUCCESS.merge);
+                  void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
+                } else if (r.runVerify) void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
+                else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
+                return;
+              }
               const r = await runMerge(api, id, mergeMode);
               setConflicts(r.ok ? [] : r.conflicts);
               if (r.ok) notify.success(SUCCESS.merge);

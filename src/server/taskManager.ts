@@ -293,8 +293,11 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
     const task = this.open(id);
+    // Agent が作業中のコードは取り込めない（Workspace 画面の Merge はこれを要求する。タスク画面は画面側で無効にする）
+    if (opts.refuseWhileWorking && task.status === 'active' && this.d.agents.list(task.workspaceId).some((a) => a.status === 'running'))
+      throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
       const fresh = await this.freshnessOf(task);
@@ -308,6 +311,11 @@ export class TaskManager {
     } finally {
       this.busy.delete(id);
     }
+  }
+
+  /** 互換の別名。Merge の実体は mergeTask */
+  complete(id: string, opts: { acknowledgeUnverified?: boolean } = {}): Promise<Task> {
+    return this.mergeTask(id, opts);
   }
 
   private async completeLocked(id: string, task: Task): Promise<Task> {
