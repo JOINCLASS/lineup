@@ -66,7 +66,7 @@ export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, age
                 const branch = taskBranch(t, ws);
                 return (
                   <tr key={t.id}>
-                    <td className="ws-name"><a href={taskHref(t.id)} title={t.title}>{t.title}</a></td>
+                    <td className="ws-name"><a href={t.workspaceId ? workspaceHref(t.workspaceId) : taskHref(t.id)} title={t.title}>{t.title}</a></td>
                     <td><StatusBadge state={wsStatus(t)} /></td>
                     <td className="num">{count}</td>
                     <td className="mono" title={`Base: ${t.baseBranch}`}>
