@@ -5,6 +5,7 @@ import type { TaskOptions } from '../taskNewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
 import type { StatsRow } from '../statsViewState';
+import { loadRecommendation } from '../recommendState';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
 import { Kbd } from './Kbd';
 import { FOCUSABLE, listKey, modalKey } from '../modalState';
@@ -61,9 +62,10 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   const kind = pinnedKind ?? inferKind(prompt) ?? options?.taskKinds[0] ?? '';
   useEffect(() => {
     if (!kind) return;
-    api.statsModels(kind).then(setStats).catch(() => setStats([]));
-    api.statsRecommend(kind).then((r) => setRec(r.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null)).catch(() => setRec(null));
-  }, [api, kind]);
+    let live = true;
+    void loadRecommendation(api, kind).then((r) => { if (live) { setStats(r.stats); setRec(r.rec); } });
+    return () => { live = false; };
+  }, [api, kind, approvalVersion]);
   const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
   const agent = choices && pickAgent(choices, pinnedAgent);
   const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';

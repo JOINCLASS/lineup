@@ -270,7 +270,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
 }
 
 /** /stats */
-export function Stats({ api }: { api: Api }) {
+export function Stats({ api, approvalVersion = 0 }: { api: Api; approvalVersion?: number }) {
   const [rows, setRows] = useState<StatsRow[]>([]);
   const [kinds, setKinds] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
@@ -293,7 +293,7 @@ export function Stats({ api }: { api: Api }) {
         setRecs(rs);
       })
       .catch(() => {});
-  }, [api]);
+  }, [api, approvalVersion]);
   // 既定は件数のいちばん多い種類
   const top = [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
   const kind = picked ?? top;

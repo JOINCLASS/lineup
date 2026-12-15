@@ -108,7 +108,7 @@ export function Composer(p: ComposerProps) {
           </span>
         ) : null}
         <span className="spacer" />
-        <span className="composer-meta" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
+        <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
           {atLimit ? <>上限 <span className="num">{p.running} / {p.limit}</span></> : <>Agent <span className="num">{p.running} / {p.limit}</span> 実行中</>}
         </span>
         <span className="composer-meta"><span className="kbds"><Kbd>⌘↵</Kbd></span> 開始</span>
