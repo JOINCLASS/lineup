@@ -118,3 +118,14 @@ export function agentChoices(i: {
   }
   return { usable, unusable };
 }
+
+/** 初期の Agent · モデル。選んだものを優先し、無ければ種類の推奨、さらに無ければ先頭（ホームと浮く入力欄で共有） */
+export function pickAgent(choices: { usable: AgentChoice[] }, pinned: { agentKind: string; model: string } | null): AgentChoice | null {
+  const hit = pinned && choices.usable.find((c) => c.agentKind === pinned.agentKind && c.model === pinned.model);
+  return hit ?? choices.usable.find((c) => c.recommended) ?? choices.usable[0] ?? null;
+}
+
+/** 選択肢の並び。推奨の行を先頭にする（他の順序は保つ） */
+export function orderedChoices(usable: AgentChoice[]): AgentChoice[] {
+  return [...usable.filter((c) => c.recommended), ...usable.filter((c) => !c.recommended)];
+}
