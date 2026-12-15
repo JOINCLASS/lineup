@@ -147,6 +147,7 @@ function App() {
         setQuick((q) => q ?? { prompt: '' });
         return;
       }
+      if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen(true); return; }
       if (a === 'sidebar') { setSideOpen((o) => !o); return; }
       if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
       if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }

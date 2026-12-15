@@ -163,8 +163,8 @@ describe('T6: 共通部品・キー操作', () => {
   test('⌘K で CommandPalette が開く', async () => {
     const { appKey } = await import('../src/web/appKeys');
     const k = (key: string, o: Record<string, boolean> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
-    expect(appKey(k('k', { metaKey: true }), false)).toBe('create');
-    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('create');
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('commandPalette');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('commandPalette');
     const { CommandPalette, paletteItems } = await import('../src/web/components/CommandPalette');
     const items = paletteItems([{ id: 't1', title: '認証を直す', state: 'working' } as never], '認証');
     expect(items.map((i) => i.label)).toEqual(['認証を直す']);

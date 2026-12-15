@@ -1,5 +1,6 @@
 import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search, ShieldCheck } from 'lucide-react';
+import { footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
@@ -181,11 +182,9 @@ export function HomeView(p: HomeViewProps) {
         </>
       )}
       <footer className="list-foot">
-        <span><span className="kbds"><Kbd>J</Kbd><Kbd>K</Kbd></span>移動</span>
-        <span><Kbd>↵</Kbd>開く</span>
-        <span><Kbd>C</Kbd>指示を書く</span>
-        <span><Kbd>/</Kbd>絞り込み</span>
-        <span><span className="kbds"><Kbd>⌘</Kbd><Kbd>K</Kbd></span>コマンド</span>
+        {footerHints().map((h) => (
+          <span key={h.label}>{h.keys.length > 1 ? <span className="kbds">{h.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span> : <Kbd>{h.keys[0]}</Kbd>}{h.label}</span>
+        ))}
       </footer>
     </>
   );
