@@ -105,7 +105,7 @@ describe('タスク画面', () => {
     const h = view(task({ changes: { files: 3, added: 42, deleted: 11 }, extraPrompts: 1 }));
     expect(select(parseHtml(h), '.task-grid > .info .figures > .figure')).toHaveLength(4);
     for (const k of ['経過', '費用', '変更', '追加の指示']) expect(h).toContain(`<div class="k">${k}</div>`);
-    expect(h).toContain('うち待ち');
+    expect(h).not.toContain('うち待ち');
     const css = readFileSync('src/web/styles.css', 'utf8');
     expect(css).toMatch(/\.task-grid\s*\{[^}]*grid-template-columns:\s*320px/);
   });

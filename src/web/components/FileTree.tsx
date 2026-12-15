@@ -96,7 +96,7 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
   return (
     <div className="file-tree" ref={root} onKeyDown={onKeyDown}>
       {onCreate && (
-        <button type="button" className="tree-new" onClick={() => onCreate('')}>
+        <button type="button" className="btn tree-new" onClick={() => onCreate('')}>
           <Plus className="icon-sm" aria-hidden="true" />新規ファイル
         </button>
       )}
