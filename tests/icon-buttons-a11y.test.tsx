@@ -41,7 +41,9 @@ describe('アイコンだけのボタン', () => {
 
 describe('アイコン＋文字ボタン', () => {
   test('ホーム: 絞り込みは svg と文字、アイコンだけのボタンは aria-label を持つ', () => {
-    const h = el(HomeView, { tasks: [], now: 0, agentLabel: (k: string) => k, composer: null });
+    // 絞り込みは一覧があるときだけ出る（空の画面には出さない。T7）
+    const t = { id: 'a', title: 't', prompt: 'p', kind: 'k', agentKind: 'claude', model: 'm', baseBranch: 'main', workspaceId: 'w', status: 'active', createdAt: '', updatedAt: '', state: 'working' };
+    const h = el(HomeView, { tasks: [t], now: 0, agentLabel: (k: string) => k, composer: null });
     expect(h).toMatch(/<button[^>]*class="btn ghost"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent/);
     expect(h).toMatch(/<button[^>]*class="btn ghost icon-only"[^>]*aria-label="題名で絞り込む"/);
   });
