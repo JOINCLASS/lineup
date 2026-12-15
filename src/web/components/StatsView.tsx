@@ -62,7 +62,40 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
   };
 }
 
-type Cand = [number, number, 'start' | 'end'];
+/** 種類をまたいで同じ Agent · モデルの行を 1 行にする（件数で重みづけ。local の表記は統一） */
+export function mergeByModel(rows: StatsRow[]): StatsRow[] {
+  const groups = new Map<string, StatsRow[]>();
+  for (const r of rows) {
+    const key = `${r.agentKind}|${modelName(r.model)}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const wavg = (g: StatsRow[], f: (r: StatsRow) => number | null) => {
+    const xs = g.filter((r) => f(r) != null);
+    const n = sum(xs, (r) => r.count);
+    return n ? sum(xs, (r) => r.count * f(r)!) / n : null;
+  };
+  return [...groups.values()].map((g) => {
+    if (g.length === 1) return { ...g[0], kind: '', model: modelName(g[0].model) === 'local' ? 'local' : g[0].model };
+    const cur = g.find((r) => r.avgCost)?.avgCost?.currency;
+    const costs = g.filter((r) => r.avgCost && r.avgCost.currency === cur);
+    const cn = sum(costs, (r) => r.count);
+    return {
+      ...g[0],
+      kind: '',
+      model: modelName(g[0].model) === 'local' ? 'local' : g[0].model,
+      count: sum(g, (r) => r.count),
+      completionRate: wavg(g, (r) => r.completionRate) ?? 0,
+      passRate: wavg(g, (r) => r.passRate),
+      avgDurationMs: wavg(g, (r) => r.avgDurationMs),
+      avgExtraPrompts: wavg(g, (r) => r.avgExtraPrompts),
+      avgTokens: null,
+      avgCost: cn && cur && costs.length === g.filter((r) => r.avgCost).length ? { amount: sum(costs, (r) => r.count * r.avgCost!.amount) / cn, currency: cur } : null,
+      insufficient: g.every((r) => r.insufficient),
+    };
+  });
+}
+
+type Cand =[number, number, 'start' | 'end'];
 const CANDS: Cand[] = [[10, 4, 'start'], [10, -8, 'start'], [-10, 16, 'end'], [10, 16, 'start'], [-10, -8, 'end']];
 
 /** 費用（横）と合格率（縦）の散布図。点に「Agent · モデル n件」、推奨は色で区別 */
@@ -83,12 +116,14 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   // 名前は候補の方向から、すでに置いた名前と重ならないものを選ぶ
   const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
   // 同じ座標の点は 1 つにまとめ、名前を「Agent · モデル, モデル」と並べる
-  const groups = new Map<string, StatsRow[]>();
+  // 円（半径 5）が重なる近さの点も 1 つにまとめる
+  const groups: StatsRow[][] = [];
   for (const r of pts) {
-    const key = `${sx(r.avgCost!.amount).toFixed(1)},${sy(r.passRate!).toFixed(1)}`;
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const x = sx(r.avgCost!.amount), y = sy(r.passRate!);
+    const hit = groups.find((g) => Math.hypot(sx(g[0].avgCost!.amount) - x, sy(g[0].passRate!) - y) < 12);
+    if (hit) hit.push(r); else groups.push([r]);
   }
-  const merged = [...groups.values()].map((g) => {
+  const merged = groups.map((g) => {
     const byAgent = new Map<string, string[]>();
     for (const r of g) byAgent.set(r.agentKind, [...(byAgent.get(r.agentKind) ?? []), modelName(r.model)]);
     const name = [...byAgent].map(([a, ms]) => `${agentName(a)} · ${ms.join(', ')}`).join(' / ');
@@ -137,19 +172,24 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
       <div className="chart-legend">
         <span><i className="rec" />推奨</span><span><i className="fill" />{minCount} 件以上</span><span><i />{minCount} 件未満（実績不足）</span><span><i className="dash" />基準の合格率 {Math.round(minPassRate * 100)}%</span>
       </div>
-      {skipped.length > 0 && (
-        <div className="chart-legend">
-          <span>費用が取れないため図に出せない: {skipped.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
+      {([
+        ['費用が取れないため', skipped.filter((r) => !r.avgCost)],
+        ['検証が未実行のため', skipped.filter((r) => r.avgCost && r.passRate == null)],
+      ] as const).map(([why, xs]) => xs.length > 0 && (
+        <div className="chart-legend" key={why}>
+          <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
 export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8, period = null, onPeriod }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void }) {
   const empty = rows.length === 0;
-  const mine = filterRows(rows, kind);
-  const s = summary(mine, rows, overall);
+  const picked = filterRows(rows, kind);
+  const s = summary(picked, rows, overall);
+  // 「すべて」は同じ Agent · モデルを 1 行にまとめる
+  const mine = kind ? picked : mergeByModel(picked);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
   const recOf = (k: string): RecommendResult | null | undefined => recommends.find((x) => x.kind === k)?.result;
   const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
