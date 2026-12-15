@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { IPty } from 'node-pty';
 import type { PtyGroup } from './pty';
+import { shellLaunchEnv } from './shellEnv';
 
 export const TERMINAL_BUFFER_LIMIT = 1024 * 1024;
 
@@ -63,7 +64,8 @@ export class Terminals {
   }
 
   create(workspaceId: string, cwd: string, shell = process.env.SHELL || '/bin/sh'): TerminalInfo {
-    const proc = this.ptys.spawn(shell, [], cwd, 100, 30, { workspaceId, kind: 'terminal' });
+    const env = shellLaunchEnv(shell, process.env, process.env.LINEUP_DEMO_AGENTS === '1'); // demo のときだけ
+    const proc = this.ptys.spawn(shell, [], cwd, 100, 30, { workspaceId, kind: 'terminal' }, env);
     const term: Term = {
       info: { id: randomUUID().slice(0, 8), workspaceId, pid: proc.pid },
       proc,

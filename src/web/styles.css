@@ -916,7 +916,7 @@ main { overflow: auto; min-width: 0; }
 .terminal-tabs { display: inline-flex; gap: var(--space-1); align-items: center; }
 main:has(.workspace-view) { overflow: hidden; }
 .workspace-view { display: grid; grid-template: auto 1fr / 240px minmax(0, 1fr) 260px; height: 100%; }
-.ws-bar { grid-column: 1 / 4; display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; height: 40px; box-sizing: border-box; padding: 0 var(--space-3); background: var(--bg-panel); border-bottom: 1px solid var(--line); position: relative; z-index: 10; }
+.ws-bar { grid-column: 1 / 4; display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; height: var(--header-h); box-sizing: border-box; padding: 0 var(--space-3); background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); position: relative; z-index: 10; }
 .ws-bar > .branch { flex: 0 1 auto; max-width: 30%; }
 .ws-path { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-spacer { flex: 0 0 auto; margin-left: auto; }

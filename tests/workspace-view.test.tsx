@@ -10,6 +10,27 @@ import { WorkspacesView } from '../src/web/components/WorkspacesView';
 import { DiffPanel } from '../src/web/components/DiffPanel';
 import { isSaveKey, loadTab, openTab, editTab, saveTab, isDirty } from '../src/web/editorState';
 
+import { readFileSync } from 'node:fs';
+import { WorkspaceBar } from '../src/web/components/WorkspaceBar';
+
+describe('Workspace の上の帯は v3 の変数', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(`${sel} {`)) ?? '';
+  test('高さ・色が他画面の page-head と一致', () => {
+    const bar = rule('.ws-bar');
+    expect(bar).toContain('height: var(--header-h)');
+    expect(bar).toContain('border-bottom: 1px solid var(--border-subtle)');
+    expect(bar).not.toMatch(/var\(--bg-panel\)|var\(--line\)|height: 40px/);
+    expect(rule('.page-head')).toContain('height: var(--header-h)');
+  });
+  test('details 要素を使わない', () => {
+    const ws = { id: 'w', path: '/a/b', branch: 'main', isMain: true } as never;
+    const html = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: ws, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
+    expect(html).not.toContain('<details');
+    expect(readFileSync('src/web/components/GitPanel.tsx', 'utf8')).not.toMatch(/<details|<summary/);
+  });
+});
+
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
 
 describe('ファイルの木', () => {

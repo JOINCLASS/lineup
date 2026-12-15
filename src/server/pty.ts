@@ -76,9 +76,9 @@ export class PtyGroup {
     );
   }
 
-  spawn(command: string, args: string[], cwd: string, cols = 100, rows = 30, meta?: PtyMeta): pty.IPty {
+  spawn(command: string, args: string[], cwd: string, cols = 100, rows = 30, meta?: PtyMeta, env: Record<string, string | undefined> = process.env): pty.IPty {
     ensureHelperExecutable();
-    const proc = pty.spawn(command, args, { name: 'xterm-256color', cols, rows, cwd, env: process.env as Record<string, string> });
+    const proc = pty.spawn(command, args, { name: 'xterm-256color', cols, rows, cwd, env: env as Record<string, string> });
     if (meta) this.meta.set(proc, meta);
     const exited = new Promise<void>((resolve) => {
       proc.onExit(() => {
