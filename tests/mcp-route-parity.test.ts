@@ -34,6 +34,7 @@ const EXCLUDED: Record<string, string> = {
   'POST /api/workspaces/:/push': '外部への送信は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
   'POST /api/workspaces/:/pr': '外部への PR 作成は人間の確認（confirm）を要するため MCP に出さない（安全の決まり）',
   'GET /api/agent-kinds': 'エージェント種別の一覧。画面の選択肢用で、start_agent は kindId を直接受ける（今回の MCP 範囲外）',
+  'POST /api/models': '画面の設定からユーザー設定へモデルを足す操作。Agent からは使わない',
   'POST /api/config-trust': '設定の承認は人間の画面でのみ行う（安全の決まり）。状態の取得は get_config_trust',
   'GET /api/settings': '画面の設定値の取得。MCP から扱う必要が無い（今回の MCP 範囲外）',
   'PUT /api/settings': '画面の設定値の更新。MCP から変更させない（今回の MCP 範囲外）',

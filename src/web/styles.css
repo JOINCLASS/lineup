@@ -505,6 +505,8 @@ h2.sec-h .right { margin-left: auto; }
 .change-group:last-child { border-bottom: 0; }
 .change-group .k { font-size: var(--text-sm); color: var(--text-tertiary); }
 .change { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); white-space: nowrap; overflow: hidden; }
+.change.changed { color: var(--text-primary); }
+.change .tag { margin-left: auto; font-family: var(--font-sans); color: var(--status-working); }
 .change .mk { width: 12px; flex: none; font-weight: var(--weight-semibold); }
 .change .why { font-family: var(--font-sans); margin-left: auto; }
 .dialog-foot .left { margin-right: auto; }

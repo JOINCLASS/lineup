@@ -1,6 +1,6 @@
 // HTTP / WebSocket ルートの定義。Fastify への登録と GET /api の一覧は、ここから生成する。
 import { basename } from 'node:path';
-import { effectiveModels } from '../../shared/models';
+import { checkTaskModel, effectiveModels } from '../../shared/models';
 import type { WebSocket } from 'ws';
 import type { PtyGroup } from '../pty';
 import type { Agents } from '../agents';
@@ -22,7 +22,7 @@ import { applyHunk, changedEntries, commit, diff as gitDiff, diffStat, merge, st
 import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
-import { persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
+import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
 import type { TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
@@ -401,7 +401,7 @@ export function defineRoutes(): Route[] {
     return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
-    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null },
+    svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null, previousContent: null },
   );
   post('/api/config-trust', 'workbench.config.json を承認する（hash が現在の設定と違えば 409）', { hash: 'body: GET で見たハッシュ' }, ({ svc, body }) => {
     if (!svc.trust) throw new HttpError('承認は不要', 400);
@@ -437,6 +437,16 @@ export function defineRoutes(): Route[] {
     if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > 100) throw new HttpError('maxConcurrentTasks は 1 以上 100 以下の整数', 400);
     writeMaxConcurrentTasks(svc.settingsDir, n);
     return { maxConcurrentTasks: svc.taskConfig().maxConcurrentTasks };
+  });
+  post('/api/models', '画面からモデルを追加する（ユーザー設定に保存。リポジトリの設定は変えない）', { agentKind: 'body: 種別 ID', model: 'body: モデル名' }, ({ svc, body }) => {
+    if (!svc.settingsDir) throw new HttpError('設定の保存先がない', 400);
+    const agentKind = String(body.agentKind ?? '');
+    const model = String(body.model ?? '').trim();
+    if (!svc.kinds.some((k) => k.id === agentKind)) throw new HttpError(`不明なエージェント種別: ${agentKind}`, 400);
+    const chk = checkTaskModel(agentKind, model);
+    if (!model || !chk.ok) throw new HttpError(chk.ok ? 'モデル名を入力してください' : chk.reason, 400);
+    addExtraModel(svc.settingsDir, agentKind, model);
+    return { ok: true, models: effectiveModels(svc.taskConfig().models) };
   });
   get('/api/workspaces/:id/agents', 'Workspaceのエージェント一覧', { id: 'path: Workspace ID' }, ({ svc, params }) => svc.agents.list(params.id));
   post(
@@ -694,6 +704,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/workspaces/:id/merge': { body: d.object({ mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/agents/:aid/input': { body: d.object({ data: d.string() }) },
   'POST /api/config-trust': { body: d.object({ hash: d.text() }) },
+  'POST /api/models': { body: d.object({ agentKind: d.text(), model: d.text() }) },
   'PUT /api/settings': { body: d.object({ persistToken: d.boolean() }) },
   'GET /api/workspaces/:id/search': { query: d.object({ q: d.string(), case: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/replace/preview': { body: d.object({ q: d.string(), replace: d.optional(d.text()), case: d.optional(d.boolean()) }) },

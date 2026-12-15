@@ -68,7 +68,16 @@ function App() {
   // 未捕捉の Promise 拒否・error も画面に出す
   useEffect(() => installGlobalErrorHandlers(window, (m) => notify.error(m)), []);
   // 作業場・エージェントの変化は SSE で即時に反映する（定期更新は保険として残す）
-  useEvents(() => refresh(), token);
+  useEvents((e) => {
+    // 設定ファイルが変わったら承認状態を取り直し、帯を出す（FR-7）。入力欄の上限・選択肢も次の読み込みで更新する
+    if (e.type === 'config-changed') {
+      api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
+      void reloadLimit(api, setLimit);
+      setApprovalVersion((v) => v + 1);
+      return;
+    }
+    refresh();
+  }, token);
 
   useEffect(() => {
     api.repo().then(setRepo).catch((e: unknown) => notify.error(e));

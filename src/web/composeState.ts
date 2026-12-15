@@ -102,7 +102,8 @@ export function agentChoices(i: {
   for (const k of i.options.kinds) {
     const det = i.detections.find((d) => d.id === k.id);
     const label = det?.label ?? k.label;
-    const ok = det ? det.status === 'available' : k.installed;
+    // ログイン判定が「不明」でも、PATH にあれば選べる（Gemini は oauth_creds.json が無いだけで未ログインと断定できない）
+    const ok = det ? det.status === 'available' || (det.status === 'unknown' && !!det.path) : k.installed;
     if (!ok) {
       unusable.push({ id: k.id, label, reason: det?.statusLabel ?? k.reason ?? '未導入', href: `/settings/agents#${k.id}` });
       continue;

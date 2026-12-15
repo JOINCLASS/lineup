@@ -11,6 +11,8 @@ type Api = ReturnType<typeof createApi>;
 /** 承認ダイアログ。設定の鍵名と JSON は出さず、「変更の一覧」を利用者の言葉で見せる */
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
   if (!needsApproval(status)) return null;
+  const groups = trustChanges(status);
+  const changedCount = groups.reduce((n, g) => n + (g.changed?.filter(Boolean).length ?? 0), 0);
   return (
     <Modal
       title="設定ファイルの変更を承認しますか"
@@ -25,12 +27,16 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
       }
     >
       <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span className="mono">workbench.config.json</span> が定義しています。承認するまで既定の Agent のみ使えます。</p>
+      {status.previousContent && <p className="muted">前回の承認から変わった箇所: {changedCount} 件（「変更」の印）。印のない行は前回と同じです。</p>}
       <div className="change-list" aria-label="変更の一覧">
-        {trustChanges(status).map((g) => (
+        {groups.map((g) => (
           <div key={g.title} className="change-group">
             <span className="k">{g.title}</span>
             {g.rows.map((r, i) => (
-              <div key={i} className="change"><code>{r}</code></div>
+              <div key={i} className={g.changed?.[i] ? 'change changed' : 'change'} data-changed={g.changed?.[i] ? 'true' : undefined}>
+                <code>{r}</code>
+                {g.changed?.[i] && <span className="tag">変更</span>}
+              </div>
             ))}
           </div>
         ))}

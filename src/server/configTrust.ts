@@ -23,6 +23,8 @@ export interface TrustStatus {
   agents: Array<{ id: string; command: string; args: string[] }>;
   /** 設定が定義する準備コマンド（複数行の文字列。無ければ null） */
   setupCommands: string | null;
+  /** 前回承認した設定の本文（未承認で、承認の履歴があるときだけ。無ければ null） */
+  previousContent: string | null;
 }
 
 /** 準備コマンドの正規化（空行と前後の空白を除く）。設定値は文字列または文字列配列 */
@@ -54,7 +56,7 @@ export class ConfigTrust {
     return `${this.realRepo}\n${hash}`;
   }
 
-  private records(): Record<string, { path: string; hash: string; approvedAt: string }> {
+  private records(): Record<string, { path: string; hash: string; approvedAt: string; content?: string }> {
     try {
       const j = JSON.parse(readFileSync(join(this.dir, RECORD_FILE), 'utf8'));
       return j && typeof j === 'object' && !Array.isArray(j) ? j : {};
@@ -70,7 +72,7 @@ export class ConfigTrust {
     } catch {
       /* 設定なし */
     }
-    if (content === null) return { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null };
+    if (content === null) return { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null, previousContent: null };
     const hash = createHash('sha256').update(content).digest('hex');
     let agents: TrustStatus['agents'] = [];
     let setupCommands: string | null = null;
@@ -90,14 +92,14 @@ export class ConfigTrust {
     }
     const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
-    return { required, approved, hash, content, agents, setupCommands };
+    return { required, approved, hash, content, agents, setupCommands, previousContent: approved ? null : this.previous(hash) };
   }
 
   /** 現在の設定のハッシュが expected と一致するときだけ承認を記録する。不一致なら false */
   approve(expected: string): boolean {
     const s = this.status();
     if (!s.required || s.hash !== expected) return false;
-    this.record(s.hash);
+    this.record(s.hash, s.content);
     return true;
   }
 
@@ -117,9 +119,19 @@ export class ConfigTrust {
     return true;
   }
 
-  private record(hash: string): void {
+  /** 同じリポジトリで直近に承認した設定の本文（今の設定と違うものだけ）。2回目以降の承認で変更箇所を示すのに使う */
+  private previous(currentHash: string): string | null {
+    let best: { approvedAt: string; content: string } | null = null;
+    for (const r of Object.values(this.records())) {
+      if (r.path !== this.realRepo || r.hash === currentHash || typeof r.content !== 'string') continue;
+      if (!best || r.approvedAt > best.approvedAt) best = { approvedAt: r.approvedAt, content: r.content };
+    }
+    return best?.content ?? null;
+  }
+
+  private record(hash: string, content?: string | null): void {
     const all = this.records();
-    all[this.key(hash)] = { path: this.realRepo, hash, approvedAt: new Date().toISOString() };
+    all[this.key(hash)] = { path: this.realRepo, hash, approvedAt: new Date().toISOString(), ...(content != null ? { content } : {}) };
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     const tmp = join(this.dir, `${RECORD_FILE}.tmp`);
     writeFileSync(tmp, JSON.stringify(all, null, 2), { mode: 0o600 });
