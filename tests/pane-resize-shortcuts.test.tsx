@@ -79,6 +79,11 @@ describe('1 文字ショートカットの抑止（フォーカス位置）', ()
     for (const e of [el('INPUT'), el('TEXTAREA'), el('DIV', { isContentEditable: true })]) expect(appKey(k('c'), isTyping(e))).toBeNull();
     expect(appKey(k('c'), isTyping(el('BODY')))).toBe('create');
   });
+  test('⌘K はコマンドを開き、浮く入力欄は開かない', () => {
+    expect(appKey({ ...k('k'), metaKey: true }, false)).toBe('commandPalette');
+    expect(appKey({ ...k('k'), ctrlKey: true }, true)).toBe('commandPalette');
+    expect(appKey(k('c'), false)).toBe('create');
+  });
   test('Terminal フォーカス中は ? C J K / が効かない', () => {
     const term = el('TEXTAREA', {}, '.xterm');
     const t = isTyping(term);

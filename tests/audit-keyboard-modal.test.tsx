@@ -294,11 +294,11 @@ describe('どの画面でも C・⌘K で浮かせた入力を開く', () => {
 
 describe('浮く入力欄のキー操作（FR-1）', () => {
   const k = (key: string, o: Record<string, unknown> = {}) => ({ key, metaKey: false, ctrlKey: false, shiftKey: false, ...o });
-  test('C と ⌘K はどちらも入力欄を開く（URL は変えない）', async () => {
+  test('C は入力欄を、⌘K はコマンドを開く（URL は変えない）', async () => {
     const { appKey } = await import('../src/web/appKeys');
     expect(appKey(k('c'), false)).toBe('create');
-    expect(appKey(k('k', { metaKey: true }), false)).toBe('create');
-    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('create');
+    expect(appKey(k('k', { metaKey: true }), false)).toBe('commandPalette');
+    expect(appKey(k('k', { ctrlKey: true }), true)).toBe('commandPalette');
     expect(readFileSync('src/web/main.tsx', 'utf8')).not.toMatch(/pushState\([^)]*quick/);
   });
   test('Esc は閉じるが IME 変換中は閉じない', () => {
