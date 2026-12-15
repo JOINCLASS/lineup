@@ -48,6 +48,8 @@ export interface TrustStatus {
   content: string | null;
   agents: Array<{ id: string; command: string; args: string[] }>;
   setupCommands?: string | null;
+  /** 前回承認した設定の本文。2回目以降の承認で変更箇所を示す */
+  previousContent?: string | null;
 }
 export interface Capabilities {
   remote: boolean;

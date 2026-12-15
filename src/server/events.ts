@@ -8,7 +8,8 @@ export type WorkbenchEvent =
   | { type: 'agent-warning'; data: { id: string; message: string } }
   | { type: 'files-changed'; data: { workspaceId: string; paths?: string[] } }
   | { type: 'workspace-added'; data: { id: string } }
-  | { type: 'workspace-removed'; data: { id: string } };
+  | { type: 'workspace-removed'; data: { id: string } }
+  | { type: 'config-changed'; data: { hash: string | null } };
 
 /** クライアント1つあたりの未送信バイト数の上限。超えたら切断する（遅い相手でメモリを使い切らない） */
 const MAX_QUEUE_BYTES = 1024 * 1024;

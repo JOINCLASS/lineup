@@ -45,6 +45,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),
     taskConflictFix: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/fix`, { method: 'POST' }),
     taskOptions: () => call<TaskOptions>('/api/task-options'),
+    addModel: (agentKind: string, model: string) => call<unknown>('/api/models', { method: 'POST', body: JSON.stringify({ agentKind, model }) }),
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),
     createTask: (b: { title: string; prompt: string; kind: string; agentKind: string; model: string; baseBranch: string; verifyCommand?: string }) =>
       call<{ id: string }>('/api/tasks', { method: 'POST', body: JSON.stringify(b) }),

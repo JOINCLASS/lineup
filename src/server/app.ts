@@ -33,7 +33,8 @@ import { TaskManager } from './taskManager';
 import { TaskStore } from './taskStore';
 import { loadTaskConfig } from './taskConfig';
 import { ollamaModelsCached } from './agentDetect';
-import { readMaxConcurrentTasks } from './tokenStore';
+import { readExtraModels, readMaxConcurrentTasks } from './tokenStore';
+import { watchConfig } from './configWatch';
 
 export interface AppOptions {
   /** dev（Vite）のときだけ true。Vite の inline preamble のため script に unsafe-inline を足す */
@@ -74,7 +75,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const taskConfig = () => {
     const c = loadTaskConfig(opts.repo, trusted(), { ollama: ollamaModelsCached() });
     const m = readMaxConcurrentTasks(opts.userConfigDir);
-    return m ? { ...c, maxConcurrentTasks: m } : c;
+    // 画面から足したモデル（FR-12）。一覧の末尾に足し、同じ種別・名前は重ねない
+    const extra = readExtraModels(opts.userConfigDir).filter((x) => !c.models.some((y) => y.agentKind === x.agentKind && y.model === x.model));
+    const withExtra = extra.length ? { ...c, models: [...c.models, ...extra] } : c;
+    return m ? { ...withExtra, maxConcurrentTasks: m } : withExtra;
   };
   const svc: Services = {
     repo: opts.repo,
@@ -214,7 +218,9 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     }
     reply.code(404).send({ error: '見つからない' });
   });
+  const stopConfigWatch = watchConfig(opts.repo, (e) => events.emit(e));
   app.addHook('onClose', async () => {
+    stopConfigWatch();
     events.close();
     await ptys.closeAll();
   });
