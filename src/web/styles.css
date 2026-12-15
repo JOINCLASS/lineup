@@ -307,7 +307,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .home-compose { flex: none; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
-.overlay-layer { position: fixed; inset: 0; z-index: 60; background: transparent; display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+.overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+/* 幕の下で常設の入力欄が透けて二重に見えないようにする */
+body:has(.quick-compose) .home-compose { visibility: hidden; }
 .quick-compose { flex: none; width: 640px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
@@ -334,6 +336,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .combo-head .r, .combo .r { text-align: right; }
 .combo { height: 36px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
 .combo.on { background: var(--bg-active); }
+.combo.active { background: var(--bg-hover, var(--bg-active)); outline: 1px solid var(--accent-text); outline-offset: -1px; }
 .combo .check { color: var(--accent-text); }
 .combo .name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .combo .name b { color: var(--text-primary); font-weight: var(--weight-medium); font-size: var(--text-base); }

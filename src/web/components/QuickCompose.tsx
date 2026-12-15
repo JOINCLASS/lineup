@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { agentChoices, inferKind, startTask, type ComposeInitial, type Draft } from '../composeState';
+import { agentChoices, inferKind, pickAgent, startTask, type ComposeInitial, type Draft } from '../composeState';
 import type { TaskOptions } from '../taskNewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
+import type { StatsRow } from '../statsViewState';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
 import { Kbd } from './Kbd';
 import { FOCUSABLE, listKey, modalKey } from '../modalState';
@@ -42,6 +43,8 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   const [prompt, setPrompt] = useState(initial.prompt);
   const [pinnedKind, setPinnedKind] = useState<string | null>(initial.kind ?? null);
   const [pinnedAgent, setPinnedAgent] = useState<{ agentKind: string; model: string } | null>(null);
+  const [stats, setStats] = useState<StatsRow[]>([]);
+  const [rec, setRec] = useState<{ agentKind: string; model: string } | null>(null);
   const [baseBranch, setBaseBranch] = useState<string | null>(initial.baseBranch ?? null);
   const [verify, setVerify] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<ComposeMenu | null>(null);
@@ -55,9 +58,14 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
-  const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats: [], recommended: null }) : null), [options, detections]);
   const kind = pinnedKind ?? inferKind(prompt) ?? options?.taskKinds[0] ?? '';
-  const agent = choices && (pinnedAgent ?? choices.usable[0] ?? null);
+  useEffect(() => {
+    if (!kind) return;
+    api.statsModels(kind).then(setStats).catch(() => setStats([]));
+    api.statsRecommend(kind).then((r) => setRec(r.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null)).catch(() => setRec(null));
+  }, [api, kind]);
+  const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
+  const agent = choices && pickAgent(choices, pinnedAgent);
   const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';
   const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
   const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
 import { agentDisplayName } from '../../shared/agentNames';
-import { agentChoices, inferKind, startTask, type Draft } from '../composeState';
+import { agentChoices, inferKind, pickAgent, startTask, type Draft } from '../composeState';
 import { errorMessage } from '../errors';
 import { appKey, isTyping } from '../appKeys';
 import { filterTasks, groupTasks, homeKey, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
@@ -74,7 +74,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   useEffect(() => { try { if (prompt) localStorage.setItem(draftKey(repoName), prompt); else localStorage.removeItem(draftKey(repoName)); } catch { /* 保存できなくても書ける */ } }, [prompt, repoName]);
 
   const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
-  const agent = choices && (pinnedAgent ?? choices.usable.find((c) => c.recommended) ?? choices.usable[0] ?? null);
+  const agent = choices && pickAgent(choices, pinnedAgent);
   const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';
   const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
   const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };
