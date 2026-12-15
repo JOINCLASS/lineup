@@ -59,7 +59,9 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
     expect(rule('button.primary')).toContain('600');
     expect(rule('button.danger')).toMatch(/#c94f4f|--danger/);
     expect(rule('button.ghost')).toMatch(/background:\s*transparent/);
-    expect(rule('button:disabled')).toMatch(/opacity:\s*\.4/);
+    // review-r2 の色の指摘: opacity .4 だと無効の Merge が 1.34:1 で読めない。色（--text-disabled）で示す
+    expect(rule('button:disabled')).toContain('var(--text-disabled)');
+    expect(rule('button:disabled')).not.toMatch(/opacity/);
     expect(rule('button:disabled')).toContain('not-allowed');
     expect(css).toMatch(/:focus-visible\s*\{[^}]*2px solid var\(--focus-ring\)[^}]*outline-offset:\s*2px/);
   });
@@ -166,7 +168,7 @@ describe('項番 4: 作業場バーの作り直し', () => {
   });
   test('ボタンは 1 字ずつ折り返さず、バーは 1 行で高さが固定', () => {
     expect(rule('.ws-bar')).toMatch(/flex-wrap:\s*nowrap/);
-    expect(rule('.ws-bar')).toMatch(/(?<![-a-z])height:\s*\d+px/);
+    expect(rule('.ws-bar')).toMatch(/(?<![-a-z])height:\s*(\d+px|var\(--header-h\))/);
     expect(rule('.ws-path')).toContain('text-overflow: ellipsis');
     expect(rule('button')).toContain('white-space: nowrap');
   });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FileCode, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
@@ -15,11 +15,11 @@ import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
-import { DemoDiff, DemoTerminal } from './DemoTerminal';
+import { DemoTerminal } from './DemoTerminal';
+import { DiffViewer, hunkSides } from './DiffViewer';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
-const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 
 type Api = ReturnType<typeof createApi>;
 
@@ -161,13 +161,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
-            <span className="main-line">{task.baseBranch} に Merge できませんでした。変更が {task.baseBranch} の変更と競合しています</span>
+            <span className="main-line">{task.baseBranch} に Merge できませんでした。{task.conflictFiles && task.conflictFiles.length > 0 ? `${task.conflictFiles.length} 件が` : '変更が'} {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
             <button type="button" className="btn primary" onClick={onFixByAgent} disabled={busy}><Bot className="icon-sm" aria-hidden="true" />Agent に直させる</button>
+          </div>
+        </div>
+      )}
+      {key === 'stopped' && !closed && (
+        <div className="band stopped" role="status">
+          <TaskStatusIcon state="stopped" />
+          <div className="bt">
+            <span className="main-line">Agent が停止しています{typeof task.demoExitCode === 'number' ? `（終了コード ${task.demoExitCode}）` : ''}</span>
+            {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{task.demoLastOutput.join('\n')}</pre>}
           </div>
         </div>
       )}
@@ -356,12 +365,11 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
-  const demoText =current ? demoDiffText(task, current) : null;
-  const viewer = demoText ? <DemoDiff text={demoText} /> : current && diff ? (
-    <Suspense fallback={null}>
-      <MonacoDiff path={current} original={diff.head} modified={diff.working} />
-    </Suspense>
-  ) : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
+  const demoText = current ? demoDiffText(task, current) : null;
+  const demoSides = demoText ? hunkSides(demoText) : null;
+  const viewer = current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
+    : current && diff ? <DiffViewer path={current} original={diff.head} modified={diff.working} />
+    : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
     <TaskViewView

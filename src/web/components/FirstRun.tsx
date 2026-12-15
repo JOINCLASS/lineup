@@ -1,5 +1,12 @@
-import { CircleDashed, Copy, Info, RefreshCw, SquareTerminal } from 'lucide-react';
+import { CircleDashed, Info, RefreshCw, SquareTerminal } from 'lucide-react';
 import type { AgentDetection } from '../types';
+import { CopyCommand } from './CopyCommand';
+
+/** 初回に見せる Agent（設計どおり 3 つ。この順） */
+const FIRST_RUN_IDS = ['claude', 'codex', 'gemini'];
+export function firstRunAgents<T extends { id: string }>(agents: T[]): T[] {
+  return FIRST_RUN_IDS.map((id) => agents.find((a) => a.id === id)).filter((a): a is T => !!a);
+}
 
 /** 使える Agent が0のときの案内（見本 first-run.html）。入力欄の代わりにホームへ出す */
 export function searchedText(searched?: string[]): string {
@@ -23,16 +30,13 @@ export function FirstRun({ agents, searched, busy, onRescan, onRun, onCopy }: {
       <h2 id="fr-title">使える Agent がまだありません</h2>
       <p>Lineup は、この Mac に入っている Agent の CLI に作業させます。下のどれか1つを入れてログインすると、この画面の上に指示を書く欄が出て、すぐに始められます。</p>
       <div className="setup-list" role="list">
-        {agents.map((a) => (
+        {firstRunAgents(agents).map((a) => (
           <div className="setup-row" role="listitem" key={a.id}>
             <div className="nm">
               <b>{a.label}</b>
               <span className="status s-neutral"><CircleDashed className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
             </div>
-            <div className="cmd">
-              <span className="prompt-mark">$</span><span className="txt">{a.installCommand ?? a.command}</span>
-              <button type="button" className="btn ghost sm" onClick={() => onCopy?.(a.installCommand ?? a.command)}><Copy className="icon-sm" aria-hidden="true" />コピー</button>
-            </div>
+            <CopyCommand command={a.installCommand ?? a.command} onCopy={onCopy} />
             <div className="acts">
               {onRun && <button type="button" className="btn sm" onClick={() => onRun(a)}><SquareTerminal className="icon-sm" aria-hidden="true" />Terminal で実行</button>}
             </div>

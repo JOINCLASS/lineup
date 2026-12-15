@@ -2,6 +2,7 @@ import '../monacoSetup';
 import { DiffEditor, Editor } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
 import { THEME_NAME } from '../themes';
+import { DIFF_EDITOR_OPTIONS } from './diffOptions';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
 
 interface CodeProps {
@@ -56,13 +57,21 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
   );
 }
 
+/** 読み取り専用のファイル表示（タスク画面の File 切替） */
+export function MonacoFile({ path, value }: { path: string; value: string }) {
+  return <Editor height="100%" theme={THEME_NAME} path={`view:${path}`} value={value} options={{ ...DIFF_EDITOR_OPTIONS }} />;
+}
+
 export function MonacoDiff({
   original,
   modified,
   path,
   editable,
   onModifiedChange,
+  extraOptions,
 }: {
+  /** 呼び出し側だけの表示設定（タスク画面の行内表示など） */
+  extraOptions?: Record<string, unknown>;
   original: string;
   modified: string;
   path?: string;
@@ -95,7 +104,7 @@ export function MonacoDiff({
       modified={modified}
       originalModelPath={path && `head:${path}`}
       modifiedModelPath={path && `work:${path}`}
-      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true }}
+      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true, ...extraOptions }}
     />
   );
 }

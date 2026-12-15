@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { placeBubble } from '../bubbleState';
 import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, GitBranch, ListChecks, Tag } from 'lucide-react';
-import { composeKey, type AgentChoice, type Draft, type UnusableAgent } from '../composeState';
+import { composeKey, orderedChoices, type AgentChoice, type Draft, type UnusableAgent } from '../composeState';
 import { pct } from '../statsViewState';
 import { Kbd } from './Kbd';
 
@@ -34,7 +34,7 @@ export interface ComposerProps {
 const costOf = (c: AgentChoice['avgCost']) => (c ? `$${(Math.round(c.amount * 100) / 100).toFixed(2)}` : '不明');
 
 /** 選択の箱。下に収まらなければ上へ出し、画面内に収める */
-function Bubble({ label, width, children }: { label: string; width: number; children: ReactNode }) {
+function Bubble({ label, width, children, activeId }: { label: string; width: number; children: ReactNode; activeId?: string }) {
   const left = 8;
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({ left, top: 'calc(100% + 4px)', width });
@@ -48,7 +48,7 @@ function Bubble({ label, width, children }: { label: string; width: number; chil
     const x = p.left - h.left;
     setStyle(p.side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width } : { left: x, top: 'calc(100% + 4px)', width });
   }, [width]);
-  return <div ref={ref} className="popover" role="listbox" aria-label={label} style={style}>{children}</div>;
+  return <div ref={ref} className="popover" role="listbox" aria-label={label} aria-activedescendant={activeId} tabIndex={-1} style={style}>{children}</div>;
 }
 
 /** 入力欄1つ（設計書 8 章・見本 home.html の .composer）。題名の欄は無い */
@@ -143,13 +143,41 @@ export function Composer(p: ComposerProps) {
           ))}
         </Bubble>
       )}
-      {p.openMenu === 'agent' && (
-        <Bubble label="Agent · モデル" width={480}>
+      {p.openMenu === 'agent' && <AgentMenu draft={draft} choices={choices} onPick={(c) => pick({ agentKind: c.agentKind, model: c.model })} />}
+    </form>
+  );
+}
+
+/** Agent · モデルの listbox。推奨の行が先頭。↑↓ で動かし Enter で選ぶ（フォーカスは入力欄・ボタンに残し aria-activedescendant で示す） */
+function AgentMenu({ draft, choices, onPick }: { draft: Draft; choices: ComposerProps['choices']; onPick: (c: AgentChoice) => void }) {
+  const listId = useId();
+  const rows = orderedChoices(choices.usable);
+  const [active, setActive] = useState(() => Math.max(0, rows.findIndex((c) => c.agentKind === draft.agentKind && c.model === draft.model)));
+  const latest = useRef({ rows, active, onPick });
+  latest.current = { rows, active, onPick };
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const { rows: r, active: a, onPick: pickRow } = latest.current;
+      if (r.length === 0 || e.isComposing) return;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation();
+        setActive((cur) => (e.key === 'ArrowDown' ? Math.min(r.length - 1, cur + 1) : Math.max(0, cur - 1)));
+      } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && r[a]) {
+        e.preventDefault(); e.stopPropagation();
+        pickRow(r[a]);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
+  const optId = (i: number) => `${listId}-opt-${i}`;
+  return (
+        <Bubble label="Agent · モデル" width={480} activeId={optId(active)}>
           <div className="combo-head"><span /><span>Agent · モデル</span><span className="r">件数</span><span className="r">合格率</span><span className="r">平均費用</span></div>
-          {choices.usable.map((c) => {
+          {rows.map((c, i) => {
             const on = c.agentKind === draft.agentKind && c.model === draft.model;
             return (
-              <button key={`${c.agentKind}/${c.model}`} type="button" role="option" aria-selected={on} className={`combo${on ? ' on' : ''}`} onClick={() => pick({ agentKind: c.agentKind, model: c.model })}>
+              <button key={`${c.agentKind}/${c.model}`} id={optId(i)} type="button" tabIndex={-1} role="option" aria-selected={on} className={`combo${on ? ' on' : ''}${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => onPick(c)}>
                 {on ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}
                 <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}</span>
                 {c.count === null ? (
@@ -174,7 +202,5 @@ export function Composer(p: ComposerProps) {
             </>
           )}
         </Bubble>
-      )}
-    </form>
   );
 }

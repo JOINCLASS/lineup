@@ -1,3 +1,5 @@
+import { KEY_DEFS } from './keyDefs';
+
 export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
@@ -5,7 +7,7 @@ interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: b
 export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   const k = e.key.toLowerCase();
   if (e.metaKey || e.ctrlKey) {
-    if (k === 'k') return 'create';
+    if (k === KEY_DEFS.commandPalette.key) return 'commandPalette';
     if (e.key === ',' && e.metaKey) return 'settings';
     if (k === 'j') return 'terminal';
     if (e.key === 'Enter') return 'submit';
@@ -14,7 +16,7 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   if (typing || e.shiftKey) return null;
   if (k === 'j') return 'next';
   if (k === 'k') return 'prev';
-  if (k === 'c') return 'create';
+  if (k === KEY_DEFS.create.key) return 'create';
   if (e.key === '[') return 'sidebar';
   if (e.key === 'Enter') return 'open';
   return null;

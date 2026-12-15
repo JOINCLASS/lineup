@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { Composer } from '../src/web/components/Composer';
 import { TaskLimitView } from '../src/web/components/SettingsScreen';
-import { agentChoices, composeKey, inferKind, startTask, titleFromPrompt, type Draft } from '../src/web/composeState';
+import { agentChoices, composeKey, orderedChoices, pickAgent, inferKind, startTask, titleFromPrompt, type Draft } from '../src/web/composeState';
 import { saveMaxConcurrent, type TaskOptions } from '../src/web/taskNewState';
 import { createApi } from '../src/web/api';
 import { parseRoute } from '../src/web/route';
@@ -182,8 +182,11 @@ describe('浮く入力欄の位置と暗転なし（FR-4）', () => {
     expect(rule('.overlay-layer')).toMatch(/justify-content: center/);
     expect(rule('.overlay-layer')).toMatch(/padding-top: 96px/);
   });
-  test('暗転しない（背景が透明）', () => {
-    expect(rule('.overlay-layer')).toMatch(/background: transparent/);
+  test('浮く入力欄を開くと暗い幕が出る（T6）', () => {
+    expect(rule('.overlay-layer')).toMatch(/background: var\(--overlay\)/);
+  });
+  test('ホームでは常設の入力欄が二重に見えない（T6）', () => {
+    expect(css).toMatch(/:has\(\.quick-compose\) \.home-compose[^{]*\{[^}]*visibility: hidden/);
   });
   test('C と ⌘K は同じ入力欄（QuickCompose）を開く', () => {
     const main = readFileSync('src/web/main.tsx', 'utf8');
@@ -204,6 +207,39 @@ describe('浮く入力欄の位置と暗転なし（FR-4）', () => {
   });
   test('ホームの C は暗転しない入力欄を開く（HomeScreen はフォーカスも渡す）', () => {
     expect(readFileSync('src/web/components/HomeScreen.tsx', 'utf8')).toMatch(/textarea\.current\?\.focus\(\)/);
+  });
+});
+
+describe('Agent · モデルの初期値と listbox（T6）', () => {
+  const two = () => agentChoices({ options: options({ kinds: [{ id: 'claude', label: 'Claude Code', installed: true }] }), detections, stats: [], recommended: { agentKind: 'claude', model: 'opus' } });
+  test('初期の Agent · モデルは推奨（ホームと同じ pickAgent）', () => {
+    const c = two();
+    expect(c.usable[0].model).toBe('sonnet');
+    expect(pickAgent(c, null)).toMatchObject({ model: 'opus' });
+    expect(pickAgent(c, { agentKind: 'claude', model: 'sonnet' })).toMatchObject({ model: 'sonnet' });
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/pickAgent\(/);
+    expect(readFileSync('src/web/components/HomeScreen.tsx', 'utf8')).toMatch(/pickAgent\(/);
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/statsRecommend/);
+  });
+  test('推奨の行が先頭に並ぶ', () => {
+    expect(orderedChoices(two().usable).map((c) => c.model)).toEqual(['opus', 'sonnet', '']);
+  });
+  test('開くと role=listbox・aria-activedescendant・推奨が先頭の option になる', () => {
+    const c = two();
+    const h = renderToStaticMarkup(createElement(Composer, {
+      draft: { prompt: '', kind: '', agentKind: 'claude', model: 'opus', baseBranch: 'main', verifyCommand: 'npm test' },
+      kindInferred: true, choices: c, kinds: [], branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 0, limit: 4,
+      openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {},
+    }));
+    expect(h).toContain('role="listbox"');
+    expect(h).toMatch(/aria-activedescendant="[^"]+"/);
+    expect(h.indexOf('· opus')).toBeGreaterThan(-1);
+    expect(h.indexOf('· opus')).toBeLessThan(h.indexOf('· sonnet'));
+  });
+  test('↑↓ と Enter で選べる（キー処理）', () => {
+    const src = readFileSync('src/web/components/Composer.tsx', 'utf8');
+    expect(src).toMatch(/ArrowDown/);
+    expect(src).toMatch(/'Enter'/);
   });
 });
 

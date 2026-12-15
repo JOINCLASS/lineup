@@ -20,10 +20,10 @@ describe('項番 20: Git の欄', () => {
     expect(h).not.toContain('コミットメッセージ');
     expect(h).toContain('変更はありません');
   });
-  test('変更があればコミット欄が出て、取り込みの方式は details の中', () => {
+  test('変更があればコミット欄が出て、取り込みの方式は radiogroup（details は使わない）', () => {
     const h = git([{ path: 'a.ts', status: 'M', staged: true }]);
     expect(h).toContain('git-commit');
-    expect(h).toMatch(/<details(?![^>]*\bopen\b)[\s\S]*早送り[\s\S]*<\/details>/);
+    expect(h).toMatch(/role="radiogroup"[\s\S]*早送り/);
     expect(h).toContain('ステージ済み 1');
   });
   test('作業場画面の空の状態に中央の案内が出る', () => {

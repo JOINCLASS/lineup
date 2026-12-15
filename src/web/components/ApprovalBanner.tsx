@@ -1,19 +1,12 @@
-import { ShieldAlert } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 
-/** 承認待ちの帯（全画面の上。タスクの帯があるタスク画面と Settings › 設定ファイルでは出さない） */
+/** 承認待ちの帯。全画面で同じ形・同じ位置（page-head の直後・1 行・primary sm） */
 export function ApprovalBanner({ onReview }: { onReview?: () => void }) {
   return (
     <div className="band approval" role="status">
-      <ShieldAlert aria-hidden="true" />
-      <div className="bt">
-        <span className="main-line">設定ファイルの承認待ちです</span>
-        <span className="sub-line">承認するまで、設定由来の Agent・モデルは選べません。</span>
-      </div>
-      {onReview && (
-        <div className="acts">
-          <button type="button" className="btn sm" onClick={onReview}>内容を見て承認</button>
-        </div>
-      )}
+      <ShieldCheck className="icon-sm" aria-hidden="true" />
+      <div className="bt"><span className="main-line"><span className="mono">workbench.config.json</span> が変わりました。承認するまで、増えた Agent・モデル・検証コマンドは使えません</span></div>
+      {onReview && <div className="acts"><button type="button" className="btn primary sm" onClick={onReview}>内容を見て承認</button></div>}
     </div>
   );
 }

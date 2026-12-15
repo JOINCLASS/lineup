@@ -20,7 +20,7 @@
   --text-primary: #e8e9ec;
   --text-secondary: #a8abb3;
   --text-tertiary: #8d919a;
-  --text-disabled: #5a5e66;
+  --text-disabled: #7a7e87;  /* 無効の文字。--bg-active 上でも 3:1 以上 */
 
   /* 強調・危険 */
   --accent: #2f6be8;
@@ -116,7 +116,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .repo-mark { width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--bg-active); border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: var(--text-xs); color: var(--text-secondary); }
 .side-body { padding: var(--space-2) var(--space-2) 0; display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-height: 0; overflow: auto; }
 .new-task { margin: 0 0 var(--space-3); }
-.nav-item { display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); text-decoration: none; }
+.nav-item { display: flex; align-items: center; gap: var(--space-2); height: 30px; font-size: var(--text-base); padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); text-decoration: none; }
 .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .nav-item[aria-current="page"] { background: var(--bg-active); color: var(--text-primary); }
 .nav-item .count { margin-left: auto; font-size: var(--text-sm); color: var(--text-tertiary); font-weight: var(--weight-regular); }
@@ -219,7 +219,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .row:hover { background: var(--bg-hover); }
 .row.selected { background: var(--bg-active); box-shadow: inset 2px 0 0 var(--accent); }
 .row .title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-.row .title .t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+.row .title .t { font-size: var(--text-base); line-height: var(--leading-base); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
 .row .title .reason { color: var(--reason-color, var(--status-attention)); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1000 auto; min-width: 0; }
 .row .cell { font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .cell.r { text-align: right; }
@@ -281,7 +281,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .band.waiting { --band-bg: rgb(229 181 74 / .10); --band-line: rgb(229 181 74 / .35); --band-fg: var(--status-waiting); }
 .band.conflict { --band-bg: rgb(181 140 245 / .10); --band-line: rgb(181 140 245 / .35); --band-fg: var(--status-conflict); }
 .band.discarded { --band-bg: var(--bg-app); --band-line: var(--border-subtle); --band-fg: var(--status-discarded); }
-.band.approval { --band-bg: rgb(47 107 232 / .10); --band-line: rgb(47 107 232 / .35); --band-fg: var(--accent-text); }
+.band.approval { --band-bg: rgb(47 107 232 / .10); --band-line: rgb(47 107 232 / .35); --band-fg: var(--accent-text); min-height: 40px; padding-top: 0; padding-bottom: 0; }
+.band.approval .bt .main-line { font-size: var(--text-base); }
+/* 承認待ちの帯は全画面で page-head の直後（画面ごとに .main の直下へ並ぶので order で揃える） */
+.main > .page-head { order: -1; }
 
 /* ---------- Composer（タスクの入力欄。ホームの上・浮かせた入力・タスク画面の追加の指示で共通） ---------- */
 .composer { display: flex; flex-direction: column; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
@@ -307,7 +310,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .home-compose { flex: none; padding: var(--space-4) var(--space-6); border-bottom: 1px solid var(--border-subtle); }
 
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
-.overlay-layer { position: fixed; inset: 0; z-index: 60; background: transparent; display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+.overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
+/* 幕の下で常設の入力欄が透けて二重に見えないようにする */
+body:has(.quick-compose) .home-compose { visibility: hidden; }
 .quick-compose { flex: none; width: 640px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
@@ -334,6 +339,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .combo-head .r, .combo .r { text-align: right; }
 .combo { height: 36px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
 .combo.on { background: var(--bg-active); }
+.combo.active { background: var(--bg-hover, var(--bg-active)); outline: 1px solid var(--accent-text); outline-offset: -1px; }
 .combo .check { color: var(--accent-text); }
 .combo .name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .combo .name b { color: var(--text-primary); font-weight: var(--weight-medium); font-size: var(--text-base); }
@@ -745,6 +751,7 @@ h2.sec-h .right { margin-left: auto; }
   .app:not(.side-open) .side-group-title { display: none; }
   .app:not(.side-open) .side-task { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-task .t { display: none; }
+  .app:not(.side-open) .side-task .side-tag { display: none; }
   .app:not(.side-open) .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
   .app:not(.side-open) .side-foot .capacity { justify-content: center; }
   .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
@@ -891,7 +898,7 @@ button.ghost { background: transparent; border-color: transparent; color: var(--
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 button svg { width: var(--icon-size); height: var(--icon-size); stroke-width: var(--icon-stroke); flex-shrink: 0; }
 button.ghost:hover { background: var(--bg-select); color: var(--text); }
-button:disabled { opacity: .4; cursor: not-allowed; }
+button:disabled { cursor: not-allowed; color: var(--text-disabled); }
 .tab { padding: var(--space-2) var(--space-4); white-space: nowrap; }
 .tab.active { background: var(--bg); border-bottom: 2px solid var(--primary); }
 main { overflow: auto; min-width: 0; }
@@ -913,7 +920,7 @@ main { overflow: auto; min-width: 0; }
 .terminal-tabs { display: inline-flex; gap: var(--space-1); align-items: center; }
 main:has(.workspace-view) { overflow: hidden; }
 .workspace-view { display: grid; grid-template: auto 1fr / 240px minmax(0, 1fr) 260px; height: 100%; }
-.ws-bar { grid-column: 1 / 4; display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; height: 40px; box-sizing: border-box; padding: 0 var(--space-3); background: var(--bg-panel); border-bottom: 1px solid var(--line); position: relative; z-index: 10; }
+.ws-bar { grid-column: 1 / 4; display: flex; flex-wrap: nowrap; gap: var(--space-2); align-items: center; height: var(--header-h); box-sizing: border-box; padding: 0 var(--space-3); background: var(--bg-canvas); border-bottom: 1px solid var(--border-subtle); position: relative; z-index: 10; }
 .ws-bar > .branch { flex: 0 1 auto; max-width: 30%; }
 .ws-path { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-spacer { flex: 0 0 auto; margin-left: auto; }
@@ -1206,3 +1213,12 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .change-kind.conflict { color: var(--status-conflict); }
 .change-kind.renamed { color: var(--status-working); }
 .merge-reason { margin: 0; padding: var(--space-2) var(--space-6); color: var(--text-secondary); font-size: var(--text-sm); }
+
+/* タスク画面の Monaco 差分（T5）: ファイルの札と Diff / File 切替 */
+.diff-viewer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.diff-tabs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); background: var(--bg-canvas); }
+.file-tab { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: var(--text-base); color: var(--text-primary); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); }
+.diff-tabs .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.diff-tabs .seg button { background: transparent; border: 0; color: var(--text-tertiary); padding: var(--space-1) var(--space-3); cursor: pointer; font: inherit; }
+.diff-tabs .seg button.on { background: var(--bg-active); color: var(--text-primary); }
+.diff-editor { flex: 1; min-height: 0; position: relative; }

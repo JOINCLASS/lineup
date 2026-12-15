@@ -393,6 +393,14 @@ describe('T7: 状態別表示と費用・時間', () => {
       expect(r?.title).toMatch(/[？?]$/);
       expect(r?.extraLabel).toContain('検証を実行');
     });
+    test('Merge の最初の確認の見出しが「Merge しますか？」で、未実行の確認に検証への言及がある', async () => {
+      const reqs: Array<{ m: string; title?: string; extraLabel?: string }> = [];
+      const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+      await completeTask(api, 't1', ((m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ m, ...o }), true)) as never, task({ verifyCommand: 'npm test' }));
+      expect(reqs[0].title).toBe('Merge しますか？');
+      expect(reqs[1].m).toContain('検証');
+      expect(reqs[1].extraLabel).toBe('検証を実行');
+    });
     test('「…」メニューの項目が状態ごとの表と一致する', () => {
       for (const [state, ids] of Object.entries(MORE_MENU_TABLE)) {
         expect(moreMenuItems(state as never)).toEqual(ids);
@@ -413,5 +421,29 @@ describe('T7: 状態別表示と費用・時間', () => {
       for (const k of ['?', 'G']) if (keys.includes(k)) expect(state).toContain(`'${k}'`);
       expect(state).toContain("'/'");
     });
+  });
+});
+
+describe('T3: 状態別表示の整合', () => {
+  test('完了タスクの差分件数と表示ファイル数が一致する', () => {
+    const files = ['a.ts', 'b.ts', 'c.ts'];
+    const t = task({ status: 'completed', state: 'done', changedFiles: files, finalDiff: { files, filesChanged: 3, linesAdded: 5, linesDeleted: 1 } } as never);
+    const h = view(t, { changes: [] });
+    expect((h.match(/class="path"/g) ?? []).length).toBe(3);
+    expect(h).toContain('3 ファイル');
+  });
+  test('競合タスクの競合件数と帯のファイル名が一致する', () => {
+    const h = view(task({ status: 'conflict', conflictFiles: ['src/a.ts', 'README.md'] } as never));
+    expect(h).toContain('競合: src/a.ts, README.md');
+    expect(h).toContain('2 件');
+  });
+  test('停止タスクに終了コードと最後の出力が表示される', () => {
+    const h = view(task({ state: 'stopped', demoExitCode: 1, demoLastOutput: ['npm ERR! code ENOTFOUND', 'Agent が終了コード 1 で終了しました'] } as never));
+    expect(h).toContain('終了コード 1');
+    expect(h).toContain('npm ERR! code ENOTFOUND');
+  });
+  test('「Workspace で開く」は当該タスクの Workspace 画面へのリンク', () => {
+    const h = view(task({ workspaceId: 'w9' }), { selected: 'a.ts' });
+    expect(h).toContain('href="/workspaces/w9?file=a.ts"');
   });
 });
