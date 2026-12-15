@@ -19,7 +19,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
       onClose={onReject}
       footer={
         <>
-          <button type="button" className="btn ghost" onClick={onReject}>キャンセル<span className="kbd">Esc</span></button>
+          <button type="button" className="btn ghost" data-initial-focus onClick={onReject}>キャンセル<span className="kbd">Esc</span></button>
           <button type="button" className="btn primary" onClick={onApprove}><ShieldCheck className="icon-sm" aria-hidden="true" />承認する</button>
         </>
       }

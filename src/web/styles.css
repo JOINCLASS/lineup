@@ -20,7 +20,7 @@
   --text-primary: #e8e9ec;
   --text-secondary: #a8abb3;
   --text-tertiary: #8d919a;
-  --text-disabled: #5a5e66;
+  --text-disabled: #7a7e87;  /* 無効の文字。--bg-active 上でも 3:1 以上 */
 
   /* 強調・危険 */
   --accent: #2f6be8;
@@ -116,7 +116,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .repo-mark { width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--bg-active); border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: var(--text-xs); color: var(--text-secondary); }
 .side-body { padding: var(--space-2) var(--space-2) 0; display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-height: 0; overflow: auto; }
 .new-task { margin: 0 0 var(--space-3); }
-.nav-item { display: flex; align-items: center; gap: var(--space-2); height: 30px; padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); text-decoration: none; }
+.nav-item { display: flex; align-items: center; gap: var(--space-2); height: 30px; font-size: var(--text-base); padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); text-decoration: none; }
 .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .nav-item[aria-current="page"] { background: var(--bg-active); color: var(--text-primary); }
 .nav-item .count { margin-left: auto; font-size: var(--text-sm); color: var(--text-tertiary); font-weight: var(--weight-regular); }
@@ -219,7 +219,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .row:hover { background: var(--bg-hover); }
 .row.selected { background: var(--bg-active); box-shadow: inset 2px 0 0 var(--accent); }
 .row .title { display: flex; align-items: center; gap: var(--space-2); min-width: 0; overflow: hidden; }
-.row .title .t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
+.row .title .t { font-size: var(--text-base); line-height: var(--leading-base); flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
 .row .title .reason { color: var(--reason-color, var(--status-attention)); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1000 auto; min-width: 0; }
 .row .cell { font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .cell.r { text-align: right; }
@@ -281,7 +281,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .band.waiting { --band-bg: rgb(229 181 74 / .10); --band-line: rgb(229 181 74 / .35); --band-fg: var(--status-waiting); }
 .band.conflict { --band-bg: rgb(181 140 245 / .10); --band-line: rgb(181 140 245 / .35); --band-fg: var(--status-conflict); }
 .band.discarded { --band-bg: var(--bg-app); --band-line: var(--border-subtle); --band-fg: var(--status-discarded); }
-.band.approval { --band-bg: rgb(47 107 232 / .10); --band-line: rgb(47 107 232 / .35); --band-fg: var(--accent-text); }
+.band.approval { --band-bg: rgb(47 107 232 / .10); --band-line: rgb(47 107 232 / .35); --band-fg: var(--accent-text); min-height: 40px; padding-top: 0; padding-bottom: 0; }
+.band.approval .bt .main-line { font-size: var(--text-base); }
+/* 承認待ちの帯は全画面で page-head の直後（画面ごとに .main の直下へ並ぶので order で揃える） */
+.main > .page-head { order: -1; }
 
 /* ---------- Composer（タスクの入力欄。ホームの上・浮かせた入力・タスク画面の追加の指示で共通） ---------- */
 .composer { display: flex; flex-direction: column; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); min-width: 0; }
@@ -748,6 +751,7 @@ h2.sec-h .right { margin-left: auto; }
   .app:not(.side-open) .side-group-title { display: none; }
   .app:not(.side-open) .side-task { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-task .t { display: none; }
+  .app:not(.side-open) .side-task .side-tag { display: none; }
   .app:not(.side-open) .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
   .app:not(.side-open) .side-foot .capacity { justify-content: center; }
   .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
@@ -894,7 +898,7 @@ button.ghost { background: transparent; border-color: transparent; color: var(--
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 button svg { width: var(--icon-size); height: var(--icon-size); stroke-width: var(--icon-stroke); flex-shrink: 0; }
 button.ghost:hover { background: var(--bg-select); color: var(--text); }
-button:disabled { opacity: .4; cursor: not-allowed; }
+button:disabled { cursor: not-allowed; color: var(--text-disabled); }
 .tab { padding: var(--space-2) var(--space-4); white-space: nowrap; }
 .tab.active { background: var(--bg); border-bottom: 2px solid var(--primary); }
 main { overflow: auto; min-width: 0; }

@@ -1,22 +1,15 @@
 import { Fragment, useState, type ReactNode } from 'react';
-import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search, ShieldCheck } from 'lucide-react';
+import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { Kbd } from './Kbd';
+import { ApprovalBanner } from './ApprovalBanner';
 import { elapsedText } from '../../shared/format';
 
-/** 承認待ちの帯（入力欄の前。見本 home-approval.html の .band.approval） */
-export function ApprovalBand({ onReview }: { onReview?: () => void }) {
-  return (
-    <div className="band approval" role="status">
-      <ShieldCheck className="icon-sm" aria-hidden="true" />
-      <div className="bt"><span className="main-line"><span className="mono">workbench.config.json</span> が変わりました。承認するまで、増えた Agent・モデル・検証コマンドは使えません</span></div>
-      {onReview && <div className="acts"><button type="button" className="btn primary" onClick={onReview}>内容を見て承認</button></div>}
-    </div>
-  );
-}
+/** 承認待ちの帯は ApprovalBanner の 1 つだけ（全画面で共有） */
+export { ApprovalBanner as ApprovalBand };
 
 export const money = (t: TaskRow): string | null => {
   const c = t.cost ?? t.metrics?.cost;
@@ -124,6 +117,8 @@ export function HomeView(p: HomeViewProps) {
   const collapsed = p.collapsed ?? ['discarded'];
   const [moreOpen, setMoreOpen] = useState(false);
   const count = (state: HomeFilter['state']) => filterTasks(p.tasks, { state }).length;
+  /** 空・初回は、絞り込みも列見出しも下の帯も出さない（一覧が無いので） */
+  const empty = !p.loading && (!!p.firstRun || p.tasks.length === 0);
   const chip = (state: 'all' | 'active' | 'done', label: string) => (
     <button type="button" className="chip" aria-pressed={(filter.state ?? 'all') === state} onClick={() => p.onFilter?.({ ...filter, state })}>
       {label} <span className="n num">{count(state)}</span>
@@ -133,10 +128,12 @@ export function HomeView(p: HomeViewProps) {
     <>
       <header className="page-head">
         <h1 className="page-title">Tasks</h1>
-        <div className="filters" role="radiogroup" aria-label="絞り込み">
-          {chip('all', 'すべて')}{chip('active', '進行中')}{chip('done', '完了')}
-        </div>
-        <div className="head-actions">
+        {!empty && (
+          <div className="filters" role="radiogroup" aria-label="絞り込み">
+            {chip('all', 'すべて')}{chip('active', '進行中')}{chip('done', '完了')}
+          </div>
+        )}
+        {!empty && <div className="head-actions">
           <FilterMenu label="Agent" value={filter.agentKind} options={(p.agentKinds ?? []).map((k) => ({ value: k, label: p.agentLabel(k) }))} onPick={(v) => p.onFilter?.({ ...filter, agentKind: v })} />
           <FilterMenu label="種類" value={filter.kind} options={(p.taskKinds ?? []).map((k) => ({ value: k, label: k }))} onPick={(v) => p.onFilter?.({ ...filter, kind: v })} />
           {p.showSearch && (
@@ -145,18 +142,20 @@ export function HomeView(p: HomeViewProps) {
           <button type="button" className="btn ghost icon-only" aria-label="題名で絞り込む" title="題名で絞り込む  /" onClick={() => p.onFilter?.({ ...filter, text: filter.text ?? '' })}>
             <Search className="icon-sm" aria-hidden="true" />
           </button>
-        </div>
+        </div>}
       </header>
       {p.firstRun ? (
         <div className="page-body">{p.firstRun}</div>
       ) : (
         <>
-          {p.pendingApproval && <ApprovalBand onReview={p.onReviewApproval} />}
+          {p.pendingApproval && <ApprovalBanner onReview={p.onReviewApproval} />}
           <section className="home-compose" aria-label="New task">{p.composer}</section>
           <div className="page-body" role="list" aria-label="タスク">
-            <div className="list-head">
-              <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span className="c-verify">検証</span><span className="r">経過</span><span className="r">費用</span>
-            </div>
+            {!empty && (
+              <div className="list-head">
+                <span /><span>題名</span><span className="c-kind">種類</span><span>Agent · モデル</span><span>Diff</span><span className="c-verify">検証</span><span className="r">経過</span><span className="r">費用</span>
+              </div>
+            )}
             {p.loading && [0, 1, 2, 3, 4].map((i) => <SkeletonRow key={i} />)}
             {!p.loading && groupTasks(shown).map((g) => {
               const closed = collapsed.includes(g.state);
@@ -181,11 +180,13 @@ export function HomeView(p: HomeViewProps) {
           </div>
         </>
       )}
-      <footer className="list-foot">
-        {footerHints().map((h) => (
-          <span key={h.label}>{h.keys.length > 1 ? <span className="kbds">{h.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span> : <Kbd>{h.keys[0]}</Kbd>}{h.label}</span>
-        ))}
-      </footer>
+      {!empty && (
+        <footer className="list-foot">
+          {footerHints().map((h) => (
+            <span key={h.label}>{h.keys.length > 1 ? <span className="kbds">{h.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span> : <Kbd>{h.keys[0]}</Kbd>}{h.label}</span>
+          ))}
+        </footer>
+      )}
     </>
   );
 }

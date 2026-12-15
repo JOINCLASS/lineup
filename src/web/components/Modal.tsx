@@ -26,8 +26,8 @@ export function Modal({ title, onClose, role = 'dialog', className, footer, chil
     const before = document.activeElement as HTMLElement | null;
     const el = box.current;
     const items = () => Array.from(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    // 入力欄があればそこへ、無ければ最初の操作部品へ
-    (items().find((x) => /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName)) ?? items()[0] ?? el)?.focus();
+    // data-initial-focus があればそこへ、無ければ入力欄、それも無ければ最初の操作部品へ
+    (el?.querySelector<HTMLElement>('[data-initial-focus]') ?? items().find((x) => /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName)) ?? items()[0] ?? el)?.focus();
     const me = {};
     stack.push(me);
     const onKey = (e: KeyboardEvent) => {
