@@ -12,6 +12,9 @@ export interface VerifyResult {
   at: string;
   /** 検証コマンドの終了コード（旧データや起動失敗では無い） */
   exitCode?: number;
+  /** 検証した時点の HEAD と作業ツリーのハッシュ。旧データには無い（無ければ「古い」扱い） */
+  verifiedHead?: string;
+  verifiedTreeHash?: string;
   /** 結果の持ち主（Workspace とタスク）。taskId の無い既存の結果はどのタスクにも紐づけない */
   workspaceId?: string;
   taskId?: string;
@@ -20,6 +23,14 @@ export interface VerifyResult {
 /** 検証出力の末尾 max 文字 */
 export function verifyTail(out: string, max: number): string {
   return out.length > max ? out.slice(-max) : out;
+}
+
+export type VerifyFreshness = 'fresh' | 'stale' | 'none';
+
+/** 検証結果が今のコードのものか。未実行は none、記録が現在と違う・記録が無い既存の結果は stale */
+export function verifyFreshness(v: VerifyResult | undefined, current: { head: string; treeHash: string }): VerifyFreshness {
+  if (!v) return 'none';
+  return v.verifiedHead === current.head && v.verifiedTreeHash === current.treeHash ? 'fresh' : 'stale';
 }
 
 /** タスク自身の検証結果（taskId・workspaceId が一致するものだけ。無ければ未実行） */
@@ -102,6 +113,8 @@ export interface Task {
   workspaceId: string;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
+  /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
+  verifyFreshness?: VerifyFreshness;
   status: TaskRecordStatus;
   createdAt: string;
   updatedAt: string;

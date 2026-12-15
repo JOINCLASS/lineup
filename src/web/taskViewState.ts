@@ -46,13 +46,14 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
   }
 }
 
-type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult'> & { changes?: { files: number } };
+type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number } };
 
 /** 検証が要るのに不合格・未実行のときの Merge 確認の理由（要らない・合格なら null） */
 export function unverifiedReason(task?: VerifyTask): string | null {
   if (!task?.verifyCommand) return null;
   const v = verifyOf(task);
   if (!v) return '検証は未実行。';
+  if (task.verifyFreshness === 'stale') return '検証が古い（コードが変わった）。';
   return v.ok ? null : '検証が不合格です。';
 }
 
