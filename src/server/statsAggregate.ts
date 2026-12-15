@@ -1,6 +1,6 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
 import { summarizeStats, type StatsSummary } from '../shared/stats';
-import type { Task, TokenCounts } from '../shared/task';
+import { taskWorkMs, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
   kind: string;
@@ -76,7 +76,7 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
       // 作業時間（作業中区間の和）を優先し、無い旧データは所要時間
       avgDurationMs: mean(
         g.items.flatMap((i) => {
-          const d = i.t.workMs ?? i.m.durationMs;
+          const d = i.t.workMs ?? taskWorkMs(i.t, Date.parse(i.t.finishedAt ?? i.t.createdAt)) ?? i.m.durationMs;
           return d == null ? [] : [d];
         }),
       ),

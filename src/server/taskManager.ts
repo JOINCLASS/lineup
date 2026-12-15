@@ -420,17 +420,21 @@ export class TaskManager {
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => ({
-        ...t,
-        status: 'discarded',
-        updatedAt: now,
-        finishedAt: now,
-        discardedAt: now,
-        lastDiff,
-        finalDiff: lastDiff,
-        metrics,
-        stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
-      }))!;
+      return this.d.store.update(id, (t) => {
+        const workMs = taskWorkMs({ ...t, status: 'discarded', finishedAt: now }, Date.parse(now));
+        return {
+          ...t,
+          status: 'discarded',
+          updatedAt: now,
+          finishedAt: now,
+          discardedAt: now,
+          lastDiff,
+          finalDiff: lastDiff,
+          metrics,
+          ...(workMs !== null ? { workMs } : {}),
+          stateHistory: [...(t.stateHistory ?? []), { state: 'discarded', at: now }],
+        };
+      })!;
     });
   }
 

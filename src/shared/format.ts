@@ -18,6 +18,7 @@ export const unitText = (n: number, unit: string): string => `${n}${unit}`;
 /** モデル名の短縮: claude-opus-4-1-20250805 → opus 4.1。空は「CLI の既定」 */
 export function shortModel(model: string): string {
   if (!model) return 'CLI の既定';
+  if (/^(local|ローカル)$/i.test(model)) return 'local';
   const m = /^claude-(opus|sonnet|haiku)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(model);
   if (m) return m[3] ? `${m[1]} ${m[2]}.${m[3]}` : `${m[1]} ${m[2]}`;
   return model.replace(/-\d{8}$/, '');
