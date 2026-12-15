@@ -342,6 +342,11 @@ body:has(.quick-compose) .home-compose { visibility: hidden; }
 .combo-head { height: 28px; font-size: var(--text-sm); color: var(--text-tertiary); }
 .combo-head .r, .combo .r { text-align: right; }
 .combo { height: 36px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
+/* 選択の箱の中の行は枠の無い行（全体の button の枠・地・角丸 4px を打ち消す）。箱の内側に 4px の余白を取り、行の角丸は箱の角丸 8px − 余白 4px = 4px で同心にする（12/16 CEO「select list の border radius がおかしい」） */
+.popover[role="listbox"] { padding: var(--space-1); }
+button.combo { width: 100%; min-height: 0; margin: 0; border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; font-size: var(--text-sm); }
+button.combo:hover { background: var(--bg-hover, var(--bg-active)); }
+button.combo.on { background: var(--bg-active); }
 .combo.on { background: var(--bg-active); }
 .combo.active { background: var(--bg-hover, var(--bg-active)); outline: 1px solid var(--accent-text); outline-offset: -1px; }
 .combo .check { color: var(--accent-text); }

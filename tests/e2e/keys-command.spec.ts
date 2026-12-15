@@ -79,6 +79,37 @@ describe.skipIf(!browser)('e2e: キーとコマンド', () => {
     await closeAll();
   });
 
+  it('選択の箱の行は枠が無く、角丸は箱と同心（箱 8px・余白 4px・行 4px）', async () => {
+    await page.keyboard.press('c');
+    await compose().waitFor({ state: 'visible' });
+    await compose().locator('button.opt.kind').click();
+    const box = compose().getByRole('listbox', { name: '種類' });
+    await box.waitFor({ state: 'visible' });
+    const r = await box.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const rows = Array.from(el.querySelectorAll<HTMLElement>('[role="option"]')).map((o) => {
+        const c = getComputedStyle(o);
+        const rr = o.getBoundingClientRect();
+        return { border: c.borderTopWidth, radius: c.borderTopLeftRadius, bg: c.backgroundColor, on: o.getAttribute('aria-selected') === 'true', insetL: rr.left - b.left, insetR: b.right - rr.right };
+      });
+      return { radius: cs.borderTopLeftRadius, padding: cs.paddingLeft, rows };
+    });
+    expect(r.radius).toBe('8px');
+    expect(r.padding).toBe('4px');
+    expect(r.rows.length).toBeGreaterThan(2);
+    for (const row of r.rows) {
+      expect(row.border).toBe('0px');
+      expect(row.radius).toBe('4px');
+      expect(Math.round(row.insetL)).toBe(5);
+      expect(Math.round(row.insetR)).toBe(5);
+      if (!row.on) expect(row.bg).toBe('rgba(0, 0, 0, 0)');
+    }
+    await page.keyboard.press('Escape'); // 先に選択の箱を閉じる
+    await box.waitFor({ state: 'detached' });
+    await closeAll();
+  });
+
   it('C で浮く入力欄が開く', async () => {
     await page.keyboard.press('c');
     await compose().waitFor({ state: 'visible' });
