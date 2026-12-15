@@ -1209,3 +1209,12 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .change-kind.conflict { color: var(--status-conflict); }
 .change-kind.renamed { color: var(--status-working); }
 .merge-reason { margin: 0; padding: var(--space-2) var(--space-6); color: var(--text-secondary); font-size: var(--text-sm); }
+
+/* タスク画面の Monaco 差分（T5）: ファイルの札と Diff / File 切替 */
+.diff-viewer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.diff-tabs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); background: var(--bg-canvas); }
+.file-tab { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: var(--text-base); color: var(--text-primary); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); }
+.diff-tabs .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.diff-tabs .seg button { background: transparent; border: 0; color: var(--text-tertiary); padding: var(--space-1) var(--space-3); cursor: pointer; font: inherit; }
+.diff-tabs .seg button.on { background: var(--bg-active); color: var(--text-primary); }
+.diff-editor { flex: 1; min-height: 0; position: relative; }

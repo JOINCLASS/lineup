@@ -59,9 +59,10 @@ export function unverifiedReason(task?: VerifyTask): string | null {
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
 export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask) {
   const reason = unverifiedReason(task);
-  const messages: Step[] = [task?.changes?.files === 0
+  const first = task?.changes?.files === 0
     ? '変更がありません。Merge しても何も取り込まれず、「変更なしで完了」として記録されます。完了にしますか？'
-    : '変更を Commit して Merge し、完了にしますか？'];
+    : '変更を Commit して Merge し、完了にしますか？';
+  const messages: Step[] = [[first, { title: 'Merge しますか？', confirmLabel: 'Merge' }]];
   if (reason) messages.push([`${reason}このまま Merge しますか？`, { title: '検証が合格していません。Merge しますか？', confirmLabel: 'このまま Merge', extraLabel: '検証を実行' }]);
   return confirmed(confirm, messages, () => api.taskComplete(id, reason ? true : undefined));
 }

@@ -1,4 +1,7 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
+import { DIFF_EDITOR_OPTIONS, DIFF_THEME, DiffViewer, hunkSides } from '../src/web/components/DiffViewer';
 import { buildMonacoTheme, buildXtermTheme, THEME_NAME } from '../src/web/themes';
 import { createGetWorker, disposeDiffEditor } from '../src/web/monacoWorkers';
 
@@ -95,5 +98,23 @@ describe('テーマの生成', () => {
     expect(t.foreground).toBe('#e8e9ec');
     expect(t.green).toBe('#3fb27f');
     expect(t.red).toBe('#ec5a60');
+  });
+});
+
+describe('タスク画面の Monaco 差分', () => {
+  test('行番号が表示され、配色は lineup-dark', () => {
+    expect(DIFF_EDITOR_OPTIONS.lineNumbers).toBe('on');
+    expect(DIFF_EDITOR_OPTIONS.readOnly).toBe(true);
+    expect(DIFF_THEME).toBe('lineup-dark');
+  });
+  test('ファイルの札と Diff / File の切替が出る', () => {
+    const h = renderToStaticMarkup(createElement(DiffViewer, { path: 'src/a.ts', original: 'a', modified: 'b' }));
+    expect(h).toContain('data-testid="file-tab"');
+    expect(h).toContain('a.ts');
+    expect(h).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Diff</);
+    expect(h).toMatch(/role="tab"[^>]*aria-selected="false"[^>]*>File</);
+  });
+  test('見本の hunk 文を左右の本文に分ける', () => {
+    expect(hunkSides('@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d')).toEqual({ original: 'a\nb', modified: 'a\nc\nd' });
   });
 });
