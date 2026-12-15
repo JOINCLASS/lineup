@@ -247,7 +247,9 @@ function App() {
           <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
-          const ws = workspaces.find((w) => w.id === route.id);
+          // タスク ID（例: demo-02）でも開けるようにし、そのタスクの Workspace を出す
+          const byTask = tasks.find((t) => t.id === route.id);
+          const ws = workspaces.find((w) => w.id === route.id) ?? (byTask ? workspaces.find((w) => w.id === byTask.workspaceId) : undefined);
           return ws ? (
             <WorkspaceView
               api={api}
@@ -256,6 +258,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
+              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && t.status === 'active') ?? null)}
               onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');

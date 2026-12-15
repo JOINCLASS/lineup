@@ -528,6 +528,7 @@ h2.sec-h .right { margin-left: auto; }
   .agent-head, .agent-row { grid-template-columns: 16px 164px 140px 80px minmax(0, 1fr) 72px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
+.figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: #c9ccd3; }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
@@ -1037,6 +1038,11 @@ main:has(.workspace-view) { overflow: hidden; }
 .tab-dot.idle { color: var(--state-idle); }
 .tab-x { min-height: 0; padding: 0 var(--space-1); font-size: var(--font-xs); }
 .tree-new{width:100%}
+.radio { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
+.radio input { margin: 0; accent-color: var(--accent); }
+.git-commit .btn { flex: none; white-space: nowrap; }
+.ws-bar > .task-back { flex: 0 1 auto; max-width: 40%; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); text-decoration: none; }
+.ws-bar > .task-back:hover { color: var(--text-primary); }
 .workspace-view { position: relative; }
 .pane-handle { z-index: 5; }
 .pane-handle:hover, .pane-handle.dragging { background: var(--primary); }

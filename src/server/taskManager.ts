@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { randomUUID } from 'node:crypto';
-import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf,type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyOf, verifyTail, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -264,8 +264,9 @@ export class TaskManager {
     const ws = await this.d.workspaces.get(task.workspaceId);
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
-        const out = (stdout + stderr + (err && !stdout && !stderr ? err.message : '')).slice(-VERIFY_TAIL);
-        resolve({ ok: !err, output: out, at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
+        const out = verifyTail(stdout + stderr + (err && !stdout && !stderr ? err.message : ''), VERIFY_TAIL);
+        const exitCode = err ? (typeof err.code === 'number' ? err.code : undefined) : 0;
+        resolve({ ok: !err, output: out, ...(exitCode !== undefined ? { exitCode } : {}), at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）

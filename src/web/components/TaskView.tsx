@@ -198,7 +198,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s">{`作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line">{wait > 0 ? `作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}` : `作業 ${elapsedText(work)}`}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : '単価が未設定'}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
@@ -222,6 +222,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               {!closed && v && <button type="button" className="btn ghost sm act" onClick={onVerify} disabled={busy}><RefreshCw className="icon-sm" aria-hidden="true" />再実行</button>}
             </h2>
             {task.verifyCommand && <div className="mono secondary">{task.verifyCommand}</div>}
+            {v && !v.ok && v.exitCode !== undefined && <p className="help" data-testid="verify-exit">終了コード {v.exitCode}</p>}
             {v ? <div className="verify-box">{v.output}</div> : <p className="help">検証は未実行</p>}
           </section>
           <section className="sec">

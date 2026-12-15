@@ -10,9 +10,16 @@ export interface VerifyResult {
   /** 出力の末尾 */
   output: string;
   at: string;
+  /** 検証コマンドの終了コード（旧データや起動失敗では無い） */
+  exitCode?: number;
   /** 結果の持ち主（Workspace とタスク）。taskId の無い既存の結果はどのタスクにも紐づけない */
   workspaceId?: string;
   taskId?: string;
+}
+
+/** 検証出力の末尾 max 文字 */
+export function verifyTail(out: string, max: number): string {
+  return out.length > max ? out.slice(-max) : out;
 }
 
 /** タスク自身の検証結果（taskId・workspaceId が一致するものだけ。無ければ未実行） */

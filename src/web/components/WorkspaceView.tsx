@@ -34,7 +34,7 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile }: {
+export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile, task }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
@@ -45,6 +45,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   initialAgent?: string;
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
+  /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
+  task?: { id: string; title: string } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -528,7 +530,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
         />
       )}
       <ConfigTrustDialog api={api} />
-      <WorkspaceBar workspace={workspace} onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
+      <WorkspaceBar workspace={workspace} task={task}onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (

@@ -43,18 +43,18 @@ export function GitPanel(p: Props) {
         <>
           <div className="git-commit">
             <input type="text" placeholder="Commit メッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-            <button type="button" className="primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}><GitCommitHorizontal aria-hidden="true" />Commit</button>
+            <button type="button" className="btn primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}><GitCommitHorizontal aria-hidden="true" />Commit</button>
           </div>
-          <p className="meta">ステージ済み {stagedCount} / {p.changes.length}</p>
+          <p className="meta" data-testid="commit-reason">ステージ済み {stagedCount} / {p.changes.length}{stagedCount === 0 && ' · Stage したファイルがありません（左のチェックで選びます）'}</p>
         </>
       )}
       <div className="git-merge">
         <button type="button" className="btn sm" onClick={p.onMerge}><GitMerge aria-hidden="true" />Merge</button>
         <div className="git-merge-detail" role="radiogroup" aria-label="Merge の方式">
-          <label>
+          <label className="radio">
             <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
           </label>
-          <label>
+          <label className="radio">
             <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
           </label>
         </div>
@@ -71,8 +71,8 @@ export function GitPanel(p: Props) {
       )}
       {showRemoteActions(p.caps) && (
         <div className="git-remote">
-          <button type="button" onClick={p.onPush}><ArrowUp aria-hidden="true" />Push</button>
-          <button type="button" onClick={p.onPr}><GitPullRequest aria-hidden="true" />Create PR</button>
+          <button type="button" className="btn sm" onClick={p.onPush}><ArrowUp aria-hidden="true" />Push</button>
+          <button type="button" className="btn sm" onClick={p.onPr}><GitPullRequest aria-hidden="true" />Create PR</button>
         </div>
       )}
     </section>

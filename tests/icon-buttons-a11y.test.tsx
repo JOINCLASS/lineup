@@ -53,14 +53,14 @@ describe('アイコン＋文字ボタン', () => {
   });
   test('AgentTabs: Agent を起動', () => {
     const h = el(AgentTabs, { agents: [], kinds: [], active: null, onSelect: noop, onStop: noop, onLaunch: noop });
-    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
+    expect(h).toMatch(/class="(?:btn )?primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
   });
   test('GitPanel: Commit / Push / Create PR', () => {
     const h = el(GitPanel, {
       changes: [{ path: 'a', status: 'M', staged: true }], message: 'm', mergeMode: 'ff', conflicts: [],
       caps: { git: true, remote: true, gh: true } as any, onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop,
     });
-    expect(h).toMatch(/class="primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Commit/);
+    expect(h).toMatch(/class="(?:btn )?primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Commit/);
     for (const t of ['Push', 'Create PR']) expect(h).toMatch(new RegExp(`<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>[\\s\\S]*?</svg>${t}`));
   });
 });
