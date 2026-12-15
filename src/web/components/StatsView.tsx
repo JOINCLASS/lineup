@@ -3,6 +3,7 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { agentDisplayName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
+import type { StatsSummary } from '../../shared/stats';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
@@ -16,7 +17,7 @@ export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
-type Overall = { verifiedCount: number; passCount: number; costedPassCount: number; totalCost: { amount: number; currency: string } | null } | null | undefined;
+type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost'> | null | undefined;
 /** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
 const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
 /** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
@@ -44,8 +45,8 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
   const cost = sum(withCost, (r) => r.count * r.avgCost!.amount);
   const n = sum(rows, (r) => r.count);
   // 合格率・合格1件あたり費用は API の件数の割り算だけ（未検証を分母に入れない）
-  const passRate = overall && overall.verifiedCount > 0 ? overall.passCount / overall.verifiedCount : null;
-  const perPass = overall?.totalCost && overall.costedPassCount > 0 ? overall.totalCost.amount / overall.costedPassCount : null;
+  const passRate = overall?.passRate ?? null;
+  const perPass = overall?.costPerPass?.amount ?? null;
   const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
   return {
     n,
@@ -187,7 +188,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
             <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
             <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.noCost ? `費用が取れない ${s.noCost} 件を除く` : ''}</div></div>
+            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
           </div>
               <div className="split">
                 <section>
