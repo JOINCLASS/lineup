@@ -31,7 +31,7 @@ import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { runningCount } from './sidebarState';
 import { agentTransitions, notifyTransitions } from './dashboardState';
-import { parseRoute, workspaceHref } from './route';
+import { parseRoute, statsHref, workspaceHref } from './route';
 import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = initToken(location, sessionStorage, history);
@@ -229,7 +229,7 @@ function App() {
             onStarted={refresh}
           />
         )}
-        {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} />}
+        {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} kind={route.kind} days={route.days} onChange={(n) => { const h = statsHref(n); const [p, q] = h.split('?'); void go(p, q ? `?${q}` : ''); }} />}
         {route.page === 'settings' && (
           <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
         )}

@@ -5,7 +5,9 @@ import { selectKey } from '../selectState';
 export interface SelectOption { value: string; label: string; disabled?: boolean }
 
 /** 素の select の代わり。↑↓・Home・End・Enter・Space・Esc で選べる */
-export function Select({ name, value, options, onChange, label, disabled }: {
+export function Select({ name, value, options, onChange, label, disabled, small }: {
+  /** 28px の小さい箱（上の帯用） */
+  small?: boolean;
   name?: string;
   value: string;
   options: SelectOption[];
@@ -48,7 +50,7 @@ export function Select({ name, value, options, onChange, label, disabled }: {
   };
 
   return (
-    <div className="select" ref={root}>
+    <div className={small ? 'select sm' : 'select'} ref={root}>
       {name && <input type="hidden" name={name} value={value} />}
       <button
         type="button" role="combobox" className="select-trigger" aria-haspopup="listbox" aria-expanded={open}

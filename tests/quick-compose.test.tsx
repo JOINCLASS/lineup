@@ -31,7 +31,7 @@ describe('推奨はホームと浮く入力欄で同じ', () => {
   });
   test('承認後（approvalVersion の変化）に推奨を取り直す', () => {
     for (const f of ['QuickCompose', 'HomeScreen']) expect(src(`src/web/components/${f}.tsx`)).toMatch(/\[api, kind, approvalVersion\]/);
-    expect(src('src/web/main.tsx')).toContain('<Stats api={api} approvalVersion={approvalVersion} />');
+    expect(src('src/web/main.tsx')).toContain('<Stats api={api} approvalVersion={approvalVersion} ');
   });
   test('取得に失敗しても落ちず空になる', async () => {
     const fail = async () => { throw new Error('x'); };

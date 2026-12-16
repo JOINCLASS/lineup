@@ -26,6 +26,11 @@ export const roundMoney = (amount: number): number => Math.round(amount * 1e4) /
 export const isVerified = (t: Pick<Task, 'metrics'>): boolean => !!t.metrics && t.metrics.verifyResult !== 'notRun';
 export const isPassed = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => isVerified(t) && t.metrics!.verifyResult === 'passed' && !t.noChanges;
 
+/** 合格1件あたり費用 = 費用合計 ÷ 合格件数（画面・API 共通。合格 0 件・費用不明は null） */
+export function costPerPassOf(total: Money | null, passCount: number): Money | null {
+  return total && passCount > 0 ? { amount: roundMoney(total.amount / passCount), currency: total.currency } : null;
+}
+
 /** metrics を持つタスクの集計 */
 export function summarizeStats(tasks: Task[]): StatsSummary {
   const items = tasks.filter((t) => t.metrics);
@@ -41,7 +46,7 @@ export function summarizeStats(tasks: Task[]): StatsSummary {
     passCount,
     passRate: verifiedCount > 0 ? passCount / verifiedCount : null,
     totalCost: same ? { amount: roundMoney(sum), currency } : null,
-    costPerPass: same && passCount > 0 ? { amount: roundMoney(sum / passCount), currency } : null,
+    costPerPass: same ? costPerPassOf({ amount: sum, currency }, passCount) : null,
     avgCost: same ? { amount: roundMoney(sum / costs.length), currency } : null,
     costedPassCount: passedItems.filter((t) => t.metrics!.cost).length,
   };
