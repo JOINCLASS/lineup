@@ -16,7 +16,7 @@ describe.skipIf(!browser)('scripts/screenshots.ts', () => {
     const out = mkdtempSync(join(tmpdir(), 'lineup-shot-out-'));
     await sh(process.execPath, [resolve('node_modules/tsx/dist/cli.mjs'), 'scripts/screenshots.ts'], { cwd: resolve('.'), timeout: 280_000, env: { ...process.env, SCREENSHOT_OUT: out } });
     for (const w of [1024, 1440]) {
-      for (const name of ['home', 'task-working', 'stats', 'workspaces', 'settings', 'compose']) {
+      for (const name of ['home', 'task-working', 'stats', 'workspaces', 'settings', 'settings-keys', 'workspace', 'compose']) {
         for (const f of [`${name}-${w}.png`, `${name}-compare-${w}.png`]) {
           const p = join(out, f);
           expect(existsSync(p), f).toBe(true);
