@@ -52,6 +52,8 @@ describe.skipIf(!browser)('e2e: Compose', () => {
     const dlg = page.getByRole('dialog');
     await dlg.waitFor({ state: 'visible' });
     await dlg.locator('textarea').waitFor({ state: 'visible' });
+    // 推奨が届くまでは Agent が「確認中…」。届いてから中身を検査する
+    await expect.poll(() => dlg.innerText(), { timeout: 15_000 }).toMatch(/Claude Code|Codex CLI|Gemini CLI/);
     const box = (await dlg.boundingBox())!;
     expect(box.width).toBeGreaterThanOrEqual(560);
     expect(box.width).toBeLessThanOrEqual(720);
