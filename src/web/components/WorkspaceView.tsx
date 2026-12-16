@@ -281,7 +281,13 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   };
 
   useEffect(() => {
-    if (initialFile) void open(initialFile).catch(() => {});
+    if (initialFile) {
+      void open(initialFile).catch(() => {});
+      // 開くファイルの親のフォルダを木で開く（src/settings.ts なら src）
+      const parents = initialFile.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/'));
+      setExpanded((s) => new Set([...s, ...parents]));
+      for (const p of parents) loadDir(p);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, initialFile]);
 
@@ -538,7 +544,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (
-        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
+        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} activePath={focus === 'right' ? rightActive : active} />
       )}
       <div className="editor-area">
         <SplitEditor

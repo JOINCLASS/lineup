@@ -174,6 +174,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* 組み合わせのキー（⌘K・⌘↵）は1つの箱に入れる */
 .kbds { display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
 .kbds .kbd { border: 0; background: none; min-width: 0; height: auto; padding: 0; }
+/* 別々のキー（J K）は枠なしの入れ物に、それぞれ自分の箱 */
+.kbds.sep { gap: 4px; padding: 0; border: 0; background: none; }
+.kbds.sep .kbd { border: 1px solid var(--border); background: var(--bg-canvas); min-width: 18px; height: 18px; padding: 0 4px; }
 
 /* ---------- 入力 ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -660,7 +663,7 @@ button.switch, .switch { position: relative; width: 32px; height: 18px; min-heig
 .token-persist-setting > .field-error { padding: 0 var(--space-4) var(--space-3); }
 button.switch[data-checked="true"], .switch[data-checked="true"] { background: var(--accent); }
 .switch[data-checked="true"]::after { left: 16px; background: #fff; }
-.stepper { display: inline-flex; align-items: stretch; height: var(--control-h); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); overflow: hidden; }
+.stepper { display: inline-flex; align-items: stretch; height: 32px; border: 0; box-shadow: inset 0 0 0 1px var(--border); border-radius: var(--radius-md); background: var(--bg-elevated); overflow: hidden; }
 .stepper button { width: 32px; display: grid; place-items: center; background: transparent; border: 0; color: var(--text-secondary); cursor: pointer; }
 .stepper button:hover { background: var(--bg-hover); color: var(--text-primary); }
 .stepper .v { min-width: 52px; display: grid; place-items: center; border-left: 1px solid var(--border); border-right: 1px solid var(--border); font-variant-numeric: tabular-nums; font-weight: var(--weight-medium); }
@@ -862,8 +865,8 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
 /* 値の欄が入力のとき: 枠・地・輪を持たず、フォーカスは外枠の :focus-within で示す（12/16 CEO「範囲指定の」数は増減ボタン付きに） */
 .stepper input.v { width: 52px; min-width: 52px; height: auto; padding: 0; border-top: 0; border-bottom: 0; border-radius: 0; background: transparent; color: var(--text-primary); text-align: center; font: inherit; font-variant-numeric: tabular-nums; font-weight: var(--weight-medium); outline: none; box-shadow: none; }
 .stepper input.v:focus-visible { outline: none; }
-.stepper:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-subtle); }
-.stepper[aria-invalid="true"] { border-color: var(--status-failed, var(--danger)); }
+.stepper:focus-within { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-subtle); }
+.stepper[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--status-failed, var(--danger)); }
 button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 0; }
 .stepper button:disabled { color: var(--text-disabled); cursor: default; background: transparent; }
 .stepper button:focus-visible { outline-offset: -2px; }
@@ -878,7 +881,11 @@ button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 
 @media (max-height: 799px) { .list-foot { display: none; } }
 .side-task .side-tag { flex: none; font-size: var(--text-xs, 11px); color: var(--text-secondary); }
 .more-menu { position: relative; }
-.menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: var(--space-1); background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.menu-pop { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: var(--space-1); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }
+.term-stopped { display: flex; flex-direction: column; gap: var(--space-2); }
+.term-stopped .exit-line { margin: 0; padding: var(--space-3) var(--space-3) 0; color: var(--status-failed, var(--danger-text)); font-size: var(--text-sm); }
+.menu-pop .menu-item { min-height: 0; border: 0; background: none; }
+.menu-pop .menu-item:hover, .menu-pop .menu-item:focus-visible { background: var(--bg-hover); }
 .menu-pop[hidden] { display: none; }
 
 /* ---- ホーム（見本の class を React の要素に載せるための最小の追加。見本の値は変えない） ---- */
@@ -996,6 +1003,7 @@ main:has(.workspace-view) { overflow: hidden; }
 .file-tree > .tree { padding-left: var(--space-1); }
 .tree-item { display: block; width: 100%; min-height: 0; text-align: left; padding: var(--space-1) var(--space-2); color: var(--text); border-radius: 0; }
 .tree-item:hover { background: var(--bg-select); }
+.tree-item.on { background: var(--bg-active); }
 .tree-item.ignored { color: var(--text-muted); }
 .editor-area { display: grid; grid-template-rows: auto auto minmax(0, 1fr); grid-auto-rows: auto; min-width: 0; min-height: 0; overflow: hidden; }
 .editor-area > .editor-tabs { grid-row: 1; }
@@ -1315,3 +1323,49 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .quick-compose .composer-bar .opt .badge { margin-left: var(--space-2); }
 .quick-compose .composer-bar .spacer { flex: 1 1 0; min-width: 0; }
 @media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } .quick-compose .composer-bar .composer-meta { display: none; } }
+
+/* ---- T7: 入力まわり（review-r3 2-1〜2-3。ブラウザ既定の灰色の箱・四角い輪を出さない） ---- */
+/* どの素の入力にも、アプリの地・1px の枠・角丸・フォントを当てる（詳細度 0 なので個別の規則が優先） */
+:where(input:not([type]), input[type="text"], input[type="search"], textarea) { font: inherit; color: var(--text-primary); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.title-input { height: 28px; padding: 0 var(--space-2); margin-left: calc(-1 * var(--space-2) - 1px); border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg-elevated); box-shadow: 0 0 0 3px var(--accent-subtle); outline: none; }
+.title-input:focus-visible { outline: none; }
+/* 選択の箱は外の .select が枠と輪を持つ。中のトリガーは枠も輪も持たない（輪の二重・箱の中に箱をやめる） */
+.select > .select-trigger { border: 0; background: transparent; outline: none; }
+.select > .select-trigger:focus-visible { outline: none; }
+.create-dialog .stack-form { max-width: none; }
+.create-dialog .inline-foot { padding: var(--space-3) 0 0; border-top: 0; }
+/* ⌘P のファイル検索は ⌘K と同じ形（箱は角丸 8px で内側を切り、入力は枠なし・下に細い線） */
+.palette { padding: 0; overflow: hidden; background: var(--bg-elevated); border-color: var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }
+.palette input { height: 48px; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; outline: none; }
+.palette input:focus-visible { outline: none; }
+.palette ul { padding: var(--space-1); }
+/* 骨組み（読み込み中。空の文を出さない） */
+.skeleton-block { display: block; border-radius: var(--radius-md); background: var(--bg-active); }
+.ws-skeleton { display: grid; grid-template-columns: 240px minmax(0, 1fr) 260px; grid-template-rows: minmax(0, 1fr) 200px; height: 100%; gap: 0; }
+.ws-skeleton .sk-tree { padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); border-right: 1px solid var(--border-subtle); grid-row: 1 / 3; }
+.ws-skeleton .sk-main { grid-column: 2 / 3; padding: var(--space-4); }
+.ws-skeleton .sk-side { grid-column: 3 / 4; grid-row: 1 / 3; padding: var(--space-3); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: var(--space-2); }
+.stats-skeleton { display: flex; flex-direction: column; gap: var(--space-4); }
+.stats-skeleton .sk-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
+.stats-skeleton .sk-cards .skeleton-block { height: 98px; }
+.stats-skeleton .sk-chart { height: 240px; }
+.stats-skeleton .sk-row { height: 36px; }
+/* 選択の箱は画面からはみ出さない。入りきらないときは高さを収めてスクロール */
+.popover[role="listbox"] { max-height: var(--pop-max, min(420px, calc(100vh - 32px))); overflow-y: auto; }
+.inline-code, .nowrap { white-space: nowrap; }
+.setup-row .login-line { display: block; margin-top: var(--space-1); font-size: var(--text-sm); color: var(--text-tertiary); }
+/* Settings の部品の寸法（設計 7.23・review-r3 N8）: switch 32×18・つまみ 14、stepper 高さ 32・−＋は 32 四方・値の欄 52 以上。tests/e2e/review-r3-fixes.test.ts が実測する */
+button.switch { box-sizing: border-box; width: 32px; height: 18px; }
+button.switch::after { width: 14px; height: 14px; }
+.stepper { box-sizing: border-box; }
+.stepper button { box-sizing: border-box; width: 32px; height: 32px; }
+/* 素のチェックボックス・ラジオを使わない（設計 7.23。入力そのものは残し、見た目だけを部品にする） */
+input.check, input.radio-dot { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; flex: none; display: inline-grid; place-items: center; border: 1px solid var(--border-strong); background: var(--bg-elevated); cursor: pointer; vertical-align: middle; }
+input.check { border-radius: var(--radius-sm); }
+input.radio-dot { border-radius: 50%; }
+input.check:checked { background: var(--accent); border-color: var(--accent); }
+input.check:checked::after { content: ""; width: 8px; height: 4px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: translateY(-1px) rotate(-45deg); }
+input.radio-dot:checked { border-color: var(--accent); }
+input.radio-dot:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+input.check:focus-visible, input.radio-dot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }

@@ -189,15 +189,15 @@ export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
   return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };
 }
 
-/** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」を出す */
+/** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」、Agent が動く状態だけ「Agent を停止」を出す（設計 9.3.3） */
 export const MORE_MENU_TABLE = {
-  attention: ['duplicate', 'workspace'],
-  waiting: ['duplicate', 'workspace'],
-  working: ['duplicate', 'workspace'],
-  stopped: ['duplicate', 'workspace'],
-  conflict: ['duplicate', 'workspace'],
-  done: ['duplicate'],
-  discarded: ['duplicate'],
+  attention: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  waiting: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  working: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  stopped: ['rename', 'branch', 'stats', 'duplicate', 'workspace'],
+  conflict: ['rename', 'branch', 'stats', 'duplicate', 'workspace'],
+  done: ['rename', 'branch', 'stats', 'duplicate'],
+  discarded: ['rename', 'branch', 'stats', 'duplicate'],
 } as const;
-export type MoreMenuItem = 'duplicate' | 'workspace';
+export type MoreMenuItem = 'rename' | 'branch' | 'stats' | 'duplicate' | 'workspace' | 'stop';
 export const moreMenuItems = (state: keyof typeof MORE_MENU_TABLE): readonly MoreMenuItem[] => MORE_MENU_TABLE[state];

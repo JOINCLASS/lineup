@@ -23,6 +23,7 @@ import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
+import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
 import { needsApproval, reloadLimit } from './configTrustState';
@@ -244,12 +245,14 @@ function App() {
           />
         )}
         {route.page === 'workspaces' && (
-          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
+          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} repoName={repo?.name} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
           // タスク ID（例: demo-02）でも開けるようにし、そのタスクの Workspace を出す
           const byTask = tasks.find((t) => t.id === route.id);
           const ws = workspaces.find((w) => w.id === route.id) ?? (byTask ? workspaces.find((w) => w.id === byTask.workspaceId) : undefined);
+          // 取得前は「無い」と決めない（読み込み中に「見つかりません」を出さない）
+          if (!ws && !loaded && !disconnected) return <WorkspaceSkeleton />;
           return ws ? (
             <WorkspaceView
               api={api}

@@ -13,6 +13,8 @@ interface Props {
   onCreate?: (dir: string) => void;
   onDelete?: (path: string, isDir: boolean) => void;
   onRename?: (path: string) => void;
+  /** 開いているファイル（木の行を選んだ状態にする） */
+  activePath?: string | null;
 }
 
 /** 右クリックで出す 新規・名前変更・削除 のメニュー */
@@ -46,7 +48,7 @@ function FileTreeMenu({ path, isDir, onCreate, onRename, onDelete, onClose }: {
   );
 }
 
-export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDelete, onRename }: Props) {
+export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDelete, onRename, activePath }: Props) {
   const [menu, setMenu] = useState<{ path: string; isDir: boolean } | null>(null);
   const ctx = (path: string, isDir: boolean) => (e: { preventDefault: () => void }) => {
     e.preventDefault();
@@ -84,7 +86,7 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
               {expanded.has(e.path) && list(e.path)}
             </>
           ) : (
-            <button type="button" data-path={e.path} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
+            <button type="button" data-path={e.path} aria-current={e.path === activePath ? 'true' : undefined} className={`${e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'}${e.path === activePath ? ' on' : ''}`} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
               <File className="icon-sm" data-icon="file" aria-hidden="true" />
               {e.name}
             </button>

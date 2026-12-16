@@ -37,7 +37,7 @@ export function GitPanel(p: Props) {
       <ul className="git-changes">
         {list.map((c) => (
           <li key={(fromBase ? 'base:' : '') + c.path} className={c.path === p.selected ? 'active' : undefined}>
-            {!fromBase && <input type="checkbox" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
+            {!fromBase && <input type="checkbox" className="check" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
             <button type="button" className="ghost change-name" onClick={() => p.onSelect?.(c.path, fromBase)}>
               <span className={`status change-kind ${changeKind(c.status).cls}`}>{changeKind(c.status).label}</span> {c.path}
             </button>
@@ -74,10 +74,10 @@ export function GitPanel(p: Props) {
         {p.mergeDisabledReason && <p className="meta" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
         <div className="git-merge-detail" role="radiogroup" aria-label="Merge の方式">
           <label className="radio">
-            <input type="radio" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
+            <input type="radio" className="radio-dot" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
           </label>
           <label className="radio">
-            <input type="radio" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
+            <input type="radio" className="radio-dot" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
           </label>
         </div>
       </div>
