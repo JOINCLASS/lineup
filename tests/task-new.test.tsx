@@ -174,9 +174,9 @@ describe('浮かせた入力欄', () => {
 describe('浮く入力欄の位置と暗転なし（FR-4）', () => {
   const css = readFileSync('src/web/styles.css', 'utf8');
   const rule = (sel: string) => css.split('\n').find((l) => l.startsWith(sel + ' {')) ?? '';
-  test('幅 640px 前後・影と枠・上から 96px（画面中央上）', () => {
+  test('幅 680px（T5 で 640 から変更）・影と枠・上から 96px（画面中央上）', () => {
     const q = rule('.quick-compose');
-    expect(q).toMatch(/width: 640px/);
+    expect(q).toMatch(/width: 680px/);
     expect(q).toMatch(/box-shadow: var\(--shadow-popover\)/);
     expect(q).toMatch(/border: 1px solid/);
     expect(rule('.overlay-layer')).toMatch(/justify-content: center/);

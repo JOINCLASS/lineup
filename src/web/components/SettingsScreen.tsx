@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Minus, Plus } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
-import { SHORTCUTS } from '../paneState';
+import { settingsKeyRows } from '../keyDefs';
+import { KeyCaps } from './KeyCaps';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../route';
 import { agentsBadgeCount, createLimitCommitter } from '../settingsState';
 import { saveMaxConcurrent, type TaskOptions } from '../taskNewState';
@@ -169,17 +170,10 @@ function ConfigFiles({ pendingApproval, onReview }: { pendingApproval: boolean; 
 }
 
 function Keys() {
-  const rows = [
-    { keys: 'C / ⌘K', label: 'New task' },
-    { keys: '⌘,', label: 'Settings' },
-    { keys: '[', label: '左の欄を開閉（幅 1200 未満）' },
-    { keys: 'J / K', label: 'タスクの移動' },
-    ...SHORTCUTS,
-  ];
   return (
     <Section id="k1" title="キー">
-      {rows.map((r) => (
-        <Row key={r.keys} title={r.label}><span className="kbd">{r.keys}</span></Row>
+      {settingsKeyRows().map((r) => (
+        <Row key={r.label} title={r.label}><KeyCaps keys={r.keys} /></Row>
       ))}
     </Section>
   );
