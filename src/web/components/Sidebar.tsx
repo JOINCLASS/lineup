@@ -89,7 +89,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
           <div className="conn-line" role="status" title="接続が切れました · 再接続中" aria-label="接続が切れました · 再接続中"><WifiOff className="icon-sm" aria-hidden="true" /><span className="nl">接続が切れました · 再接続中</span></div>
         )}
         <div className="side-foot-row">
-          <a className="nav-item" href="/settings/general" title="Settings  ⌘," aria-label="Settings" style={{ flex: 1 }} {...current(route?.page === 'settings')}>
+          <a className="nav-item foot-settings" href="/settings/general" title="Settings  ⌘," aria-label="Settings" {...current(route?.page === 'settings')}>
             <Settings className="icon" aria-hidden="true" /><span className="nl">Settings</span>
           </a>
           <span className="nl muted brand" style={{ flex: 'none', fontSize: 'var(--text-sm)' }}>Lineup</span>

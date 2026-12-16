@@ -136,6 +136,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .capacity-bar i { height: 4px; border-radius: 2px; background: var(--border); display: block; }
 .capacity-bar i.on { background: var(--status-working); }
 .side-foot-row { display: flex; align-items: center; justify-content: space-between; }
+/* 下の Settings は中身の幅だけの小さな項目（行いっぱいに伸びて、選択中は大きな帯に見えていた。12/16 CEO） */
+.side-foot-row { gap: var(--space-2); }
+.side-foot-row .brand { margin-left: auto; }
+.side-foot-row .foot-settings { flex: none; width: auto; height: 28px; padding: 0 var(--space-2); gap: var(--space-2); }
 
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-canvas); }
 .page-head { height: var(--header-h); flex: none; display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-6); border-bottom: 1px solid var(--border-subtle); min-width: 0; }
@@ -474,18 +478,39 @@ h2.sec-h .right { margin-left: auto; }
 .settings-intro .acts { display: flex; align-items: center; gap: var(--space-3); flex: none; }
 /* Agents の一覧（1つの枠に行を積む。行を開くと手順が出る） */
 .agent-list { border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.agent-head, .agent-row { display: grid; grid-template-columns: 16px 180px 148px 88px minmax(0, 1fr) 80px; column-gap: var(--space-4); align-items: center; padding: 0 var(--space-4); }
+.agent-head, .agent-row { display: grid; grid-template-columns: 16px minmax(132px, 180px) 132px minmax(0, 1fr) 88px 56px; column-gap: var(--space-4); align-items: center; padding: 0 var(--space-4); }
 .agent-head { height: 32px; font-size: var(--text-sm); color: var(--text-tertiary); border-bottom: 1px solid var(--border); }
+.agent-head .r { text-align: right; }
 .agent-item { border-bottom: 1px solid var(--border-subtle); }
 .agent-item:last-child { border-bottom: 0; }
-.agent-row { height: 52px; font-size: var(--text-sm); color: var(--text-secondary); }
+/* 行全体が開閉のボタン。全体の button の枠・地・角丸を打ち消す（12/16 CEO「Agents の UX を改善」） */
+summary.agent-row { height: 52px; list-style: none; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
+summary.agent-row::-webkit-details-marker { display: none; }
+summary.agent-row:hover { background: var(--bg-hover); }
+.agent-item:last-child:not([open]) > summary.agent-row { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+summary.agent-row:focus-visible { outline-offset: -2px; }
+.agent-row .chev { transition: transform .12s; }
+.agent-item[open] > .agent-row .chev { transform: rotate(90deg); }
 .agent-row .nm { display: flex; flex-direction: column; min-width: 0; }
-.agent-row .nm b { font-size: var(--text-base); color: var(--text-primary); font-weight: var(--weight-semibold); }
+.agent-row .nm b { font-size: var(--text-base); color: var(--text-primary); font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-row .nm .mono { color: var(--text-tertiary); font-size: var(--text-sm); }
-.agent-row .loc { font-family: var(--font-mono); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.agent-row .models-sum { min-width: 0; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
+.agent-row .models-sum.attn { font-family: inherit; color: var(--status-waiting); }
+.agent-row .ver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-row .r { text-align: right; }
 .agent-row .chev { color: var(--text-tertiary); }
-.agent-detail { padding: 0 var(--space-4) var(--space-4) calc(16px + var(--space-4) * 2); display: flex; flex-direction: column; gap: var(--space-3); }
+/* 詳細は Agent の列の左端に揃えて字下げする（矢印の列 16px + 列の間 16px） */
+.agent-detail { padding: var(--space-1) var(--space-4) var(--space-4) calc(var(--space-4) + 16px + var(--space-4)); display: flex; flex-direction: column; gap: var(--space-3); }
+.agent-facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); row-gap: var(--space-2); column-gap: var(--space-4); margin: 0; font-size: var(--text-sm); align-items: baseline; }
+.agent-facts dt { color: var(--text-tertiary); }
+.agent-facts dd { margin: 0; min-width: 0; color: var(--text-secondary); display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.agent-facts .loc-full { overflow-wrap: anywhere; }
+.agent-facts .ver-dt, .agent-facts .ver-dd { display: none; }
+.model-chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.field-note { margin: 0; color: var(--status-waiting); font-size: var(--text-sm); line-height: var(--leading-sm, 18px); }
+.add-model { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.add-model .input { width: 220px; height: var(--control-h-sm); }
+.agent-steps { display: flex; flex-direction: column; gap: var(--space-3); }
 .agent-detail p { margin: 0; color: var(--text-secondary); font-size: var(--text-base); line-height: var(--leading-base); }
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-2); counter-reset: step; }
 .steps li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-2); align-items: start; font-size: var(--text-base); color: var(--text-secondary); counter-increment: step; }
@@ -538,7 +563,19 @@ h2.sec-h .right { margin-left: auto; }
 
 /* 本文が狭いとき（窓 1366px 未満） */
 @media (max-width: 1365px) {
-  .agent-head, .agent-row { grid-template-columns: 16px 164px 140px 80px minmax(0, 1fr) 72px; }
+  /* 版は詳細に移し、モデルの列を広く取る */
+  .agent-head, .agent-row { grid-template-columns: 16px minmax(120px, 160px) 120px minmax(0, 1fr) 56px; }
+  .agent-head .ver, .agent-row .ver { display: none; }
+  .agent-facts .ver-dt, .agent-facts .ver-dd { display: block; }
+}
+@media (max-width: 1199px) {
+  /* 狭い幅: モデルの列も詳細に任せ、Agent・状態・実績だけにする */
+  .agent-head, .agent-row { grid-template-columns: 16px minmax(0, 1fr) 120px 56px; }
+  .agent-head > :nth-child(4), .agent-row .models-sum { display: none; }
+  .agent-detail { padding-left: calc(var(--space-4) + 16px + var(--space-4)); }
+  .agent-facts { grid-template-columns: 1fr; row-gap: var(--space-1); }
+  .agent-facts dd { margin-bottom: var(--space-2); }
+  .add-model .input { width: min(220px, 100%); flex: 1 1 160px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
@@ -764,8 +801,8 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .app:not(.side-open) .side-body { padding: var(--space-2) 0 0; align-items: center; }
   .app:not(.side-open) .side-body .new-task { width: 40px; height: 32px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-body .new-task .nl, .app:not(.side-open) .side-body .new-task .kbd { display: none; }
-  .app:not(.side-open) .nav-item { width: 40px; padding: 0; justify-content: center; height: 32px; }
-  .app:not(.side-open) .nav-item .nl, .app:not(.side-open) .nav-item .count, .app:not(.side-open) .nav-item .count-pill { display: none; }
+  .app:not(.side-open) .sidebar .nav-item { width: 40px; padding: 0; justify-content: center; height: 32px; }
+  .app:not(.side-open) .sidebar .nav-item .nl, .app:not(.side-open) .sidebar .nav-item .count, .app:not(.side-open) .sidebar .nav-item .count-pill { display: none; }
   .app:not(.side-open) .side-group { width: 40px; margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .app:not(.side-open) .side-group-title { display: none; }
   .app:not(.side-open) .side-task { width: 40px; padding: 0; justify-content: center; }
@@ -777,7 +814,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
   .app:not(.side-open) .side-foot-row { justify-content: center; }
   .app:not(.side-open) .side-foot-row .brand, .app:not(.side-open) .side-foot-row .kbds { display: none; }
-  .app:not(.side-open) .side-foot-row .nav-item { flex: none !important; }
+  .app:not(.side-open) .side-foot-row .nav-item { flex: none; width: 40px; padding: 0; height: 32px; }
   .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }
   /* ホームの列: 状態｜題名（最低 240px）｜Agent · モデル 160｜検証（印だけ）｜経過 */

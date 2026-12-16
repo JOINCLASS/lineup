@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, CircleCheck, CircleDashed, CircleHelp, Copy, ExternalLink, Info, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react';
+import { ChevronRight, CircleCheck, CircleDashed, CircleHelp, Copy, ExternalLink, Info, KeyRound, Plus, RefreshCw, SquareTerminal } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { agentDocs, agentNote, agentSteps } from '../agentsState';
 import type { AgentDetection } from '../types';
@@ -18,11 +18,6 @@ export function shortVersion(v: string | null): string | null {
   if (m) return m[0];
   const line = v.split('\n').map((l) => l.trim()).find((l) => l && !/^warning\b/i.test(l));
   return line ? line.slice(0, 16) : null;
-}
-
-function modelLine(models: ModelOption[], hidden?: { reason: string }): string {
-  if (models.length > 0) return `既定のモデル: ${models.map((m) => m.model).join(' · ')}`;
-  return hidden ? `モデル一覧に出していません: ${hidden.reason}` : '';
 }
 
 export interface AgentsViewProps {
@@ -56,7 +51,7 @@ function AddModelForm({ agentKind, onAdd }: { agentKind: string; onAdd: (agentKi
     onAdd(agentKind, m).then(() => { setName(''); setError(''); }, (e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   return (
-    <div className="agent-models composer-meta add-model">
+    <div className="add-model">
       <input
         className="input"
         aria-label={`${agentKind} のモデル名`}
@@ -68,6 +63,88 @@ function AddModelForm({ agentKind, onAdd }: { agentKind: string; onAdd: (agentKi
       <button type="button" className="btn sm" data-add-model={agentKind} onClick={submit}><Plus className="icon-sm" aria-hidden="true" />モデルを追加</button>
       {error && <span className="field-error" role="alert">{error}</span>}
     </div>
+  );
+}
+
+/** 1つの Agent の行（details/summary。キーボードでも開閉でき、再検出で描き直しても開閉の状態を保つ）。押すと詳細（見つかった場所・モデルと追加・導入とログインの手順）を開く。手順が要る Agent は最初から開く */
+function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
+  a: AgentDetection;
+  models?: ModelOption[];
+  hidden?: { reason: string };
+  count: number;
+  onCopy: (command: string) => void;
+  onRun: (command: string) => void;
+  onAddModel?: (agentKind: string, model: string) => Promise<void>;
+}) {
+  const { cls, Icon } = STATUS[a.status];
+  const steps = agentSteps(a);
+  const note = agentNote(a);
+  const docs = agentDocs(a.id);
+  const ver = shortVersion(a.version);
+  const detailId = `agent-detail-${a.id}`;
+  const installed = a.status !== 'not-installed';
+  const noModels = installed && !!hidden && !models?.length;
+  const summary = models === undefined ? '' : models.length > 0 ? models.map((m) => m.model).join(' · ') : noModels ? 'モデルなし' : '—';
+  return (
+    <details className="agent-item" role="listitem" id={a.id} open={steps.length > 0}>
+      <summary className="agent-row" aria-controls={detailId}>
+        <ChevronRight className="icon-sm chev" aria-hidden="true" />
+        <span className="nm"><b>{a.label}</b><span className="mono">{a.command}</span></span>
+        {a.status === 'unknown' ? (
+          <span className="st"><span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub">版を確かめられない</span></span>
+        ) : (
+          <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
+        )}
+        <span className={`models-sum${noModels ? ' attn' : ''}`} title={noModels ? hidden!.reason : summary}>{summary}</span>
+        <span className="ver mono num" title={a.version ?? undefined}>{ver ?? (a.path ? '不明' : '—')}</span>
+        <span className={`r num${count ? '' : ' muted'}`}>{count} 件</span>
+      </summary>
+      <div className="agent-detail" id={detailId}>
+        <dl className="agent-facts">
+          <dt>見つかった場所</dt>
+          <dd>{a.path ? <span className="mono loc-full" title={a.path}>{a.path}</span> : <span className="muted">PATH に {a.command} が見つかりません</span>}</dd>
+          <dt className="ver-dt">版</dt>
+          <dd className="ver-dd mono">{ver ?? (a.path ? '不明' : '—')}</dd>
+          {models && (
+            <>
+              <dt>モデル</dt>
+              <dd data-models={a.id}>
+                {models.length > 0 && (
+                  <span className="model-chips">{models.map((m) => <span key={m.model} className="badge mono">{m.model}</span>)}</span>
+                )}
+                {models.length === 0 && hidden && installed && <p className="field-note">モデル一覧に出していません: {hidden.reason}</p>}
+                {models.length === 0 && !(hidden && installed) && <span className="muted">{installed ? '既定のモデルはありません' : '入れると使えるモデルがここに出ます'}</span>}
+                {onAddModel && installed && <AddModelForm agentKind={a.id} onAdd={onAddModel} />}
+              </dd>
+            </>
+          )}
+        </dl>
+        {(note || steps.length > 0) && (
+          <div className="agent-steps">
+            {note && <p>{note}</p>}
+            {steps.length > 0 && (
+              <ol className="steps">
+                {steps.map((st, i) => (
+                  <li key={i}>
+                    <div>
+                      {st.text}
+                      {st.command && (
+                        <div className="cmd">
+                          <span className="prompt-mark">$</span><span className="txt">{st.command}</span>
+                          <button type="button" className="btn ghost sm" onClick={() => onCopy(st.command!)}><Copy className="icon-sm" aria-hidden="true" />コピー</button>
+                          <button type="button" className="btn sm" data-run="1" onClick={() => onRun(st.command!)}><SquareTerminal className="icon-sm" aria-hidden="true" />Terminal で実行</button>
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        )}
+        {docs && steps.length > 0 && <a className="link" href={docs} target="_blank" rel="noreferrer"><ExternalLink className="icon-sm" aria-hidden="true" />公式の導入手順</a>}
+      </div>
+    </details>
   );
 }
 
@@ -89,60 +166,19 @@ export function AgentsView({ agents, models, hiddenModels, counts = {}, checked,
               <p>Lineup は、この Mac に入っている Agent の CLI を起動して作業させます。使える Agent だけが New task の「Agent · モデル」に出ます。入れたりログインしたりしたら「再検出」を押してください。</p>
             </div>
             <div className="agent-list" role="list">
-              <div className="agent-head"><span></span><span>Agent</span><span>状態</span><span>版</span><span>見つかった場所</span><span className="r">実績</span></div>
-              {agents.map((a) => {
-                const { cls, Icon } = STATUS[a.status];
-                const steps = agentSteps(a);
-                const note = agentNote(a);
-                const docs = agentDocs(a.id);
-                const open = steps.length > 0;
-                const Chev = open ? ChevronDown : ChevronRight;
-                const n = counts[a.id] ?? 0;
-                return (
-                  <div className="agent-item" role="listitem" id={a.id} key={a.id}>
-                    <div className="agent-row">
-                      <Chev className="icon-sm chev" aria-hidden="true" />
-                      <span className="nm"><b>{a.label}</b><span className="mono">{a.command}</span></span>
-                      {a.status === 'unknown' ? (
-                        <span className="st"><span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub">版を確かめられない</span></span>
-                      ) : (
-                        <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
-                      )}
-                      {shortVersion(a.version) ? <span className="mono num" title={a.version ?? undefined} style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortVersion(a.version)}</span> : <span className="muted">{a.path ? '不明' : '—'}</span>}
-                      {a.path ? <span className="loc" title={a.path}><bdi>{a.path}</bdi></span> : <span className="muted">PATH に {a.command} が見つかりません</span>}
-                      <span className={`r num${n ? '' : ' muted'}`}>{n} 件</span>
-                    </div>
-                    {models && (
-                      <div className="agent-models composer-meta" data-models={a.id}>
-                        {modelLine(models.filter((m) => m.agentKind === a.id), hiddenModels?.find((h) => h.agentKind === a.id))}
-                      </div>
-                    )}
-                    {models && onAddModel && <AddModelForm agentKind={a.id} onAdd={onAddModel} />}
-                    {open && (
-                      <div className="agent-detail">
-                        {note && <p>{note}</p>}
-                        <ol className="steps">
-                          {steps.map((s, i) => (
-                            <li key={i}>
-                              <div>
-                                {s.text}
-                                {s.command && (
-                                  <div className="cmd">
-                                    <span className="prompt-mark">$</span><span className="txt">{s.command}</span>
-                                    <button type="button" className="btn ghost sm" onClick={() => onCopy(s.command!)}><Copy className="icon-sm" aria-hidden="true" />コピー</button>
-                                    <button type="button" className="btn sm" data-run="1" onClick={() => onRun(s.command!)}><SquareTerminal className="icon-sm" aria-hidden="true" />Terminal で実行</button>
-                                  </div>
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                        </ol>
-                        {docs && <a className="link" href={docs} target="_blank" rel="noreferrer"><ExternalLink className="icon-sm" aria-hidden="true" />公式の導入手順</a>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              <div className="agent-head" aria-hidden="true"><span></span><span>Agent</span><span>状態</span><span>モデル</span><span className="ver">版</span><span className="r">実績</span></div>
+              {agents.map((a) => (
+                <AgentItem
+                  key={a.id}
+                  a={a}
+                  models={models?.filter((m) => m.agentKind === a.id)}
+                  hidden={hiddenModels?.find((h) => h.agentKind === a.id)}
+                  count={counts[a.id] ?? 0}
+                  onCopy={onCopy}
+                  onRun={onRun}
+                  onAddModel={models ? onAddModel : undefined}
+                />
+              ))}
             </div>
             <div className="note-line"><Info className="icon-sm" aria-hidden="true" />見つけ方: PATH から各コマンドを探し、<span className="mono">--version</span>（3 秒まで）で版を、ログインを確かめるコマンドがある Agent はその結果で状態を決めます。</div>
             <div><button type="button" className="btn ghost"><Plus className="icon-sm" aria-hidden="true" />自作の Agent を workbench.config.json に足す</button></div>

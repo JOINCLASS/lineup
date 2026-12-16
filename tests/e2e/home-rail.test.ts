@@ -193,4 +193,57 @@ describe.skipIf(!browser)('e2e: Workspaces の件数と Settings の切替（T5�
       return page.locator('#task-limit').inputValue();
     }, { timeout: 20_000 }).toBe('3');
   });
+
+  for (const width of [1440, 1280, 1024]) {
+    it(`${width}: Settings › Agents は行を押すと詳細が開き、モデルの追加欄は詳細の中で Agent の列に揃い、区分の名前が折り返さない（12/16 CEO）`, async () => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${base()}/settings/agents`);
+      const row = page.locator('summary.agent-row').first();
+      await row.waitFor({ state: 'visible' });
+      // 追加欄は詳細の外（一覧の左端）に出ない
+      expect(await page.locator('.agent-list > .agent-item > .add-model, .agent-list > .agent-item > .agent-models').count()).toBe(0);
+      const item = page.locator('details.agent-item').first();
+      const was = await item.evaluate((d) => (d as HTMLDetailsElement).open);
+      await row.click();
+      expect(await item.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(!was);
+      if (was) await row.click();
+      const m = await page.evaluate(() => {
+        const item = document.querySelector('.agent-item')!;
+        const nm = item.querySelector('.agent-row .nm')!.getBoundingClientRect();
+        const detail = item.querySelector('.agent-detail')!;
+        const facts = detail.querySelector('.agent-facts')!.getBoundingClientRect();
+        const add = detail.querySelector('.add-model');
+        const rowH = item.querySelector('.agent-row')!.getBoundingClientRect().height;
+        const navs = Array.from(document.querySelectorAll<HTMLElement>('.subnav .nav-item')).map((a) => a.getBoundingClientRect().height);
+        return { nmLeft: nm.left, factsLeft: facts.left, add: !!add, rowH, navMax: Math.max(...navs), hs: document.documentElement.scrollWidth > innerWidth };
+      });
+      expect(Math.abs(m.factsLeft - m.nmLeft)).toBeLessThanOrEqual(1);
+      expect(m.add).toBe(true);
+      expect(m.rowH).toBe(52);
+      expect(m.navMax).toBeLessThanOrEqual(36);
+      expect(m.hs).toBe(false);
+    });
+  }
+
+  for (const width of [1440, 1024]) {
+    it(`${width}: 左の欄の下の Settings は中身の幅だけの小さな項目（行いっぱいに伸びない。12/16 CEO）`, async () => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${base()}/settings/general`);
+      const a = page.locator('.side-foot a[aria-label="Settings"]');
+      await a.waitFor({ state: 'visible' });
+      const m = await a.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const row = el.parentElement!.getBoundingClientRect();
+        const content = Array.from(el.children).reduce((w, c) => w + (c as HTMLElement).getBoundingClientRect().width, 0);
+        return { w: r.width, h: r.height, row: row.width, content };
+      });
+      expect(m.h).toBeLessThanOrEqual(32);
+      if (width >= 1200) {
+        expect(m.w).toBeLessThan(m.row * 0.6);
+        expect(m.w).toBeLessThanOrEqual(m.content + 32);
+      } else {
+        expect(m.w).toBeLessThanOrEqual(40); // 印だけの左の欄では印1つ分
+      }
+    });
+  }
 });

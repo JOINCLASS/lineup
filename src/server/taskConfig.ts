@@ -31,7 +31,7 @@ export interface TaskConfig {
 }
 
 export interface DetectedModels { ollama: string[] | null }
-export const OLLAMA_HIDDEN_REASON = 'Ollama が見つからないか起動していないため、ローカルモデルを出せません（起動して「再検出」を押してください）';
+export const OLLAMA_HIDDEN_REASON = 'Ollama のサーバーに接続できないため、ローカルモデルを出せません。ollama serve で起動してから「再検出」を押してください';
 
 /** 設定に models が無いときの既定一覧。Ollama は検出したローカルモデルから作る */
 export function defaultModels(d: DetectedModels = { ollama: null }): Pick<TaskConfig, 'models' | 'hiddenModels'> {
