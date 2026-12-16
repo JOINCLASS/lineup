@@ -576,6 +576,8 @@ h2.sec-h .right { margin-left: auto; }
   --selection: rgb(47 107 232 / .30);
   --rail-w: 72px;
 }
+/* Mac のアプリの本物の窓のボタンは左 16〜約 76px（macOS 26 以降は丸が大きい）。狭い幅の左の欄に収まるよう広げる（12/16 CEO） */
+.mac-app { --rail-w: 88px; }
 
 /* フォーカスの輪は1つの決まり。角丸に沿う outline（Chrome 94 以降）。中に入力がある枠は外枠の :focus-within で示す */
 :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

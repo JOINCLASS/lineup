@@ -97,5 +97,14 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
     expect(app.pad).toBe('80px');
     expect(app.drag).toBe('drag');
     expect(app.btn).toBe('no-drag');
+    // 狭い幅（左の欄が印だけ）でも、本物の窓のボタン（左 16〜約 76px）が左の欄に収まる
+    await page.setViewportSize({ width: 1024, height: 700 });
+    const rail = await page.evaluate(() => {
+      document.documentElement.classList.add('mac-app');
+      const w = document.querySelector('.sidebar')!.getBoundingClientRect().width;
+      document.documentElement.classList.remove('mac-app');
+      return w;
+    });
+    expect(rail).toBeGreaterThanOrEqual(88);
   }, 60_000);
 });
