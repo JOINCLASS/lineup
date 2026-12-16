@@ -1,11 +1,17 @@
 import type { createApi } from './api';
 import { verifyOf, type Task, type VerifyResult } from '../shared/task';
-import { errorMessage } from './errors';
+import { errorMessage, MergeConflictError } from './errors';
 
 type Api = ReturnType<typeof createApi>;
 export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boolean; error?: string; runVerify?: boolean };
 
 const fail = (e: unknown): Outcome => ({ ok: false, error: errorMessage(e) });
+
+/** Merge の失敗。競合は API の文（「取り込みに失敗: 衝突しました: …」）をそのまま出さず、直し方つきの文にする */
+const mergeFail = (e: unknown): Outcome =>
+  e instanceof MergeConflictError && e.conflicts.length > 0
+    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を解消して Stage・Commit してから、もう一度 Merge してください` }
+    : fail(e);
 
 /** 追加の指示（空は送らない） */
 export async function sendInstruction(api: Api, id: string, text: string): Promise<Outcome> {
@@ -42,7 +48,7 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
     await run();
     return { ok: true, href: '/' };
   } catch (e) {
-    return fail(e);
+    return mergeFail(e);
   }
 }
 

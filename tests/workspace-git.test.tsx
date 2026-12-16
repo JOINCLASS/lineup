@@ -1,6 +1,13 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { buildApp } from '../src/server/app';
+import { spawnPty } from '../src/server/pty';
+import { stopTaskAgents, withDefaults } from './helpers';
 import { createApi } from '../src/web/api';
 import { GitPanel } from '../src/web/components/GitPanel';
 import { latestOnly, toggleStage, canCommit, runCommit, runMerge, confirmAndRun, showRemoteActions } from '../src/web/gitPanelState';
@@ -151,5 +158,73 @@ describe('変更一覧の取得が重なったとき', () => {
     slow('stale');
     await first;
     expect(seen).toEqual(['staged']);
+  });
+});
+
+// ---- T2: 競合タスクの流れ（実 git のサーバー API） ----
+const ptyOk = (() => {
+  try {
+    spawnPty('/bin/sh', ['-c', 'true'], tmpdir()).kill();
+    return true;
+  } catch {
+    return false;
+  }
+})();
+const closers: Array<() => Promise<unknown>> = [];
+afterEach(async () => {
+  while (closers.length) await closers.pop()!();
+});
+
+async function conflicted() {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-t2-')));
+  const repo = join(base, 'repo');
+  mkdirSync(repo);
+  const g = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, stdio: 'ignore' });
+  g(repo, 'init', '-b', 'main');
+  g(repo, 'config', 'user.email', 't@e.com');
+  g(repo, 'config', 'user.name', 't');
+  writeFileSync(join(repo, 'README.md'), 'hello\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ agents: [{ id: 'claude', label: 'Fake', command: 'sh', args: ['-c', 'cat', 'sh'], promptMode: 'immediate' }], allowCustomModel: true, verifyCommands: ['true'] }));
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-m', 'init');
+  const app = withDefaults(await buildApp({ repo, taskStoreDir: realpathSync(mkdtempSync(join(tmpdir(), 'wb-t2s-'))) }));
+  closers.push(() => app.close());
+  const call = (method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never });
+  const t = (await call('POST', '/api/tasks', { title: 'T', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'm1', baseBranch: 'main', verifyCommand: 'true' })).json();
+  const w = (await call('GET', '/api/workspaces')).json().find((x: { id: string }) => x.id === t.workspaceId);
+  writeFileSync(join(w.path, 'README.md'), 'from-task\n');
+  writeFileSync(join(repo, 'README.md'), 'from-main\n');
+  g(repo, 'commit', '-am', 'm');
+  await stopTaskAgents(call as never, t.workspaceId);
+  const c = await call('POST', '/api/tasks/' + t.id + '/complete', { acknowledgeUnverified: true });
+  expect(c.json().status).toBe('conflict');
+  return { call, t, w };
+}
+
+describe('競合タスクの API（実 git）', () => {
+  test.skipIf(!ptyOk)('競合タスクでも検証結果が保存される', async () => {
+    const { call, t } = await conflicted();
+    expect((await call('POST', '/api/tasks/' + t.id + '/verify')).statusCode).toBe(200);
+    const d = (await call('GET', '/api/tasks/' + t.id)).json();
+    expect(d.status).toBe('conflict');
+    expect(d.verification?.ok).toBe(true);
+  });
+
+  test.skipIf(!ptyOk)('未解決の競合ファイルを Stage でき、未解決のままの Commit は実原因を返す', async () => {
+    const { call, t, w } = await conflicted();
+    expect((await call('POST', '/api/tasks/' + t.id + '/conflict/prepare')).json().files).toEqual(['README.md']);
+    type Ch = Array<{ path: string; status: string; staged: boolean }>;
+    let ch = (await call('GET', '/api/workspaces/' + w.id + '/changes')).json() as Ch;
+    expect(ch.find((c) => c.path === 'README.md')).toMatchObject({ status: 'U', staged: false });
+    const bad = await call('POST', '/api/workspaces/' + w.id + '/commit', { message: 'x' });
+    expect(bad.statusCode).toBeGreaterThanOrEqual(400);
+    expect(bad.json().error).toContain('README.md');
+    expect(bad.json().error).toContain('未解決');
+    expect(typeof bad.json().detail).toBe('string');
+    writeFileSync(join(w.path, 'README.md'), 'resolved\n');
+    expect((await call('POST', '/api/workspaces/' + w.id + '/stage', { files: ['README.md'] })).statusCode).toBe(200);
+    ch = (await call('GET', '/api/workspaces/' + w.id + '/changes')).json() as Ch;
+    expect(ch.find((c) => c.path === 'README.md')?.staged).toBe(true);
+    expect((await call('POST', '/api/workspaces/' + w.id + '/commit', { message: 'resolve' })).statusCode).toBe(200);
   });
 });

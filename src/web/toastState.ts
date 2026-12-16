@@ -38,6 +38,9 @@ const rawOf = (e: unknown): string => {
 
 /** 例外を日本語の要約と、折りたたむ生の文に分ける。日本語を含む文はそのまま要約にする */
 export function summarizeError(e: unknown): { message: string; detail?: string } {
+  // API が要約（error）と実エラー（detail）を分けて返したときは、要約をそのまま見出しにし、実エラーを折りたたむ
+  const d = e instanceof Error ? (e as Error & { detail?: string }).detail : undefined;
+  if (e instanceof Error && d && /[ぁ-んァ-ヶ一-龠]/.test(e.message)) return { message: e.message, detail: d };
   const raw = rawOf(e);
   if (/[ぁ-んァ-ヶ一-龠]/.test(raw)) return { message: raw };
   const message = KNOWN.find(([re]) => re.test(raw))?.[1] ?? '操作に失敗しました';

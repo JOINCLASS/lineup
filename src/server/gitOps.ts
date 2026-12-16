@@ -178,8 +178,17 @@ export async function stagedFiles(cwd: string): Promise<string[]> {
 export const commit = (cwd: string, message: string): Promise<void> => withRepo(cwd, () => commitUnlocked(cwd, message));
 export async function commitUnlocked(cwd: string, message: string): Promise<void> {
   if (typeof message !== 'string' || message.trim() === '') throw new GitError('コミットメッセージが空です');
+  const unmerged = (await git(cwd, ['diff', '--name-only', '--diff-filter=U', '-z']).catch(() => '')).split('\0').filter(Boolean);
+  if (unmerged.length > 0)
+    throw new GitError(`Commit できません: 未解決の競合が ${unmerged.length} 件あります（${unmerged.join(', ')}）\n競合マーカーを解消して Stage してください\n${unmerged.map((f) => `U ${f}`).join('\n')}`);
   if ((await stagedFiles(cwd)).length === 0) throw new GitError('stage された変更がありません');
-  await git(cwd, ['commit', '-q', '-m', message]);
+  try {
+    await git(cwd, ['commit', '-q', '-m', message]);
+  } catch (e) {
+    // git の実エラー（hook の失敗・ユーザー未設定など）の先頭行を要約にし、全文は detail へ
+    const raw = (e as Error).message.trim();
+    throw new GitError(`Commit に失敗しました: ${raw.split('\n')[0]}\n${raw}`);
+  }
 }
 
 /** 未コミット（stage 済み・未 stage・新規ファイル）を含む差分。base 指定時は base からの差分。上限超過は省略を明示する */
