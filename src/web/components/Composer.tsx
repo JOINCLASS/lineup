@@ -50,7 +50,13 @@ function Bubble({ label, width, children, activeId }: { label: string; width: nu
     const vp = { width: window.innerWidth, height: window.innerHeight };
     const p = placeBubble({ left: h.left + left, top: h.top, width: 0, height: h.height }, { width, height: el.offsetHeight }, vp);
     const x = p.left - h.left;
-    setStyle(p.side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width } : { left: x, top: 'calc(100% + 4px)', width });
+    // 上にも下にも入りきらないときは、広い側へ出して高さを収める（中はスクロール）
+    const roomBelow = vp.height - (h.top + h.height + 4) - 8;
+    const roomAbove = h.top - 4 - 8;
+    const natural = el.scrollHeight;
+    const side = natural <= roomBelow ? 'below' : natural <= roomAbove ? 'above' : roomBelow >= roomAbove ? 'below' : 'above';
+    const maxHeight = natural > (side === 'below' ? roomBelow : roomAbove) ? Math.max(120, side === 'below' ? roomBelow : roomAbove) : undefined;
+    setStyle(side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width, maxHeight } : { left: x, top: 'calc(100% + 4px)', width, maxHeight });
   }, [width]);
   return <div ref={ref} className="popover" role="listbox" aria-label={label} aria-activedescendant={activeId} tabIndex={-1} style={style}>{children}</div>;
 }

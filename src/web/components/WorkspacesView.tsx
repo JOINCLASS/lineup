@@ -22,7 +22,7 @@ function taskBranch(t: TaskRow, ws?: Workspace): string {
 }
 
 /** /workspaces: 完了・Discard 済みを含む Workspace の表（名前・状態・変更数・ブランチ・Agent・経過） */
-export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, agentGrid }: { workspaces: Workspace[]; tasks: TaskRow[]; now?: number; onAdd?: () => void; agentGrid?: ReactNode }) {
+export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, agentGrid, repoName }: { workspaces: Workspace[]; tasks: TaskRow[]; now?: number; onAdd?: () => void; agentGrid?: ReactNode; repoName?: string }) {
   const { tasks: liveRows, orphans } = visibleWorkspaces(workspaces, tasks);
   const byId = (id: string) => workspaces.find((w) => w.id === id);
   const total = liveRows.length + orphans.length;
@@ -59,6 +59,17 @@ export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, age
               </tr>
             </thead>
             <tbody>
+              {/* リポジトリ本体（Base のブランチ自身）は表の1行目（設計 9.8） */}
+              {orphans.filter((w) => w.isMain).map((w) => (
+                <tr key={w.id}>
+                  <td className="ws-name"><a href={workspaceHref(w.id)} title={w.branch}>{repoName ? `リポジトリ本体（${repoName}）` : 'リポジトリ本体'}</a></td>
+                  <td>タスクなし</td>
+                  <td className="num">{w.changedCount}</td>
+                  <td className="mono">{w.branch}</td>
+                  <td>—</td>
+                  <td className="num">—</td>
+                </tr>
+              ))}
               {liveRows.map((t) => {
                 const ws = byId(t.workspaceId);
                 const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
@@ -77,7 +88,7 @@ export function WorkspacesView({ workspaces, tasks, now = Date.now(), onAdd, age
                   </tr>
                 );
               })}
-              {orphans.map((w) => (
+              {orphans.filter((w) => !w.isMain).map((w) => (
                 <tr key={w.id}>
                   <td className="ws-name"><a href={workspaceHref(w.id)} title={w.branch}>{w.branch}</a></td>
                   <td>タスクなし</td>

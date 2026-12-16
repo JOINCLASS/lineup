@@ -225,7 +225,11 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
       <div className="page-body">
         <div className="stats-wrap">
           {loading ? (
-            <div className="empty-guide" aria-busy="true" />
+            <div className="stats-skeleton" aria-busy="true" aria-label="読み込み中">
+              <div className="sk-cards">{[0, 1, 2, 3, 4].map((i) => <span key={i} className="skeleton skeleton-block" />)}</div>
+              <span className="skeleton skeleton-block sk-chart" />
+              {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton skeleton-block sk-row" />)}
+            </div>
           ) : empty ? (
             period != null ? (
               <div className="empty-guide">
