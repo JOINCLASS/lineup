@@ -27,7 +27,11 @@ export const openDiffTab = (tabs: Tab[], d: { path: string; head: string; workin
   return tabs.some((t) => t.path === tab.path) ? tabs.map((t) => (t.path === tab.path ? tab : t)) : [...tabs, tab];
 };
 
-export const isDirty = (t: Tab) => !t.unsupported && t.content !== t.saved;
+/** 差分の取得。タスク画面と同じ api.diff（base があれば元ブランチとの差）を使う */
+export const baseDiffRequest = (api: { diff: (id: string, path: string, base?: string) => Promise<import('./types').DiffResult> }, id: string, path: string, base?: string) =>
+  base ? api.diff(id, path, base) : api.diff(id, path);
+
+export const isDirty =(t: Tab) => !t.unsupported && t.content !== t.saved;
 export const hasUnsaved = (tabs: Tab[]) => tabs.some(isDirty);
 
 export const UNSAVED_TAB_MESSAGE = '未保存の変更があります。破棄して閉じますか？';

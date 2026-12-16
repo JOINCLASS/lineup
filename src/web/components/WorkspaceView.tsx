@@ -3,7 +3,7 @@ import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
 import { confirmMessage } from '../confirmState';
-import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
+import { baseDiffRequest, DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import { ConfigTrustDialog } from './ConfigTrustDialog';
@@ -104,16 +104,20 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
   // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
-  const [branchCount, setBranchCount] = useState<number | null>(null);
+  const [baseChanges, setBaseChanges] = useState<Change[] | null>(null);
+  const [baseName, setBaseName] = useState<string | undefined>();
+  const branchCount = baseChanges ? baseChanges.length : null;
   useEffect(() => {
     let live = true;
     Promise.resolve()
       .then(() => api.workspaces())
       .then((list) => {
         const w = list.find((x) => x.id === id);
-        return w && !w.isMain && !w.baseReason && w.baseBranch ? api.changes(id, w.baseBranch) : null;
+        const b = w && !w.isMain && !w.baseReason && w.baseBranch ? w.baseBranch : undefined;
+        if (live) setBaseName(b);
+        return b ? api.changes(id, b) : null;
       })
-      .then((l) => live && setBranchCount(l ? l.length : null), () => live && setBranchCount(null));
+      .then((l) => live && setBaseChanges(l), () => live && setBaseChanges(null));
     return () => {
       live = false;
     };
@@ -434,11 +438,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setSplit(false);
   };
 
-  const select = (path: string) => {
+  const select = (path: string, fromBase = false) => {
     setSelected(path);
-    // 差分はエディタのタブとして開く（分割中は操作中のペインへ）
-    api
-      .diff(id, path)
+    // 差分はエディタのタブとして開く（分割中は操作中のペインへ）。Base との差はタスク画面と同じ base 付きの差分
+    baseDiffRequest(api, id, path, fromBase ? baseName : undefined)
       .then((d) => {
         const right = split && focus === 'right';
         (right ? setRightTabs : setTabs)((t) => openDiffTab(t, d));
@@ -572,6 +575,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onSelect={select}
           changes={changes}
           branchCount={branchCount}
+          baseChanges={baseChanges ?? undefined}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
