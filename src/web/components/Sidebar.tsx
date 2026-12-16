@@ -40,7 +40,6 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   return (
     <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
       <div className="titlebar">
-        <div className="traffic"><i /><i /><i /></div>
         <div className="repo-switch">
           <span className="repo-mark">{repoName.slice(0, 1).toUpperCase()}</span>
           <span>{repoName}</span>

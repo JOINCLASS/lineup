@@ -275,6 +275,9 @@ function App() {
   );
 }
 
+// Mac のアプリでは窓の帯を画面が持つ（左上に本物の窓のボタンが来る分を空け、上の帯で窓を動かせるようにする）
+document.documentElement.classList.toggle('mac-app', /Electron/.test(navigator.userAgent) && /Mac/.test(navigator.platform));
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />

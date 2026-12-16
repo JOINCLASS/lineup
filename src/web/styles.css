@@ -110,9 +110,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* ---------- 枠組み ---------- */
 .app { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); height: 100vh; }
 .sidebar { min-height: 0; display: flex; flex-direction: column; background: var(--bg-app); border-right: 1px solid var(--border-subtle); min-width: 0; }
-.titlebar { height: var(--header-h); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 80px; }
-.traffic { position: absolute; top: 18px; left: 16px; display: flex; gap: 8px; }
-.traffic i { width: 12px; height: 12px; border-radius: 50%; background: #3a3c41; display: block; }
+.titlebar { height: var(--header-h); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
+/* Mac のアプリ: 左上に OS の本物の窓のボタン（幅 約 68px）が来るので空け、上の帯をつかんで窓を動かせるようにする。操作できる部品はつかまない */
+.mac-app .titlebar { padding-left: 80px; }
+.mac-app .titlebar, .mac-app .page-head { -webkit-app-region: drag; }
+.mac-app .titlebar :is(button, a, input, .repo-switch), .mac-app .page-head :is(button, a, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region: no-drag; }
 .repo-switch { white-space: nowrap; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); font-weight: var(--weight-semibold); }
 .repo-switch:hover { background: var(--bg-hover); }
 .repo-mark { width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--bg-active); border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: var(--text-xs); color: var(--text-secondary); }

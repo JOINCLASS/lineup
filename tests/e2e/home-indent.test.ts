@@ -72,4 +72,30 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
       }
     }, 60_000);
   }
+
+  it('左上に偽物の窓のボタン（3つの丸）を描かない。Mac のアプリでは本物のボタンの分を空けて上の帯で窓を動かせる', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(server.url);
+    await page.locator('.titlebar').waitFor();
+    const dots = await page.evaluate(() => Array.from(document.querySelectorAll<HTMLElement>('.sidebar *')).filter((el) => {
+      const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+      return r.top < 48 && r.width >= 10 && r.width <= 14 && Math.abs(r.width - r.height) < 1 && cs.borderRadius === '50%';
+    }).length);
+    expect(dots).toBe(0);
+    const browser = await page.evaluate(() => ({ pad: getComputedStyle(document.querySelector('.titlebar')!).paddingLeft, drag: getComputedStyle(document.querySelector('.titlebar')!).getPropertyValue('-webkit-app-region') }));
+    expect(browser.pad).toBe('12px');
+    expect(browser.drag).not.toBe('drag');
+    const app = await page.evaluate(() => {
+      document.documentElement.classList.add('mac-app');
+      const t = getComputedStyle(document.querySelector('.titlebar')!);
+      const head = document.querySelector('.page-head, .list-top, header');
+      const btn = document.querySelector('.titlebar button, .titlebar .repo-switch');
+      const r = { pad: t.paddingLeft, drag: t.getPropertyValue('-webkit-app-region'), btn: btn ? getComputedStyle(btn).getPropertyValue('-webkit-app-region') : 'none' };
+      document.documentElement.classList.remove('mac-app');
+      return { ...r, hasHead: !!head };
+    });
+    expect(app.pad).toBe('80px');
+    expect(app.drag).toBe('drag');
+    expect(app.btn).toBe('no-drag');
+  }, 60_000);
 });

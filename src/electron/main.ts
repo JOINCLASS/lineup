@@ -67,7 +67,9 @@ async function openRepo(repo: string): Promise<boolean> {
   current = next;
   saveLastRepo(settingsFile(app.getPath('userData')), next.repo);
   if (!win) {
-    win = new BrowserWindow({ width: 1400, height: 900, title: 'Lineup', webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    // macOS は OS の窓の帯を隠し、本物の閉じる・しまう・広げるのボタンを左の欄の上の帯に置く（Linear・Cursor と同じ。12/16 CEO「三つの丸は何？」で偽物の丸を消した）
+    const macFrame = process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 17 } } : {};
+    win = new BrowserWindow({ width: 1400, height: 900, title: 'Lineup', ...macFrame, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
     // 未保存の変更があれば閉じる前に確認する（Cmd+Q・メニュー・× のどれもウィンドウの close を通る）
     let confirmed = false;
     // 画面の beforeunload（ブラウザ用）は、承認済みの close を止めさせない
