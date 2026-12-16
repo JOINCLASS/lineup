@@ -309,7 +309,7 @@ describe('MCP', () => {
     const prev = { PATH: process.env.PATH, SHELL: process.env.SHELL };
     process.env.PATH = `${bin}:/usr/bin:/bin`;
     process.env.SHELL = join(bin, 'login-shell');
-    cleanups.push(() => { process.env.PATH = prev.PATH; process.env.SHELL = prev.SHELL; });
+    cleanups.push(async () => { process.env.PATH = prev.PATH; process.env.SHELL = prev.SHELL; });
     const { rpc, tool } = await start();
     const names = ((await rpc('tools/list')) as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name);
     expect(names).toContain('agents_status');
