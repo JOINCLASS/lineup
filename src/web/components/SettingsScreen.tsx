@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Minus, Plus } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { SHORTCUTS } from '../paneState';
@@ -32,26 +32,56 @@ export function SettingsNav({ section, agentsCount, pendingApproval }: { section
   );
 }
 
-/** 同時実行上限の行。入力は文字のまま持ち、確定（Enter・blur）は親が保存する */
+/** 同時実行上限の行（設計 7 章の数の入力 `.stepper`: − 値 ＋）。値の欄は直接入力でき、↑↓ と −・＋ は ±1 してすぐ保存する。範囲外のボタンは押せない */
+export const LIMIT_MIN = 1;
+export const LIMIT_MAX = 16;
 export function TaskLimitView({ value, error, onChange, onCommit }: { value: string | number; error: string; onChange: (v: string) => void; onCommit?: (v: string) => void }) {
+  const n = Number(value);
+  const valid = Number.isInteger(n);
+  // 直接入れた数は範囲内に収めてから保存する（数でないときはそのまま渡し、理由を出す）
+  const commitTyped = (raw: string) => {
+    const t = raw.trim();
+    if (!/^-?\d+$/.test(t)) { onCommit?.(raw); return; }
+    const c = String(Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, Number(t))));
+    if (c !== raw) onChange(c);
+    onCommit?.(c);
+  };
+  const step = (d: number) => {
+    if (!valid) return;
+    const next = Math.min(LIMIT_MAX, Math.max(LIMIT_MIN, n + d));
+    if (next === n) return;
+    onChange(String(next));
+    onCommit?.(String(next));
+  };
   return (
     <div className="set-row">
       <div>
         <div className="t"><label htmlFor="task-limit">同時実行上限</label></div>
-        <div className="d">完了・Discard・停止以外のタスクの数（1〜16）。入力して確定するか、欄から出ると保存します。</div>
+        <div className="d">完了・Discard・停止以外のタスクの数（{LIMIT_MIN}〜{LIMIT_MAX}）。−・＋ か ↑↓ で変えるとすぐ保存します。直接入れた数は範囲内に収めて、確定するか欄から出ると保存します。</div>
       </div>
       <div className="ctl num-wrap">
-        <input
-          id="task-limit"
-          className="input num-field num"
-          type="text"
-          inputMode="numeric"
-          value={value}
-          aria-invalid={error ? true : undefined}
-          onChange={(e) => onChange(e.target.value)}
-          onBlur={(e) => onCommit?.(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') onCommit?.((e.target as HTMLInputElement).value); }}
-        />
+        <div className="stepper" aria-invalid={error ? true : undefined}>
+          <button type="button" className="stepper-btn" aria-label="1 減らす" disabled={!valid || n <= LIMIT_MIN} onClick={() => step(-1)}><Minus className="icon-sm" aria-hidden="true" /></button>
+          <input
+            id="task-limit"
+            className="v num num-field"
+            type="text"
+            inputMode="numeric"
+            role="spinbutton"
+            aria-valuemin={LIMIT_MIN}
+            aria-valuemax={LIMIT_MAX}
+            aria-valuenow={valid ? n : undefined}
+            value={value}
+            aria-invalid={error ? true : undefined}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={(e) => commitTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') commitTyped((e.target as HTMLInputElement).value);
+              else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); step(e.key === 'ArrowUp' ? 1 : -1); }
+            }}
+          />
+          <button type="button" className="stepper-btn" aria-label="1 増やす" disabled={!valid || n >= LIMIT_MAX} onClick={() => step(1)}><Plus className="icon-sm" aria-hidden="true" /></button>
+        </div>
         {error && <p className="field-error" role="alert">{error}</p>}
       </div>
     </div>
@@ -61,15 +91,18 @@ export function TaskLimitView({ value, error, onChange, onCommit }: { value: str
 export function TaskLimitSetting({ api }: { api: Api }) {
   const [value, setValue] = useState('4');
   const [error, setError] = useState('');
+  // 一度でも触ったら、後から届く読み込みの値で入力を巻き戻さない（保存の途中の古い値が入っていた。12/16）
+  const touched = useRef(false);
   const [committer] = useState(() => createLimitCommitter({
     save: (n) => saveMaxConcurrent(api, n),
-    onSaved: (n) => { setValue(String(n)); setError(''); },
+    // 入力欄は使う人が決めた値のまま（範囲内に収めてから送るので保存結果と同じ）。応答の値で書き換えると、続けて変えたときに古い値へ戻って見えた
+    onSaved: () => setError(''),
     onError: setError,
   }));
   useEffect(() => {
-    api.taskOptions().then((o) => setValue(String(o.maxConcurrentTasks)), () => {});
+    api.taskOptions().then((o) => { if (!touched.current) setValue(String(o.maxConcurrentTasks)); }, () => {});
   }, [api]);
-  return <TaskLimitView value={value} error={error} onChange={(v) => { setValue(v); setError(''); }} onCommit={(v) => committer.commit(v)} />;
+  return <TaskLimitView value={value} error={error} onChange={(v) => { touched.current = true; setValue(v); setError(''); }} onCommit={(v) => { touched.current = true; committer.commit(v); }} />;
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {

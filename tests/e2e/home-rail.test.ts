@@ -138,9 +138,59 @@ describe.skipIf(!browser)('e2e: Workspaces の件数と Settings の切替（T5�
         const r = el.getBoundingClientRect();
         const cs = getComputedStyle(el, '::after');
         const ty = cs.transform === 'none' ? 0 : new DOMMatrix(cs.transform).m42;
-        return { box: r.height / 2, knob: parseFloat(cs.top) + parseFloat(cs.height) / 2 + ty };
+        const radius = parseFloat(getComputedStyle(el).borderTopLeftRadius);
+        return { box: r.height / 2, knob: parseFloat(cs.top) + parseFloat(cs.height) / 2 + ty, w: r.width, h: r.height, radius, knobH: parseFloat(cs.height) };
       });
       expect(Math.abs(d.box - d.knob)).toBeLessThanOrEqual(1);
+      // 丸い帯の形: 32×18、角丸は高さの半分、丸は帯より 4px だけ小さい（全体の button の min-height で 28px に伸びて四角く見えていた。12/16 CEO）
+      expect(d.w).toBe(32);
+      expect(d.h).toBe(18);
+      expect(d.radius).toBeGreaterThanOrEqual(d.h / 2);
+      expect(d.h - d.knobH).toBe(4);
     });
   }
+
+  it('同時実行上限は − 値 ＋ の部品で、↑↓ で ±1・1〜16 に収まり・直接入れた範囲外の数も収めて保存する（12/16 CEO）', async () => {
+    await page.goto(`${base()}/settings/general`);
+    const input = page.locator('#task-limit');
+    await input.waitFor({ state: 'visible' });
+    const dec = page.getByRole('button', { name: '1 減らす' });
+    const inc = page.getByRole('button', { name: '1 増やす' });
+    // 部品の形: 高さ 32px、−・＋ は 32px 四方、値の欄は 52px 以上、四角い輪が出ない
+    const shape = await page.locator('.stepper').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const b = el.querySelector('button')!.getBoundingClientRect();
+      const v = el.querySelector('input')!;
+      v.focus();
+      const cs = getComputedStyle(v);
+      return { h: r.height, bw: b.width, bh: b.height, vw: v.getBoundingClientRect().width, outline: cs.outlineStyle, ring: getComputedStyle(el).boxShadow };
+    });
+    expect(shape.h).toBe(32);
+    expect(shape.bw).toBe(32);
+    expect(shape.vw).toBeGreaterThanOrEqual(52);
+    expect(shape.outline).toBe('none');
+    expect(shape.ring).not.toBe('none');
+    await input.fill('15'); await input.press('Enter');
+    await input.press('ArrowUp');
+    await expect.poll(() => input.inputValue()).toBe('16');
+    await input.press('ArrowUp');
+    expect(await input.inputValue()).toBe('16');
+    expect(await inc.isDisabled()).toBe(true);
+    await input.press('ArrowDown');
+    await expect.poll(() => input.inputValue()).toBe('15');
+    await input.fill('99'); await input.press('Enter');
+    await expect.poll(() => input.inputValue()).toBe('16');
+    await input.fill('0'); await input.press('Tab');
+    await expect.poll(() => input.inputValue()).toBe('1');
+    expect(await dec.isDisabled()).toBe(true);
+    await inc.click(); await inc.click();
+    await expect.poll(() => input.inputValue()).toBe('3');
+    // 保存されている（順に送る保存が終わってサーバーが 3 を持ってから開き直しても同じ）
+    await expect.poll(async () => {
+      await page.reload();
+      await page.locator('#task-limit').waitFor();
+      await page.waitForTimeout(300);
+      return page.locator('#task-limit').inputValue();
+    }, { timeout: 20_000 }).toBe('3');
+  });
 });

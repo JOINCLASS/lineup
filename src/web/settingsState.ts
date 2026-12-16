@@ -27,12 +27,16 @@ export function createLatestGate() {
 /** 確定（Enter・blur）時だけ検証して保存する。古い応答は反映しない */
 export function createLimitCommitter(h: { save: (n: number) => Promise<number>; onSaved: (n: number) => void; onError: (m: string) => void }) {
   const gate = createLatestGate();
+  // 保存は1つずつ順に送る（−・＋ や ↑↓ で続けて変えると、サーバーで書き込みの順が入れ替わり古い値が残っていた。12/16）
+  let queue: Promise<unknown> = Promise.resolve();
   return {
     commit(text: string) {
       const p = parseMaxConcurrent(text);
       const id = gate.next();
       if (!p.ok) { h.onError(p.error); return; }
-      h.save(p.value).then(
+      const run = queue.then(() => h.save(p.value));
+      queue = run.catch(() => undefined);
+      run.then(
         (saved) => { if (gate.isLatest(id)) h.onSaved(saved); },
         (e) => { if (gate.isLatest(id)) h.onError(e instanceof Error ? e.message : String(e)); },
       );

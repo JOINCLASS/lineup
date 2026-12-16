@@ -46,10 +46,15 @@ describe('保存の挙動', () => {
     expect(sent).toEqual([]);
     expect(src('SettingsScreen.tsx')).not.toMatch(/onChange=\{[^}]*saveMaxConcurrent/);
   });
-  test('Enter とフォーカス外れで保存される', () => {
-    const { c, sent } = make();
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  test('Enter とフォーカス外れで保存される（続けて確定しても1つずつ順に送る）', async () => {
+    const { c, sent, resolvers } = make();
     c.commit('8');
     c.commit('3');
+    await tick();
+    expect(sent).toEqual([8]); // 前の保存が終わるまで次を送らない（サーバーで書き込みの順が入れ替わらない）
+    resolvers[0](8);
+    await tick();
     expect(sent).toEqual([8, 3]);
     expect(src('SettingsScreen.tsx')).toMatch(/onBlur/);
     expect(src('SettingsScreen.tsx')).toMatch(/Enter/);
@@ -69,10 +74,12 @@ describe('保存の挙動', () => {
     const { c, resolvers, applied } = make();
     c.commit('5');
     c.commit('6');
-    resolvers[1](6);
-    await new Promise((r) => setTimeout(r, 0));
+    await tick();
     resolvers[0](5);
-    await new Promise((r) => setTimeout(r, 0));
+    await tick();
+    expect(applied).toEqual([]); // 古い要求の結果は反映しない
+    resolvers[1](6);
+    await tick();
     expect(applied).toEqual([6]);
   });
   test('ゲートは最新の番号だけ通す', () => {
