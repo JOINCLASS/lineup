@@ -138,4 +138,9 @@ describe('トークンの永続化', () => {
     expect(res.body).not.toContain(s.token!);
     expect(JSON.stringify(res.headers)).not.toContain(s.token!);
   }, 30_000);
+  test('「//」で始まるパスでもサーバが止まらず応答する（以前は URL の解釈で例外になり応答が返らなかった）', async () => {
+    const s = await boot({ WORKBENCH_TOKEN: undefined, WORKBENCH_DEV_NO_TOKEN: undefined });
+    const res = await fetch(`http://127.0.0.1:${s.port}//?token=${s.token}`, { signal: AbortSignal.timeout(5000) });
+    expect(res.status).toBeLessThan(500);
+  }, 30_000);
 });

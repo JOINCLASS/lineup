@@ -42,10 +42,10 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
       <div className="titlebar">
         <div className="repo-switch">
           <span className="repo-mark">{repoName.slice(0, 1).toUpperCase()}</span>
-          <span>{repoName}</span>
+          <span className="repo-name" title={repoName}>{repoName}</span>
           <ChevronDown className="icon-sm muted" aria-hidden="true" />
         </div>
-        <button type="button" className="btn ghost icon-only" style={{ marginLeft: 'auto' }} title="コマンド ⌘K" aria-label="コマンド" onClick={onSearch}>
+        <button type="button" className="btn ghost icon-only side-search" title="コマンド ⌘K" aria-label="コマンド" onClick={onSearch}>
           <Search className="icon" aria-hidden="true" />
         </button>
       </div>

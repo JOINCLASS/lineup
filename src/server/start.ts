@@ -13,6 +13,11 @@ import { resolveInside } from './static';
 import { openRepo, Workspaces } from './workspaces';
 import { embedWorkspaces } from './workspacesPage';
 
+// 「//?token=…」のような // で始まるパスを、別のホストを指す URL と解釈して例外にしないよう、基準の後ろに連結して読む
+function requestUrl(url: string | undefined): URL {
+  return new URL(`http://x${url ?? '/'}`);
+}
+
 export interface StartOptions {
   /** 開くリポジトリ（git のルートに解決される） */
   repo: string;
@@ -46,7 +51,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   const webRoot = resolve(opts.webRoot ?? 'dist/web');
 
   function serveStatic(req: IncomingMessage, res: ServerResponse) {
-    const requested = resolveInside(webRoot, new URL(req.url ?? '/', 'http://x').pathname);
+    const requested = resolveInside(webRoot, requestUrl(req.url).pathname);
     // root の外・不正なパスは index.html に落とす（外のファイルは返さない）
     let file = requested ?? join(webRoot, 'index.html');
     if (!existsSync(file) || extname(file) === '') file = join(webRoot, 'index.html');
@@ -69,11 +74,11 @@ export async function startServer(opts: StartOptions): Promise<Started> {
         res.writeHead(401, { 'content-type': 'text/plain' }).end('トークンが必要');
         return;
       }
-      if (token && new URL(req.url ?? '/', 'http://x').searchParams.get('token') === token) {
+      if (token && requestUrl(req.url).searchParams.get('token') === token) {
         res.setHeader('Set-Cookie', 'wb_token=' + encodeURIComponent(token) + '; Path=/; HttpOnly; SameSite=Strict');
       }
       // dev でも同じ判定で、プロジェクトの外を指すパスは Vite に渡さず拒否する
-      if (resolveInside(process.cwd(), new URL(req.url ?? '/', 'http://x').pathname) === null) {
+      if (resolveInside(process.cwd(), requestUrl(req.url).pathname) === null) {
         res.writeHead(403).end('forbidden');
         return;
       }
@@ -86,7 +91,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
     const inner = fallback;
     const iconFile = dev ? resolve('assets/icon.svg') : join(webRoot, 'favicon.svg');
     fallback = (req, res) => {
-      const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+      const pathname = requestUrl(req.url).pathname;
       if (req.method === 'GET' && (pathname === '/favicon.ico' || pathname === '/favicon.svg') && existsSync(iconFile)) {
         res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=3600' }).end(readFileSync(iconFile));
         return;
@@ -99,7 +104,7 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   {
     const inner = fallback;
     fallback = async (req, res) => {
-      const pathname = new URL(req.url ?? '/', 'http://x').pathname;
+      const pathname = requestUrl(req.url).pathname;
       if (req.method !== 'GET' || pathname.replace(/\/$/, '') !== '/workspaces' || !tokenValid(token, req.headers, req.url ?? '/')) return inner(req, res);
       try {
         const list = await new Workspaces(repo).list();

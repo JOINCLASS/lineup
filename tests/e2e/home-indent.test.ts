@@ -107,4 +107,34 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
     });
     expect(rail).toBeGreaterThanOrEqual(88);
   }, 60_000);
+  // 12/16 CEO「検索アイコンがおかしい」: Mac アプリでは窓のボタンの分だけ左が狭く、長いリポジトリ名に押されて検索ボタンが潰れ、虫眼鏡が欠けていた
+  it('Mac アプリで長いリポジトリ名でも検索ボタンが潰れず、名前は … で切れる', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server.url}?token=${TOKEN}`);
+    await page.locator('.titlebar .repo-switch').waitFor();
+    const m = await page.evaluate(() => {
+      document.documentElement.classList.add('mac-app');
+      const name = document.querySelector('.titlebar .repo-switch .repo-name') as HTMLElement | null;
+      const sw = document.querySelector('.titlebar .repo-switch') as HTMLElement;
+      const target = name ?? (sw.children[1] as HTMLElement);
+      const prev = target.textContent;
+      target.textContent = 'skill-tracker-production-workspace';
+      const bar = document.querySelector('.sidebar .titlebar')!.getBoundingClientRect();
+      const btn = document.querySelector('.sidebar .titlebar button[aria-label="コマンド"]')!;
+      const b = btn.getBoundingClientRect();
+      const svg = btn.querySelector('svg')!.getBoundingClientRect();
+      const r = { bw: b.width, bh: b.height, sw: svg.width, right: b.right, barRight: bar.right, swRight: sw.getBoundingClientRect().right, bLeft: b.left,
+        ellipsis: getComputedStyle(target).textOverflow, overflow: target.scrollWidth > target.clientWidth };
+      target.textContent = prev;
+      document.documentElement.classList.remove('mac-app');
+      return r;
+    });
+    expect(m.bw).toBeGreaterThanOrEqual(28);
+    expect(m.bh).toBeGreaterThanOrEqual(28);
+    expect(m.sw).toBeGreaterThanOrEqual(14);
+    expect(m.right).toBeLessThanOrEqual(m.barRight);
+    expect(m.swRight).toBeLessThanOrEqual(m.bLeft);
+    expect(m.ellipsis).toBe('ellipsis');
+    expect(m.overflow).toBe(true);
+  }, 60_000);
 });

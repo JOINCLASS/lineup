@@ -37,7 +37,7 @@ function same(a: string, b: string): boolean {
 export function tokenValid(expected: string | undefined, headers: IncomingHttpHeaders, url: string): boolean {
   if (!expected) return true;
   const given: string[] = [];
-  const q = new URL(url, 'http://localhost').searchParams.get('token');
+  const q = new URL(`http://localhost${url}`).searchParams.get('token');
   if (q) given.push(q);
   const auth = headers.authorization;
   if (auth?.startsWith('Bearer ')) given.push(auth.slice(7));
