@@ -19,6 +19,13 @@ export interface StatsRow {
   avgCost: { amount: number; currency: string } | null;
   /** 件数が閾値未満 */
   insufficient: boolean;
+  /** 画面が合算・割り算に使う shared 集計の素（古い呼び出し元では省略されうる） */
+  verifiedCount?: number;
+  passCount?: number;
+  /** 費用が取れない・通貨混在は null */
+  totalCost?: { amount: number; currency: string } | null;
+  /** 変更なしで完了した件数（完了に数え、Discard・失敗に数えない） */
+  noChangeCount?: number;
 }
 
 const mean = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -84,6 +91,10 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
       avgTokens: toks.length ? avgTokens(toks) : null,
       avgCost: sm.avgCost,
       insufficient: ms.length < minCount,
+      verifiedCount: sm.verifiedCount,
+      passCount: sm.passCount,
+      totalCost: sm.totalCost,
+      noChangeCount: g.items.filter((i) => i.m.outcome === 'done' && i.t.noChanges).length,
     });
   }
   return rows;

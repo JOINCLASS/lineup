@@ -3,7 +3,8 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { agentDisplayName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
-import type { StatsSummary } from '../../shared/stats';
+import { costPerPassOf, type StatsSummary } from '../../shared/stats';
+import { Select } from './Select';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
@@ -39,26 +40,21 @@ function AgentModel({ r }: { r: StatsRow }) {
   return <span className="agent"><b>{agentName(r.agentKind)}</b><span className="secondary">· {modelName(r.model)}</span></span>;
 }
 
-/** 上の数字5つ（費用は取れた行だけ足す。合格数は 件数×合格率 から戻す） */
-function summary(rows: StatsRow[], all: StatsRow[], overall: Overall) {
-  const withCost = rows.filter((r) => r.avgCost);
-  const cost = sum(withCost, (r) => r.count * r.avgCost!.amount);
+/** 上の数字5つ。費用合計・合格率・合格1件あたりは shared の summarizeStats の値（API の overall）をそのまま使う。
+ *  変更なしの完了は「完了」に数える（失敗・Discard にしない） */
+function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall: Overall) {
   const n = sum(rows, (r) => r.count);
-  // 合格率・合格1件あたり費用は API の件数の割り算だけ（未検証を分母に入れない）
-  const passRate = overall?.passRate ?? null;
-  const perPass = overall?.costPerPass?.amount ?? null;
-  const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
+  const done = Math.round(sum(rows, (r) => r.count * r.completionRate)) + sum(rows, (r) => r.noChangeCount ?? 0);
   return {
     n,
     allN: sum(all, (r) => r.count),
     done,
     discard: n - done,
     completion: n ? done / n : null,
-    pass: passRate,
-    cost,
-    allCost: sum(all.filter((r) => r.avgCost), (r) => r.count * r.avgCost!.amount),
-    perPass,
-    noCost: sum(rows.filter((r) => !r.avgCost), (r) => r.count),
+    pass: overall?.passRate ?? null,
+    cost: overall?.totalCost?.amount ?? null,
+    allCost: allOverall?.totalCost?.amount ?? null,
+    perPass: overall?.costPerPass?.amount ?? null,
   };
 }
 
@@ -76,6 +72,12 @@ export function mergeByModel(rows: StatsRow[]): StatsRow[] {
   };
   return [...groups.values()].map((g) => {
     if (g.length === 1) return { ...g[0], kind: '', model: modelName(g[0].model) === 'local' ? 'local' : g[0].model };
+    // 合格率・合格1件あたりは各行の件数を足して割る（率の平均にしない）
+    const counted = g.every((r) => r.verifiedCount != null && r.passCount != null);
+    const verified = sum(g, (r) => r.verifiedCount ?? 0);
+    const passed = sum(g, (r) => r.passCount ?? 0);
+    const money = g.every((r) => r.totalCost && r.totalCost.currency === g[0].totalCost?.currency);
+    const total = money ? { amount: sum(g, (r) => r.totalCost!.amount), currency: g[0].totalCost!.currency } : null;
     const cur = g.find((r) => r.avgCost)?.avgCost?.currency;
     const costs = g.filter((r) => r.avgCost && r.avgCost.currency === cur);
     const cn = sum(costs, (r) => r.count);
@@ -85,7 +87,11 @@ export function mergeByModel(rows: StatsRow[]): StatsRow[] {
       model: modelName(g[0].model) === 'local' ? 'local' : g[0].model,
       count: sum(g, (r) => r.count),
       completionRate: wavg(g, (r) => r.completionRate) ?? 0,
-      passRate: wavg(g, (r) => r.passRate),
+      passRate: counted ? (verified > 0 ? passed / verified : null) : wavg(g, (r) => r.passRate),
+      verifiedCount: counted ? verified : undefined,
+      passCount: counted ? passed : undefined,
+      totalCost: total,
+      noChangeCount: sum(g, (r) => r.noChangeCount ?? 0),
       avgDurationMs: wavg(g, (r) => r.avgDurationMs),
       avgExtraPrompts: wavg(g, (r) => r.avgExtraPrompts),
       avgTokens: null,
@@ -184,10 +190,11 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   );
 }
 
-export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, minCount = 3, minPassRate = 0.8, period = null, onPeriod }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void }) {
+export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
   const empty = rows.length === 0;
   const picked = filterRows(rows, kind);
-  const s = summary(picked, rows, overall);
+  const s = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
+  const periodLabel = period == null ? '' : `過去 ${period} 日の`;
   // 「すべて」は同じ Agent · モデルを 1 行にまとめる
   const mine = kind ? picked : mergeByModel(picked);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
@@ -200,27 +207,42 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
     <>
       <header className="page-head">
         <h1 className="page-title">Stats</h1>
-        {(!empty || period != null) && onPeriod && (
-          <div className="segmented" role="radiogroup" aria-label="期間">
-            {PERIODS.map((p) => (
-              <button key={p.label} type="button" className="chip" aria-pressed={p.days === period} onClick={() => onPeriod(p.days)}>{p.label}</button>
-            ))}
-          </div>
-        )}
         {!empty && (
-          <div className="segmented" role="radiogroup" aria-label="種類">
-            {['', ...kinds].map((k) => (
+          <div className="segmented kind-chips" role="radiogroup" aria-label="種類">
+            {['', ...kinds.filter((k) => kindN(k) > 0 || k === kind)].map((k) => (
               <button key={k} type="button" className="chip" aria-pressed={k === kind} onClick={() => onKind(k)}>
                 {k || 'すべて'} <span className="n num">{kindN(k)}</span>
               </button>
             ))}
           </div>
         )}
+        {(!empty || period != null) && onPeriod && (
+          <div className="period-select">
+            <Select small label="期間" value={String(period ?? 'all')} options={PERIODS.map((p) => ({ value: String(p.days ?? 'all'), label: p.label }))} onChange={(v) => onPeriod(v === 'all' ? null : Number(v))} />
+          </div>
+        )}
       </header>
       <div className="page-body">
         <div className="stats-wrap">
-          {empty ? (
-            <div className="empty-guide"><p className="empty">{period != null ? 'この期間の実績がありません。期間を広げてください' : '実績がありません。タスクを完了または Discard すると、ここに成績が貯まります'}</p></div>
+          {loading ? (
+            <div className="empty-guide" aria-busy="true" />
+          ) : empty ? (
+            period != null ? (
+              <div className="empty-guide">
+                <h2 className="empty-title">{`${periodLabel}実績はありません`}</h2>
+                {onPeriod && <button type="button" className="link" onClick={() => onPeriod(null)}>期間を「すべて」にする</button>}
+              </div>
+            ) : (
+              <div className="empty-guide">
+                <h2 className="empty-title">まだ実績がありません</h2>
+                <p className="empty">タスクを完了か Discard すると、ここで Agent · モデルを比べられます。</p>
+              </div>
+            )
+          ) : picked.length === 0 ? (
+            <div className="empty-guide">
+              <h2 className="empty-title">{`${periodLabel}${kind}の実績はありません`}</h2>
+              {onPeriod && period != null && <button type="button" className="link" onClick={() => onPeriod(null)}>期間を「すべて」にする</button>}
+            </div>
           ) : (
           <>
           <div className="summary" aria-label={`${title}の数字`}>
@@ -273,7 +295,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                     <thead><tr><th>Agent · モデル</th><th className="r">件数</th><th className="r">完了率</th><th className="r">検証合格率</th><th className="r">平均時間</th><th className="r">追加の指示</th><th className="r">平均費用</th><th className="r">合格1件あたり</th></tr></thead>
                     <tbody>
                       {sorted.map((r) => {
-                        const passed = r.passRate == null ? 0 : r.count * r.passRate;
+                        const perPass = costPerPassOf(r.totalCost ?? null, r.passCount ?? 0);
                         return (
                           <tr key={`${r.kind}|${r.agentKind}|${r.model}`} className={r.insufficient ? 'thin' : undefined}>
                             <td>
@@ -293,7 +315,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                             <td className="r">{r.avgDurationMs == null ? '—' : elapsedText(r.avgDurationMs)}</td>
                             <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
                             <td className="r">{usd(r.avgCost?.amount ?? null)}</td>
-                            <td className="r">{passed > 0 && r.avgCost ? usd((r.count * r.avgCost.amount) / passed) : '—'}</td>
+                            <td className="r">{usd(perPass?.amount ?? null)}</td>
                           </tr>
                         );
                       })}
@@ -310,19 +332,21 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
 }
 
 /** /stats */
-export function Stats({ api, approvalVersion = 0 }: { api: Api; approvalVersion?: number }) {
+export function Stats({ api, approvalVersion = 0, kind: urlKind, days, onChange }: { api: Api; approvalVersion?: number; kind?: string; days?: number | null; onChange?: (next: { kind?: string; days?: number | null }) => void }) {
   const [rows, setRows] = useState<StatsRow[]>([]);
   const [kinds, setKinds] = useState<string[]>([]);
-  const [picked, setPicked] = useState<string | null>(null);
   const [recs, setRecs] = useState<KindRecommend[]>([]);
   const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [overalls, setOveralls] = useState<Record<string, Overall>>({});
   const [thresholds, setThresholds] = useState<{ minCount?: number; minPassRate?: number }>({});
-  const [period, setPeriod] = useState<number | null>(null);
+  // 種類・期間はアドレス（?kind=&range=）が持つ。再読込・戻るで復元される
+  const picked = urlKind ?? null;
+  const period = days ?? null;
   // 期間を変えたら集計し直す（種類ごとの件数も取り直す）
   useEffect(() => {
     setOveralls({});
-    api.statsModels(undefined, period).then((r) => { setRows(r); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => setError(errorMessage(e)));
+    api.statsModels(undefined, period).then((r) => { setRows(r); setLoaded(true); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => { setError(errorMessage(e)); setLoaded(true); });
   }, [api, period]);
   useEffect(() => {
     api.taskOptions()
@@ -345,7 +369,7 @@ export function Stats({ api, approvalVersion = 0 }: { api: Api; approvalVersion?
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={setPicked} recommends={recs} overall={overalls[kind]} period={period} onPeriod={setPeriod} {...thresholds} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={recs} overall={overalls[kind]} allOverall={overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!loaded} {...thresholds} />
     </>
   );
 }
