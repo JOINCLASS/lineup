@@ -258,7 +258,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
-              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && t.status === 'active') ?? null)}
+              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && (t.status === 'active' || t.status === 'conflict')) ?? null)}
               onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');

@@ -277,7 +277,7 @@ export class TaskManager {
       result.verifiedTreeHash = before.treeHash;
     }
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
-    this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));
+    this.d.store.update(id, (t) => (t.status === 'active' || t.status === 'conflict' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));
     return result;
   }
 

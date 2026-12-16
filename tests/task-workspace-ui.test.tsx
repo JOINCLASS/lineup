@@ -8,6 +8,11 @@ import { GitPanel } from '../src/web/components/GitPanel';
 import { AgentTabs } from '../src/web/components/AgentTabs';
 import { FileTree } from '../src/web/components/FileTree';
 import { verifyTail } from '../src/shared/task';
+import { createApi } from '../src/web/api';
+import { completeTask, fixInWorkspace } from '../src/web/taskViewState';
+import { parseRoute } from '../src/web/route';
+import { ApiError } from '../src/web/errors';
+import { ErrorDetail } from '../src/web/components/ErrorDetail';
 import type { TaskRow } from '../src/web/taskListState';
 
 const css = readFileSync('src/web/styles.css', 'utf8');
@@ -82,5 +87,42 @@ describe('T7 Workspace 画面の部品', () => {
     expect(t).toMatch(/class="btn[^"]*tree-new/);
     const a = renderToStaticMarkup(createElement(AgentTabs, { agents: [], active: null, onSelect() {}, onStop() {}, onLaunch() {} }));
     expect(a).toMatch(/class="btn primary"[^>]*>[^]*?Agent を起動/);
+  });
+});
+
+describe('T2 競合タスクの流れ（画面側）', () => {
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+  const mk = (respond: (u: string) => Response) => createApi((async (u: string) => respond(u)) as unknown as typeof fetch);
+
+  test('Workspace で直すを押すと競合ファイルを開く Workspace 画面の href が返る', async () => {
+    const api = mk(() => json({ files: ['src/a.ts', 'b.ts'], instruction: 'x' }));
+    expect(await fixInWorkspace(api, 't1', 'w 1')).toEqual({ ok: true, href: '/workspaces/w%201?file=src%2Fa.ts' });
+    expect(parseRoute('/workspaces/w%201', '?file=src%2Fa.ts')).toEqual({ page: 'workspace', id: 'w 1', file: 'src/a.ts' });
+  });
+
+  test('競合タスクの Workspace の Merge は確認ダイアログを通り、API の文をそのまま出さない', async () => {
+    const raw = '取り込みに失敗: 衝突しました: README.md';
+    const api = mk((u) => (u.endsWith('/merge') ? json({ error: raw, conflicts: ['README.md'] }, 409) : json({})));
+    const asked: string[] = [];
+    const t = { id: 't1', workspaceId: 'w1' } as never;
+    const r = await completeTask(api, 't1', (m) => { asked.push(m); return true; }, t, (ack) => api.merge('w1', 'ff', ack));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toContain('Merge');
+    expect(r.ok).toBe(false);
+    const msg = (r as { error: string }).error;
+    expect(msg).not.toContain(raw);
+    expect(msg).toContain('README.md');
+    expect(msg).toContain('競合');
+    let called = false;
+    const r2 = await completeTask(api, 't1', () => false, t, async () => { called = true; });
+    expect(called).toBe(false);
+    expect(r2).toEqual({ ok: false, cancelled: true });
+  });
+
+  test('Commit 失敗の要約と詳細が分かれて返り、詳細を展開できる', () => {
+    const err = new ApiError('Commit できません: 未解決の競合が 1 件あります', 'U README.md\nfatal: x');
+    const h = renderToStaticMarkup(createElement(ErrorDetail, { error: err }));
+    expect(h).toContain('Commit できません: 未解決の競合が 1 件あります');
+    expect(h).toMatch(/<details[^>]*>[^]*<summary[^>]*>詳細[^]*fatal: x/);
   });
 });

@@ -53,12 +53,20 @@ export async function openRepo(dir: string): Promise<string> {
   }
 }
 
+const UNMERGED = new Set(['DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU']);
+
 export async function changes(path: string): Promise<Change[]> {
   const out = await git(path, ['status', '--porcelain', '-z', '--untracked-files=all']);
   const result: Change[] = [];
   const parts = out.split('\0').filter(Boolean);
   for (let i = 0; i < parts.length; i++) {
-    result.push({ path: parts[i].slice(3), status: parts[i].slice(0, 2).trim() || '?', staged: parts[i][0] !== ' ' && parts[i][0] !== '?' });
+    const xy = parts[i].slice(0, 2);
+    // 未解決の競合（DD AU UD UA DU AA UU）は未 stage の 'U'。git add で解決済みとして stage できる
+    if (UNMERGED.has(xy)) {
+      result.push({ path: parts[i].slice(3), status: 'U', staged: false });
+      continue;
+    }
+    result.push({ path: parts[i].slice(3), status: xy.trim() || '?', staged: parts[i][0] !== ' ' && parts[i][0] !== '?' });
     if (parts[i][0] === 'R' || parts[i][0] === 'C') i++;
   }
   return result;
