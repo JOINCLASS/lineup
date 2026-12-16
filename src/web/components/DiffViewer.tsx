@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
 import { FileCode } from 'lucide-react';
+import { FileChangeBadge } from './FileChangeBadge';
 
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 const MonacoFile = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoFile })));
@@ -26,25 +27,64 @@ export function hunkSides(text: string): { original: string; modified: string } 
   return { original: original.join('\n'), modified: modified.join('\n') };
 }
 
-type Mode = 'diff' | 'file';
+export type DiffMode = 'diff' | 'file';
+type Mode = DiffMode;
 
-/** Monaco の差分表示。ファイルの札と Diff / File の切替つき */
-export function DiffViewer({ path, original, modified }: { path: string; original: string; modified: string }) {
-  const [mode, setMode] = useState<Mode>('diff');
+/** 帯を外（タスク画面の `.diff-pane` 直下）に持つとき、表示の切替（Diff / File）をここから受ける。無ければ自分で帯を出す */
+export const DiffModeContext = createContext<Mode | null>(null);
+
+/** 表示中の差分と同じ数え方（行の最長共通部分列を除いた追加・削除の行数） */
+export function lineStats(original: string, modified: string): { added: number; deleted: number } {
+  const a = original === '' ? [] : original.split('\n');
+  const b = modified === '' ? [] : modified.split('\n');
+  let prev = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    prev = cur;
+  }
+  const common = prev[b.length];
+  return { added: b.length - common, deleted: a.length - common };
+}
+
+/** Diff の帯（1段）: ファイル名・変更の札・増減、右に Diff / File の切替と操作 */
+export function DiffBar({ path, status, added, deleted, mode, onMode, note, actions }: {
+  path: string; status?: string; added?: number; deleted?: number; mode?: Mode; onMode?: (m: Mode) => void; note?: string; actions?: ReactNode;
+}) {
+  const base = path.slice(path.lastIndexOf('/') + 1);
+  return (
+    <div className="pane-head diff-bar">
+      <span className="file-tab" data-testid="file-tab" title={path}><FileCode className="icon-sm muted" aria-hidden="true" /><span className="ttl mono">{base}</span></span>
+      {status !== undefined && <FileChangeBadge status={status} />}
+      {added !== undefined && <span className="add num">+{added}</span>}
+      {deleted !== undefined && <span className="del num">{'−'}{deleted}</span>}
+      {note && <span className="muted note">{note}</span>}
+      <div className="right">
+        {mode && onMode && (
+          <div className="seg" role="tablist" aria-label="表示の切替">
+            {(['diff', 'file'] as const).map((m) => (
+              <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'btn ghost sm on' : 'btn ghost sm'} onClick={() => onMode(m)}>{m === 'diff' ? 'Diff' : 'File'}</button>
+            ))}
+          </div>
+        )}
+        {actions}
+      </div>
+    </div>
+  );
+}
+
+/** Monaco の差分表示。帯は1段（ファイルの札・増減・Diff / File の切替） */
+export function DiffViewer({ path, original, modified, status = 'M', note }: { path: string; original: string; modified: string; status?: string; note?: string }) {
+  const hosted = useContext(DiffModeContext);
+  const [own, setMode] = useState<Mode>('diff');
+  const mode = hosted ?? own;
   // Monaco はブラウザでだけ読み込む
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const base = path.slice(path.lastIndexOf('/') + 1);
+  const { added, deleted } = lineStats(original, modified);
   return (
     <div className="diff-viewer" data-theme-name={DIFF_THEME}>
-      <div className="diff-tabs">
-        <span className="file-tab" data-testid="file-tab" title={path}><FileCode className="icon-sm muted" aria-hidden="true" />{base}</span>
-        <div className="seg" role="tablist" aria-label="表示の切替">
-          {(['diff', 'file'] as const).map((m) => (
-            <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'btn ghost sm on' : 'btn ghost sm'} onClick={() => setMode(m)}>{m === 'diff' ? 'Diff' : 'File'}</button>
-          ))}
-        </div>
-      </div>
+      {hosted === null && <DiffBar path={path} status={status} added={added} deleted={deleted} mode={mode} onMode={setMode} note={note} />}
       <div className="diff-editor" data-mode={mode}>
         {mounted && (
           <Suspense fallback={null}>

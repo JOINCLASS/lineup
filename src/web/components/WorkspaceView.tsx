@@ -596,7 +596,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (task) {
                 // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
                 const full = await api.task(task.id);
-                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), full, (ack) => api.merge(id, mergeMode, ack));
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => api.merge(id, mergeMode, ack));
                 if (r.ok) {
                   notify.success(SUCCESS.merge);
                   void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
