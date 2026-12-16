@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../../src/server/app';
 import { spawnPty } from '../../src/server/pty';
-import { withDefaults } from '../helpers';
+import { stopTaskAgents, withDefaults } from '../helpers';
 
 const ptyAvailable = (() => {
   try {
@@ -88,6 +88,7 @@ describe('統合 e2e: 実績データ', () => {
     for (const t of [pass1, pass2]) {
       await change(t, `f-${t.id}.txt`);
       expect((await call('POST', `/api/tasks/${t.id}/verify`)).json.ok).toBe(true);
+      await stopTaskAgents(call, t.workspaceId);
       expect((await call('POST', `/api/tasks/${t.id}/complete`)).json.status).toBe('completed');
     }
     expect((await call('POST', `/api/tasks/${fail.id}/verify`)).json.ok).toBe(false);
@@ -129,6 +130,7 @@ describe('統合 e2e: 実績データ', () => {
     git(ws, 'commit', '-am', 'task');
     writeFileSync(join(repo, 'shared.txt'), 'base side\n');
     git(repo, 'commit', '-am', 'base');
+    await stopTaskAgents(call, t.workspaceId);
     const c = await call('POST', `/api/tasks/${t.id}/complete`, { acknowledgeUnverified: true });
     expect(c.status).toBe(409);
     const p = await call('POST', `/api/tasks/${t.id}/conflict/prepare`);
@@ -149,6 +151,7 @@ describe('統合 e2e: 実績データ', () => {
     const t = await create({ verifyCommand: 'true' });
     await change(t, 'done.txt');
     expect((await call('POST', `/api/tasks/${t.id}/verify`)).json.ok).toBe(true);
+    await stopTaskAgents(call, t.workspaceId);
     expect((await call('POST', `/api/tasks/${t.id}/complete`)).json.status).toBe('completed');
     expect(((await call('GET', '/api/stats/models')).json as unknown as Json[])[0].completionRate).toBe(1);
   });

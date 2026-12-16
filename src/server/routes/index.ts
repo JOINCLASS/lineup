@@ -29,7 +29,7 @@ import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
 import { computeTokenUsage } from '../tokenUsage';
 import { recommend } from '../statsRecommend';
-import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task } from '../../shared/task';
+import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type VerifyFreshness } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -597,12 +597,19 @@ export function defineRoutes(): Route[] {
     }
     return { tokens, cost };
   };
+  /** 検証の鮮度。作業中・競合は今のコードと比べ、完了は Merge 時に古かった検証だけ stale（Workspace が無いので記録から） */
+  const freshnessField = async (svc: Services, t: Task): Promise<{ verifyFreshness?: VerifyFreshness }> => {
+    if (!verifyOf(t)) return {};
+    if (t.status === 'active' || t.status === 'conflict') return { verifyFreshness: await svc.tasks.freshnessOf(t) };
+    return t.status === 'completed' && t.metrics?.verifyResult === 'notRun' ? { verifyFreshness: 'stale' } : {};
+  };
   get('/api/tasks', 'タスクの一覧（要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順）。changes は元ブランチとの差分の変更ファイル数・行数（Merge・Discard 後は確定値）', {}, async ({ svc }) => {
     const paths = new Map((await svc.workspaces.list()).map((w) => [w.id, w.path]));
     const now = Date.now();
     const list = await Promise.all(svc.taskStore.list().map(async (t) => ({
       ...view(svc, t),
       ...(await taskChanges(t, paths.get(t.workspaceId))),
+      ...(await freshnessField(svc, t)),
       cost: (await taskUsage(svc, t, paths.get(t.workspaceId), now)).cost,
       workMs: t.workMs ?? taskWorkMs(t, now),
       waitMs: taskWaitMs(t, now),
@@ -652,7 +659,7 @@ export function defineRoutes(): Route[] {
         tokens,
         cost,
         // 終了済みは Workspace が無く、コードも動かないので測らない
-        ...(t.status === 'active' || t.status === 'conflict' ? { verifyFreshness: await svc.tasks.freshnessOf(t) } : {}),
+        ...(await freshnessField(svc, t)),
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,
       };
     }),
@@ -668,7 +675,7 @@ export function defineRoutes(): Route[] {
   );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
-    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true }))),
+    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true }))),
   );
   post('/api/tasks/:id/conflict/prepare', '競合タスクで Base 最新を merge 試行して競合状態にし、競合ファイル名と修復の指示文を返す（指示は送らない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => svc.tasks.prepareConflictFix(params.id)),
