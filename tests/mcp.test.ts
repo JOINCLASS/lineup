@@ -299,6 +299,17 @@ describe('MCP', () => {
   });
 
   test('agents_status / agents_rescan が REST と同じ結果を返す', async () => {
+    // この Mac の本物の CLI ではなく、すぐ答える代わりのコマンドで検出させる（負荷が高いと本物の --version が 3 秒を超え、2回の検出で結果が揺れていた）
+    const bin = realpathSync(mkdtempSync(join(tmpdir(), 'wb-mcp-bin-')));
+    for (const c of ['claude', 'codex', 'gemini', 'aider', 'ollama']) {
+      writeFileSync(join(bin, c), '#!/bin/sh\necho "' + c + ' 1.0.0"\nexit 0\n', { mode: 0o755 });
+    }
+    // 再検出はログインシェルから PATH を取り直す。この Mac のシェル設定を読まないよう、今の PATH をそのまま返す代わりのシェルにする
+    writeFileSync(join(bin, 'login-shell'), '#!/bin/sh\nprintf %s "$PATH"\n', { mode: 0o755 });
+    const prev = { PATH: process.env.PATH, SHELL: process.env.SHELL };
+    process.env.PATH = `${bin}:/usr/bin:/bin`;
+    process.env.SHELL = join(bin, 'login-shell');
+    cleanups.push(() => { process.env.PATH = prev.PATH; process.env.SHELL = prev.SHELL; });
     const { rpc, tool } = await start();
     const names = ((await rpc('tools/list')) as { result: { tools: Array<{ name: string }> } }).result.tools.map((t) => t.name);
     expect(names).toContain('agents_status');
