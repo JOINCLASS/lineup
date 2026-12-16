@@ -47,6 +47,8 @@ describe('整形の一本化', () => {
     for (const f of walk('src/web')) {
       const s = stripComments(readFileSync(f, 'utf8'));
       expect(s, f).not.toMatch(/端末/);
+      // 確認ダイアログの本文だけは設計 7.15 の表のとおり「3 files」と書く
+      if (f.endsWith('taskViewState.ts')) continue;
       expect(s, f).not.toMatch(/\bfiles<|\} files|<small>files/);
     }
   });

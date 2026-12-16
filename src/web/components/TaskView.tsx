@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FileCode, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
@@ -16,7 +16,7 @@ import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
-import { DiffViewer, hunkSides } from './DiffViewer';
+import { DiffBar, DiffModeContext, DiffViewer, hunkSides, lineStats, type DiffMode } from './DiffViewer';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
@@ -126,6 +126,19 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const costSub = [task.status === 'active' && cost ? '途中' : '', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' · ');
   const wsHref = workspaceHref(task.workspaceId);
   const selectedChange = changes.find((c) => c.path === selected);
+  // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
+  const [diffMode, setDiffMode] = useState<DiffMode>('diff');
+  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
+  const diffBody = (actions: ReactNode, note?: string) => (
+    <DiffModeContext.Provider value={diffMode}>
+      <DiffBar
+        path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
+        {...(vp ? lineStats(vp.original, vp.modified) : {})}
+        mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
+      />
+      <div className="diff-body">{viewer}</div>
+    </DiffModeContext.Provider>
+  );
   return (
     <>
       <header className="page-head">
@@ -249,12 +262,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         {closed && showDiffPane ? (
           <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
             <section className="diff-pane" aria-label="Diff">
-              <div className="pane-head">
-                <FileCode className="icon-sm muted" aria-hidden="true" />
-                <span className="ttl mono" style={{ fontSize: 'var(--text-base)' }}>{selected ?? '変更ファイルなし'}</span>
-                <span className="muted">{discarded ? 'Discard 前に保存した差分' : 'Merge 前に保存した差分'}</span>
-              </div>
-              <div className="diff-body">{viewer}</div>
+              {diffBody(null, discarded ? 'Discard 前に保存した差分' : 'Merge 前に保存した差分')}
             </section>
           </div>
         ) : closed ? (
@@ -279,15 +287,12 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         ) : (
           <div className="work">
             <section className="diff-pane" aria-label="Diff">
-              <div className="pane-head">
-                <FileCode className="icon-sm muted" aria-hidden="true" />
-                <span className="ttl mono" style={{ fontSize: 'var(--text-base)' }}>{selected ?? '変更ファイルなし'}</span>
-                <div className="right">
+              {diffBody(
+                <>
                   <a className="btn ghost sm" href={selected ? `${wsHref}?file=${encodeURIComponent(selected)}` : wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で開く</a>
                   {selectedChange && <button type="button" className="btn ghost icon-only" aria-label="パスをコピー" onClick={() => void navigator.clipboard?.writeText(selectedChange.path)}><Copy className="icon-sm" aria-hidden="true" /></button>}
-                </div>
-              </div>
-              <div className="diff-body">{viewer}</div>
+                </>,
+              )}
             </section>
             <section className="term" aria-label="Terminal">
               <div className="pane-head">
@@ -392,9 +397,11 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   const demoSides = demoText ? hunkSides(demoText) : null;
   const savedText = current && task.savedDiff ? savedFileDiff(task.savedDiff, current) : null;
   const savedSides = savedText ? hunkSides(savedText) : null;
-  const viewer = current && savedSides ? <DiffViewer path={current} original={savedSides.original} modified={savedSides.modified} />
-    : current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
-    : current && diff ? <DiffViewer path={current} original={diff.head} modified={diff.working} />
+  const curStatus = changes.find((c) => c.path === current)?.status ?? 'M';
+  const savedNote = task.status === 'discarded' ? 'Discard 前に保存した差分' : task.status !== 'active' && task.status !== 'conflict' ? 'Merge 前に保存した差分' : undefined;
+  const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
+    : current && demoSides ? <DiffViewer path={current} status={curStatus} original={demoSides.original} modified={demoSides.modified} />
+    : current && diff ? <DiffViewer path={current} status={curStatus} original={diff.head} modified={diff.working} />
     : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
@@ -408,11 +415,11 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       onVerify={() => void act(verifyNow)}
       verifying={verifying}
       onComplete={() => void act(async () => {
-        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), task);
+        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { ...o }), task);
         if (!r.ok && r.runVerify) return verifyNow();
         return r;
       })}
-      onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true }), { dirty: changes.length > 0 }))}
+      onAbort={() => void act(() => abortTask(api, id, (m, o) => confirmMessage(m, { ...o }), { dirty: changes.length > 0, name: task.workspaceId, files: task.changes?.files ?? changes.length }))}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
         else setError(r.error);

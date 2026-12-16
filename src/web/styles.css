@@ -1293,11 +1293,15 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 
 /* タスク画面の Monaco 差分（T5）: ファイルの札と Diff / File 切替 */
 .diff-viewer { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.diff-tabs { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border); background: var(--bg-canvas); }
-.file-tab { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: var(--text-base); color: var(--text-primary); padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: 4px; background: var(--bg-hover); }
-.diff-tabs .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
-.diff-tabs .seg button { background: transparent; border: 0; color: var(--text-tertiary); padding: var(--space-1) var(--space-3); cursor: pointer; font: inherit; }
-.diff-tabs .seg button.on { background: var(--bg-active); color: var(--text-primary); }
+/* Diff の帯は1段（40px）: ファイル名・変更の札・増減、右に Diff / File と操作 */
+.diff-bar { display: flex; align-items: center; gap: var(--space-2); height: 40px; padding: 0 var(--space-4); border-bottom: 1px solid var(--border-subtle); flex: none; min-width: 0; }
+.diff-bar .file-tab { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.diff-bar .add { color: var(--diff-add); font-size: var(--text-sm); }
+.diff-bar .del { color: var(--diff-del); font-size: var(--text-sm); }
+.diff-bar .right { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.diff-bar .seg { display: inline-flex; gap: var(--space-1); margin-right: var(--space-1); }
+.diff-bar .seg button.on { background: var(--bg-active); color: var(--text-primary); }
+.file-tab { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-mono); font-size: var(--text-base); color: var(--text-primary); }
 .diff-editor { flex: 1; min-height: 0; position: relative; }
 
 /* 浮く入力欄: 要素どうしの間隔は 8px 以上。幅が足りなければ折り返し、1100px 以下では「Agent n / 上限」を隠す（FR-10） */
