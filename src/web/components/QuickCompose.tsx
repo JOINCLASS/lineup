@@ -5,7 +5,8 @@ import type { TaskOptions } from '../taskNewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
 import type { StatsRow } from '../statsViewState';
-import { loadRecommendation } from '../recommendState';
+import { cachedRecommendation, loadRecommendation, type KindRecommendation } from '../recommendState';
+import { cachedComposeBase, loadComposeBase } from '../composeCache';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
 import { Kbd } from './Kbd';
 import { FOCUSABLE, listKey, modalKey } from '../modalState';
@@ -28,6 +29,7 @@ export function QuickComposeView({ composerProps, onClose }: { composerProps: Co
 }
 
 const NO_CHOICES: ComposerProps['choices'] = { usable: [], unusable: [] };
+const EMPTY_STATS: StatsRow[] = [];
 
 /** どの画面からでも開ける浮かせた入力。始めても画面は移らない（⌘⇧↵ のときだけタスク画面へ） */
 export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, onClose, onStarted, go }: {
@@ -40,14 +42,13 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   onStarted: () => void;
   go: (path: string) => void | Promise<void>;
 }) {
-  const [options, setOptions] = useState<TaskOptions | null>(null);
-  const [detections, setDetections] = useState<AgentDetection[] | null>(null);
-  const [branches, setBranches] = useState<{ list: string[]; current?: string }>({ list: [] });
+  const [options, setOptions] = useState<TaskOptions | null>(() => cachedComposeBase()?.options ?? null);
+  const [detections, setDetections] = useState<AgentDetection[] | null>(() => cachedComposeBase()?.detections ?? null);
+  const [branches, setBranches] = useState<{ list: string[]; current?: string }>(() => cachedComposeBase()?.branches ?? { list: [] });
   const [prompt, setPrompt] = useState(initial.prompt);
   const [pinnedKind, setPinnedKind] = useState<string | null>(initial.kind ?? null);
   const [pinnedAgent, setPinnedAgent] = useState<{ agentKind: string; model: string } | null>(null);
-  const [stats, setStats] = useState<StatsRow[]>([]);
-  const [rec, setRec] = useState<{ agentKind: string; model: string } | null>(null);
+  const [fetched, setFetched] = useState<(KindRecommendation & { kind: string }) | null>(null);
   const [baseBranch, setBaseBranch] = useState<string | null>(initial.baseBranch ?? null);
   const [verify, setVerify] = useState<string | null>(null);
   const [openMenu, setOpenMenu] = useState<ComposeMenu | null>(null);
@@ -56,8 +57,8 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    Promise.all([api.taskOptions(), api.agentsStatus(), api.branches()])
-      .then(([o, d, b]) => { setOptions(o); setDetections(d.agents); setBranches({ list: b.branches, current: b.current }); })
+    loadComposeBase(api)
+      .then((b) => { setOptions(b.options); setDetections(b.detections); setBranches(b.branches); })
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
@@ -65,16 +66,20 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   useEffect(() => {
     if (!kind) return;
     let live = true;
-    void loadRecommendation(api, kind).then((r) => { if (live) { setStats(r.stats); setRec(r.rec); } });
+    void loadRecommendation(api, kind).then((r) => { if (live) setFetched({ kind, ...r }); });
     return () => { live = false; };
   }, [api, kind, approvalVersion]);
+  // 今の種類の推奨（取り直し中は前に取った値。初めての種類は直前の種類の値のまま、差し替わるまで待つ）
+  const recFor = (fetched?.kind === kind ? fetched : undefined) ?? cachedRecommendation(kind) ?? fetched ?? undefined;
+  const stats = recFor?.stats ?? EMPTY_STATS;
+  const rec = recFor?.rec ?? null;
   const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
   const agent = choices && pickAgent(choices, pinnedAgent);
   const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';
   const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
   const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };
 
-  const loaded = !!choices && !!options;
+  const loaded = !!choices && !!options && !!recFor;
   const noAgent = loaded && choices.usable.length === 0;
   // 入力欄は読み込みを待たずに出し、開いた瞬間から書けるようにする
   useEffect(() => { const t = textarea.current; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }, []);

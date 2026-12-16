@@ -342,6 +342,8 @@ body:has(.quick-compose) .home-compose { visibility: hidden; }
 .combo-head { height: 28px; font-size: var(--text-sm); color: var(--text-tertiary); }
 .combo-head .r, .combo .r { text-align: right; }
 .combo { height: 36px; font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; font-variant-numeric: tabular-nums; }
+/* 読み込み中の札の中身（文字が後から差し替わって見えないよう、空の帯で幅だけ取る） */
+.opt-sk { display: inline-block; width: 56px; height: 10px; border-radius: var(--radius-sm); background: var(--bg-active); }
 /* 選択の箱の中の行は枠の無い行（全体の button の枠・地・角丸 4px を打ち消す）。箱の内側に 4px の余白を取り、行の角丸は箱の角丸 8px − 余白 4px = 4px で同心にする（12/16 CEO「select list の border radius がおかしい」） */
 .popover[role="listbox"] { padding: var(--space-1); }
 button.combo { width: 100%; min-height: 0; margin: 0; border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; font-size: var(--text-sm); }

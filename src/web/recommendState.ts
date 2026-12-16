@@ -12,5 +12,16 @@ export async function loadRecommendation(api: RecApi, kind: string): Promise<{ s
     api.statsModels(kind).catch((): StatsRow[] => []),
     api.statsRecommend(kind).catch(() => null),
   ]);
-  return { stats, rec: r?.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null };
+  const result = { stats, rec: r?.recommendation ? { agentKind: r.recommendation.agentKind, model: r.recommendation.model } : null };
+  recCache.set(kind, result);
+  return result;
 }
+
+export interface KindRecommendation { stats: StatsRow[]; rec: Recommended | null }
+const recCache = new Map<string, KindRecommendation>();
+
+/** 前に取った種類ごとの推奨。開いた瞬間に前回の推奨で描き、取り直した値で上書きする */
+export const cachedRecommendation = (kind: string): KindRecommendation | undefined => recCache.get(kind);
+
+/** テスト用 */
+export function resetRecommendationCache(): void { recCache.clear(); }

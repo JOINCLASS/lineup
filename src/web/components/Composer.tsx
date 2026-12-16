@@ -87,11 +87,11 @@ export function Composer(p: ComposerProps) {
       />
       <div className="composer-bar">
         <button type="button" className={`opt kind${p.kindInferred ? ' inferred' : ''}`} aria-haspopup="listbox" aria-expanded={p.openMenu === 'kind'} title="指示から推定しました。押すと変えられます" onClick={() => toggle('kind')}>
-          <Tag className="icon-sm" aria-hidden="true" />{draft.kind || '種類'}<ChevronDown className="chev" aria-hidden="true" />
+          <Tag className="icon-sm" aria-hidden="true" />{draft.kind || (p.loading ? <span className="opt-sk" aria-label="読み込み中" /> : '種類')}<ChevronDown className="chev" aria-hidden="true" />
         </button>
         <button type="button" className="opt" aria-haspopup="listbox" aria-expanded={p.openMenu === 'agent'} disabled={p.loading} style={cur || p.loading ? undefined : { color: 'var(--status-waiting)' }} onClick={() => toggle('agent')}>
           <Bot className="icon-sm" aria-hidden="true" />
-          {cur ? <><b>{cur.label}</b>· {cur.modelLabel}{cur.recommended && <span className="badge accent">推奨</span>}</> : agentPlaceholder}
+          {cur && !p.loading ? <><b>{cur.label}</b>· {cur.modelLabel}{cur.recommended && <span className="badge accent">推奨</span>}</> : agentPlaceholder}
           <ChevronDown className="chev" aria-hidden="true" />
         </button>
         <button type="button" className="opt" aria-haspopup="listbox" aria-expanded={p.openMenu === 'branch'} title="Base branch" onClick={() => toggle('branch')}>

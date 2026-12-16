@@ -110,7 +110,7 @@ describe.skipIf(!browser)('e2e: Compose', () => {
   it('Agent の検出が遅くても、開いた瞬間から入力欄が出て書ける（開始は検出の後）', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
-    await page.route('**/api/agents/status**', async (route) => { await gate; await route.continue(); });
+    await page.route('**/api/agents/status**', async (route) => { await gate; await route.continue().catch(() => undefined); });
     try {
       for (const u of ['tasks/demo-01', '']) {
         await page.goto(`${server.url}${u}`);
@@ -132,4 +132,38 @@ describe.skipIf(!browser)('e2e: Compose', () => {
       await page.unroute('**/api/agents/status**');
     }
   }, 60_000);
+
+  it('開いた後に種類と Agent · モデルの表示が別の値へ切り替わらない（読み込みが遅くても）', async () => {
+    await page.route('**/api/stats/**', async (route) => { await new Promise((r) => setTimeout(r, 800)); await route.continue().catch(() => undefined); });
+    try {
+      for (const u of ['', 'tasks/demo-01', 'tasks/demo-01']) {
+        await page.goto(`${server.url}${u}`);
+        await page.waitForTimeout(1500);
+        await page.evaluate(() => {
+          const w = window as unknown as { seen: { kind: string[]; agent: string[] } };
+          w.seen = { kind: [], agent: [] };
+          const rec = () => {
+            const d = document.querySelector('.quick-compose');
+            if (!d) return;
+            const [k, a] = Array.from(d.querySelectorAll<HTMLElement>('.composer-bar button.opt'));
+            const kt = k?.innerText.trim() ?? '';
+            const at = (a?.innerText ?? '').replace(/推奨/g, '').replace(/\s+/g, ' ').trim();
+            if (kt && w.seen.kind.at(-1) !== kt) w.seen.kind.push(kt);
+            if (at && !at.includes('確認中') && w.seen.agent.at(-1) !== at) w.seen.agent.push(at);
+          };
+          new MutationObserver(rec).observe(document.body, { subtree: true, childList: true, characterData: true });
+        });
+        await page.keyboard.press('c');
+        await page.getByRole('dialog').waitFor({ state: 'visible' });
+        await page.waitForTimeout(2000);
+        const seen = await page.evaluate(() => (window as unknown as { seen: { kind: string[]; agent: string[] } }).seen);
+        expect(seen.kind, `種類の表示の移り変わり（${u || 'ホーム'}）`).toHaveLength(1);
+        expect(seen.agent, `Agent の表示の移り変わり（${u || 'ホーム'}）`).toHaveLength(1);
+        await page.keyboard.press('Escape');
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+      }
+    } finally {
+      await page.unroute('**/api/stats/**');
+    }
+  }, 90_000);
 });

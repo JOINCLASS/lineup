@@ -9,7 +9,8 @@ import type { TaskOptions } from '../taskNewState';
 import type { StatsRow } from '../statsViewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
-import { loadRecommendation } from '../recommendState';
+import { cachedRecommendation, loadRecommendation, type KindRecommendation } from '../recommendState';
+import { cachedComposeBase, loadComposeBase } from '../composeCache';
 import { Composer, type ComposeMenu } from './Composer';
 import { FirstRun } from './FirstRun';
 import { HomeView } from './Home';
@@ -19,6 +20,8 @@ type Api = ReturnType<typeof createApi>;
 const draftKey = (repo: string) => `lineup.draft.${repo}`;
 
 /** ホーム: 常設の入力欄1つと状態別の一覧。始めても画面は移らない（⌘⇧↵ のときだけ移る） */
+const EMPTY_STATS: StatsRow[] = [];
+
 export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, limit, pendingApproval, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
   api: Api;
   tasks: TaskRow[];
@@ -37,12 +40,11 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   go: (path: string) => void | Promise<void>;
   onStarted: () => void;
 }) {
-  const [options, setOptions] = useState<TaskOptions | null>(null);
-  const [detections, setDetections] = useState<AgentDetection[] | null>(null);
-  const [searched, setSearched] = useState<string[] | undefined>();
-  const [branches, setBranches] = useState<{ list: string[]; current?: string }>({ list: [] });
-  const [stats, setStats] = useState<StatsRow[]>([]);
-  const [rec, setRec] = useState<{ agentKind: string; model: string } | null>(null);
+  const [options, setOptions] = useState<TaskOptions | null>(() => cachedComposeBase()?.options ?? null);
+  const [detections, setDetections] = useState<AgentDetection[] | null>(() => cachedComposeBase()?.detections ?? null);
+  const [searched, setSearched] = useState<string[] | undefined>(() => cachedComposeBase()?.searched);
+  const [branches, setBranches] = useState<{ list: string[]; current?: string }>(() => cachedComposeBase()?.branches ?? { list: [] });
+  const [fetched, setFetched] = useState<(KindRecommendation & { kind: string }) | null>(null);
   const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem(draftKey(repoName)) ?? ''; } catch { return ''; } });
   const [pinnedKind, setPinnedKind] = useState<string | null>(null);
   const [pinnedAgent, setPinnedAgent] = useState<{ agentKind: string; model: string } | null>(null);
@@ -60,8 +62,8 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   const textarea = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    Promise.all([api.taskOptions(), api.agentsStatus(), api.branches()])
-      .then(([o, d, b]) => { setOptions(o); setDetections(d.agents); setSearched(d.searched); setBranches({ list: b.branches, current: b.current }); })
+    loadComposeBase(api)
+      .then((b) => { setOptions(b.options); setDetections(b.detections); setSearched(b.searched); setBranches(b.branches); })
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
@@ -69,9 +71,12 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   useEffect(() => {
     if (!kind) return;
     let live = true;
-    void loadRecommendation(api, kind).then((r) => { if (live) { setStats(r.stats); setRec(r.rec); } });
+    void loadRecommendation(api, kind).then((r) => { if (live) setFetched({ kind, ...r }); });
     return () => { live = false; };
   }, [api, kind, approvalVersion]);
+  const recFor = (fetched?.kind === kind ? fetched : undefined) ?? cachedRecommendation(kind) ?? fetched ?? undefined;
+  const stats = recFor?.stats ?? EMPTY_STATS;
+  const rec = recFor?.rec ?? null;
 
   useEffect(() => { try { if (prompt) localStorage.setItem(draftKey(repoName), prompt); else localStorage.removeItem(draftKey(repoName)); } catch { /* 保存できなくても書ける */ } }, [prompt, repoName]);
 
@@ -170,7 +175,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
             kinds={options?.taskKinds ?? []}
             branches={branches.list}
             verifyCommands={options?.verifyCommands ?? []}
-            loading={!choices || !options}
+            loading={!choices || !options || !recFor}
             busy={busy}
             running={running}
             limit={limit}

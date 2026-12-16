@@ -29,6 +29,8 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     await page.goto(`${server.url}${p.replace(/^\//, '')}`);
     // ホームは Agent の検出が終わると入力欄が出る。出てから検査する
     if (p === '/') await page.locator('.home-compose .composer').waitFor();
+    // タスク画面は取得が終わって情報欄が出てから検査する（負荷が高いと 700ms では描き終わらず、構造の検査が 0 件で落ちていた）
+    if (/^\/tasks\/(?!new\b)/.test(p)) await page.locator('.task-grid > .info').waitFor();
     await page.waitForTimeout(700);
   };
   const byState = (s: string) => demo.tasks[demo.tasks.findIndex((t) => demo.stateOf(t.id) === s)].id;
