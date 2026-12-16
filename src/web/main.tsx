@@ -187,7 +187,7 @@ function App() {
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
-        <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog

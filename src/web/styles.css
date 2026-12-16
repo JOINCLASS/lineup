@@ -323,7 +323,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay-soft); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
 /* 幕の下で常設の入力欄が透けて二重に見えないようにする */
 body:has(.quick-compose) .home-compose { visibility: hidden; }
-.quick-compose { flex: none; width: 640px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
+.quick-compose { flex: none; width: 680px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
 .quick-compose .composer-bar { padding: var(--space-1) var(--space-3) var(--space-3); }
@@ -331,7 +331,7 @@ body:has(.quick-compose) .home-compose { visibility: hidden; }
 .quick-head .ttl { color: var(--text-secondary); font-weight: var(--weight-medium); }
 .quick-head .kbds { margin-left: auto; }
 .quick-foot { display: flex; align-items: center; gap: var(--space-4); height: 36px; padding: 0 var(--space-5); border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); color: var(--text-tertiary); }
-.quick-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.quick-foot span { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 /* 浮いた選択の箱（Agent · モデル・種類・Base branch） */
 .popover { position: absolute; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); overflow: hidden; z-index: 5; }
@@ -1301,8 +1301,13 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .diff-editor { flex: 1; min-height: 0; position: relative; }
 
 /* 浮く入力欄: 要素どうしの間隔は 8px 以上。幅が足りなければ折り返し、1100px 以下では「Agent n / 上限」を隠す（FR-10） */
-.quick-compose .composer-bar { flex-wrap: wrap; gap: var(--space-2); }
+.quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
+.quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.quick-compose .composer-bar .opt .muted { display: none; }
+.quick-compose .composer-bar .composer-meta { flex: none; }
+.quick-compose .quick-head .repo { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-secondary); }
+.quick-foot { white-space: nowrap; overflow: hidden; }
 .quick-compose .composer-bar .opt { gap: var(--space-2); }
 .quick-compose .composer-bar .opt .badge { margin-left: var(--space-2); }
 .quick-compose .composer-bar .spacer { flex: 1 1 0; min-width: 0; }
-@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } }
+@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } .quick-compose .composer-bar .composer-meta { display: none; } }

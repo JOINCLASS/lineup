@@ -1,4 +1,5 @@
-import { SHORTCUTS } from '../paneState';
+import { helpRows } from '../keyDefs';
+import { KeyCaps } from './KeyCaps';
 import { Modal } from './Modal';
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {
@@ -6,10 +7,10 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
     <Modal title="ショートカット一覧" className="shortcut-help" onClose={onClose}>
       <table>
         <tbody>
-          {SHORTCUTS.map((s) => (
-            <tr key={s.keys}>
+          {helpRows().map((s) => (
+            <tr key={s.label}>
               <td>
-                <kbd>{s.keys}</kbd>
+                <KeyCaps keys={s.keys} />
               </td>
               <td>{s.label}</td>
             </tr>

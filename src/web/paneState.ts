@@ -1,3 +1,5 @@
+import { helpRows } from './keyDefs';
+
 export type PaneKey = 'tree' | 'changes' | 'terminal';
 export type Panes = Record<PaneKey, number>;
 
@@ -44,14 +46,7 @@ export interface KeyLike {
   shiftKey: boolean;
 }
 
-export const SHORTCUTS: { keys: string; label: string }[] = [
-  { keys: '⌘S', label: '保存' },
-  { keys: '⌘P', label: 'ファイル名で開く' },
-  { keys: '⌘⇧F', label: '全体検索' },
-  { keys: '⌘`', label: 'Terminal にフォーカス' },
-  { keys: '?', label: 'ショートカット一覧' },
-  { keys: 'Esc', label: '閉じる' },
-];
+export const SHORTCUTS: { keys: string; label: string }[] = helpRows().filter((r) => r.keys.length === 1).map((r) => ({ keys: r.keys.join(''), label: r.label }));
 
 /** キー入力を操作へ対応づける。typing: 入力欄にフォーカス中（「?」を奪わない） */
 export function shortcutAction(e: KeyLike, typing = false, helpOpen = false): ShortcutAction | null {

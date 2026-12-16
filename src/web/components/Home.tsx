@@ -4,7 +4,7 @@ import { footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
-import { Kbd } from './Kbd';
+import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
 import { elapsedText } from '../../shared/format';
 
@@ -185,7 +185,7 @@ export function HomeView(p: HomeViewProps) {
       {!empty && (
         <footer className="list-foot">
           {footerHints().map((h) => (
-            <span key={h.label}>{h.keys.length > 1 ? <span className="kbds">{h.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span> : <Kbd>{h.keys[0]}</Kbd>}{h.label}</span>
+            <span key={h.label}><KeyCaps keys={h.keys} />{h.label}</span>
           ))}
         </footer>
       )}

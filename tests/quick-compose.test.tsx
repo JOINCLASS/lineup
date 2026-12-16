@@ -4,6 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { KEY_DEFS, footerHints, settingsKeyRows, helpRows } from '../src/web/keyDefs';
+import { ShortcutHelp } from '../src/web/components/ShortcutHelp';
 import { loadRecommendation } from '../src/web/recommendState';
 import { paletteItems } from '../src/web/components/CommandPalette';
 import type { TaskRow } from '../src/web/taskListState';
@@ -63,11 +67,24 @@ describe('⌘K コマンドパレット', () => {
   });
 });
 
+describe('キー表の単一定義', () => {
+  test('Settings・下の帯・? が同じ定義から出て、J K は2つの箱', () => {
+    const move = KEY_DEFS.move;
+    expect(settingsKeyRows().find((r) => r.label === move.label)?.keys).toEqual(['J', 'K']);
+    expect(footerHints().find((r) => r.label === move.label)?.keys).toEqual(['J', 'K']);
+    expect(helpRows().find((r) => r.label === move.label)?.keys).toEqual(['J', 'K']);
+    for (const d of Object.values(KEY_DEFS)) expect(settingsKeyRows().some((r) => r.label === d.label)).toBe(true);
+    const html = renderToStaticMarkup(createElement(ShortcutHelp, { onClose() {} }));
+    expect(html).toMatch(/<kbd class="kbd">J<\/kbd>\s*<kbd class="kbd">K<\/kbd>/);
+    expect(html).not.toContain('J / K');
+  });
+});
+
 describe('レイアウトの CSS', () => {
   test('1100px 以下で Agent n / 上限を隠し、バーは折り返す', () => {
     const css = src('src/web/styles.css');
     expect(css).toMatch(/@media \(max-width: 1100px\)[^}]*agents-count[^}]*display: none/);
-    expect(css).toMatch(/\.quick-compose \.composer-bar \{ flex-wrap: wrap; gap: var\(--space-2\)/);
+    expect(css).toMatch(/\.quick-compose \.composer-bar \{ flex-wrap: nowrap; gap: var\(--space-2\)/);
   });
 });
 
@@ -114,6 +131,53 @@ describe.skipIf(!browser)('e2e: /?compose=1 のレイアウト', () => {
       }
       expect(await page.locator('.quick-compose .agents-count').isVisible()).toBe(width > 1100);
       expect(errors).toEqual([]);
+    }, 60_000);
+  }
+
+  test('入力欄で Esc → 一覧の行にフォーカスが移り、続く J は入力に入らない', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server.url}?token=${TOKEN}`);
+    const ta = page.locator('.home-compose textarea.composer-input');
+    await ta.waitFor();
+    await page.locator('.row[data-id]').first().waitFor();
+    await ta.focus();
+    await page.keyboard.press('Escape');
+    expect(await page.evaluate(() => document.activeElement?.classList.contains('row'))).toBe(true);
+    await page.keyboard.press('j');
+    expect(await ta.inputValue()).toBe('');
+  }, 60_000);
+
+  test('選択の箱は外クリックで閉じる', async () => {
+    await page.goto(`${server.url}?token=${TOKEN}`);
+    await page.locator('.home-compose .opt.kind').waitFor();
+    await page.locator('.home-compose .opt.kind').click();
+    await page.locator('[role="listbox"][aria-label="種類"]').waitFor();
+    await page.mouse.click(700, 500);
+    await page.locator('[role="listbox"][aria-label="種類"]').waitFor({ state: 'detached' });
+  }, 60_000);
+
+  for (const width of [1440, 1024, 800]) {
+    test(`${width}px: 浮く入力欄は 680px・リポジトリ名・下の帯があり、下の列は1行で開始は右下`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${server.url}?compose=1&token=${TOKEN}`);
+      await page.locator('.quick-compose .composer-bar').waitFor();
+      await page.locator('.quick-compose .quick-head .repo').waitFor();
+      const m =await page.evaluate(() => {
+        const q = document.querySelector<HTMLElement>('.quick-compose')!;
+        const r = (e: Element) => e.getBoundingClientRect();
+        const kids = [...q.querySelector('.composer-bar')!.children].map((c) => r(c)).filter((x) => x.width > 0);
+        const send = r(q.querySelector('.composer-send')!);
+        return {
+          w: r(q).width, repo: q.querySelector('.quick-head .repo')?.textContent ?? '', foot: !!q.querySelector('.quick-foot'),
+          mids: kids.map((x) => x.top + x.height / 2), send, box: r(q),
+        };
+      });
+      expect(m.w).toBe(Math.min(680, width - 32));
+      expect(m.repo.length).toBeGreaterThan(0);
+      expect(m.foot).toBe(true);
+      expect(Math.max(...m.mids) - Math.min(...m.mids)).toBeLessThanOrEqual(2);
+      expect(m.box.right - m.send.right).toBeLessThanOrEqual(24);
+      expect(m.send.right).toBeLessThanOrEqual(m.box.right);
     }, 60_000);
   }
 });

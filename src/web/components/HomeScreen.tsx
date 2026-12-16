@@ -132,7 +132,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
       }
       const i = v.findIndex((t) => t.id === sel);
       const next = v[a === 'next' ? Math.min(v.length - 1, i + 1) : Math.max(0, i === -1 ? 0 : i - 1)];
-      if (next) { e.preventDefault(); setSelectedId(next.id); document.querySelector(`[data-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: 'nearest' }); }
+      if (next) { e.preventDefault(); setSelectedId(next.id); const el = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(next.id)}"]`); if (document.activeElement?.classList.contains('row')) el?.focus(); el?.scrollIntoView({ block: 'nearest' }); }
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
@@ -180,6 +180,12 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
             running={running}
             limit={limit}
             openMenu={openMenu}
+            onEscape={() => {
+              // 入力欄を離れ、選択中（なければ先頭）の行へフォーカスを移す。続く J K は一覧が受ける
+              const rows = Array.from(document.querySelectorAll<HTMLElement>('.row[data-id]'));
+              const row = rows.find((r) => r.dataset.id === keyCtx.current.selectedId) ?? rows[0];
+              if (row) row.focus(); else textarea.current?.blur();
+            }}
             error={error}
             approvalPending={pendingApproval}
             onReviewApproval={onReviewApproval}
