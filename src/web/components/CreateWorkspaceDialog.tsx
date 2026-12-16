@@ -34,7 +34,7 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
       >
         <label>
           ブランチ名（新規または既存）
-          <input value={form.branch} onChange={(e) => onChange({ branch: e.target.value })} />
+          <input className="input" value={form.branch} onChange={(e) => onChange({ branch: e.target.value })} />
         </label>
         <label>
           Base branch
@@ -42,10 +42,12 @@ export function CreateWorkspaceView({ branches, form, pending, busy, error, onCh
         </label>
         <label>
           Setup command（任意・複数行可。未承認の内容は承認されるまで実行しません）
-          <textarea value={form.setupCommands} rows={3} onChange={(e) => onChange({ setupCommands: e.target.value })} />
+          <textarea className="textarea mono" value={form.setupCommands} rows={3} onChange={(e) => onChange({ setupCommands: e.target.value })} />
         </label>
         {error && <p className="error">{error}</p>}
-        <button type="submit" className="primary" disabled={busy || !form.branch.trim()}>作成</button>
+        <div className="dialog-foot inline-foot">
+          <button type="submit" className="btn primary" disabled={busy || !form.branch.trim()}>作成</button>
+        </div>
       </form>
       {trust && onApprove && onReject && <ConfigTrustView status={trust} onApprove={onApprove} onReject={onReject} />}
     </section>

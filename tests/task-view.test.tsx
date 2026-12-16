@@ -11,6 +11,9 @@ import type { TaskRow } from '../src/web/taskListState';
 import { createApi } from '../src/web/api';
 import { demoChanges, demoDiffText, demoOutputText } from '../src/web/taskViewState';
 import { DemoTerminal } from '../src/web/components/DemoTerminal';
+import { DiffViewer } from '../src/web/components/DiffViewer';
+import { DIFF_VIEW_OPTIONS } from '../src/web/components/diffOptions';
+import { buildMonacoTheme } from '../src/web/themes';
 
 describe('T4: タスク画面の見本の中身', () => {
   const demoTask = (state: 'attention' | 'waiting' | 'working', o: Record<string, unknown> = {}): TaskRow => task({
@@ -193,7 +196,7 @@ describe('タスク画面', () => {
     const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
     const msgs: string[] = [];
     expect(await abortTask(api, 't1', (m) => (msgs.push(m), false), { dirty: true })).toEqual({ ok: false, cancelled: true });
-    expect(msgs[0]).toContain('未コミットの変更が失われ');
+    expect(msgs[0]).toContain('まだ Merge していない変更');
     expect(calls).toHaveLength(0);
     await abortTask(api, 't1', () => true, { dirty: true });
     expect(calls[0]).toContain('"confirmDiscardDirty":true');
@@ -205,13 +208,14 @@ describe('タスク画面', () => {
     const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
     const msgs: string[] = [];
     let n = 0;
-    const confirm = (m: string) => (msgs.push(m), ++n === 1); // 1 回目（Merge 確認）は了承、2 回目（検証）は拒否
+    const confirm = (m: string) => (msgs.push(m), ++n !== 1); // 確認は1回だけ（7.15）。1回目は拒否
     expect(await completeTask(api, 't1', confirm, failed)).toEqual({ ok: false, cancelled: true });
-    expect(msgs[1]).toContain('不合格');
+    expect(msgs).toHaveLength(1);
+    expect(msgs[0]).toContain('失敗しました');
     expect(calls).toHaveLength(0);
     const m2: string[] = [];
     await completeTask(api, 't1', (m) => (m2.push(m), true), task({ verifyCommand: 'npm test' }));
-    expect(m2[1]).toContain('未実行');
+    expect(m2[0]).toContain('実行していません');
     expect(calls[0]).toContain('"acknowledgeUnverified":true');
     await completeTask(api, 't1', () => true, task());
     expect(calls[1]).not.toContain('acknowledgeUnverified');
@@ -241,7 +245,7 @@ describe('タスク画面', () => {
     expect(calls).toHaveLength(0);
     const msgs: string[] = [];
     const r = await completeTask(api, 't1', (m) => (msgs.push(m), true));
-    expect(msgs[0]).toContain('完了');
+    expect(msgs[0]).toContain('Merge');
     expect(r).toMatchObject({ ok: false, error: expect.stringContaining('競合') });
     expect(view(task(), { error: (r as { error: string }).error })).toContain('競合');
     const ok = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
@@ -391,16 +395,16 @@ describe('T7: 状態別表示と費用・時間', () => {
       await completeTask(api, 't1', ((_m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ ...o }), false)) as never, task({ verifyCommand: 'npm test' }));
       await completeTask(api, 't1', ((_m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ ...o }), true)) as never, task({ verifyCommand: 'npm test' }));
       const r = reqs.find((x) => x.extraLabel);
-      expect(r?.title).toMatch(/[？?]$/);
+      expect(r?.title).toBe('検証を実行せずに Merge しますか');
       expect(r?.extraLabel).toContain('検証を実行');
     });
-    test('Merge の最初の確認の見出しが「Merge しますか？」で、未実行の確認に検証への言及がある', async () => {
+    test('未実行の Merge の確認は1回で、検証への言及がある', async () => {
       const reqs: Array<{ m: string; title?: string; extraLabel?: string }> = [];
       const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
       await completeTask(api, 't1', ((m: string, o?: { title?: string; extraLabel?: string }) => (reqs.push({ m, ...o }), true)) as never, task({ verifyCommand: 'npm test' }));
-      expect(reqs[0].title).toBe('Merge しますか？');
-      expect(reqs[1].m).toContain('検証');
-      expect(reqs[1].extraLabel).toBe('検証を実行');
+      expect(reqs).toHaveLength(1);
+      expect(reqs[0].m).toContain('検証');
+      expect(reqs[0].extraLabel).toBe('検証を実行');
     });
     test('「…」メニューの項目が状態ごとの表と一致する', () => {
       for (const [state, ids] of Object.entries(MORE_MENU_TABLE)) {
@@ -446,5 +450,92 @@ describe('T3: 状態別表示の整合', () => {
   test('「Workspace で開く」は当該タスクの Workspace 画面へのリンク', () => {
     const h = view(task({ workspaceId: 'w9' }), { selected: 'a.ts' });
     expect(h).toContain('href="/workspaces/w9?file=a.ts"');
+  });
+});
+
+describe('T6: Diff の帯（1段・構文色・変更の札・増減・overview ruler なし）', () => {
+  const renderBar = (extra: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(DiffViewer, { path: 'src/a.ts', original: 'a\nb', modified: 'a\nc\nd', status: 'M', ...extra } as never));
+  const countOf = (h: string, re: RegExp) => (h.match(re) ?? []).length;
+
+  test('Diff の帯が1段である（タスク画面の Diff 欄に帯が1つだけ）', () => {
+    const viewer = createElement(DiffViewer, { path: 'a.ts', original: 'a', modified: 'b', status: 'M' } as never);
+    const h = view(task(), { selected: 'a.ts', viewer });
+    const pane = h.slice(h.indexOf('aria-label="Diff"'), h.indexOf('aria-label="Terminal"'));
+    expect(countOf(pane, /class="[^"]*\bdiff-bar\b/g)).toBe(1);
+    expect(countOf(pane, /class="pane-head/g)).toBe(1);
+    expect(pane).not.toContain('diff-tabs');
+    expect(pane).toContain('Workspace で開く');
+  });
+  test('ファイルの変更の札と増減が帯に出る（増減は表示中の差分と同じ数え方）', () => {
+    const h = renderBar();
+    expect(h).toMatch(/class="fstat m"/);
+    expect(h).toMatch(/class="add[^"]*"[^>]*>\+2</);
+    expect(h).toMatch(/class="del[^"]*"[^>]*>[−-]1</);
+    expect(renderBar({ status: '?' })).toMatch(/class="fstat a"/);
+  });
+  test('構文の色の規則がテーマにある', () => {
+    const t = buildMonacoTheme(() => '');
+    const tokens = Object.fromEntries(t.rules.map((r) => [r.token, r.foreground]));
+    for (const k of ['keyword', 'string', 'comment', 'number', 'type']) expect(tokens[k], k).toMatch(/^[0-9a-f]{6}$/i);
+    expect(new Set([tokens.keyword, tokens.string, tokens.comment, tokens.number]).size).toBe(4);
+  });
+  test('overview ruler が無い', () => {
+    expect(DIFF_VIEW_OPTIONS.renderOverviewRuler).toBe(false);
+    expect(DIFF_VIEW_OPTIONS.overviewRulerLanes).toBe(0);
+    expect(DIFF_VIEW_OPTIONS.overviewRulerBorder).toBe(false);
+    expect(DIFF_VIEW_OPTIONS.hideCursorInOverviewRuler).toBe(true);
+  });
+});
+
+describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => {
+  type Req = { m: string; title?: string; confirmLabel?: string; extraLabel?: string; danger?: boolean };
+  const run = async (t: Partial<TaskRow>) => {
+    const reqs: Req[] = [];
+    const { api } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+    await completeTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, task(t));
+    return reqs;
+  };
+  test('Discard', async () => {
+    const reqs: Req[] = [];
+    const { api } = fakeApi(() => new Response('{}'));
+    await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', files: 3 });
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0]).toMatchObject({ title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true });
+    expect(reqs[0].m).toBe('Workspace ws-1 と、まだ Merge していない変更（3 files）を削除します。元に戻せません。');
+  });
+  test('Merge（検証が未実行）', async () => {
+    const reqs = await run({ verifyCommand: 'npm test', changes: { files: 3, added: 1, deleted: 0 } });
+    expect(reqs).toEqual([{ m: '検証コマンド npm test はまだ実行していません。Merge すると、3 files の変更が main に入ります。', title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]);
+  });
+  test('Merge（検証が失敗）', async () => {
+    const at = new Date(Date.now() - 3 * 60_000).toISOString();
+    const reqs = await run({ verifyCommand: 'npm test', changes: { files: 3, added: 1, deleted: 0 }, verifyResult: { ok: false, output: 'x', at, workspaceId: 'w1', taskId: 't1' } });
+    expect(reqs).toHaveLength(1);
+    expect(reqs[0]).toMatchObject({ title: '検証が失敗したまま Merge しますか', confirmLabel: '失敗のまま Merge する', extraLabel: '検証を実行', danger: true });
+    expect(reqs[0].m).toMatch(/^npm test が .+に失敗しました。Merge すると、失敗したままの変更が main に入ります。$/);
+  });
+  test('Merge（変更が0）', async () => {
+    const reqs = await run({ changes: { files: 0, added: 0, deleted: 0 }, verifyCommand: 'npm test' });
+    expect(reqs).toEqual([{ m: 'Workspace に変更がありません。完了にすると Workspace を削除します。', title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]);
+  });
+  test('Merge（検証が合格）は確認なしで進む', async () => {
+    const reqs: Req[] = [];
+    const { api, calls } = fakeApi(() => new Response(JSON.stringify({ id: 't1' })));
+    const ok = { ok: true, output: '', at: new Date().toISOString(), workspaceId: 'w1', taskId: 't1' };
+    await completeTask(api, 't1', ((m: string) => (reqs.push({ m }), true)) as never, task({ verifyCommand: 'npm test', verifyResult: ok, changes: { files: 1, added: 1, deleted: 0 } }));
+    expect(reqs).toHaveLength(0);
+    expect(calls).toHaveLength(1);
+  });
+  test('見出しに「？」を付けず、ボタンは動詞＋する', async () => {
+    for (const r of [...await run({ verifyCommand: 'x' }), ...await run({ changes: { files: 0, added: 0, deleted: 0 } })]) {
+      expect(r.title).not.toMatch(/[？?]/);
+      expect(r.confirmLabel).toMatch(/する$/);
+    }
+  });
+  test('未実行・古い検証の Merge で「検証を実行」が出る', async () => {
+    const stale = { ok: true, output: '', at: new Date().toISOString(), workspaceId: 'w1', taskId: 't1' };
+    for (const t of [{ verifyCommand: 'npm test' }, { verifyCommand: 'npm test', verifyResult: stale, verifyFreshness: 'stale' as const }]) {
+      expect((await run(t))[0].extraLabel).toBe('検証を実行');
+    }
   });
 });

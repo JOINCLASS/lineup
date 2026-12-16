@@ -69,6 +69,28 @@ describe.skipIf(!browser)('e2e: Stats の推奨と console error', () => {
     expect(await page.locator('.chart-one').count()).toBe(0);
   }, 60_000);
 
+  it('1024 幅で上の帯が 48px に収まり横スクロールが無く、期間は選択の箱で、種類と期間がアドレスに残り再読込で戻る', async () => {
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await page.goto(`${server.url}stats`);
+    await page.locator('.page-head .select.sm').waitFor();
+    const head = await page.locator('.page-head').boundingBox();
+    expect(head!.height).toBeLessThanOrEqual(48);
+    const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+    expect(o.sw).toBeLessThanOrEqual(o.cw);
+    // 種類のチップはすべて帯の中（上にはみ出さない）
+    for (const b of await page.locator('.page-head .chip').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top))) expect(b).toBeGreaterThanOrEqual(head!.y);
+    await page.locator('.page-head .select-trigger').click();
+    await page.locator('.select-list li', { hasText: '7日' }).click();
+    await page.waitForFunction(() => location.search.includes('range=7d'));
+    await page.locator('.page-head .chip', { hasText: '機能追加' }).click();
+    await page.waitForFunction(() => location.search.includes('kind=%E6%A9%9F%E8%83%BD%E8%BF%BD%E5%8A%A0'));
+    await page.reload();
+    await page.locator('.page-head .select-trigger').waitFor();
+    expect(await page.locator('.page-head .select-trigger').innerText()).toContain('7日');
+    expect(await page.locator('.page-head .chip[aria-pressed="true"]').innerText()).toContain('機能追加');
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }, 60_000);
+
   it('全画面で console error・404 が 0 件', async () => {
     for (const p of ['/', `/tasks/${demo.tasks[4].id}`, '/stats', '/workspaces', '/settings/agents']) {
       await page.goto(`${server.url}${p.replace(/^\//, '')}`);

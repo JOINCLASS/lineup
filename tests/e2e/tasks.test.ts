@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../../src/server/app';
 import { spawnPty } from '../../src/server/pty';
-import { withDefaults } from '../helpers';
+import { stopTaskAgents, withDefaults } from '../helpers';
 
 const ptyAvailable = (() => {
   try {
@@ -91,6 +91,7 @@ describe('e2e: タスク', () => {
     const ws = (await call('GET', '/api/workspaces')).json() as Array<{ id: string; path: string }>;
     const w = ws.find((x) => x.id === ta.workspaceId)!;
     writeFileSync(join(w.path, 'feature.txt'), 'done\n');
+    await stopTaskAgents(call, ta.workspaceId);
     const c = await call('POST', `/api/tasks/${ta.id}/complete`);
     expect(c.statusCode).toBe(200);
     expect(c.json().status).toBe('completed');

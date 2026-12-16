@@ -66,7 +66,7 @@ export function SearchPanel({ open = true, onClose, query, caseSensitive, result
       >
         <input id="search-input" type="search" placeholder="全体検索" value={query} onChange={(e) => onQuery(e.target.value)} />
         <label>
-          <input type="checkbox" checked={caseSensitive} onChange={(e) => onCase(e.target.checked)} />
+          <input type="checkbox" className="check" checked={caseSensitive} onChange={(e) => onCase(e.target.checked)} />
           大文字小文字を区別
         </label>
         <button type="submit" className="primary">検索</button>
@@ -113,7 +113,7 @@ export function SearchPanel({ open = true, onClose, query, caseSensitive, result
                   {f.matches.map((m) => (
                     <li key={m.line}>
                       <label>
-                        <input type="checkbox" checked={selected?.has(matchKey(f.file, m.line)) ?? false} onChange={() => onToggle?.(matchKey(f.file, m.line))} />
+                        <input type="checkbox" className="check" checked={selected?.has(matchKey(f.file, m.line)) ?? false} onChange={() => onToggle?.(matchKey(f.file, m.line))} />
                         <span className="hit-line">{m.line}</span> <del>{m.before}</del> <ins>{m.after}</ins>
                       </label>
                     </li>

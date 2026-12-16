@@ -4,7 +4,7 @@ import { footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
-import { Kbd } from './Kbd';
+import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
 import { elapsedText } from '../../shared/format';
 
@@ -36,7 +36,9 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
       ) : (
         <span className="cell muted">{key === 'working' || key === 'waiting' ? '—' : '変更なし'}</span>
       )}
-      {v ? (
+      {v && t.verifyFreshness === 'stale' ? (
+        <span className="cell c-verify verify s-stopped" data-testid="verify-stale" title="コードが変わったため、この検証結果は今のコードのものではありません"><CircleX className="icon-sm" aria-hidden="true" />古い（再実行が必要）</span>
+      ) : v ? (
         <span className={`cell c-verify verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
       ) : (
         <span className="cell c-verify muted">—</span>
@@ -183,7 +185,7 @@ export function HomeView(p: HomeViewProps) {
       {!empty && (
         <footer className="list-foot">
           {footerHints().map((h) => (
-            <span key={h.label}>{h.keys.length > 1 ? <span className="kbds">{h.keys.map((k) => <Kbd key={k}>{k}</Kbd>)}</span> : <Kbd>{h.keys[0]}</Kbd>}{h.label}</span>
+            <span key={h.label}><KeyCaps keys={h.keys} />{h.label}</span>
           ))}
         </footer>
       )}

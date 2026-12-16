@@ -2,7 +2,8 @@ import '../monacoSetup';
 import { DiffEditor, Editor } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
 import { THEME_NAME } from '../themes';
-import { DIFF_EDITOR_OPTIONS } from './diffOptions';
+import { DIFF_EDITOR_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
+import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
 
 interface CodeProps {
@@ -46,7 +47,7 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
       theme={THEME_NAME}
       path={modelKey ?? path}
       value={value}
-      options={{ automaticLayout: true }}
+      options={{ automaticLayout: true, ...NO_OVERVIEW_RULER }}
       onChange={(v) => onChange(v ?? '')}
       onMount={(ed, monaco) => {
         edRef.current = ed;
@@ -59,7 +60,7 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
 
 /** 読み取り専用のファイル表示（タスク画面の File 切替） */
 export function MonacoFile({ path, value }: { path: string; value: string }) {
-  return <Editor height="100%" theme={THEME_NAME} path={`view:${path}`} value={value} options={{ ...DIFF_EDITOR_OPTIONS }} />;
+  return <Editor height="100%" theme={THEME_NAME} path={`view:${path}`} value={value} options={{ ...DIFF_EDITOR_OPTIONS, ...NO_OVERVIEW_RULER }} />;
 }
 
 export function MonacoDiff({
@@ -89,8 +90,11 @@ export function MonacoDiff({
     },
     [],
   );
+  // パスと中身ごとに別のモデル・別のエディタにする（新規ファイルの Diff に前のファイルの行が残らない）
+  const modelKey = diffModelKey(path, original, modified, !editable);
   return (
     <DiffEditor
+      key={modelKey}
       keepCurrentOriginalModel
       keepCurrentModifiedModel
       onMount={(ed) => {
@@ -102,9 +106,9 @@ export function MonacoDiff({
       theme={THEME_NAME}
       original={original}
       modified={modified}
-      originalModelPath={path && `head:${path}`}
-      modifiedModelPath={path && `work:${path}`}
-      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true, ...extraOptions }}
+      originalModelPath={`head:${modelKey}`}
+      modifiedModelPath={`work:${modelKey}`}
+      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true, ...NO_OVERVIEW_RULER, ...extraOptions }}
     />
   );
 }

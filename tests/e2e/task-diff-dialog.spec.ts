@@ -81,7 +81,8 @@ describe.skipIf(!browser)('e2e: タスク画面の Monaco 差分と確認ダイ�
     await merge.click();
     const dlg = page.getByRole('alertdialog');
     await dlg.waitFor();
-    expect(await dlg.innerText()).toContain('Merge しますか？');
+    expect(await dlg.innerText()).toMatch(/Merge しますか/);
+    expect(await dlg.innerText()).not.toMatch(/[？?]/);
     await page.keyboard.press('Escape');
     expect(errors).toEqual([]);
   });

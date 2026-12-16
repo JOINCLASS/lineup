@@ -11,7 +11,7 @@ import { DEFAULT_TASK_KINDS } from '../src/server/taskConfig';
 import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
 import { recommend } from '../src/server/statsRecommend';
 import { TaskStore } from '../src/server/taskStore';
-import { withDefaults } from './helpers';
+import { stopTaskAgents, withDefaults } from './helpers';
 import { AGENT_NAMES } from '../src/shared/agentNames';
 
 const cleanups: Array<() => Promise<unknown>> = [];
@@ -302,6 +302,7 @@ describe('統合: 主要な流れ', () => {
     writeFileSync(join(wsPath, 'b.txt'), 'new\n');
     execFileSync('git', ['add', '.'], { cwd: wsPath });
     execFileSync('git', ['-c', 'user.email=t@e.com', '-c', 'user.name=t', 'commit', '-m', 'work'], { cwd: wsPath });
+    await stopTaskAgents(call, created.workspaceId);
     const done = await call('POST', `/api/tasks/${id}/complete`, { acknowledgeUnverified: true });
     expect(done.statusCode).toBe(200);
     const after = (await call('GET', `/api/tasks/${id}`)).json();
@@ -320,6 +321,7 @@ describe('統合: 主要な流れ', () => {
     execFileSync('git', ['-c', 'user.email=t@e.com', '-c', 'user.name=t', 'commit', '-am', 'task'], { cwd: wsPath, stdio: 'ignore' });
     writeFileSync(join(repo, 'a.txt'), 'main side\n');
     git('commit', '-am', 'main');
+    await stopTaskAgents(call, created.workspaceId);
     const r = await call('POST', `/api/tasks/${id}/complete`, { acknowledgeUnverified: true });
     expect(r.statusCode).toBe(409);
     expect(JSON.stringify(r.json())).toContain('conflict');

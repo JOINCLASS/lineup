@@ -38,7 +38,15 @@ export function buildMonacoTheme(read: VarReader) {
   return {
     base: 'vs-dark' as const, // Monaco の継承元（トークン規則）。配色は下で全て上書きする
     inherit: true,
-    rules: [{ token: '', foreground: bare(v('--text-primary')) }],
+    rules: [
+      { token: '', foreground: bare(v('--text-primary')) },
+      { token: 'keyword', foreground: bare(v('--status-conflict')) },
+      { token: 'string', foreground: bare(v('--status-done')) },
+      { token: 'comment', foreground: bare(v('--text-tertiary')), fontStyle: 'italic' },
+      { token: 'number', foreground: bare(v('--status-attention')) },
+      { token: 'type', foreground: bare(v('--status-working')) },
+      { token: 'function', foreground: bare(v('--accent-text')) },
+    ],
     colors: {
       'editor.background': v('--bg-canvas'),
       'editor.foreground': v('--text-primary'),

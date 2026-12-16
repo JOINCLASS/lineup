@@ -4,6 +4,8 @@ import { CopyCommand } from './CopyCommand';
 
 /** 初回に見せる Agent（設計どおり 3 つ。この順） */
 const FIRST_RUN_IDS = ['claude', 'codex', 'gemini'];
+/** 入れたあとにログインする起動コマンド（補足の文には書かず、表の各行に出す） */
+const LOGIN_COMMANDS: Record<string, string> = { claude: 'claude', codex: 'codex login', gemini: 'gemini' };
 export function firstRunAgents<T extends { id: string }>(agents: T[]): T[] {
   return FIRST_RUN_IDS.map((id) => agents.find((a) => a.id === id)).filter((a): a is T => !!a);
 }
@@ -35,6 +37,7 @@ export function FirstRun({ agents, searched, busy, onRescan, onRun, onCopy }: {
             <div className="nm">
               <b>{a.label}</b>
               <span className="status s-neutral"><CircleDashed className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
+              <span className="login-line">ログイン <span className="inline-code nowrap">{LOGIN_COMMANDS[a.id] ?? a.command}</span></span>
             </div>
             <CopyCommand command={a.installCommand ?? a.command} onCopy={onCopy} />
             <div className="acts">
@@ -44,7 +47,7 @@ export function FirstRun({ agents, searched, busy, onRescan, onRun, onCopy }: {
         ))}
       </div>
       <p style={{ fontSize: 'var(--text-base)', lineHeight: 'var(--leading-base)' }}>
-        入れたら、一度その Agent を Terminal で起動してログインします（<span className="inline-code">claude</span>・<span className="inline-code">codex login</span>・<span className="inline-code">gemini</span>）。終わったら「再検出」を押してください。
+        入れたら、一度その Agent を Terminal で起動してログインします（コマンドは各行の下）。終わったら「再検出」を押してください。
       </p>
       <div className="rowx" style={{ display: 'flex', gap: 'var(--space-2)' }}>
         <button type="button" className="btn primary md" disabled={busy} onClick={onRescan}><RefreshCw className="icon-sm" aria-hidden="true" />再検出</button>

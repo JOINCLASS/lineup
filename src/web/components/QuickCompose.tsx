@@ -9,20 +9,28 @@ import { cachedRecommendation, loadRecommendation, type KindRecommendation } fro
 import { cachedComposeBase, loadComposeBase } from '../composeCache';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
 import { Kbd } from './Kbd';
+import { KeyCaps } from './KeyCaps';
+import { GitBranch } from 'lucide-react';
 import { FOCUSABLE, listKey, modalKey } from '../modalState';
 
 type Api = ReturnType<typeof createApi>;
 
 /** 浮かせた入力の見た目（どの画面でも同じ。Composer を 1 枚の箱に入れる） */
-export function QuickComposeView({ composerProps, onClose }: { composerProps: ComposerProps | null; onClose: () => void }) {
+export function QuickComposeView({ composerProps, onClose, repoName }: { composerProps: ComposerProps | null; onClose: () => void; repoName?: string }) {
   return (
     <div className="overlay-layer" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="quick-compose" role="dialog" aria-modal="true" aria-label="新しいタスク">
         <div className="quick-head">
           <span className="ttl">New task</span>
+          {repoName && <span className="repo" title={repoName}><GitBranch className="icon-sm" aria-hidden="true" />{repoName}</span>}
           <span className="kbds"><Kbd>Esc</Kbd></span>
         </div>
         {composerProps ? <Composer {...composerProps} /> : <p className="empty">使える Agent がありません。Settings › Agents で設定してください</p>}
+        <div className="quick-foot">
+          <span><KeyCaps keys={['⌘↵']} />開始</span>
+          <span><KeyCaps keys={['⌘⇧↵']} />開始してタスクを開く</span>
+          <span><KeyCaps keys={['Esc']} />閉じる</span>
+        </div>
       </div>
     </div>
   );
@@ -32,8 +40,9 @@ const NO_CHOICES: ComposerProps['choices'] = { usable: [], unusable: [] };
 const EMPTY_STATS: StatsRow[] = [];
 
 /** どの画面からでも開ける浮かせた入力。始めても画面は移らない（⌘⇧↵ のときだけタスク画面へ） */
-export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, onClose, onStarted, go }: {
+export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, repoName, onClose, onStarted, go }: {
   api: Api;
+  repoName?: string;
   initial: ComposeInitial;
   running: number;
   limit: number;
@@ -130,5 +139,5 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
     onMenu: setOpenMenu,
     onStart: (open) => void start(open),
   };
-  return <QuickComposeView composerProps={props} onClose={onClose} />;
+  return <QuickComposeView composerProps={props} onClose={onClose} repoName={repoName} />;
 }

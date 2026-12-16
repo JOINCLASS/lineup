@@ -143,9 +143,9 @@ describe('Workspace 画面', () => {
     const api = { taskComplete: async () => ({}) } as never;
     const stale = { id: 't', workspaceId: 'w', verifyCommand: 'sh check.sh', verifyFreshness: 'stale', verifyResult: { ok: true, output: '', at: '2026-01-01T00:00:00Z', workspaceId: 'w', taskId: 't' }, changes: { files: 1 } } as never;
     const r = await completeTask(api, 't', (m, o) => { seen.push({ m, extra: o?.extraLabel }); return o?.extraLabel ? 'extra' : true; }, stale);
-    expect(seen[0].m).toContain('Commit して Merge');
-    expect(seen[1].m).toContain('検証が古い');
-    expect(seen[1].extra).toBe('検証を実行');
+    expect(seen).toHaveLength(1);
+    expect(seen[0].m).toContain('古い');
+    expect(seen[0].extra).toBe('検証を実行');
     expect(r).toMatchObject({ ok: false, runVerify: true });
   });
   test('Workspace ルートは mergeTask を呼ぶ（同じ関数）', () => {

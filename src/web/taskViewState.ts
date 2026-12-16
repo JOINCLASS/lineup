@@ -1,11 +1,17 @@
 import type { createApi } from './api';
 import { verifyOf, type Task, type VerifyResult } from '../shared/task';
-import { errorMessage } from './errors';
+import { errorMessage, MergeConflictError } from './errors';
 
 type Api = ReturnType<typeof createApi>;
 export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boolean; error?: string; runVerify?: boolean };
 
 const fail = (e: unknown): Outcome => ({ ok: false, error: errorMessage(e) });
+
+/** Merge の失敗。競合は API の文（「取り込みに失敗: 衝突しました: …」）をそのまま出さず、直し方つきの文にする */
+const mergeFail = (e: unknown): Outcome =>
+  e instanceof MergeConflictError && e.conflicts.length > 0
+    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を解消して Stage・Commit してから、もう一度 Merge してください` }
+    : fail(e);
 
 /** 追加の指示（空は送らない） */
 export async function sendInstruction(api: Api, id: string, text: string): Promise<Outcome> {
@@ -42,7 +48,7 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
     await run();
     return { ok: true, href: '/' };
   } catch (e) {
-    return fail(e);
+    return mergeFail(e);
   }
 }
 
@@ -60,20 +66,28 @@ export function unverifiedReason(task?: VerifyTask): string | null {
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
 export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask, call: (ack?: boolean) => Promise<unknown> = (ack) => api.taskComplete(id, ack)) {
   const reason = unverifiedReason(task);
-  const first = task?.changes?.files === 0
-    ? '変更がありません。Merge しても何も取り込まれず、「変更なしで完了」として記録されます。完了にしますか？'
-    : '変更を Commit して Merge し、完了にしますか？';
-  const messages: Step[] = [[first, { title: 'Merge しますか？', confirmLabel: 'Merge' }]];
-  if (reason) messages.push([`${reason}このまま Merge しますか？`, { title: '検証が合格していません。Merge しますか？', confirmLabel: 'このまま Merge', extraLabel: '検証を実行' }]);
-  return confirmed(confirm, messages, () => call(reason ? true : undefined));
+  return confirmed(confirm, mergeSteps(task, reason), () => call(reason ? true : undefined));
+}
+
+/** Merge の確認（設計 7.15 の表）。1回だけ出す。合格済みは確認なし */
+function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[] {
+  const files = task?.changes?.files;
+  if (files === 0) return [['Workspace に変更がありません。完了にすると Workspace を削除します。', { title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]];
+  const cmd = task?.verifyCommand;
+  const into = `Merge すると、${files ?? 0} files の変更が main に入ります。`;
+  if (!reason) return cmd ? [] : [['変更を Commit して Merge します。', { title: 'Merge しますか', confirmLabel: 'Merge する' }]];
+  const v = task ? verifyOf(task) : undefined;
+  if (!v) return [[`検証コマンド ${cmd} はまだ実行していません。${into}`, { title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
+  if (task?.verifyFreshness === 'stale') return [[`検証コマンド ${cmd} の結果は、コードが変わる前のもので古い状態です（再実行が必要）。${into}`, { title: '検証が古いまま Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
+  return [[`${cmd} が ${relativeTime(v.at, Date.now())}に失敗しました。Merge すると、失敗したままの変更が main に入ります。`, { title: '検証が失敗したまま Merge しますか', confirmLabel: '失敗のまま Merge する', extraLabel: '検証を実行', danger: true }]];
 }
 
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する。未コミットの変更があれば失われる旨を示して了承を得る */
-export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean } = {}) {
-  const message = opts.dirty
-    ? 'タスクを Discard しますか？ 未コミットの変更が失われます。Workspace とブランチは破棄され、元に戻せません。'
-    : 'タスクを Discard しますか？ Workspace とブランチは破棄され、元に戻せません。';
-  return confirmed(confirm, [message], () => api.taskAbort(id, opts.dirty ? true : undefined));
+export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean; name?: string; files?: number } = {}) {
+  const target = opts.name ? `Workspace ${opts.name}` : 'Workspace';
+  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} files）を削除します。元に戻せません。`;
+  const ask: Step = [message, { title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true }];
+  return confirmed(confirm, [ask], () => api.taskAbort(id, opts.dirty ? true : undefined));
 }
 
 /** 競合の帯「Agent に直させる」で追加の指示として送る固定文（利用者入力は連結しない） */
@@ -175,15 +189,15 @@ export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
   return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };
 }
 
-/** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」を出す */
+/** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」、Agent が動く状態だけ「Agent を停止」を出す（設計 9.3.3） */
 export const MORE_MENU_TABLE = {
-  attention: ['duplicate', 'workspace'],
-  waiting: ['duplicate', 'workspace'],
-  working: ['duplicate', 'workspace'],
-  stopped: ['duplicate', 'workspace'],
-  conflict: ['duplicate', 'workspace'],
-  done: ['duplicate'],
-  discarded: ['duplicate'],
+  attention: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  waiting: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  working: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],
+  stopped: ['rename', 'branch', 'stats', 'duplicate', 'workspace'],
+  conflict: ['rename', 'branch', 'stats', 'duplicate', 'workspace'],
+  done: ['rename', 'branch', 'stats', 'duplicate'],
+  discarded: ['rename', 'branch', 'stats', 'duplicate'],
 } as const;
-export type MoreMenuItem = 'duplicate' | 'workspace';
+export type MoreMenuItem = 'rename' | 'branch' | 'stats' | 'duplicate' | 'workspace' | 'stop';
 export const moreMenuItems = (state: keyof typeof MORE_MENU_TABLE): readonly MoreMenuItem[] => MORE_MENU_TABLE[state];

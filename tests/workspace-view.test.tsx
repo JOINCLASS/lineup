@@ -374,3 +374,48 @@ describe('Workspaces の件数の判定関数（T5）', () => {
     expect(html).toMatch(/href="\/workspaces\/w1"[^>]*>作業中の件/);
   });
 });
+
+describe('Workspace の Git 欄と差分（T4 / 設計 9.9）', () => {
+  const noop2 = () => {};
+  const props = {
+    changes: [] as { path: string; status: string; staged?: boolean }[],
+    message: '', mergeMode: 'ff' as const, conflicts: [] as string[], caps: { remote: false, gh: false },
+    onToggle: noop2, onMessage: noop2, onCommit: noop2, onMergeMode: noop2, onMerge: noop2, onPush: noop2, onPr: noop2,
+  };
+  const render = (o: Record<string, unknown>) =>
+    import('../src/web/components/GitPanel').then(({ GitPanel }) => renderToStaticMarkup(createElement(GitPanel, { ...props, ...o } as never)));
+
+  test('未 commit が 0 でも Base との差が一覧に出る', async () => {
+    const html = await render({ baseChanges: [{ path: 'src/login.ts', status: 'M' }, { path: 'new.ts', status: '?' }] });
+    expect(html).toContain('src/login.ts');
+    expect(html).toContain('new.ts');
+    expect(html).not.toContain('変更はありません');
+  });
+  test('Base との差も 0 のときだけ「変更はありません」', async () => {
+    expect(await render({ baseChanges: [] })).toContain('変更はありません');
+    expect(await render({})).toContain('変更はありません');
+    expect(await render({ changes: [{ path: 'a.ts', status: 'M', staged: false }], baseChanges: [] })).not.toContain('変更はありません');
+  });
+  test('Git 欄は設計 9.9 の構成（変更 n・Stage 済み/未 Stage のまとまり・Commit・Merge）', async () => {
+    const html = await render({ changes: [{ path: 'a.ts', status: 'M', staged: true }, { path: 'b.ts', status: 'M', staged: false }, { path: 'c.ts', status: '?', staged: false }] });
+    expect(html).toMatch(/変更 3/);
+    expect(html).toContain('Stage 済み 1');
+    expect(html).toContain('未 Stage 2');
+    expect(html).toContain('class="commit-box"');
+    expect(html).toMatch(/class="[^"]*\bmerge-box\b/);
+  });
+  test('Workspace の File・差分がタスク画面と同じ api.diff（base 付き）を読む', async () => {
+    const { baseDiffRequest } = await import('../src/web/editorState');
+    const calls: string[] = [];
+    const api = createApi((async (u: string) => { calls.push(u); return json({ path: 'a.ts', head: '', working: 'x' }); }) as unknown as typeof fetch);
+    await baseDiffRequest(api, 'w1', 'a.ts', 'main');
+    await baseDiffRequest(api, 'w1', 'a.ts');
+    expect(calls).toEqual(['/api/workspaces/w1/diff?path=a.ts&base=main', '/api/workspaces/w1/diff?path=a.ts']);
+  });
+  test('新規ファイルの Diff に直前のファイルの行が混ざらない', async () => {
+    const { diffModelKey } = await import('../src/web/components/diffModelKey');
+    expect(diffModelKey('a.ts', 'old line', 'new line')).not.toBe(diffModelKey('b.ts', '', 'brand new'));
+    expect(diffModelKey('b.ts', '', 'v1')).not.toBe(diffModelKey('b.ts', '', 'v2'));
+    expect(diffModelKey(undefined, '', 'x')).not.toBe(diffModelKey(undefined, 'y', 'z'));
+  });
+});

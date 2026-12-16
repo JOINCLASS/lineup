@@ -3,7 +3,14 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
+import { createMcp } from '../src/mcp/server';
+import { buildApp } from '../src/server/app';
+import { HomeView } from '../src/web/components/Home';
+import { TaskViewView } from '../src/web/components/TaskView';
 import { Agents } from '../src/server/agents';
 import { DEFAULT_TASK_KINDS, type TaskConfig } from '../src/server/taskConfig';
 import { TaskManager } from '../src/server/taskManager';
@@ -65,9 +72,9 @@ describe('fresh / stale / none', () => {
   });
 });
 
-function setup() {
+function setup(verifyCommands: string[] = ['true']) {
   const repo = repoWith();
-  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: 4, verifyCommands: ['true'], allowCustomModel: true, stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 }, warnings: [] };
+  const cfg: TaskConfig = { models: [], taskKinds: DEFAULT_TASK_KINDS, maxConcurrentTasks: 4, verifyCommands, allowCustomModel: true, stats: { minCount: 3, minCompletionRate: 0.8, minPassRate: 0.8 }, warnings: [] };
   const store = new TaskStore(repo, realpathSync(mkdtempSync(join(tmpdir(), 'wb-vfc-'))));
   const ws = new Workspaces(repo);
   const agents = new Agents(60_000);
@@ -108,5 +115,78 @@ describe('検証記録と Merge', () => {
     await completeTask(api, 't', confirm as never, task).catch(() => undefined);
     const calls = confirm.mock.calls as unknown as Array<[string, { extraLabel?: string }]>;
     expect(calls.some((c) => c[1]?.extraLabel === '検証を実行')).toBe(true);
+  });
+});
+
+describe('検証中に作業ツリーが変わる', () => {
+  test('検証の途中で未追跡ファイルが増えると結果は stale になり Merge できない', async () => {
+    // 検証コマンド自身が実行中にファイルを足す（検証中にコードが変わった状況）
+    const { tm, ws, store, agents } = setup(['echo changed > during.txt']);
+    const t = await tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'echo changed > during.txt' });
+    try {
+      const w = await ws.get(t.workspaceId);
+      await tm.verify(t.id);
+      const saved = store.get(t.id)!;
+      expect(saved.verifyResult?.ok).toBe(true);
+      expect(await tm.freshnessOf(saved)).toBe('stale');
+      await expect(tm.complete(t.id)).rejects.toMatchObject({ status: 409 });
+      expect(sh(w.path, 'log', '--oneline', 'main').trim().split('\n')).toHaveLength(1);
+    } finally {
+      await agents.stopAll();
+    }
+  });
+});
+
+describe('作業中タスクの Merge 拒否（API と MCP）', () => {
+  test('タスク API と MCP の task_complete は Agent が作業中なら 409 で拒否し、状態を変えない', async () => {
+    const repo = repoWith();
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ agents: [{ id: 'claude', label: 'Fake', command: 'sh', args: ['-c', 'exec cat'], promptMode: 'immediate' }], allowCustomModel: true }));
+    sh(repo, 'add', '.');
+    sh(repo, 'commit', '-q', '-m', 'cfg');
+    const token = 'tok-vf';
+    const app = await buildApp({ repo, token, taskStoreDir: realpathSync(mkdtempSync(join(tmpdir(), 'wb-vfs-'))) });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    try {
+      const port = (app.server.address() as AddressInfo).port;
+      const mcp = createMcp({ baseUrl: `http://127.0.0.1:${port}`, token });
+      const tool = async (name: string, args: Record<string, unknown>) => {
+        const res = (await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })) as { result: { isError?: boolean; content: Array<{ text: string }> } };
+        return { isError: !!res.result.isError, text: res.result.content[0].text };
+      };
+      const h = { authorization: `Bearer ${token}`, 'x-workbench': '1', host: `127.0.0.1:${port}` };
+      const t = (await app.inject({ method: 'POST', url: '/api/tasks', headers: h, payload: { title: 'T', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'm1', baseBranch: 'main' } })).json();
+      const viaApi = await app.inject({ method: 'POST', url: `/api/tasks/${t.id}/complete`, headers: h, payload: { acknowledgeUnverified: true } });
+      expect(viaApi.statusCode).toBe(409);
+      expect(viaApi.json().error).toContain('作業中');
+      const viaMcp = await tool('task_complete', { taskId: t.id, acknowledgeUnverified: true });
+      expect(viaMcp.isError).toBe(true);
+      expect(viaMcp.text).toContain('作業中');
+      expect((await app.inject({ method: 'GET', url: `/api/tasks/${t.id}`, headers: h })).json().status).toBe('active');
+    } finally {
+      await app.close();
+    }
+  });
+});
+
+describe('古い検証の表示（3 箇所）', () => {
+  const task = (o: Record<string, unknown> = {}) => ({
+    id: 't1', title: 'T', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', workspaceId: 'w1', verifyCommand: 'npm test',
+    status: 'active', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', state: 'working',
+    verifyResult: { ok: true, output: 'pass', at: '2026-01-01T00:05:00Z', taskId: 't1', workspaceId: 'w1' }, ...o,
+  }) as never;
+  const detail = (t: never) => renderToStaticMarkup(createElement(TaskViewView, {
+    task: t, changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {}, onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
+  } as never));
+  const list = (t: never) => renderToStaticMarkup(createElement(HomeView, { tasks: [t], now: Date.parse('2026-01-01T00:10:00Z'), agentLabel: (k: string) => k, composer: null } as never));
+
+  test('作業中の検証欄・完了後の一覧・/tasks/:id がどれも「古い（再実行が必要）」を出し、合格とは出さない', () => {
+    expect(detail(task({ verifyFreshness: 'stale' }))).toContain('古い（再実行が必要）');
+    expect(detail(task({ verifyFreshness: 'stale', status: 'completed', state: 'done' }))).toContain('古い（再実行が必要）');
+    const row = list(task({ verifyFreshness: 'stale', status: 'completed', state: 'done' }));
+    expect(row).toContain('古い（再実行が必要）');
+    expect(row).not.toContain('>合格<');
+    expect(detail(task({ verifyFreshness: 'fresh' }))).not.toContain('古い（再実行が必要）');
+    expect(detail(task({ verifyFreshness: 'fresh' }))).toContain('合格');
   });
 });

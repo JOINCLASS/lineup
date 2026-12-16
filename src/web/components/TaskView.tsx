@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FileCode, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
@@ -9,14 +9,16 @@ import { statusKeyOf, type TaskRow } from '../taskListState';
 import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
-import { workspaceHref } from '../route';
+import { statsHref, workspaceHref } from '../route';
+import { copyText } from '../clipboard';
 import type { Change } from '../types';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
-import { DiffViewer, hunkSides } from './DiffViewer';
+import { DiffBar, DiffModeContext, DiffViewer, hunkSides, lineStats, type DiffMode } from './DiffViewer';
+import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
 
@@ -80,7 +82,7 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, verifying }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -102,10 +104,36 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onFixInWorkspace?: () => void;
   onFocusTerminal: () => void;
   onDuplicate?: () => void;
+  /** 「…」のブランチ名のコピー・Agent の停止（無ければその行は押せない） */
+  onCopyBranch?: () => void;
+  onStop?: () => void;
   /** 検証を実行中 */
   verifying?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
+  const closeMenu = (restore: boolean) => { setMenuOpen(false); if (restore) document.querySelector<HTMLElement>('.more-menu > button')?.focus(); };
+  // 開くと先頭の行へフォーカス。外を押すと閉じる
+  useEffect(() => {
+    if (!menuOpen) return;
+    items()[0]?.focus();
+    const away = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest('.more-menu')) setMenuOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [menuOpen]);
+  const onMenuKey = (e: React.KeyboardEvent) => {
+    const list = items();
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'ArrowDown') list[(i + 1) % list.length]?.focus();
+    else if (e.key === 'ArrowUp') list[(i - 1 + list.length) % list.length]?.focus();
+    else if (e.key === 'Home') list[0]?.focus();
+    else if (e.key === 'End') list[list.length - 1]?.focus();
+    else if (e.key === 'Escape') { e.stopPropagation(); closeMenu(true); return; }
+    else if (e.key === 'Tab') { closeMenu(false); return; }
+    else return;
+    e.preventDefault();
+  };
   const key = statusKeyOf(task);
   const v = verifyOf(task) ?? task.verifyResult;
   const discarded = task.status === 'discarded';
@@ -126,6 +154,19 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const costSub = [task.status === 'active' && cost ? '途中' : '', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' · ');
   const wsHref = workspaceHref(task.workspaceId);
   const selectedChange = changes.find((c) => c.path === selected);
+  // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
+  const [diffMode, setDiffMode] = useState<DiffMode>('diff');
+  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
+  const diffBody = (actions: ReactNode, note?: string) => (
+    <DiffModeContext.Provider value={diffMode}>
+      <DiffBar
+        path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
+        {...(vp ? lineStats(vp.original, vp.modified) : {})}
+        mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
+      />
+      <div className="diff-body">{viewer}</div>
+    </DiffModeContext.Provider>
+  );
   return (
     <>
       <header className="page-head">
@@ -143,10 +184,24 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           )}
           <div className="more-menu">
             <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
-            <div className="menu-pop" role="menu" hidden={!menuOpen}>
-              {moreMenuItems(key).map((m) => m === 'duplicate'
-                ? <button key={m} type="button" role="menuitem" data-menu-item={m} className="menu-item" onClick={() => { setMenuOpen(false); onDuplicate?.(); }} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>
-                : <a key={m} role="menuitem" data-menu-item={m} className="menu-item" href={wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>)}
+            <div className="menu-pop" role="menu" aria-label="その他" hidden={!menuOpen} ref={menuRef} onKeyDown={onMenuKey}>
+              {moreMenuItems(key).map((m) => {
+                const done = (fn?: () => void) => () => { setMenuOpen(false); fn?.(); };
+                switch (m) {
+                  case 'rename':
+                    return <button key={m} type="button" role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item" onClick={done(() => document.querySelector<HTMLElement>('.title-edit')?.click())}><Pencil className="icon-sm" aria-hidden="true" />題名を直す</button>;
+                  case 'branch':
+                    return <button key={m} type="button" role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item" onClick={done(onCopyBranch)} disabled={!onCopyBranch}><GitBranch className="icon-sm" aria-hidden="true" />ブランチ名をコピー</button>;
+                  case 'stats':
+                    return <a key={m} role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item" href={statsHref({ kind: task.kind })} onClick={() => setMenuOpen(false)}><ArrowUpRight className="icon-sm" aria-hidden="true" />Stats で見る</a>;
+                  case 'duplicate':
+                    return <button key={m} type="button" role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item" onClick={done(onDuplicate)} disabled={!onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button>;
+                  case 'workspace':
+                    return <a key={m} role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item" href={wsHref} onClick={() => setMenuOpen(false)}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</a>;
+                  default:
+                    return <button key={m} type="button" role="menuitem" tabIndex={-1} data-menu-item={m} className="menu-item danger" onClick={done(onStop)} disabled={!onStop}><CircleX className="icon-sm" aria-hidden="true" />Agent を停止</button>;
+                }
+              })}
             </div>
           </div>
         </div>
@@ -217,7 +272,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <section className="sec">
             <h2 className="sec-title">
               検証
-              {v && <span className={`status ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>}
+              {v && task.verifyFreshness === 'stale' && <span className="status s-stopped" data-testid="verify-stale"><CircleX className="icon-sm" aria-hidden="true" />古い（再実行が必要）</span>}
+              {v && task.verifyFreshness !== 'stale' && <span className={`status ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>}
               {v && <RelTime at={v.at} now={now} />}
               {!closed && v && <button type="button" className="btn ghost sm act" onClick={onVerify} disabled={busy}><RefreshCw className="icon-sm" aria-hidden="true" />再実行</button>}
             </h2>
@@ -237,6 +293,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
                       <span className={`fs ${changeMark(c.status).toLowerCase()}`}>{changeMark(c.status)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
+                      {conflict && changeMark(c.status) === 'U' && <FileChangeBadge status="U" />}
                       {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>
                   );
@@ -248,12 +305,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         {closed && showDiffPane ? (
           <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
             <section className="diff-pane" aria-label="Diff">
-              <div className="pane-head">
-                <FileCode className="icon-sm muted" aria-hidden="true" />
-                <span className="ttl mono" style={{ fontSize: 'var(--text-base)' }}>{selected ?? '変更ファイルなし'}</span>
-                <span className="muted">{discarded ? 'Discard 前に保存した差分' : 'Merge 前に保存した差分'}</span>
-              </div>
-              <div className="diff-body">{viewer}</div>
+              {diffBody(null, discarded ? 'Discard 前に保存した差分' : 'Merge 前に保存した差分')}
             </section>
           </div>
         ) : closed ? (
@@ -278,15 +330,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         ) : (
           <div className="work">
             <section className="diff-pane" aria-label="Diff">
-              <div className="pane-head">
-                <FileCode className="icon-sm muted" aria-hidden="true" />
-                <span className="ttl mono" style={{ fontSize: 'var(--text-base)' }}>{selected ?? '変更ファイルなし'}</span>
-                <div className="right">
+              {diffBody(
+                <>
                   <a className="btn ghost sm" href={selected ? `${wsHref}?file=${encodeURIComponent(selected)}` : wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で開く</a>
                   {selectedChange && <button type="button" className="btn ghost icon-only" aria-label="パスをコピー" onClick={() => void navigator.clipboard?.writeText(selectedChange.path)}><Copy className="icon-sm" aria-hidden="true" /></button>}
-                </div>
-              </div>
-              <div className="diff-body">{viewer}</div>
+                </>,
+                conflict && selectedChange?.status === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined,
+              )}
             </section>
             <section className="term" aria-label="Terminal">
               <div className="pane-head">
@@ -387,13 +437,26 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
+  else if (typeof task.demoExitCode === 'number' || task.demoLastOutput?.length) {
+    // 停止した Agent: 終了コードと最後の出力を Terminal に残す
+    termNode = (
+      <div className="term-stopped">
+        {typeof task.demoExitCode === 'number' && <p className="exit-line">Agent が停止しました（終了コード {task.demoExitCode}）</p>}
+        {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="demo-term" data-demo="terminal">{task.demoLastOutput.join('\n')}</pre>}
+      </div>
+    );
+  }
   const demoText = current ? demoDiffText(task, current) : null;
   const demoSides = demoText ? hunkSides(demoText) : null;
   const savedText = current && task.savedDiff ? savedFileDiff(task.savedDiff, current) : null;
   const savedSides = savedText ? hunkSides(savedText) : null;
-  const viewer = current && savedSides ? <DiffViewer path={current} original={savedSides.original} modified={savedSides.modified} />
-    : current && demoSides ? <DiffViewer path={current} original={demoSides.original} modified={demoSides.modified} />
-    : current && diff ? <DiffViewer path={current} original={diff.head} modified={diff.working} />
+  const curStatus = changes.find((c) => c.path === current)?.status ?? 'M';
+  // 競合しているファイルは、どちらの側かを帯で言う（左: Base の側 / 右: タスクの変更）
+  const conflictNote = task.status === 'conflict' && curStatus === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined;
+  const savedNote = task.status === 'discarded' ? 'Discard 前に保存した差分' : task.status !== 'active' && task.status !== 'conflict' ? 'Merge 前に保存した差分' : undefined;
+  const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
+    : current && demoSides ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={demoSides.original} modified={demoSides.modified} />
+    : current && diff ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={diff.head} modified={diff.working} />
     : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
@@ -407,11 +470,11 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       onVerify={() => void act(verifyNow)}
       verifying={verifying}
       onComplete={() => void act(async () => {
-        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), task);
+        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { ...o }), task);
         if (!r.ok && r.runVerify) return verifyNow();
         return r;
       })}
-      onAbort={() => void act(() => abortTask(api, id, (m) => confirmMessage(m, { title: 'Discard', confirmLabel: 'Discard', danger: true }), { dirty: changes.length > 0 }))}
+      onAbort={() => void act(() => abortTask(api, id, (m, o) => confirmMessage(m, { ...o }), { dirty: changes.length > 0, name: task.workspaceId, files: task.changes?.files ?? changes.length }))}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
         else setError(r.error);
@@ -420,6 +483,12 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
       onDuplicate={() => onCompose(duplicateDraft(task))}
+      onCopyBranch={() => void api.workspaces().then((all) => {
+        const b = all.find((w) => w.id === task.workspaceId)?.branch;
+        if (!b) { notify.error('ブランチ名を取得できませんでした'); return; }
+        return copyText(b).then((ok) => (ok ? notify.success(`ブランチ名をコピーしました: ${b}`) : notify.error('コピーできませんでした')));
+      }, () => notify.error('ブランチ名を取得できませんでした'))}
+      onStop={task.agentId ? () => void act(async () => { try { await api.stopAgent(task.agentId!); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } }) : undefined}
     />
   );
 }

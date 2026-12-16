@@ -183,9 +183,10 @@ describe('Stats の期間・図の規則（T7）', () => {
   test('期間選択が出て、選択中が押されている', () => {
     const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], period: 30, onPeriod: () => {} }));
     expect(h).toContain('aria-label="期間"');
-    expect(h).toMatch(/aria-pressed="true"[^>]*>30日/);
-    expect(h).toContain('>7日');
-    expect(h).toContain('>すべて');
+    // 期間は選択の箱（FR-6）。閉じた状態の値が 30日で、選択肢に 7日・90日・すべてがある
+    expect(h).toMatch(/role="combobox"[^>]*>\s*<span>30日<\/span>/);
+    expect(h).toMatch(/aria-selected="true"[^>]*>30日/);
+    for (const l of ['7日', '90日', 'すべて']) expect(h).toContain(`>${l}</li>`);
   });
   test('組み合わせが 1 つなら図なしで 1 文', () => {
     const h = html([row()]);

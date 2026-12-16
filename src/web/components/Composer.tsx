@@ -27,6 +27,8 @@ export interface ComposerProps {
   textareaRef?: Ref<HTMLTextAreaElement>;
   /** Agent の検出・設定の読み込み中。入力欄は先に出して書けるようにし、開始だけ止める */
   loading?: boolean;
+  /** 入力欄で Esc を押したとき（指定すると入力欄を離れる。浮く入力欄では未指定で、Esc は閉じる操作になる） */
+  onEscape?: () => void;
   onChange: (patch: Partial<Draft>, by?: 'user') => void;
   onMenu: (m: ComposeMenu | null) => void;
   /** open が true なら開始してタスク画面へ */
@@ -48,9 +50,30 @@ function Bubble({ label, width, children, activeId }: { label: string; width: nu
     const vp = { width: window.innerWidth, height: window.innerHeight };
     const p = placeBubble({ left: h.left + left, top: h.top, width: 0, height: h.height }, { width, height: el.offsetHeight }, vp);
     const x = p.left - h.left;
-    setStyle(p.side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width } : { left: x, top: 'calc(100% + 4px)', width });
+    // 上にも下にも入りきらないときは、広い側へ出して高さを収める（中はスクロール）
+    const roomBelow = vp.height - (h.top + h.height + 4) - 8;
+    const roomAbove = h.top - 4 - 8;
+    const natural = el.scrollHeight;
+    const side = natural <= roomBelow ? 'below' : natural <= roomAbove ? 'above' : roomBelow >= roomAbove ? 'below' : 'above';
+    const maxHeight = natural > (side === 'below' ? roomBelow : roomAbove) ? Math.max(120, side === 'below' ? roomBelow : roomAbove) : undefined;
+    setStyle(side === 'above' ? { left: x, bottom: 'calc(100% + 4px)', width, maxHeight } : { left: x, top: 'calc(100% + 4px)', width, maxHeight });
   }, [width]);
   return <div ref={ref} className="popover" role="listbox" aria-label={label} aria-activedescendant={activeId} tabIndex={-1} style={style}>{children}</div>;
+}
+
+/** 選択の箱は、箱とそれを開いたボタンの外を押すと閉じる（箱が開いている間だけ置く） */
+function CloseOnOutsideDown({ onClose }: { onClose: () => void }) {
+  const latest = useRef(onClose);
+  latest.current = onClose;
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest('[role="listbox"], .composer-bar .opt')) return;
+      latest.current();
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+  return null;
 }
 
 /** 入力欄1つ（設計書 8 章・見本 home.html の .composer）。題名の欄は無い */
@@ -81,6 +104,7 @@ export function Composer(p: ComposerProps) {
         value={draft.prompt}
         onChange={(e) => p.onChange({ prompt: e.target.value })}
         onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing && !p.openMenu && p.onEscape) { e.preventDefault(); p.onEscape(); return; }
           const a = composeKey(e);
           if (a) { e.preventDefault(); if (!p.loading && (canStart || !cur)) p.onStart(a === 'startOpen'); }
         }}
@@ -119,6 +143,7 @@ export function Composer(p: ComposerProps) {
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>
       </div>
+      {p.openMenu && <CloseOnOutsideDown onClose={() => p.onMenu(null)} />}
       {p.openMenu === 'kind' && (
         <Bubble label="種類" width={240}>
           {p.kinds.map((k) => (

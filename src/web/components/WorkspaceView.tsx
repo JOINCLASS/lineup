@@ -3,7 +3,7 @@ import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
 import { confirmMessage } from '../confirmState';
-import { DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
+import { baseDiffRequest, DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import { ConfigTrustDialog } from './ConfigTrustDialog';
@@ -104,16 +104,20 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
   // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
-  const [branchCount, setBranchCount] = useState<number | null>(null);
+  const [baseChanges, setBaseChanges] = useState<Change[] | null>(null);
+  const [baseName, setBaseName] = useState<string | undefined>();
+  const branchCount = baseChanges ? baseChanges.length : null;
   useEffect(() => {
     let live = true;
     Promise.resolve()
       .then(() => api.workspaces())
       .then((list) => {
         const w = list.find((x) => x.id === id);
-        return w && !w.isMain && !w.baseReason && w.baseBranch ? api.changes(id, w.baseBranch) : null;
+        const b = w && !w.isMain && !w.baseReason && w.baseBranch ? w.baseBranch : undefined;
+        if (live) setBaseName(b);
+        return b ? api.changes(id, b) : null;
       })
-      .then((l) => live && setBranchCount(l ? l.length : null), () => live && setBranchCount(null));
+      .then((l) => live && setBaseChanges(l), () => live && setBaseChanges(null));
     return () => {
       live = false;
     };
@@ -277,7 +281,13 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   };
 
   useEffect(() => {
-    if (initialFile) void open(initialFile).catch(() => {});
+    if (initialFile) {
+      void open(initialFile).catch(() => {});
+      // 開くファイルの親のフォルダを木で開く（src/settings.ts なら src）
+      const parents = initialFile.split('/').slice(0, -1).map((_, i, a) => a.slice(0, i + 1).join('/'));
+      setExpanded((s) => new Set([...s, ...parents]));
+      for (const p of parents) loadDir(p);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, initialFile]);
 
@@ -434,11 +444,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setSplit(false);
   };
 
-  const select = (path: string) => {
+  const select = (path: string, fromBase = false) => {
     setSelected(path);
-    // 差分はエディタのタブとして開く（分割中は操作中のペインへ）
-    api
-      .diff(id, path)
+    // 差分はエディタのタブとして開く（分割中は操作中のペインへ）。Base との差はタスク画面と同じ base 付きの差分
+    baseDiffRequest(api, id, path, fromBase ? baseName : undefined)
       .then((d) => {
         const right = split && focus === 'right';
         (right ? setRightTabs : setTabs)((t) => openDiffTab(t, d));
@@ -535,7 +544,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (
-        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} />
+        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} activePath={focus === 'right' ? rightActive : active} />
       )}
       <div className="editor-area">
         <SplitEditor
@@ -572,6 +581,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onSelect={select}
           changes={changes}
           branchCount={branchCount}
+          baseChanges={baseChanges ?? undefined}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
@@ -592,7 +602,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (task) {
                 // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
                 const full = await api.task(task.id);
-                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { title: 'Merge', confirmLabel: 'Merge', ...o }), full, (ack) => api.merge(id, mergeMode, ack));
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => api.merge(id, mergeMode, ack));
                 if (r.ok) {
                   notify.success(SUCCESS.merge);
                   void onNavigate?.('/tasks/' + encodeURIComponent(task.id));

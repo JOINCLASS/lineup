@@ -35,6 +35,9 @@ const SCREENS: Array<{ name: string; path: string; mockup: string | null; ready?
   { name: 'agents', path: '/settings/agents', mockup: 'agents' },
   { name: 'workspaces', path: '/workspaces', mockup: 'workspaces' },
   { name: 'settings', path: '/settings/general', mockup: 'settings-general' },
+  { name: 'settings-keys', path: '/settings/keys', mockup: 'settings-keys' },
+  // Workspace 画面（要対応タスクの Workspace。見本 workspace と並べる）
+  { name: 'workspace', path: `/workspaces/${demo.tasks.find((t) => demo.stateOf(t.id) === 'attention')!.workspaceId}`, mockup: 'workspace' },
   // キー操作なしの URL 再現で Compose を開いた状態（見本 new-task と並べる）
   { name: 'compose', path: '/?compose=1', mockup: 'new-task', ready: '[role=dialog] textarea' },
 ];

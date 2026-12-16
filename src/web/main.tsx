@@ -23,6 +23,7 @@ import { Sidebar } from './components/Sidebar';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
+import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
 import { needsApproval, reloadLimit } from './configTrustState';
@@ -31,7 +32,7 @@ import { useEvents } from './useEvents';
 import { initToken } from './token';
 import { runningCount } from './sidebarState';
 import { agentTransitions, notifyTransitions } from './dashboardState';
-import { parseRoute, workspaceHref } from './route';
+import { parseRoute, statsHref, workspaceHref } from './route';
 import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
 
 const token = initToken(location, sessionStorage, history);
@@ -187,7 +188,7 @@ function App() {
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
-        <QuickCompose api={api} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog
@@ -229,7 +230,7 @@ function App() {
             onStarted={refresh}
           />
         )}
-        {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} />}
+        {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} kind={route.kind} days={route.days} onChange={(n) => { const h = statsHref(n); const [p, q] = h.split('?'); void go(p, q ? `?${q}` : ''); }} />}
         {route.page === 'settings' && (
           <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
         )}
@@ -244,12 +245,14 @@ function App() {
           />
         )}
         {route.page === 'workspaces' && (
-          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
+          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} repoName={repo?.name} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
           // タスク ID（例: demo-02）でも開けるようにし、そのタスクの Workspace を出す
           const byTask = tasks.find((t) => t.id === route.id);
           const ws = workspaces.find((w) => w.id === route.id) ?? (byTask ? workspaces.find((w) => w.id === byTask.workspaceId) : undefined);
+          // 取得前は「無い」と決めない（読み込み中に「見つかりません」を出さない）
+          if (!ws && !loaded && !disconnected) return <WorkspaceSkeleton />;
           return ws ? (
             <WorkspaceView
               api={api}
@@ -258,7 +261,7 @@ function App() {
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}
-              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && t.status === 'active') ?? null)}
+              task={byTask && byTask.workspaceId === ws.id ? byTask : (tasks.find((t) => t.workspaceId === ws.id && (t.status === 'active' || t.status === 'conflict')) ?? null)}
               onNavigate={go}
               onDeleted={() => {
                 history.pushState(null, '', '/');

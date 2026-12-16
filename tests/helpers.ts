@@ -13,3 +13,15 @@ export function withDefaults(app: FastifyInstance): FastifyInstance {
   };
   return app;
 }
+
+/** タスクの Agent を止め、running でなくなるまで待つ（作業中のタスクは Merge が拒否されるため） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function stopTaskAgents(call: (m: any, u: string, b?: unknown) => Promise<{ json: any }>, workspaceId: string): Promise<void> {
+  type A = { id: string; workspaceId: string; status: string };
+  const mine = async () => {
+    const r = await call('GET', '/api/agents');
+    return ((typeof r.json === 'function' ? r.json() : r.json) as A[]).filter((x) => x.workspaceId === workspaceId);
+  };
+  for (const a of (await mine()).filter((x) => x.status !== 'exited')) await call('POST', `/api/agents/${a.id}/stop`);
+  for (let i = 0; i < 100 && (await mine()).some((x) => x.status === 'running'); i++) await new Promise((r) => setTimeout(r, 50));
+}
