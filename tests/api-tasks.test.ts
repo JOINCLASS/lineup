@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
 import { TaskStore } from '../src/server/taskStore';
-import { withDefaults } from './helpers';
+import { stopTaskAgents, withDefaults } from './helpers';
 
 const ptyAvailable = (() => {
   try {
@@ -208,6 +208,7 @@ describe('タスク API', () => {
     writeFileSync(join(w.path, 'README.md'), 'from-task\n');
     writeFileSync(join(repo, 'README.md'), 'from-main\n');
     execFileSync('git', ['commit', '-am', 'm'], { cwd: repo, stdio: 'ignore' });
+    await stopTaskAgents(call, t.workspaceId);
     const c = await call('POST', `/api/tasks/${t.id}/complete`);
     expect(c.statusCode).toBe(409);
     expect(c.json().status).toBe('conflict');
@@ -237,6 +238,7 @@ describe('タスク API', () => {
     const t = (await call('POST', '/api/tasks', body())).json();
     const v = (await call('POST', `/api/tasks/${t.id}/verify`)).json();
     expect(v.ok).toBe(true);
+    await stopTaskAgents(call, t.workspaceId);
     const c = await call('POST', `/api/tasks/${t.id}/complete`);
     expect(c.statusCode).toBe(200);
     expect(c.json().status).toBe('completed');
@@ -365,6 +367,7 @@ describe('E3-T1: merge-base 基準の changedFiles', () => {
     git(ws.path, 'commit', '-q', '-am', 'x');
     writeFileSync(join(repo, 'README.md'), 'main\n');
     git(repo, 'commit', '-q', '-am', 'main');
+    await stopTaskAgents(call, t.workspaceId);
     const r = await call('POST', `/api/tasks/${t.id}/complete`, { acknowledgeUnverified: true });
     expect(r.statusCode).toBe(409);
     writeFileSync(join(ws.path, 'later.txt'), 'l\n');

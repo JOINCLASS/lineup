@@ -263,6 +263,8 @@ export class TaskManager {
 
   private async runVerify(id: string, task: Task, cmd: string): Promise<VerifyResult> {
     const ws = await this.d.workspaces.get(task.workspaceId);
+    // 検証を始める前の HEAD と作業ツリー（未追跡を含む）。実行中にコードが変わると、記録がこの時点のままなので終了時の状態と食い違い stale になる
+    const before = await worktreeState(ws.path).catch(() => undefined);
     const result = await new Promise<VerifyResult>((resolve) => {
       execFile('sh', ['-c', cmd], { cwd: ws.path, timeout: VERIFY_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         const out = verifyTail(stdout + stderr + (err && !stdout && !stderr ? err.message : ''), VERIFY_TAIL);
@@ -270,10 +272,9 @@ export class TaskManager {
         resolve({ ok: !err, output: out, ...(exitCode !== undefined ? { exitCode } : {}), at: new Date().toISOString(), workspaceId: task.workspaceId, taskId: id });
       });
     });
-    const state = await worktreeState(ws.path).catch(() => undefined);
-    if (state) {
-      result.verifiedHead = state.head;
-      result.verifiedTreeHash = state.treeHash;
+    if (before) {
+      result.verifiedHead = before.head;
+      result.verifiedTreeHash = before.treeHash;
     }
     // 完了・やめる済みのタスクには結果を書かない（実行中は claim で閉じられないが念のため）
     this.d.store.update(id, (t) => (t.status === 'active' ? { ...t, verifyResult: result, verifyRuns: (t.verifyRuns ?? 0) + 1, updatedAt: new Date().toISOString() } : t));

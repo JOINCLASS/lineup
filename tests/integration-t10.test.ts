@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
-import { withDefaults } from './helpers';
+import { stopTaskAgents, withDefaults } from './helpers';
 
 const ptyAvailable = (() => {
   try {
@@ -72,6 +72,7 @@ describe('統合: 主要な流れ', () => {
     const { call } = await start();
     const t = (await call('POST', '/api/tasks', body({ model: '', verifyCommand: 'false' }))).json();
     expect((await call('POST', `/api/tasks/${t.id}/verify`)).json().ok).toBe(false);
+    await stopTaskAgents(call, t.workspaceId);
     expect((await call('POST', `/api/tasks/${t.id}/complete`)).statusCode).toBe(409);
     expect((await call('GET', `/api/tasks/${t.id}`)).json().status).toBe('active');
     const c = await call('POST', `/api/tasks/${t.id}/complete`, { acknowledgeUnverified: true });

@@ -217,7 +217,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <section className="sec">
             <h2 className="sec-title">
               検証
-              {v && <span className={`status ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>}
+              {v && task.verifyFreshness === 'stale' && <span className="status s-stopped" data-testid="verify-stale"><CircleX className="icon-sm" aria-hidden="true" />古い（再実行が必要）</span>}
+              {v && task.verifyFreshness !== 'stale' && <span className={`status ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>}
               {v && <RelTime at={v.at} now={now} />}
               {!closed && v && <button type="button" className="btn ghost sm act" onClick={onVerify} disabled={busy}><RefreshCw className="icon-sm" aria-hidden="true" />再実行</button>}
             </h2>

@@ -36,7 +36,9 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
       ) : (
         <span className="cell muted">{key === 'working' || key === 'waiting' ? '—' : '変更なし'}</span>
       )}
-      {v ? (
+      {v && t.verifyFreshness === 'stale' ? (
+        <span className="cell c-verify verify s-stopped" data-testid="verify-stale" title="コードが変わったため、この検証結果は今のコードのものではありません"><CircleX className="icon-sm" aria-hidden="true" />古い（再実行が必要）</span>
+      ) : v ? (
         <span className={`cell c-verify verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
       ) : (
         <span className="cell c-verify muted">—</span>
