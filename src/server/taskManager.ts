@@ -158,14 +158,23 @@ export class TaskManager {
   }
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
-  recordAgentState(workspaceId: string, state: AgentStatus): void {
+  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string }): void {
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && t.status === 'active');
     if (!task) return;
     const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
     const hist = task.stateHistory ?? [];
-    if (hist.length > 0 && hist[hist.length - 1].state === name) return;
     const at = new Date().toISOString();
-    this.d.store.update(task.id, (t) => ({ ...t, stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
+    // 終了のたびに前回の exit 情報を置き換え、終了以外の状態では消す（古い停止理由を残さない）
+    const withExit = (t: Task): Task => {
+      const { exitCode: _c, lastOutput: _o, ...rest } = t;
+      if (state !== 'exited' || !exit) return rest;
+      return { ...rest, ...(typeof exit.exitCode === 'number' ? { exitCode: exit.exitCode } : {}), lastOutput: exit.lastOutput.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-10) };
+    };
+    if (hist.length > 0 && hist[hist.length - 1].state === name) {
+      if (name === 'stopped' && exit) this.d.store.update(task.id, withExit);
+      return;
+    }
+    this.d.store.update(task.id, (t) => ({ ...withExit(t), stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
   }
 
   /** 題名を更新する。空・200 文字超・制御文字（改行含む）は 400、無ければ 404 */

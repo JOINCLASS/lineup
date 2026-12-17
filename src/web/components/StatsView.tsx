@@ -136,7 +136,8 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
     return { r: g[0], name, count: sum(g, (x) => x.count), insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
   });
   const labelled = merged.map(({ r, name, count, insufficient, b }) => {
-    const w = `${name} ${count}件${b ? ' · 推奨' : ''}`.length * 7;
+    // 全角文字は半角の約2倍の幅で数える（名前の矩形が重ならないように）
+    const w = [...`${name} ${count}件${b ? ' · 推奨' : ''}`].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
     const px = sx(r.avgCost!.amount), py = sy(r.passRate!);
     const box = ([dx, dy, a]: Cand) => {
       const x0 = a === 'start' ? px + dx : px + dx - w;
@@ -268,7 +269,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                 <section>
                   <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
                   <div className="tbl-wrap">
-                    <table className="table">
+                    <table className="table rec-table">
                       <thead><tr><th>種類</th><th>推奨</th><th className="r">平均費用</th></tr></thead>
                       <tbody>
                         {kinds.map((k) => {
