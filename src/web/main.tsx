@@ -20,6 +20,7 @@ import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
 import { ConfigTrustDialog } from './components/ConfigTrustDialog';
 import { Sidebar } from './components/Sidebar';
+import { ShortcutHelp } from './components/ShortcutHelp';
 import { WorkspaceView } from './components/WorkspaceView';
 import { ErrorBoundary, LoadErrorGuide } from './components/ErrorBoundary';
 import { NotFoundView } from './components/NotFoundView';
@@ -131,6 +132,7 @@ function App() {
   const [approvalVersion, setApprovalVersion] = useState(0);
   const [creating, setCreating] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   // ?compose=1 で開いたときは、最初から浮く入力欄を開く（どの画面でも有効）
   const [quick, setQuick] = useState<ComposeInitial | null>(() => (new URLSearchParams(location.search).get('compose') === '1' ? { prompt: '' } : null));
   const closeQuick = useCallback(() => {
@@ -151,6 +153,11 @@ function App() {
       const a = appKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { tasks: ts, route: r, go: nav } = keyCtx.current;
+      if (a === 'help') {
+        // Workspace 画面は自分の一覧を持つ。ほかのダイアログが開いている間は開かない
+        if (r.page !== 'workspace' && !document.querySelector('[aria-modal="true"]')) { e.preventDefault(); setHelpOpen(true); }
+        return;
+      }
       if (a === 'create') {
         // 全画面で、URL を変えず浮かせた入力を開く（開いていれば何もしない）
         e.preventDefault();
@@ -160,7 +167,8 @@ function App() {
       if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen(true); return; }
       if (a === 'sidebar') { setSideOpen((o) => !o); return; }
       if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
-      if (a === 'terminal') { document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
+      // Workspace 画面は自分のショートカット（shortcutAction）で Terminal を扱う。二重に処理しない
+      if (a === 'terminal') { if (r.page !== 'workspace') document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
       if (a === 'submit') { document.querySelector<HTMLFormElement>('main form')?.requestSubmit(); return; }
       const live = liveTasks(ts);
       const cur = r.page === 'task' ? live.findIndex((t) => t.id === r.id) : -1;
@@ -178,6 +186,7 @@ function App() {
     <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       {paletteOpen && (
         <CommandPalette
           tasks={tasks}
@@ -186,7 +195,7 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
       {quick && (
         <QuickCompose api={api} repoName={repo?.name} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}

@@ -27,6 +27,8 @@ export interface ComposerProps {
   textareaRef?: Ref<HTMLTextAreaElement>;
   /** Agent の検出・設定の読み込み中。入力欄は先に出して書けるようにし、開始だけ止める */
   loading?: boolean;
+  /** 「⌘↵ 開始」を下の列に出さない（浮く入力欄は下の帯に出すので重ねない） */
+  hideStartHint?: boolean;
   /** 入力欄で Esc を押したとき（指定すると入力欄を離れる。浮く入力欄では未指定で、Esc は閉じる操作になる） */
   onEscape?: () => void;
   onChange: (patch: Partial<Draft>, by?: 'user') => void;
@@ -138,7 +140,7 @@ export function Composer(p: ComposerProps) {
         <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
           {atLimit ? <>上限 <span className="num">{p.running} / {p.limit}</span></> : <>Agent <span className="num">{p.running} / {p.limit}</span> 実行中</>}
         </span>
-        <span className="composer-meta"><span className="kbds"><Kbd>⌘↵</Kbd></span> 開始</span>
+        {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘↵</Kbd></span> 開始</span>}
         <button type="submit" className="btn primary icon-only composer-send" aria-label="開始" disabled={!canStart}>
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>

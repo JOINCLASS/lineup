@@ -8,10 +8,10 @@ import type { StatsRow } from '../statsViewState';
 import { cachedRecommendation, loadRecommendation, type KindRecommendation } from '../recommendState';
 import { cachedComposeBase, loadComposeBase } from '../composeCache';
 import { Composer, type ComposeMenu, type ComposerProps } from './Composer';
-import { Kbd } from './Kbd';
 import { KeyCaps } from './KeyCaps';
 import { GitBranch } from 'lucide-react';
 import { FOCUSABLE, listKey, modalKey } from '../modalState';
+import { useRestoreFocus } from '../useRestoreFocus';
 
 type Api = ReturnType<typeof createApi>;
 
@@ -23,11 +23,9 @@ export function QuickComposeView({ composerProps, onClose, repoName }: { compose
         <div className="quick-head">
           <span className="ttl">New task</span>
           {repoName && <span className="repo" title={repoName}><GitBranch className="icon-sm" aria-hidden="true" />{repoName}</span>}
-          <span className="kbds"><Kbd>Esc</Kbd></span>
         </div>
         {composerProps ? <Composer {...composerProps} /> : <p className="empty">使える Agent がありません。Settings › Agents で設定してください</p>}
         <div className="quick-foot">
-          <span><KeyCaps keys={['⌘↵']} />開始</span>
           <span><KeyCaps keys={['⌘⇧↵']} />開始してタスクを開く</span>
           <span><KeyCaps keys={['Esc']} />閉じる</span>
         </div>
@@ -51,6 +49,7 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   onStarted: () => void;
   go: (path: string) => void | Promise<void>;
 }) {
+  useRestoreFocus();
   const [options, setOptions] = useState<TaskOptions | null>(() => cachedComposeBase()?.options ?? null);
   const [detections, setDetections] = useState<AgentDetection[] | null>(() => cachedComposeBase()?.detections ?? null);
   const [branches, setBranches] = useState<{ list: string[]; current?: string }>(() => cachedComposeBase()?.branches ?? { list: [] });

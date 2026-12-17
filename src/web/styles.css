@@ -177,6 +177,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
 /* 組み合わせのキー（⌘K・⌘↵）は1つの箱に入れる */
 .kbds { display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
+button.kbds.help-key { cursor: pointer; font: inherit; height: 24px; min-width: 24px; justify-content: center; }
+button.kbds.help-key:hover { color: var(--text-primary); }
 .kbds .kbd { border: 0; background: none; min-width: 0; height: auto; padding: 0; }
 /* 別々のキー（J K）は枠なしの入れ物に、それぞれ自分の箱 */
 .kbds.sep { gap: 4px; padding: 0; border: 0; background: none; }
@@ -329,7 +331,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
 .overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay-soft); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
 /* 幕の下で常設の入力欄が透けて二重に見えないようにする */
-body:has(.quick-compose) .home-compose { visibility: hidden; }
+body:has(.quick-compose) .home-compose { visibility: hidden; height: 0; padding: 0; border: 0; overflow: hidden; }
 .quick-compose { flex: none; width: 680px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
@@ -1312,13 +1314,14 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt .muted { display: none; }
+.quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
 .quick-compose .composer-bar .composer-meta { flex: none; }
 .quick-compose .quick-head .repo { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-secondary); }
 .quick-foot { white-space: nowrap; overflow: hidden; }
 .quick-compose .composer-bar .opt { gap: var(--space-2); }
 .quick-compose .composer-bar .opt .badge { margin-left: var(--space-2); }
 .quick-compose .composer-bar .spacer { flex: 1 1 0; min-width: 0; }
-@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } .quick-compose .composer-bar .composer-meta { display: none; } }
+@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } }
 
 /* ---- T7: 入力まわり（review-r3 2-1〜2-3。ブラウザ既定の灰色の箱・四角い輪を出さない） ---- */
 /* どの素の入力にも、アプリの地・1px の枠・角丸・フォントを当てる（詳細度 0 なので個別の規則が優先） */
