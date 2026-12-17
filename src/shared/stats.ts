@@ -23,8 +23,11 @@ export interface StatsSummary {
 /** 金額の丸め（全画面共通。小数4桁） */
 export const roundMoney = (amount: number): number => Math.round(amount * 1e4) / 1e4;
 
-export const isVerified = (t: Pick<Task, 'metrics'>): boolean => !!t.metrics && t.metrics.verifyResult !== 'notRun';
-export const isPassed = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => isVerified(t) && t.metrics!.verifyResult === 'passed' && !t.noChanges;
+/** 「変更なしの完了」の唯一の判定。完了（outcome: done）に数え、合格率の分母・分子からは除く（Stats の上の数字・行・合格率が共有） */
+export const isNoChangeDone = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => !!t.noChanges && t.metrics?.outcome === 'done';
+/** 検証済み = 検証を実行した。変更なしの完了は検証の対象外なので除く */
+export const isVerified = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => !!t.metrics && t.metrics.verifyResult !== 'notRun' && !isNoChangeDone(t);
+export const isPassed = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => isVerified(t) && t.metrics!.verifyResult === 'passed';
 
 /** 合格1件あたり費用 = 費用合計 ÷ 合格件数（画面・API 共通。合格 0 件・費用不明は null） */
 export function costPerPassOf(total: Money | null, passCount: number): Money | null {

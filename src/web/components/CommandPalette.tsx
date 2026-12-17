@@ -1,17 +1,18 @@
-import { useState, type KeyboardEvent } from 'react';
+import { Fragment, useState, type KeyboardEvent } from 'react';
 import { BarChart3, Bot, FolderGit2, Keyboard, Plus, RefreshCw, Settings, ShieldCheck } from 'lucide-react';
 import type { TaskRow } from '../taskListState';
-import { stateLabel, taskHref } from '../taskListState';
+import { stateLabel, statusKeyOf, taskHref } from '../taskListState';
+import { TASK_STATUS_ORDER, TaskStatusIcon, type TaskStatusKey } from '../taskStatus';
 import { Modal } from './Modal';
 import { Kbd } from './Kbd';
 
-export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings' | 'approve' | 'compose' | 'rescan' | 'keys'; hint?: string; prompt?: string }
+export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings' | 'approve' | 'compose' | 'rescan' | 'keys'; hint?: string; prompt?: string; state?: TaskStatusKey }
 
 const ACTIONS: PaletteItem[] = [
   { key: 'new', group: '操作', label: 'New task', href: '/tasks/new', hint: 'C' },
   { key: 'stats', group: '操作', label: 'Stats を開く', href: '/stats' },
   { key: 'workspaces', group: '操作', label: 'Workspaces を開く', href: '/workspaces' },
-  { key: 'settings', group: '操作', label: 'Settings', action: 'settings' },
+  { key: 'settings', group: '操作', label: 'Settings を開く', action: 'settings' },
   { key: 'agents', group: '操作', label: 'Agents を開く', href: '/settings/agents' },
   { key: 'rescan', group: '操作', label: 'Agent を再検出', action: 'rescan' },
   { key: 'keys', group: '操作', label: 'キーの一覧', action: 'keys' },
@@ -25,11 +26,12 @@ export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = 
   const live = q ? tasks : tasks.filter((t) => t.status !== 'completed' && t.status !== 'aborted' && t.status !== 'discarded');
   const actions = pendingApproval ? [{ key: 'approve', group: '操作', label: '設定を承認', action: 'approve' } as PaletteItem, ...ACTIONS] : ACTIONS;
   const start: PaletteItem[] = withStart && q ? [{ key: 'start', group: '操作', label: `「${query.trim()}」で開始`, action: 'compose', prompt: query.trim() }] : [];
-  return [
-    ...start,
-    ...actions.filter((a) => hit(a.label)),
-    ...live.filter((t) => hit(t.title)).map((t): PaletteItem => ({ key: t.id, group: 'タスク', label: t.title, href: taskHref(t.id), hint: stateLabel(t.state) })),
-  ];
+  // 並びは状態の順（要対応→競合→入力待ち→作業中→停止→完了→Discard 済み）。同じ状態は更新が新しい順
+  const taskItems = live
+    .filter((t) => hit(t.title))
+    .sort((a, b) => TASK_STATUS_ORDER.indexOf(statusKeyOf(a)) - TASK_STATUS_ORDER.indexOf(statusKeyOf(b)) || b.updatedAt.localeCompare(a.updatedAt))
+    .map((t): PaletteItem => ({ key: t.id, group: 'タスク', label: t.title, href: taskHref(t.id), hint: stateLabel(t.state, t.status), state: statusKeyOf(t) }));
+  return [...start, ...actions.filter((a) => hit(a.label)), ...taskItems];
 }
 
 const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings, agents: Bot, rescan: RefreshCw, keys: Keyboard, approve: ShieldCheck, start: Plus } as const;
@@ -53,12 +55,17 @@ export function CommandPalette({ tasks, pendingApproval = false, onClose, onPick
       <ul id="cmdk-list" role="listbox">
         {items.map((it, i) => {
           const Icon = it.group === '操作' ? ICON[it.key as keyof typeof ICON] : null;
+          const heading = i === 0 || items[i - 1].group !== it.group;
           return (
-            <li key={it.key} role="option" aria-selected={i === idx} className={i === idx ? 'active' : undefined} onMouseDown={(e) => { e.preventDefault(); onPick(it); }}>
-              {Icon && <Icon aria-hidden="true" />}
-              <span className="label">{it.label}</span>
-              {it.hint && (it.group === '操作' ? <Kbd>{it.hint}</Kbd> : <span className="meta">{it.hint}</span>)}
-            </li>
+            <Fragment key={it.key}>
+              {heading && <li role="presentation" className="heading" data-testid="cmdk-heading">{it.group}</li>}
+              <li role="option" aria-selected={i === idx} className={i === idx ? 'active' : undefined} onMouseDown={(e) => { e.preventDefault(); onPick(it); }}>
+                {Icon && <Icon aria-hidden="true" />}
+                {it.state && <span className="st" data-task-status={it.state} style={{ color: `var(--status-${it.state})` }}><TaskStatusIcon state={it.state} /></span>}
+                <span className="label">{it.label}</span>
+                {it.hint && (it.group === '操作' ? <Kbd>{it.hint}</Kbd> : <span className="meta">{it.hint}</span>)}
+              </li>
+            </Fragment>
           );
         })}
         {items.length === 0 && <li className="empty">一致するものがありません</li>}

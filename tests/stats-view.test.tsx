@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
@@ -208,5 +209,30 @@ describe('Stats の期間・図の規則（T7）', () => {
   });
   test('表のモデルは短縮名で、日付つきの素の ID を出さない', () => {
     expect(html([row({ model: 'claude-opus-4-1-20250805' }), row({ model: 'sonnet' })])).not.toContain('20250805');
+  });
+});
+
+describe('r10-#8: Stats の推奨表と図の名前', () => {
+  test('推奨表は列幅固定の表で、箱の外へ出ない', () => {
+    expect(html(rows)).toContain('table rec-table');
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toContain('.table.rec-table { table-layout: fixed; }');
+  });
+  test('図の名前の矩形が互いに重ならない', () => {
+    const many = [0.1, 0.12, 0.14, 0.3].map((c, i) => row({ model: `m${i}`, avgCost: { amount: c, currency: 'USD' }, passRate: 0.9 - i * 0.01 }));
+    const h = html(many);
+    const texts = [...h.matchAll(/<text x="([\d.]+)" y="([\d.]+)" text-anchor="(start|end)"[^>]*>(.*?)<\/text>/g)];
+    const boxes = texts.map((m) => {
+      const label = m[4].replace(/<[^>]+>/g, '');
+      const w = [...label].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
+      const x = Number(m[1]), y = Number(m[2]);
+      const x0 = m[3] === 'start' ? x : x - w;
+      return { x0, x1: x0 + w, y0: y - 11, y1: y + 3 };
+    });
+    expect(boxes.length).toBeGreaterThan(1);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false);
+    }
   });
 });

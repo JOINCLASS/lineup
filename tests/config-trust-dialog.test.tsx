@@ -330,3 +330,20 @@ describe('承認待ちの帯の出る画面', () => {
     expect(showApprovalBand({ page: 'stats' }, false)).toBe(false);
   });
 });
+
+describe('T7: 承認ダイアログのコマンドと Agent の絶対パス', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const rule = (sel: string) => css.split('\n').filter((l) => l.startsWith(sel + ' {')).join('\n');
+  test('r10-#10: 承認ダイアログのコマンドは切れずに折り返す', () => {
+    const r = rule('.change');
+    expect(r).not.toMatch(/white-space:\s*nowrap/);
+    expect(r).not.toMatch(/overflow:\s*hidden/);
+    expect(css).toMatch(/\.change code \{[^}]*overflow-wrap:\s*anywhere/);
+  });
+  test('r10-#10: Agent のコマンドの絶対パスは省略せず折り返す', () => {
+    const html = renderToStaticMarkup(createElement(AgentsView, { agents: four, onRescan: noop, onCopy: noop, onRun: noop }));
+    expect(html).toContain('loc-full');
+    expect(css).toMatch(/\.agent-facts \.loc-full \{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).toMatch(/\.agent-facts dd \{[^}]*min-width:\s*0/);
+  });
+});

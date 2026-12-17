@@ -17,7 +17,8 @@ import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
-import { DiffBar, DiffModeContext, DiffViewer, hunkSides, lineStats, type DiffMode } from './DiffViewer';
+import { DiffBar, DiffLayoutContext, DiffModeContext, DiffViewer, hunkSides, lineStats, useSideBySide, type DiffMode } from './DiffViewer';
+import { conflictNote, splitConflict } from '../diffLayout';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
@@ -82,7 +83,7 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -109,6 +110,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onStop?: () => void;
   /** 検証を実行中 */
   verifying?: boolean;
+  /** 変更ファイルの読み込みが終わったか（false の間は「変更なし」を描かず骨組みを出す） */
+  changesLoaded?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -156,15 +159,29 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const selectedChange = changes.find((c) => c.path === selected);
   // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
   const [diffMode, setDiffMode] = useState<DiffMode>('diff');
-  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
-  const diffBody = (actions: ReactNode, note?: string) => (
+  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string; conflictBase?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
+  // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
+  const layout = useSideBySide<HTMLDivElement>();
+  const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
+  const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? (
+    <div className="diff-skeleton" data-testid="diff-skeleton" aria-busy="true" aria-label="Diff を読み込み中">
+      <div className="pane-head diff-bar"><span className="skeleton sk-file" /></div>
+      <div className="diff-body sk-lines">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="sk-line"><span className="sk-no" /><span className="skeleton" style={{ width: i % 2 === 0 ? '70%' : '40%' }} /></div>
+        ))}
+      </div>
+    </div>
+  ) : (
     <DiffModeContext.Provider value={diffMode}>
-      <DiffBar
-        path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
-        {...(vp ? lineStats(vp.original, vp.modified) : {})}
-        mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
-      />
-      <div className="diff-body">{viewer}</div>
+      <DiffLayoutContext.Provider value={layout.sideBySide}>
+        <DiffBar
+          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={conflictBar ?? vp?.note ?? note}
+          {...(vp ? lineStats(vp.original, vp.modified) : {})}
+          mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
+        />
+        <div className="diff-body" ref={layout.ref}>{viewer}</div>
+      </DiffLayoutContext.Provider>
     </DiffModeContext.Provider>
   );
   return (
@@ -232,8 +249,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band stopped" role="status">
           <TaskStatusIcon state="stopped" />
           <div className="bt">
-            <span className="main-line">Agent が停止しています{typeof task.demoExitCode === 'number' ? `（終了コード ${task.demoExitCode}）` : ''}</span>
-            {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{task.demoLastOutput.join('\n')}</pre>}
+            <span className="main-line">Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</span>
+            {(task.lastOutput ?? task.demoLastOutput ?? []).length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{(task.lastOutput ?? task.demoLastOutput ?? []).join('\n')}</pre>}
           </div>
         </div>
       )}
@@ -335,7 +352,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   <a className="btn ghost sm" href={selected ? `${wsHref}?file=${encodeURIComponent(selected)}` : wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で開く</a>
                   {selectedChange && <button type="button" className="btn ghost icon-only" aria-label="パスをコピー" onClick={() => void navigator.clipboard?.writeText(selectedChange.path)}><Copy className="icon-sm" aria-hidden="true" /></button>}
                 </>,
-                conflict && selectedChange?.status === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined,
               )}
             </section>
             <section className="term" aria-label="Terminal">
@@ -343,7 +359,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                 <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
-              <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+              {key !== 'stopped' && <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
                 <textarea
                   className="composer-input" name="message" rows={1} aria-label="追加の指示" placeholder="Agent に追加の指示を送る" value={message}
                   onChange={(e) => onMessage(e.target.value)}
@@ -354,7 +370,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>送信</span>
                   <button type="submit" className="btn primary icon-only" aria-label="送信" disabled={busy || closed || !message.trim()}><ArrowUp className="icon-sm" aria-hidden="true" /></button>
                 </div>
-              </form>
+              </form>}
             </section>
           </div>
         )}
@@ -367,6 +383,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (d: ComposeInitial) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ head: string; working: string } | null>(null);
   const [message, setMessage] = useState('');
@@ -384,13 +401,14 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       if (t.status !== 'active' && t.status !== 'conflict') {
         // 完了・Discard 済みは保存した差分の一覧
         setChanges(mark(t.changedEntries ?? (t.changedFiles ?? []).map((path) => ({ path, status: 'M' }))));
+        setChangesLoaded(true);
         return undefined;
       }
       // 見本モードの変更ファイルは Workspace の実体が無いので、見本の差分を使う
-      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); return undefined; }
+      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); setChangesLoaded(true); return undefined; }
       // merge-base 基準（commit 済み・未 commit を含む）。競合中も読める
-      return api.changes(t.workspaceId, t.baseBranch).then((l) => setChanges(mark(l)));
-    }).catch((e: unknown) => setError(errorMessage(e)));
+      return api.changes(t.workspaceId, t.baseBranch).then((l) => { setChanges(mark(l)); setChangesLoaded(true); });
+    }).catch((e: unknown) => { setError(errorMessage(e)); setChangesLoaded(true); });
   }, [api, id]);
   useEffect(load, [load]);
   useEvents(() => load(), token);
@@ -437,31 +455,27 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
-  else if (typeof task.demoExitCode === 'number' || task.demoLastOutput?.length) {
-    // 停止した Agent: 終了コードと最後の出力を Terminal に残す
-    termNode = (
-      <div className="term-stopped">
-        {typeof task.demoExitCode === 'number' && <p className="exit-line">Agent が停止しました（終了コード {task.demoExitCode}）</p>}
-        {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="demo-term" data-demo="terminal">{task.demoLastOutput.join('\n')}</pre>}
-      </div>
-    );
-  }
+  // 停止した Agent の終了コードと最後の出力は上の帯に出すので、Terminal では重ねない
   const demoText = current ? demoDiffText(task, current) : null;
   const demoSides = demoText ? hunkSides(demoText) : null;
   const savedText = current && task.savedDiff ? savedFileDiff(task.savedDiff, current) : null;
   const savedSides = savedText ? hunkSides(savedText) : null;
   const curStatus = changes.find((c) => c.path === current)?.status ?? 'M';
   // 競合しているファイルは、どちらの側かを帯で言う（左: Base の側 / 右: タスクの変更）
-  const conflictNote = task.status === 'conflict' && curStatus === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined;
+  // 印（<<<<<<< など）は追加の行として出さず、左右の中身に分ける。帯の文言は DiffViewer / 上の帯が列の並びに合わせて出す
+  const conflictBase = task.status === 'conflict' && curStatus === 'U' ? task.baseBranch : undefined;
+  const sides = (s: { original: string; modified: string }) => (conflictBase ? splitConflict(s.original, s.modified) : s);
   const savedNote = task.status === 'discarded' ? 'Discard 前に保存した差分' : task.status !== 'active' && task.status !== 'conflict' ? 'Merge 前に保存した差分' : undefined;
+  const demoView = demoSides ? sides(demoSides) : null;
+  const liveView = diff ? sides({ original: diff.head, modified: diff.working }) : null;
   const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
-    : current && demoSides ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={demoSides.original} modified={demoSides.modified} />
-    : current && diff ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={diff.head} modified={diff.working} />
+    : current && demoView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={demoView.original} modified={demoView.modified} />
+    : current && liveView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={liveView.original} modified={liveView.modified} />
     : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
     <TaskViewView
-      task={task} changes={changes} selected={current} message={message} busy={busy} error={error} now={now}
+      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} message={message} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
       terminal={termNode}
       viewer={viewer}
@@ -480,7 +494,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
         else setError(r.error);
       })}
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
-      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
+      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId, task.conflictFiles))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
       onDuplicate={() => onCompose(duplicateDraft(task))}
       onCopyBranch={() => void api.workspaces().then((all) => {

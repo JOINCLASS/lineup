@@ -56,7 +56,7 @@ export function shortcutAction(e: KeyLike, typing = false, helpOpen = false): Sh
     if (k === 's' && !e.shiftKey) return 'save';
     if (k === 'p' && !e.shiftKey) return 'palette';
     if (k === 'f' && e.shiftKey) return 'search';
-    if (k === '`') return 'terminal';
+    if (k === '`' || k === 'j') return 'terminal'; // ⌘J が表記。⌘` も従来どおり効く
     return null;
   }
   if (e.key === '?' && !typing) return 'help';

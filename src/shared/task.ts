@@ -147,6 +147,9 @@ export interface Task {
   /** LINEUP_DEMO 専用: 使用ログが無い見本タスクの費用（単価） */
   demoCost?: { amount: number; currency: string };
   /** LINEUP_DEMO 専用: 停止タスクの終了コードと最後の出力 */
+  /** 本物の Agent が終了したときの終了コードと最後の出力（行ごと） */
+  exitCode?: number;
+  lastOutput?: string[];
   demoExitCode?: number;
   demoLastOutput?: string[];
   lastDiff?: DiffSummary;

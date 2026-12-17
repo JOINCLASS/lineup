@@ -25,7 +25,7 @@ export const KEY_DEFS = {
   save: { key: 's', mod: true, label: '保存', keys: ['⌘S'], help: true },
   quickOpen: { key: 'p', mod: true, label: 'ファイル名で開く', keys: ['⌘P'], help: true },
   search: { key: 'f', mod: true, label: '全体検索', keys: ['⌘⇧F'], help: true },
-  terminal: { key: '`', mod: true, label: 'Terminal にフォーカス', keys: ['⌘`'], help: true },
+  terminal: { key: 'j', mod: true, label: 'Terminal にフォーカス', keys: ['⌘J'], footer: true, help: true },
   help: { key: '?', label: 'ショートカット一覧', keys: ['?'], help: true },
   close: { label: '閉じる', keys: ['Esc'], help: true },
 } as const satisfies Record<string, KeyDef>;

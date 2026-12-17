@@ -158,14 +158,23 @@ export class TaskManager {
   }
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
-  recordAgentState(workspaceId: string, state: AgentStatus): void {
+  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string }): void {
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && t.status === 'active');
     if (!task) return;
     const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
     const hist = task.stateHistory ?? [];
-    if (hist.length > 0 && hist[hist.length - 1].state === name) return;
     const at = new Date().toISOString();
-    this.d.store.update(task.id, (t) => ({ ...t, stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
+    // 終了のたびに前回の exit 情報を置き換え、終了以外の状態では消す（古い停止理由を残さない）
+    const withExit = (t: Task): Task => {
+      const { exitCode: _c, lastOutput: _o, ...rest } = t;
+      if (state !== 'exited' || !exit) return rest;
+      return { ...rest, ...(typeof exit.exitCode === 'number' ? { exitCode: exit.exitCode } : {}), lastOutput: exit.lastOutput.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-10) };
+    };
+    if (hist.length > 0 && hist[hist.length - 1].state === name) {
+      if (name === 'stopped' && exit) this.d.store.update(task.id, withExit);
+      return;
+    }
+    this.d.store.update(task.id, (t) => ({ ...withExit(t), stateHistory: [...(t.stateHistory ?? []), { state: name, at }] }));
   }
 
   /** 題名を更新する。空・200 文字超・制御文字（改行含む）は 400、無ければ 404 */
@@ -261,6 +270,13 @@ export class TaskManager {
     }
   }
 
+  /** 検証 API の形: 結果に stale（実行後のコードと結果が食い違う＝古い）を足す。ok は結果の真偽のまま */
+  async verifyWithFreshness(id: string): Promise<VerifyResult & { stale: boolean }> {
+    const result = await this.verify(id);
+    const task = this.d.store.get(id);
+    return { ...result, stale: task ? (await this.freshnessOf(task)) === 'stale' : true };
+  }
+
   private async runVerify(id: string, task: Task, cmd: string): Promise<VerifyResult> {
     const ws = await this.d.workspaces.get(task.workspaceId);
     // 検証を始める前の HEAD と作業ツリー（未追跡を含む）。実行中にコードが変わると、記録がこの時点のままなので終了時の状態と食い違い stale になる
@@ -294,11 +310,16 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
-    const task = this.open(id);
-    // Agent が作業中のコードは取り込めない（Workspace 画面の Merge はこれを要求する。タスク画面は画面側で無効にする）
-    if (opts.refuseWhileWorking && task.status === 'active' && this.d.agents.list(task.workspaceId).some((a) => a.status === 'running'))
-      throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {    const task = this.open(id);
+    // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
+    // 公開ルート（タスク・Workspace）は refuseWhileWorking を必ず付ける。内部の complete() は従来どおり
+    if (opts.refuseWhileWorking && task.status === 'active') {
+      const list = this.d.agents.list(task.workspaceId);
+      const last = list[list.length - 1];
+      const st = last?.status ?? (last ? undefined : task.demoState === 'attention' ? 'needs-attention' : task.demoState === 'working' ? 'running' : undefined);
+      if (st === 'needs-attention') throw new TaskError('Agent が確認画面で止まっているため Merge できない。Terminal で答えてから実行する', 409);
+      if (st === 'running') throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
+    }
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
       const fresh = await this.freshnessOf(task);

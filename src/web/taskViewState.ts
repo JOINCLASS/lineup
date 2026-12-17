@@ -74,7 +74,7 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
   const files = task?.changes?.files;
   if (files === 0) return [['Workspace に変更がありません。完了にすると Workspace を削除します。', { title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]];
   const cmd = task?.verifyCommand;
-  const into = `Merge すると、${files ?? 0} files の変更が main に入ります。`;
+  const into = `Merge すると、${files ?? 0} ファイルの変更が main に入ります。`;
   if (!reason) return cmd ? [] : [['変更を Commit して Merge します。', { title: 'Merge しますか', confirmLabel: 'Merge する' }]];
   const v = task ? verifyOf(task) : undefined;
   if (!v) return [[`検証コマンド ${cmd} はまだ実行していません。${into}`, { title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
@@ -85,7 +85,7 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する。未コミットの変更があれば失われる旨を示して了承を得る */
 export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean; name?: string; files?: number } = {}) {
   const target = opts.name ? `Workspace ${opts.name}` : 'Workspace';
-  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} files）を削除します。元に戻せません。`;
+  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} ファイル）を削除します。元に戻せません。`;
   const ask: Step = [message, { title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true }];
   return confirmed(confirm, [ask], () => api.taskAbort(id, opts.dirty ? true : undefined));
 }
@@ -105,11 +105,12 @@ export async function fixByAgent(api: Api, id: string): Promise<Outcome> {
 }
 
 /** 「Workspace で直す」: 同じ準備の後、競合ファイルを開く href を返す */
-export async function fixInWorkspace(api: Api, id: string, workspaceId: string): Promise<Outcome> {
+export async function fixInWorkspace(api: Api, id: string, workspaceId: string, knownFiles: string[] = []): Promise<Outcome> {
   try {
     const r = await api.taskConflictPrepare(id);
     const base = `/workspaces/${encodeURIComponent(workspaceId)}`;
-    return { ok: true, href: r.files[0] ? `${base}?file=${encodeURIComponent(r.files[0])}` : base };
+    const first = r.files[0] ?? knownFiles[0];
+    return { ok: true, href: first ? `${base}?file=${encodeURIComponent(first)}` : base };
   } catch (e) {
     return fail(e);
   }
@@ -184,6 +185,7 @@ export interface MergeGate { allowed: boolean; reason?: string; needsConfirm: bo
 
 /** Merge の可否。作業中・検証中は不可、未実行・失敗は確認つき、primary は合格のときだけ */
 export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
+  if (state === 'attention') return { allowed: false, reason: 'Agent が確認画面で止まっています。Terminal で答えてから Merge します', needsConfirm: false, primary: false };
   if (state === 'working') return { allowed: false, reason: 'Agent の作業中は Merge できません。作業が終わるまで待ちます', needsConfirm: false, primary: false };
   if (state === 'verifying') return { allowed: false, reason: '検証の実行中は Merge できません。終わるまで待ちます', needsConfirm: false, primary: false };
   return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };

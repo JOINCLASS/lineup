@@ -11,7 +11,7 @@ import type { TaskRow } from '../src/web/taskListState';
 import { createApi } from '../src/web/api';
 import { demoChanges, demoDiffText, demoOutputText } from '../src/web/taskViewState';
 import { DemoTerminal } from '../src/web/components/DemoTerminal';
-import { DiffViewer } from '../src/web/components/DiffViewer';
+import { DiffViewer, lineStats } from '../src/web/components/DiffViewer';
 import { DIFF_VIEW_OPTIONS } from '../src/web/components/diffOptions';
 import { buildMonacoTheme } from '../src/web/themes';
 
@@ -501,11 +501,11 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
     await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', files: 3 });
     expect(reqs).toHaveLength(1);
     expect(reqs[0]).toMatchObject({ title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true });
-    expect(reqs[0].m).toBe('Workspace ws-1 と、まだ Merge していない変更（3 files）を削除します。元に戻せません。');
+    expect(reqs[0].m).toBe('Workspace ws-1 と、まだ Merge していない変更（3 ファイル）を削除します。元に戻せません。');
   });
   test('Merge（検証が未実行）', async () => {
     const reqs = await run({ verifyCommand: 'npm test', changes: { files: 3, added: 1, deleted: 0 } });
-    expect(reqs).toEqual([{ m: '検証コマンド npm test はまだ実行していません。Merge すると、3 files の変更が main に入ります。', title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]);
+    expect(reqs).toEqual([{ m: '検証コマンド npm test はまだ実行していません。Merge すると、3 ファイルの変更が main に入ります。', title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]);
   });
   test('Merge（検証が失敗）', async () => {
     const at = new Date(Date.now() - 3 * 60_000).toISOString();
@@ -537,5 +537,53 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
     for (const t of [{ verifyCommand: 'npm test' }, { verifyCommand: 'npm test', verifyResult: stale, verifyFreshness: 'stale' as const }]) {
       expect((await run(t))[0].extraLabel).toBe('検証を実行');
     }
+  });
+});
+
+describe('r10-#7: 停止の理由（本物のタスク）', () => {
+  const stopped = () => task({ state: 'stopped', exitCode: 2, lastOutput: ['error: boom', 'bye'] } as never);
+  test('本物のタスクを停止すると終了コードと最後の出力が表示される', () => {
+    const h = view(stopped());
+    expect(h).toContain('終了コード 2');
+    expect(h).toContain('error: boom');
+  });
+  test('停止時に同じ出力が帯と Terminal に重複しない', () => {
+    const h = view(stopped());
+    expect(h.split('error: boom').length - 1).toBe(1);
+    expect(h.split('終了コード 2').length - 1).toBe(1);
+  });
+  test('Agent 停止中は追加の指示の欄が無い', () => {
+    expect(view(stopped())).not.toContain('aria-label="追加の指示"');
+  });
+});
+
+describe('T7: 骨組み・1 files・新規ファイルの行数', () => {
+  const base = {
+    changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
+  };
+  test('r4-#5: 差分を読み込む前は「変更ファイルなし」でなく骨組みが出る', () => {
+    const h = renderToStaticMarkup(createElement(TaskViewView, { ...base, task: task(), changesLoaded: false } as never));
+    expect(h).not.toContain('変更ファイルなし');
+    expect(h).not.toContain('変更ファイルを選ぶと');
+    expect(h).toContain('data-testid="diff-skeleton"');
+    const done = renderToStaticMarkup(createElement(TaskViewView, { ...base, task: task(), changesLoaded: true } as never));
+    expect(done).not.toContain('diff-skeleton');
+  });
+  test('r10-#10: 確認文が「1 files」でなく「1 ファイル」になる', async () => {
+    const msgs: string[] = [];
+    const api = createApi((async () => new Response('{}')) as never);
+    await completeTask(api, 't1', (m) => (msgs.push(m), false), task({ verifyCommand: 'npm test', changes: { files: 1, added: 1, deleted: 0 } }));
+    expect(msgs[0]).not.toMatch(/\d+ files/);
+    expect(msgs[0]).toContain('1 ファイル');
+    const m2: string[] = [];
+    await abortTask(api, 't1', (m) => (m2.push(m), false), { files: 1 });
+    expect(m2[0]).not.toMatch(/\d+ files/);
+  });
+  test('r10-#10: 新規ファイルの行数は末尾の改行を行に数えない', () => {
+    expect(lineStats('', 'a\nb\n')).toEqual({ added: 2, deleted: 0 });
+    expect(lineStats('a\n', '')).toEqual({ added: 0, deleted: 1 });
+    expect(lineStats('a\nb', 'a\nc')).toEqual({ added: 1, deleted: 1 });
   });
 });

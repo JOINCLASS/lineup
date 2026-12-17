@@ -177,6 +177,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
 /* 組み合わせのキー（⌘K・⌘↵）は1つの箱に入れる */
 .kbds { display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
+button.kbds.help-key { cursor: pointer; font: inherit; height: 24px; min-width: 24px; justify-content: center; }
+button.kbds.help-key:hover { color: var(--text-primary); }
 .kbds .kbd { border: 0; background: none; min-width: 0; height: auto; padding: 0; }
 /* 別々のキー（J K）は枠なしの入れ物に、それぞれ自分の箱 */
 .kbds.sep { gap: 4px; padding: 0; border: 0; background: none; }
@@ -329,7 +331,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* 浮かせた入力（C キー・左の欄の New task・⌘K から。どの画面でも同じ） */
 .overlay-layer { position: fixed; inset: 0; z-index: 60; background: var(--overlay-soft); display: flex; justify-content: center; align-items: flex-start; padding-top: 96px; }
 /* 幕の下で常設の入力欄が透けて二重に見えないようにする */
-body:has(.quick-compose) .home-compose { visibility: hidden; }
+body:has(.quick-compose) .home-compose { visibility: hidden; height: 0; padding: 0; border: 0; overflow: hidden; }
 .quick-compose { flex: none; width: 680px; max-width: calc(100vw - 32px); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); position: relative; }
 .quick-compose .composer { border: 0; border-radius: var(--radius-xl); box-shadow: none; }
 .quick-compose .composer-input { min-height: 88px; padding: var(--space-4) var(--space-5) var(--space-1); }
@@ -549,7 +551,8 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 .change-group { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 4px; }
 .change-group:last-child { border-bottom: 0; }
 .change-group .k { font-size: var(--text-sm); color: var(--text-tertiary); }
-.change { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); white-space: nowrap; overflow: hidden; }
+.change { display: flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); }
+.change code { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .change.changed { color: var(--text-primary); }
 .change .tag { margin-left: auto; font-family: var(--font-sans); color: var(--status-working); }
 .change .mk { width: 12px; flex: none; font-weight: var(--weight-semibold); }
@@ -825,8 +828,8 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .app:not(.side-open) .side-alert { width: 40px; padding: 0; justify-content: center; }
   .app:not(.side-open) .side-alert .nl, .app:not(.side-open) .side-alert .kbd { display: none; }
   /* ホームの列: 状態｜題名（最低 240px）｜Agent · モデル 160｜検証（印だけ）｜経過 */
-  .row, .list-head { grid-template-columns: 20px minmax(240px, 1fr) 200px 120px 56px 64px; }
-  .row .c-kind, .list-head .c-kind, .row .c-verify, .list-head .c-verify { display: none; }
+  .row, .list-head { grid-template-columns: 20px minmax(240px, 1fr) 168px 96px 80px 56px 64px; }
+  .row .c-kind, .list-head .c-kind { display: none; }
   .task-grid { grid-template-columns: 280px minmax(0, 1fr); }
   .head-actions .btn .bl { display: none; }
   .split { grid-template-columns: minmax(0, 1fr); }
@@ -909,9 +912,9 @@ button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 
   --font-md: 14px;
   --font-lg: 16px;
   --font-xl: 20px;
-  --bg-panel: #25262a;
-  --bg-raised: #2b2d30;
-  --bg-select: #32343a;
+  --bg-panel: var(--bg-app);
+  --bg-raised: var(--bg-elevated);
+  --bg-select: var(--bg-active);
   --text-sub: #a0a4ad;
   --text-muted: #9599a2;
 }
@@ -930,9 +933,9 @@ button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 
   --weight-normal: 400;
   --weight-strong: 600;
   --bg: #1e1f22;
-  --line: #393b40;
+  --line: var(--border);
   --text: #d8dade;
-  --primary: #3574f0;
+  --primary: var(--accent);
   --focus: #7cb7ff;
   --state-running: #6fbf73;
   --state-idle: #e5c07b;
@@ -962,17 +965,10 @@ a { color: inherit; text-decoration: none; }
 .state-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--state-exited); }
 .state-dot.running { background: var(--state-running); }
 .state-dot.idle { background: var(--state-idle); }
-button { background: #2b2d30; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: var(--space-1) var(--space-2); min-height: 28px; font: inherit; font-size: var(--font-sm); white-space: nowrap; cursor: pointer; }
-button:hover { background: var(--bg-select); }
-button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
-button.primary:hover { background: #4a84f2; }
-button.danger { color: var(--state-failed); border-color: var(--danger); }
-button.danger:hover { background: #3a2326; }
-button.ghost { background: transparent; border-color: transparent; color: var(--text-sub); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; white-space: nowrap; cursor: pointer; }
 /* アイコン共通指定（:root の --icon-size / --icon-stroke） */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 button svg { width: var(--icon-size); height: var(--icon-size); stroke-width: var(--icon-stroke); flex-shrink: 0; }
-button.ghost:hover { background: var(--bg-select); color: var(--text); }
 button:disabled { cursor: not-allowed; color: var(--text-disabled); }
 .tab { padding: var(--space-2) var(--space-4); white-space: nowrap; }
 .tab.active { background: var(--bg); border-bottom: 2px solid var(--primary); }
@@ -1069,8 +1065,8 @@ main:has(.workspace-view) { overflow: hidden; }
 .git-panel { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
 .git-panel ul { list-style: none; margin: 0; padding: 0; }
 .git-panel .status { color: var(--state-idle); display: inline-block; width: 1.2em; }
-.git-commit { display: flex; gap: var(--space-1); }
-.git-commit input { flex: 1; }
+.git-commit { display: flex; gap: var(--space-1); min-width: 0; }
+.git-commit input { flex: 1 1 0; min-width: 0; }
 .git-merge, .git-remote { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 
 .diff-text { font-family: monospace; font-size: var(--font-xs); overflow: auto; margin: 0; }
@@ -1112,7 +1108,6 @@ main:has(.workspace-view) { overflow: hidden; }
 .tab-x { min-height: 0; padding: 0 var(--space-1); font-size: var(--font-xs); }
 .tree-new{width:100%}
 .radio { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
-.radio input { margin: 0; accent-color: var(--accent); }
 .git-commit .btn { flex: none; white-space: nowrap; }
 .ws-bar > .task-back { flex: 0 1 auto; max-width: 40%; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); text-decoration: none; }
 .ws-bar > .task-back:hover { color: var(--text-primary); }
@@ -1233,6 +1228,9 @@ button.primary:hover { background: var(--accent-hover); }
 .command-palette input { width: 100%; height: 48px; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; }
 .command-palette ul { list-style: none; margin: 0; padding: var(--space-1); max-height: 50vh; overflow: auto; }
 .command-palette li { display: flex; align-items: center; gap: var(--space-2); height: var(--row-h); padding: 0 var(--space-3); border-radius: 6px; cursor: pointer; }
+.command-palette li.heading { height: 28px; padding: 0 var(--space-3); font-size: 12px; color: var(--text-tertiary); cursor: default; }
+.command-palette li .st { display: inline-flex; flex: none; }
+.command-palette li .st svg { color: inherit; width: 14px; height: 14px; }
 .command-palette li svg { width: var(--icon-size); height: var(--icon-size); color: var(--text-tertiary); }
 .command-palette li .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-palette li.active { background: var(--bg-active); }
@@ -1272,6 +1270,12 @@ button.primary:hover { background: var(--accent-hover); }
 .files a.open { display: inline-flex; color: var(--text-tertiary); }
 .diff-body { flex: 1; min-height: 0; min-width: 0; position: relative; background: var(--bg-canvas); }
 .diff-body > .empty { padding: var(--space-4); }
+.diff-skeleton { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.diff-skeleton .sk-file { width: 160px; height: 12px; border-radius: var(--radius-sm); background: var(--bg-hover); }
+.diff-skeleton .sk-lines { padding: var(--space-3) 0; }
+.diff-skeleton .sk-line { display: flex; align-items: center; gap: var(--space-3); height: 18px; padding: 0 var(--space-3); }
+.diff-skeleton .sk-no { flex: none; width: 32px; height: 12px; border-radius: var(--radius-sm); background: var(--bg-hover); }
+.diff-skeleton .sk-line .skeleton { height: 12px; background: var(--bg-hover); }
 .title-input { min-width: 240px; font: inherit; font-weight: 600; }
 .term-out > .xterm, .term-out > div { min-height: 0; flex: 1; }
 .term .composer.reply { margin: var(--space-2) var(--space-3); }
@@ -1320,13 +1324,14 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt .muted { display: none; }
+.quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
 .quick-compose .composer-bar .composer-meta { flex: none; }
 .quick-compose .quick-head .repo { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-secondary); }
 .quick-foot { white-space: nowrap; overflow: hidden; }
 .quick-compose .composer-bar .opt { gap: var(--space-2); }
 .quick-compose .composer-bar .opt .badge { margin-left: var(--space-2); }
 .quick-compose .composer-bar .spacer { flex: 1 1 0; min-width: 0; }
-@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } .quick-compose .composer-bar .composer-meta { display: none; } }
+@media (max-width: 1100px) { .quick-compose .composer-bar .composer-meta.agents-count { display: none; } }
 
 /* ---- T7: 入力まわり（review-r3 2-1〜2-3。ブラウザ既定の灰色の箱・四角い輪を出さない） ---- */
 /* どの素の入力にも、アプリの地・1px の枠・角丸・フォントを当てる（詳細度 0 なので個別の規則が優先） */
@@ -1373,3 +1378,10 @@ input.radio-dot:checked { border-color: var(--accent); }
 input.radio-dot:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 input.check:focus-visible, input.radio-dot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* r10-#8: 推奨表は列幅を固定し、長い名前は … で切って箱の外へ出さない */
+.table.rec-table { table-layout: fixed; }
+.table.rec-table td, .table.rec-table th { overflow: hidden; text-overflow: ellipsis; }
+.table.rec-table th:first-child { width: 28%; }
+.table.rec-table th.r { width: 22%; }
+.table.rec-table td.why { white-space: normal; }

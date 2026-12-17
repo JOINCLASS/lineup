@@ -91,6 +91,15 @@ describe('1 文字ショートカットの抑止（フォーカス位置）', ()
     expect(shortcutAction(k('?'), t)).toBeNull();
     expect(homeKey(k('/'), t)).toBeNull();
   });
+  test('r4-#4: 浮く入力欄・⌘K は閉じるとフォーカスを開いた要素へ戻す', () => {
+    const hook = readFileSync('src/web/useRestoreFocus.ts', 'utf8');
+    expect(hook).toContain('export function useRestoreFocus(');
+    expect(hook).toMatch(/\.focus\??\.?\(/);
+    // ⌘K は Modal を使い、Modal が戻す。浮く入力欄は Modal を使わないので hook で戻す
+    expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/useRestoreFocus\(\)/);
+    expect(readFileSync('src/web/components/CommandPalette.tsx', 'utf8')).toContain('<Modal');
+    expect(readFileSync('src/web/components/Modal.tsx', 'utf8')).toContain('before?.focus');
+  });
   test('WorkspaceView は isTyping で判定する', () => {
     const src = readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');
     expect(src).toMatch(/isTyping\(/);

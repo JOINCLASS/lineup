@@ -156,6 +156,39 @@ describe.skipIf(!browser)('e2e: /?compose=1 のレイアウト', () => {
     await page.locator('[role="listbox"][aria-label="種類"]').waitFor({ state: 'detached' });
   }, 60_000);
 
+  test('r4-#3: ホームで開いた浮く入力欄の上に不要な空きが無い', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server.url}?compose=1&token=${TOKEN}`);
+    await page.locator('.quick-compose .composer-bar').waitFor();
+    const gap = await page.evaluate(() => document.querySelector<HTMLElement>('.home-compose')?.getBoundingClientRect().height ?? 0);
+    expect(gap).toBe(0);
+  }, 60_000);
+
+  test('r4-#3: 「⌘↵ 開始」と「Esc」が各1つだけ表示される', async () => {
+    await page.goto(`${server.url}?compose=1&token=${TOKEN}`);
+    await page.locator('.quick-compose .composer-bar').waitFor();
+    const n = await page.evaluate(() => {
+      const vis = [...document.querySelectorAll<HTMLElement>('.quick-compose .kbd')].filter((e) => e.getBoundingClientRect().width > 0);
+      const c = (t: string) => vis.filter((e) => e.textContent?.trim() === t).length;
+      return { start: c('⌘↵'), esc: c('Esc') };
+    });
+    expect(n).toEqual({ start: 1, esc: 1 });
+  }, 60_000);
+
+  test('r4-#3: 種類の選択の幅が縮まない', async () => {
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`${server.url}?compose=1&token=${TOKEN}`);
+      await page.locator('.quick-compose .opt.kind').waitFor();
+      const m = await page.evaluate(() => {
+        const e = document.querySelector<HTMLElement>('.quick-compose .opt.kind')!;
+        return { w: e.getBoundingClientRect().width, need: e.scrollWidth, shrink: getComputedStyle(e).flexShrink };
+      });
+      expect(m.shrink).toBe('0');
+      expect(m.w).toBeGreaterThanOrEqual(m.need);
+    }
+  }, 60_000);
+
   for (const width of [1440, 1024, 800]) {
     test(`${width}px: 浮く入力欄は 680px・リポジトリ名・下の帯があり、下の列は1行で開始は右下`, async () => {
       await page.setViewportSize({ width, height: 900 });

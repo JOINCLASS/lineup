@@ -1,5 +1,5 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
-import { summarizeStats, type StatsSummary } from '../shared/stats';
+import { isNoChangeDone, summarizeStats, type StatsSummary } from '../shared/stats';
 import { taskWorkMs, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
@@ -69,8 +69,8 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
   const rows: StatsRow[] = [];
   for (const g of groups.values()) {
     const ms = g.items.map((i) => i.m);
-    // 変更なし完了は件数には入れるが、完了率・合格率の分子には入れない
-    const done = g.items.filter((i) => i.m.outcome === 'done' && !i.t.noChanges).length;
+    // 変更なし完了は完了に数える（合格率の分母・分子からは summarizeStats が除く）
+    const done = g.items.filter((i) => i.m.outcome === 'done').length;
     const sm = summarizeStats(g.items.map((i) => i.t));
     const toks = ms.flatMap((m) => (m.tokens ? [m.tokens] : []));
     rows.push({
@@ -94,7 +94,7 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
       verifiedCount: sm.verifiedCount,
       passCount: sm.passCount,
       totalCost: sm.totalCost,
-      noChangeCount: g.items.filter((i) => i.m.outcome === 'done' && i.t.noChanges).length,
+      noChangeCount: g.items.filter((i) => isNoChangeDone(i.t)).length,
     });
   }
   return rows;

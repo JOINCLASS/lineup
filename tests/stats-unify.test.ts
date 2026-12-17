@@ -149,3 +149,40 @@ describe('T3: 上の帯', () => {
     expect(parseRoute('/stats', '?range=all&kind=%E8%AA%BF%E6%9F%BB')).toEqual({ page: 'stats', kind: '調査', days: null });
   });
 });
+
+// ---- 第5版K T2: 「変更なしの完了」の数え方を共通関数 1 か所に ----
+import { isNoChangeDone } from '../src/shared/stats';
+
+describe('r10-#3: 変更なしの完了の数え方', () => {
+  const ts = () => [
+    mk({ verifyResult: 'passed' }, { kind: '機能追加' }),
+    mk({ verifyResult: 'passed' }, { kind: '機能追加', noChanges: true }),
+    mk({ verifyResult: 'failed' }, { kind: '機能追加' }),
+    mk({ verifyResult: 'failed', outcome: 'abandoned' }, { kind: '機能追加' }),
+  ];
+  test('共通関数: 変更なしで完了したものだけが true（Discard は false）', () => {
+    const [a, b, , d] = ts();
+    expect(isNoChangeDone(a)).toBe(false);
+    expect(isNoChangeDone(b)).toBe(true);
+    expect(isNoChangeDone({ ...d, noChanges: true })).toBe(false);
+  });
+  test('変更なしの完了は完了数に含まれ、合格率の分母から除かれる', () => {
+    const t = ts();
+    const row = aggregateStats(t, 1)[0];
+    expect(row.completionRate).toBe(3 / 4);
+    expect(row.verifiedCount).toBe(3);
+    expect(row.passRate).toBe(1 / 3);
+    const o = summarizeStats(t);
+    expect(o.verifiedCount).toBe(3);
+    expect(o.passRate).toBe(1 / 3);
+  });
+  test('上の数字・行の完了率・合格率が同じ定義で一致する', () => {
+    const h = view(ts(), '機能追加', ['機能追加']);
+    expect(metric(h, '完了率').v).toBe('75%');
+    expect(metric(h, '完了率').sub).toBe('完了 3 · Discard 1');
+    expect(metric(h, '検証合格率').v).toBe('33%');
+    const body = text(h.split('<tbody>').pop()!);
+    expect(body).toContain('75%');
+    expect(body).toContain('33%');
+  });
+});

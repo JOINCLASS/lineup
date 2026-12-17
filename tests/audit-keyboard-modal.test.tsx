@@ -327,3 +327,30 @@ describe('浮く入力欄のキー操作（FR-1）', () => {
     expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/e\.target === e\.currentTarget/);
   });
 });
+
+describe('r10-#10: ? はどの画面でも開き、Terminal のキー表記は帯と Settings で同一', () => {
+  test('main.tsx が ? を全画面で受けて ShortcutHelp を出す。左下の ? は button', () => {
+    const main = readFileSync('src/web/main.tsx', 'utf8');
+    expect(main).toContain('<ShortcutHelp');
+    expect(main).toMatch(/a === 'help'/);
+    const side = readFileSync('src/web/components/Sidebar.tsx', 'utf8');
+    expect(side).toMatch(/<button[^>]*aria-label="ショートカット一覧"/);
+  });
+  test('appKey は ? を help にし、入力中は無視する', async () => {
+    const { appKey } = await import('../src/web/appKeys');
+    const k = { key: '?', metaKey: false, ctrlKey: false, shiftKey: true };
+    expect(appKey(k, false)).toBe('help');
+    expect(appKey(k, true)).toBeNull();
+  });
+  test('Terminal のキー表記は帯と Settings で同一で、実際に効くキーと一致する', async () => {
+    const { footerHints, settingsKeyRows, KEY_DEFS } = await import('../src/web/keyDefs');
+    const { appKey } = await import('../src/web/appKeys');
+    const f = footerHints().find((r) => r.label === KEY_DEFS.terminal.label);
+    const s = settingsKeyRows().find((r) => r.label === KEY_DEFS.terminal.label);
+    expect(f).toBeDefined();
+    expect(f?.keys).toEqual(s?.keys);
+    expect(s?.keys).toEqual(['⌘J']);
+    expect(appKey({ key: 'j', metaKey: true, ctrlKey: false, shiftKey: false }, false)).toBe('terminal');
+    expect(shortcutAction({ key: 'j', metaKey: true, ctrlKey: false, shiftKey: false })).toBe('terminal');
+  });
+});

@@ -419,3 +419,33 @@ describe('Workspace の Git 欄と差分（T4 / 設計 9.9）', () => {
     expect(diffModelKey(undefined, '', 'x')).not.toBe(diffModelKey(undefined, 'y', 'z'));
   });
 });
+
+// r4-#1: Workspace を v3 の部品で再構成（素のラジオ・minimap・旧配色・全体 button 規則）
+describe('r4-#1: Workspace の v3 再構成', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  const git = readFileSync('src/web/components/GitPanel.tsx', 'utf8');
+  const panes = readFileSync('src/web/components/MonacoPanes.tsx', 'utf8');
+  test('Git の欄に素のラジオ（input type=radio）が無く、v3 の .radio を使う', () => {
+    expect(git).not.toMatch(/type="radio"|radio-dot/);
+    expect(git).toMatch(/role="radio"/);
+    expect(css).not.toMatch(/\.radio input/);
+  });
+  test('旧配色の変数は v3 トークンの別名で、旧色の値を持たない', () => {
+    for (const [old, v3] of [['bg-raised', 'bg-elevated'], ['primary', 'accent'], ['bg-panel', 'bg-app'], ['bg-select', 'bg-active'], ['line', 'border']]) {
+      expect(css).toMatch(new RegExp(`--${old}:\\s*var\\(--${v3}\\)`));
+    }
+    expect(css).not.toMatch(/--(bg-raised|primary|bg-panel|bg-select|line):\s*#/);
+  });
+  test('全体の button 規則は見た目（背景色・枠・主色）を持たない', () => {
+    const base = css.split('\n').find((l) => l.startsWith('button {')) ?? '';
+    expect(base).toContain('background: none');
+    expect(base).not.toMatch(/#[0-9a-fA-F]{3,6}|--primary|--bg-raised|min-height/);
+  });
+  test('Workspace のエディタとタスク画面の File 表示は同じ MonacoFileView・同じ設定（minimap なし）', () => {
+    expect(panes).toMatch(/function MonacoFileView/);
+    expect(panes).toMatch(/<MonacoFileView\s+path=\{modelKey/);
+    expect(panes).toMatch(/<MonacoFileView path=\{`view:/);
+    expect(panes).toMatch(/\.\.\.DIFF_VIEW_OPTIONS/);
+    expect(readFileSync('src/web/components/diffOptions.ts', 'utf8')).toMatch(/minimap: \{ enabled: false \}/);
+  });
+});

@@ -1,6 +1,7 @@
-import { createContext, lazy, Suspense, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { FileCode } from 'lucide-react';
 import { FileChangeBadge } from './FileChangeBadge';
+import { conflictNote, sideBySideFor } from '../diffLayout';
 
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 const MonacoFile = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoFile })));
@@ -33,10 +34,31 @@ type Mode = DiffMode;
 /** 帯を外（タスク画面の `.diff-pane` 直下）に持つとき、表示の切替（Diff / File）をここから受ける。無ければ自分で帯を出す */
 export const DiffModeContext = createContext<Mode | null>(null);
 
+/** 帯を外に持つ画面（タスク画面）が、Diff の幅で決めた並び（true: 左右）を渡す。無ければ DiffViewer が自分の幅で決める */
+export const DiffLayoutContext = createContext<boolean | null>(null);
+
+/** 入れ物の幅から左右 / 上下を決める（幅が変わったら追従） */
+export function useSideBySide<T extends HTMLElement>() {
+  const [el, ref] = useState<T | null>(null); // 後から現れる入れ物にも効くよう、コールバック ref にする
+  const [sideBySide, setSide] = useState(false);
+  useLayoutEffect(() => {
+    if (!el) return;
+    const measure = () => setSide(sideBySideFor(el.getBoundingClientRect().width));
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [el]);
+  return { ref, sideBySide };
+}
+
 /** 表示中の差分と同じ数え方（行の最長共通部分列を除いた追加・削除の行数） */
 export function lineStats(original: string, modified: string): { added: number; deleted: number } {
-  const a = original === '' ? [] : original.split('\n');
-  const b = modified === '' ? [] : modified.split('\n');
+  // 末尾の改行は行として数えない（新規ファイル 'a\nb\n' は 2 行）
+  const lines = (s: string) => (s === '' ? [] : (s.endsWith('\n') ? s.slice(0, -1) : s).split('\n'));
+  const a = lines(original);
+  const b = lines(modified);
   let prev = new Array<number>(b.length + 1).fill(0);
   for (let i = 1; i <= a.length; i++) {
     const cur = new Array<number>(b.length + 1).fill(0);
@@ -74,21 +96,25 @@ export function DiffBar({ path, status, added, deleted, mode, onMode, note, acti
 }
 
 /** Monaco の差分表示。帯は1段（ファイルの札・増減・Diff / File の切替） */
-export function DiffViewer({ path, original, modified, status = 'M', note }: { path: string; original: string; modified: string; status?: string; note?: string }) {
+export function DiffViewer({ path, original, modified, status = 'M', note, conflictBase }: { path: string; original: string; modified: string; status?: string; note?: string; /** 競合のファイルのとき Base 側の名前。帯に左右 / 上下の文言を出す */ conflictBase?: string }) {
   const hosted = useContext(DiffModeContext);
-  const [own, setMode] = useState<Mode>('diff');
-  const mode = hosted ?? own;
+  const hostedSide = useContext(DiffLayoutContext);
+  const own = useSideBySide<HTMLDivElement>();
+  const sideBySide = hostedSide ?? own.sideBySide;
+  const barNote = conflictBase ? conflictNote(conflictBase, sideBySide) : note;
+  const [ownMode, setMode] = useState<Mode>('diff');
+  const mode = hosted ?? ownMode;
   // Monaco はブラウザでだけ読み込む
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   const { added, deleted } = lineStats(original, modified);
   return (
-    <div className="diff-viewer" data-theme-name={DIFF_THEME}>
-      {hosted === null && <DiffBar path={path} status={status} added={added} deleted={deleted} mode={mode} onMode={setMode} note={note} />}
-      <div className="diff-editor" data-mode={mode}>
+    <div className="diff-viewer" data-theme-name={DIFF_THEME} data-layout={sideBySide ? 'side-by-side' : 'inline'}>
+      {hosted === null && <DiffBar path={path} status={status} added={added} deleted={deleted} mode={mode} onMode={setMode} note={barNote} />}
+      <div className="diff-editor" data-mode={mode} ref={own.ref}>
         {mounted && (
           <Suspense fallback={null}>
-            {mode === 'diff' ? <MonacoDiff path={path} original={original} modified={modified} extraOptions={{ lineNumbers: 'on', renderSideBySide: false, minimap: { enabled: false } }} /> : <MonacoFile path={path} value={modified} />}
+            {mode === 'diff' ? <MonacoDiff path={path} original={original} modified={modified} extraOptions={{ lineNumbers: 'on', renderSideBySide: sideBySide, useInlineViewWhenSpaceIsLimited: false, minimap: { enabled: false } }} /> : <MonacoFile path={path} value={modified} />}
           </Suspense>
         )}
       </div>

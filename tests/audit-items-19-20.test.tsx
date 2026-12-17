@@ -35,7 +35,10 @@ describe('項番 20: Git の欄', () => {
 });
 
 // コントラスト（WCAG）
-const tok = (n: string) => css.match(new RegExp('--' + n + ':\\s*(#[0-9a-fA-F]{6})'))![1];
+const tok = (n: string): string => {
+  const m = css.match(new RegExp('--' + n + ':\\s*(#[0-9a-fA-F]{6}|var\\(--[a-z-]+\\))'))![1];
+  return m.startsWith('var(') ? tok(m.slice(6, -1)) : m; // 旧名は v3 トークンの別名。1 段たどる
+};
 const lum = (hex: string) => {
   const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
