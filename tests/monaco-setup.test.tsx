@@ -118,3 +118,85 @@ describe('タスク画面の Monaco 差分', () => {
     expect(hunkSides('@@ -1,2 +1,3 @@\n a\n-b\n+c\n+d')).toEqual({ original: 'a\nb', modified: 'a\nc\nd' });
   });
 });
+
+// r4-#2: design-spec 4.1 の値（CSS の記法は rgb(… / a) のまま読んでも 8 桁の16進になる）
+describe('Monaco の配色が design-spec 4.1 の値', () => {
+  const css: Record<string, string> = {
+    ...vars,
+    '--text-secondary': '#a8abb3',
+    '--text-disabled': '#5a5e66',
+    '--bg-elevated': '#1a1b1f',
+    '--border-subtle': '#1f2125',
+    '--border-strong': '#3b3e45',
+    '--selection': 'rgb(47 107 232 / .30)',
+    '--accent-subtle': 'rgb(47 107 232 / .16)',
+    '--diff-add-bg': 'rgb(63 178 127 / .13)',
+    '--diff-del-bg': 'rgb(229 72 77 / .13)',
+    '--syntax-keyword': '#c792ea',
+    '--syntax-string': '#a5d6a7',
+    '--syntax-comment': '#7f848e',
+    '--syntax-function': '#82aaff',
+    '--syntax-number': '#f78c6c',
+    '--syntax-type': '#ffcb6b',
+  };
+  const t = buildMonacoTheme((k) => css[k] ?? '');
+  const c = t.colors as Record<string, string>;
+  test.each([
+    ['editor.background', '#131417'],
+    ['editorGutter.background', '#131417'],
+    ['editor.foreground', '#e8e9ec'],
+    ['editorLineNumber.foreground', '#5a5e66'],
+    ['editorLineNumber.activeForeground', '#a8abb3'],
+    ['editor.lineHighlightBackground', '#1c1e22'],
+    ['editor.lineHighlightBorder', '#00000000'],
+    ['editor.selectionBackground', '#2f6be84d'],
+    ['editor.inactiveSelectionBackground', '#2f6be829'],
+    ['editor.findMatchHighlightBackground', '#2f6be829'],
+    ['editorCursor.foreground', '#8ab0ff'],
+    ['editorWhitespace.foreground', '#1f2125'],
+    ['editorIndentGuide.background1', '#1f2125'],
+    ['editorIndentGuide.activeBackground1', '#3b3e45'],
+    ['editorWidget.background', '#1a1b1f'],
+    ['editorSuggestWidget.background', '#1a1b1f'],
+    ['editorHoverWidget.background', '#1a1b1f'],
+    ['editorWidget.border', '#2a2c31'],
+    ['input.border', '#2a2c31'],
+    ['editorSuggestWidget.selectedBackground', '#23252a'],
+    ['list.activeSelectionBackground', '#23252a'],
+    ['focusBorder', '#2f6be8'],
+    ['scrollbarSlider.background', '#3b3e4566'],
+    ['scrollbarSlider.hoverBackground', '#3b3e4599'],
+    ['scrollbarSlider.activeBackground', '#3b3e45cc'],
+    ['editorOverviewRuler.border', '#00000000'],
+    ['diffEditor.insertedLineBackground', '#3fb27f21'],
+    ['diffEditorGutter.insertedLineBackground', '#3fb27f21'],
+    ['diffEditor.insertedTextBackground', '#4cc38a40'],
+    ['diffEditor.removedLineBackground', '#e5484d21'],
+    ['diffEditorGutter.removedLineBackground', '#e5484d21'],
+    ['diffEditor.removedTextBackground', '#f0717a40'],
+    ['diffEditor.diagonalFill', '#1f2125'],
+    ['diffEditor.border', '#1f2125'],
+    ['diffEditorOverview.insertedForeground', '#4cc38a'],
+    ['diffEditorOverview.removedForeground', '#f0717a'],
+    ['merge.currentHeaderBackground', '#b58cf54d'],
+    ['merge.currentContentBackground', '#b58cf51f'],
+    ['merge.incomingHeaderBackground', '#4ea1ff4d'],
+    ['merge.incomingContentBackground', '#4ea1ff1f'],
+    ['editorError.foreground', '#ec5a60'],
+    ['editorWarning.foreground', '#e5b54a'],
+  ])('%s = %s', (key, want) => {
+    expect(c[key]).toBe(want);
+  });
+  test('書式の規則は --syntax-* で、コメントは斜体にしない', () => {
+    const r = (tok: string) => t.rules.find((x) => x.token === tok) as { foreground?: string; fontStyle?: string } | undefined;
+    expect(r('keyword')?.foreground).toBe('c792ea');
+    expect(r('storage')?.foreground).toBe('c792ea');
+    expect(r('string')?.foreground).toBe('a5d6a7');
+    expect(r('comment')?.foreground).toBe('7f848e');
+    expect(r('comment')?.fontStyle ?? '').not.toContain('italic');
+    expect(r('entity.name.function')?.foreground).toBe('82aaff');
+    expect(r('number')?.foreground).toBe('f78c6c');
+    expect(r('type')?.foreground).toBe('ffcb6b');
+    expect(r('')?.foreground).toBe('e8e9ec');
+  });
+});

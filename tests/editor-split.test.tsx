@@ -78,3 +78,14 @@ describe('エディタの左右分割', () => {
     expect(html).not.toContain('b.ts:');
   });
 });
+
+// r10-#5: 幅で2列/1列を決める
+import { SIDE_BY_SIDE_MIN_WIDTH, sideBySideFor } from '../src/web/diffLayout';
+describe('Diff の2列/1列', () => {
+  test('エディタの幅が閾値以上なら2列、未満なら1列', () => {
+    expect(sideBySideFor(SIDE_BY_SIDE_MIN_WIDTH)).toBe(true);
+    expect(sideBySideFor(SIDE_BY_SIDE_MIN_WIDTH - 1)).toBe(false);
+    expect(sideBySideFor(880)).toBe(true); // 1440 幅・情報欄 320px のときの幅
+    expect(sideBySideFor(0)).toBe(false);
+  });
+});

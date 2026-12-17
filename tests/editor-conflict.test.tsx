@@ -155,3 +155,22 @@ describe('Electron の終了確認', () => {
     expect(await confirmWindowClose(win, async () => false)).toBe(true);
   });
 });
+
+// r10-#5: 競合の Diff
+import { conflictNote, splitConflict } from '../src/web/diffLayout';
+describe('競合の Diff は左 main・右 タスクの2列で、印を追加行にしない', () => {
+  const marked = 'a\n<<<<<<< HEAD\n// base 側\n=======\n// タスクの変更\n>>>>>>> demo-01\nz\n';
+  test('左右の中身に分け、印の行は消える', () => {
+    const s = splitConflict('', marked);
+    expect(s.original).toBe('a\n// base 側\nz\n');
+    expect(s.modified).toBe('a\n// タスクの変更\nz\n');
+    for (const t of [s.original, s.modified]) expect(t).not.toMatch(/^(<<<<<<<|=======|>>>>>>>)/m);
+  });
+  test('印が無ければそのまま', () => {
+    expect(splitConflict('x', 'y')).toEqual({ original: 'x', modified: 'y' });
+  });
+  test('帯の文言は列の並びに合う', () => {
+    expect(conflictNote('main', true)).toBe('競合 · 左 main 側 · 右 タスク側');
+    expect(conflictNote('main', false)).toBe('競合 · 上 main 側 · 下 タスク側');
+  });
+});
