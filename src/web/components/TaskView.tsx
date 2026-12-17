@@ -17,7 +17,8 @@ import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
-import { DiffBar, DiffModeContext, DiffViewer, hunkSides, lineStats, type DiffMode } from './DiffViewer';
+import { DiffBar, DiffLayoutContext, DiffModeContext, DiffViewer, hunkSides, lineStats, useSideBySide, type DiffMode } from './DiffViewer';
+import { conflictNote, splitConflict } from '../diffLayout';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
@@ -156,15 +157,20 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const selectedChange = changes.find((c) => c.path === selected);
   // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
   const [diffMode, setDiffMode] = useState<DiffMode>('diff');
-  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
+  const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string; conflictBase?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
+  // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
+  const layout = useSideBySide<HTMLDivElement>();
+  const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
   const diffBody = (actions: ReactNode, note?: string) => (
     <DiffModeContext.Provider value={diffMode}>
-      <DiffBar
-        path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
-        {...(vp ? lineStats(vp.original, vp.modified) : {})}
-        mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
-      />
-      <div className="diff-body">{viewer}</div>
+      <DiffLayoutContext.Provider value={layout.sideBySide}>
+        <DiffBar
+          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={conflictBar ?? vp?.note ?? note}
+          {...(vp ? lineStats(vp.original, vp.modified) : {})}
+          mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
+        />
+        <div className="diff-body" ref={layout.ref}>{viewer}</div>
+      </DiffLayoutContext.Provider>
     </DiffModeContext.Provider>
   );
   return (
@@ -335,7 +341,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   <a className="btn ghost sm" href={selected ? `${wsHref}?file=${encodeURIComponent(selected)}` : wsHref}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で開く</a>
                   {selectedChange && <button type="button" className="btn ghost icon-only" aria-label="パスをコピー" onClick={() => void navigator.clipboard?.writeText(selectedChange.path)}><Copy className="icon-sm" aria-hidden="true" /></button>}
                 </>,
-                conflict && selectedChange?.status === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined,
               )}
             </section>
             <section className="term" aria-label="Terminal">
@@ -452,11 +457,15 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   const savedSides = savedText ? hunkSides(savedText) : null;
   const curStatus = changes.find((c) => c.path === current)?.status ?? 'M';
   // 競合しているファイルは、どちらの側かを帯で言う（左: Base の側 / 右: タスクの変更）
-  const conflictNote = task.status === 'conflict' && curStatus === 'U' ? `競合 · 左 ${task.baseBranch} 側 · 右 タスク側` : undefined;
+  // 印（<<<<<<< など）は追加の行として出さず、左右の中身に分ける。帯の文言は DiffViewer / 上の帯が列の並びに合わせて出す
+  const conflictBase = task.status === 'conflict' && curStatus === 'U' ? task.baseBranch : undefined;
+  const sides = (s: { original: string; modified: string }) => (conflictBase ? splitConflict(s.original, s.modified) : s);
   const savedNote = task.status === 'discarded' ? 'Discard 前に保存した差分' : task.status !== 'active' && task.status !== 'conflict' ? 'Merge 前に保存した差分' : undefined;
+  const demoView = demoSides ? sides(demoSides) : null;
+  const liveView = diff ? sides({ original: diff.head, modified: diff.working }) : null;
   const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
-    : current && demoSides ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={demoSides.original} modified={demoSides.modified} />
-    : current && diff ? <DiffViewer path={current} status={curStatus} note={conflictNote} original={diff.head} modified={diff.working} />
+    : current && demoView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={demoView.original} modified={demoView.modified} />
+    : current && liveView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={liveView.original} modified={liveView.modified} />
     : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
 
   return (
