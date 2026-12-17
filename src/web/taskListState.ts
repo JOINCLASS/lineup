@@ -62,6 +62,9 @@ export function filterTasks(tasks: TaskRow[], f: HomeFilter): TaskRow[] {
   });
 }
 
+/** `/` で開く絞り込み欄のキー。Esc は欄を閉じる（`?` など他のキーは欄にそのまま入る） */
+export const searchKeyAction = (key: string): 'close' | null => (key === 'Escape' ? 'close' : null);
+
 export type HomeAction = 'next' | 'prev' | 'open' | 'compose' | 'filter';
 /** ホームの 1 文字キー（J/K・Enter・C・/）。入力中と修飾キー付きは受けない */
 export function homeKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }, typing: boolean): HomeAction | null {

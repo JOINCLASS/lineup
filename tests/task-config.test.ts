@@ -143,3 +143,31 @@ describe('既定 models（T5）', () => {
     expect(c.models.map((m) => m.model)).toEqual(['opus']);
   });
 });
+
+describe('r10-#10: 小さな残り（設定の単価・表記・行数・Esc・列）', () => {
+  test('r10-#10: 設定の price があり推奨が無い種類は、入力単価が低いモデルが既定になる', async () => {
+    const { agentChoices, pickAgent } = await import('../src/web/composeState');
+    const price = (input: number) => ({ input, output: input * 5, currency: 'USD' });
+    const c = loadTaskConfig(repoWith({ models: [
+      { agentKind: 'claude', model: 'opus', label: 'Opus', price: price(15) },
+      { agentKind: 'claude', model: 'haiku', label: 'Haiku', price: price(1) },
+    ] }), true);
+    const choices = agentChoices({
+      options: { models: c.models, kinds: [{ id: 'claude', label: 'Claude Code', installed: true }], taskKinds: [], verifyCommands: [], allowCustomModel: false } as never,
+      detections: [], stats: [], recommended: null,
+    });
+    expect(pickAgent(choices, null)?.model).toBe('haiku');
+  });
+  test('r10-#10: 「1 files」が出ない・新規ファイルは 2 行と数える', async () => {
+    const { lineStats } = await import('../src/web/components/DiffViewer');
+    expect(lineStats('', 'a\nb\n')).toEqual({ added: 2, deleted: 0 });
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/web/taskViewState.ts', 'utf8')).not.toMatch(/\} files/);
+  });
+  test('r10-#10: / の Esc と 1024 幅の検証の列', async () => {
+    const { searchKeyAction } = await import('../src/web/taskListState');
+    expect(searchKeyAction('Escape')).toBe('close');
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/web/styles.css', 'utf8')).not.toMatch(/\.row \.c-verify, \.list-head \.c-verify \{ display: none/);
+  });
+});

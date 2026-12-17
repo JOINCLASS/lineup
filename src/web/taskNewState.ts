@@ -3,7 +3,7 @@ import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL, effectiveModels } from '../s
 
 type Api = ReturnType<typeof createApi>;
 
-export interface ModelOption { agentKind: string; model: string; label: string; effort?: string; description?: string }
+export interface ModelOption { agentKind: string; model: string; label: string; effort?: string; description?: string; price?: { input: number; output: number; currency: string } }
 export interface KindOption { id: string; label: string; installed: boolean; reason?: string }
 export interface TaskOptions {
   models: ModelOption[];

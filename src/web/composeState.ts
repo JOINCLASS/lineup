@@ -89,6 +89,8 @@ export interface AgentChoice {
   avgCost: { amount: number; currency: string } | null;
   insufficient: boolean;
   recommended: boolean;
+  /** 料金表の入力単価（100万トークンあたり）。無ければ null */
+  inputPrice?: number | null;
 }
 export interface UnusableAgent { id: string; label: string; reason: string; href: string }
 
@@ -116,6 +118,7 @@ export function agentChoices(i: {
         agentKind: k.id, label, model: m.model, modelLabel: m.model || 'CLI の既定',
         count: s?.count ?? null, passRate: s?.passRate ?? null, avgCost: s?.avgCost ?? null, insufficient: !!s?.insufficient,
         recommended: i.recommended?.agentKind === k.id && i.recommended.model === m.model,
+        inputPrice: m.price?.input ?? null,
       });
     }
   }
@@ -125,7 +128,12 @@ export function agentChoices(i: {
 /** 初期の Agent · モデル。選んだものを優先し、無ければ種類の推奨、さらに無ければ先頭（ホームと浮く入力欄で共有） */
 export function pickAgent(choices: { usable: AgentChoice[] }, pinned: { agentKind: string; model: string } | null): AgentChoice | null {
   const hit = pinned && choices.usable.find((c) => c.agentKind === pinned.agentKind && c.model === pinned.model);
-  return hit ?? choices.usable.find((c) => c.recommended) ?? choices.usable[0] ?? null;
+  if (hit) return hit;
+  const rec = choices.usable.find((c) => c.recommended);
+  if (rec) return rec;
+  // 推奨の無い種類は、入力単価が低いモデル（単価が無ければ先頭）
+  const priced = choices.usable.filter((c) => typeof c.inputPrice === 'number');
+  return priced.reduce<AgentChoice | null>((best, c) => (!best || c.inputPrice! < best.inputPrice! ? c : best), null) ?? choices.usable[0] ?? null;
 }
 
 /** 選択肢の並び。推奨の行を先頭にする（他の順序は保つ） */

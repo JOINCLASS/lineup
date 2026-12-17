@@ -55,8 +55,10 @@ export function useSideBySide<T extends HTMLElement>() {
 
 /** 表示中の差分と同じ数え方（行の最長共通部分列を除いた追加・削除の行数） */
 export function lineStats(original: string, modified: string): { added: number; deleted: number } {
-  const a = original === '' ? [] : original.split('\n');
-  const b = modified === '' ? [] : modified.split('\n');
+  // 末尾の改行は行として数えない（新規ファイル 'a\nb\n' は 2 行）
+  const lines = (s: string) => (s === '' ? [] : (s.endsWith('\n') ? s.slice(0, -1) : s).split('\n'));
+  const a = lines(original);
+  const b = lines(modified);
   let prev = new Array<number>(b.length + 1).fill(0);
   for (let i = 1; i <= a.length; i++) {
     const cur = new Array<number>(b.length + 1).fill(0);
