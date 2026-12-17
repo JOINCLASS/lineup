@@ -261,6 +261,13 @@ export class TaskManager {
     }
   }
 
+  /** 検証 API の形: 結果に stale（実行後のコードと結果が食い違う＝古い）を足す。ok は結果の真偽のまま */
+  async verifyWithFreshness(id: string): Promise<VerifyResult & { stale: boolean }> {
+    const result = await this.verify(id);
+    const task = this.d.store.get(id);
+    return { ...result, stale: task ? (await this.freshnessOf(task)) === 'stale' : true };
+  }
+
   private async runVerify(id: string, task: Task, cmd: string): Promise<VerifyResult> {
     const ws = await this.d.workspaces.get(task.workspaceId);
     // 検証を始める前の HEAD と作業ツリー（未追跡を含む）。実行中にコードが変わると、記録がこの時点のままなので終了時の状態と食い違い stale になる

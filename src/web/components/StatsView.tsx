@@ -44,7 +44,7 @@ function AgentModel({ r }: { r: StatsRow }) {
  *  変更なしの完了は「完了」に数える（失敗・Discard にしない） */
 function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall: Overall) {
   const n = sum(rows, (r) => r.count);
-  const done = Math.round(sum(rows, (r) => r.count * r.completionRate)) + sum(rows, (r) => r.noChangeCount ?? 0);
+  const done = Math.round(sum(rows, (r) => r.count * r.completionRate));
   return {
     n,
     allN: sum(all, (r) => r.count),
