@@ -172,9 +172,9 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     await page.locator('.row', { hasText: '設定画面の保存ボタンが反応しない' }).first().click();
     await page.waitForURL(/\/tasks\/[^/]+$/);
     await page.locator('.band.attention').waitFor();
-    await page.getByRole('button', { name: 'Merge' }).click();
-    await page.waitForTimeout(1500);
-    expect(await page.locator('body').innerText()).toMatch(/Merge|マージ/);
+    // r10-#2: 要対応のタスクは Merge できない（ボタンは無効で理由が出る）
+    expect(await page.getByRole('button', { name: 'Merge', exact: true }).isDisabled()).toBe(true);
+    expect(await page.locator('.merge-reason').innerText()).toMatch(/Merge/);
   }, STEP);
 
   // ---- T8: 受け入れ条件の主要な流れを実配線（本物のサーバー・git・ブラウザ）で通す ----

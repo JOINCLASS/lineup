@@ -596,7 +596,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             })
           }
           onMergeMode={setMergeMode}
-          mergeDisabledReason={task?.state === 'working' ? mergeGate({ state: 'working', verify: 'none' }).reason : undefined}
+          mergeDisabledReason={task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : undefined}
           onMerge={() =>
             void act(async () => {
               if (task) {
