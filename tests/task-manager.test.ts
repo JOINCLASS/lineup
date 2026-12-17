@@ -161,6 +161,18 @@ describe('状態履歴の記録（第5版E3 T2）', () => {
     expect(h.map((x) => x.state)).toEqual(['working', 'attention', 'working']);
     expect(h.every((x) => Number.isFinite(Date.parse(x.at)))).toBe(true);
   });
+  test('r10-#7: 終了コードは再起動で消え、再終了で古い値が残らない', () => {
+    const { tm, store } = setup();
+    seed(store, { stateHistory: [{ state: 'working', at: '2026-01-01T00:00:00.000Z' }] });
+    tm.recordAgentState('w1', 'exited', { exitCode: 2, lastOutput: 'boom\n' });
+    expect(store.get('x1')).toMatchObject({ exitCode: 2, lastOutput: ['boom'] });
+    tm.recordAgentState('w1', 'running');
+    expect(store.get('x1')!.exitCode).toBeUndefined();
+    expect(store.get('x1')!.lastOutput).toBeUndefined();
+    tm.recordAgentState('w1', 'exited', { exitCode: null, lastOutput: '' });
+    expect(store.get('x1')!.exitCode).toBeUndefined();
+    expect(store.get('x1')!.lastOutput).toEqual([]);
+  });
   test('stateHistory 無しの既存タスクでも壊れない', () => {
     const { tm, store } = setup();
     seed(store);

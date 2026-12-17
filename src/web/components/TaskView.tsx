@@ -238,8 +238,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band stopped" role="status">
           <TaskStatusIcon state="stopped" />
           <div className="bt">
-            <span className="main-line">Agent が停止しています{typeof task.demoExitCode === 'number' ? `（終了コード ${task.demoExitCode}）` : ''}</span>
-            {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{task.demoLastOutput.join('\n')}</pre>}
+            <span className="main-line">Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</span>
+            {(task.lastOutput ?? task.demoLastOutput ?? []).length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{(task.lastOutput ?? task.demoLastOutput ?? []).join('\n')}</pre>}
           </div>
         </div>
       )}
@@ -348,7 +348,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                 <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
-              <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
+              {key !== 'stopped' && <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
                 <textarea
                   className="composer-input" name="message" rows={1} aria-label="追加の指示" placeholder="Agent に追加の指示を送る" value={message}
                   onChange={(e) => onMessage(e.target.value)}
@@ -359,7 +359,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>送信</span>
                   <button type="submit" className="btn primary icon-only" aria-label="送信" disabled={busy || closed || !message.trim()}><ArrowUp className="icon-sm" aria-hidden="true" /></button>
                 </div>
-              </form>
+              </form>}
             </section>
           </div>
         )}
@@ -442,15 +442,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
   let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
-  else if (typeof task.demoExitCode === 'number' || task.demoLastOutput?.length) {
-    // 停止した Agent: 終了コードと最後の出力を Terminal に残す
-    termNode = (
-      <div className="term-stopped">
-        {typeof task.demoExitCode === 'number' && <p className="exit-line">Agent が停止しました（終了コード {task.demoExitCode}）</p>}
-        {task.demoLastOutput && task.demoLastOutput.length > 0 && <pre className="demo-term" data-demo="terminal">{task.demoLastOutput.join('\n')}</pre>}
-      </div>
-    );
-  }
+  // 停止した Agent の終了コードと最後の出力は上の帯に出すので、Terminal では重ねない
   const demoText = current ? demoDiffText(task, current) : null;
   const demoSides = demoText ? hunkSides(demoText) : null;
   const savedText = current && task.savedDiff ? savedFileDiff(task.savedDiff, current) : null;

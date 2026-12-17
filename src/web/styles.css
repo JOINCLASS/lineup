@@ -1368,3 +1368,10 @@ input.radio-dot:checked { border-color: var(--accent); }
 input.radio-dot:checked::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 input.check:focus-visible, input.radio-dot:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* r10-#8: 推奨表は列幅を固定し、長い名前は … で切って箱の外へ出さない */
+.table.rec-table { table-layout: fixed; }
+.table.rec-table td, .table.rec-table th { overflow: hidden; text-overflow: ellipsis; }
+.table.rec-table th:first-child { width: 28%; }
+.table.rec-table th.r { width: 22%; }
+.table.rec-table td.why { white-space: normal; }

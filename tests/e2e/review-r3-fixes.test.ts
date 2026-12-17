@@ -108,14 +108,16 @@ describe.skipIf(!browser)('e2e: review-r3 の残りの修正', () => {
       expect(side).toMatch(/タスク|task/i);
     });
 
-    it('停止で Terminal に終了コードと最後の出力が出る', async () => {
+    it('停止で帯に終了コードと最後の出力が1回だけ出る（Terminal には重ねない）', async () => {
       await open(`/tasks/${byTitle('README の導入手順').id}`);
-      const term = page.locator('section.term');
-      await term.waitFor();
-      const text = await term.innerText();
+      const band = page.locator('.band.stopped');
+      await band.waitFor();
+      const text = await band.innerText();
       expect(text).toContain('終了コード 1');
       expect(text).toContain('npm ERR! code ENOTFOUND');
-      expect(text).not.toContain('Agent は動いていません');
+      const term = await page.locator('section.term').innerText();
+      expect(term).not.toContain('npm ERR! code ENOTFOUND');
+      expect(term).not.toContain('終了コード 1');
     });
   });
 

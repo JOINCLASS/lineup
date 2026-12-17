@@ -539,3 +539,20 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
     }
   });
 });
+
+describe('r10-#7: 停止の理由（本物のタスク）', () => {
+  const stopped = () => task({ state: 'stopped', exitCode: 2, lastOutput: ['error: boom', 'bye'] } as never);
+  test('本物のタスクを停止すると終了コードと最後の出力が表示される', () => {
+    const h = view(stopped());
+    expect(h).toContain('終了コード 2');
+    expect(h).toContain('error: boom');
+  });
+  test('停止時に同じ出力が帯と Terminal に重複しない', () => {
+    const h = view(stopped());
+    expect(h.split('error: boom').length - 1).toBe(1);
+    expect(h.split('終了コード 2').length - 1).toBe(1);
+  });
+  test('Agent 停止中は追加の指示の欄が無い', () => {
+    expect(view(stopped())).not.toContain('aria-label="追加の指示"');
+  });
+});
