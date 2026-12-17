@@ -17,6 +17,8 @@ export interface SidebarProps {
   /** 同時実行の上限（maxConcurrentTasks） */
   limit?: number;
   onSearch?: () => void;
+  /** 左下の ?（キー表を開く） */
+  onHelp?: () => void;
   /** 設定ファイルが承認待ちのとき「設定の承認待ち」を出す */
   pendingApproval?: boolean;
   onReviewApproval?: () => void;
@@ -27,7 +29,7 @@ export interface SidebarProps {
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
@@ -93,7 +95,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
             <Settings className="icon" aria-hidden="true" /><span className="nl">Settings</span>
           </a>
           <span className="nl muted brand" style={{ flex: 'none', fontSize: 'var(--text-sm)' }}>Lineup</span>
-          <span className="kbds" title="ショートカット一覧"><span className="kbd">?</span></span>
+          <button type="button" className="kbds help-key" title="ショートカット一覧" aria-label="ショートカット一覧" onClick={onHelp}><span className="kbd">?</span></button>
         </div>
       </div>
     </aside>

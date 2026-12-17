@@ -1,6 +1,6 @@
 import { KEY_DEFS } from './keyDefs';
 
-export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings';
+export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings' | 'help';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
 /** 画面全体のキー。入力中（typing）は 1 文字キーと Enter を無効にし、⌘/Ctrl 付きだけ受ける */
@@ -13,7 +13,9 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
     if (e.key === 'Enter') return 'submit';
     return null;
   }
-  if (typing || e.shiftKey) return null;
+  if (typing) return null;
+  if (e.key === '?') return 'help';
+  if (e.shiftKey) return null;
   if (k === 'j') return 'next';
   if (k === 'k') return 'prev';
   if (k === KEY_DEFS.create.key) return 'create';
