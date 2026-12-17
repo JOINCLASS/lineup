@@ -105,11 +105,12 @@ export async function fixByAgent(api: Api, id: string): Promise<Outcome> {
 }
 
 /** 「Workspace で直す」: 同じ準備の後、競合ファイルを開く href を返す */
-export async function fixInWorkspace(api: Api, id: string, workspaceId: string): Promise<Outcome> {
+export async function fixInWorkspace(api: Api, id: string, workspaceId: string, knownFiles: string[] = []): Promise<Outcome> {
   try {
     const r = await api.taskConflictPrepare(id);
     const base = `/workspaces/${encodeURIComponent(workspaceId)}`;
-    return { ok: true, href: r.files[0] ? `${base}?file=${encodeURIComponent(r.files[0])}` : base };
+    const first = r.files[0] ?? knownFiles[0];
+    return { ok: true, href: first ? `${base}?file=${encodeURIComponent(first)}` : base };
   } catch (e) {
     return fail(e);
   }
@@ -184,6 +185,7 @@ export interface MergeGate { allowed: boolean; reason?: string; needsConfirm: bo
 
 /** Merge の可否。作業中・検証中は不可、未実行・失敗は確認つき、primary は合格のときだけ */
 export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
+  if (state === 'attention') return { allowed: false, reason: 'Agent が確認画面で止まっています。Terminal で答えてから Merge します', needsConfirm: false, primary: false };
   if (state === 'working') return { allowed: false, reason: 'Agent の作業中は Merge できません。作業が終わるまで待ちます', needsConfirm: false, primary: false };
   if (state === 'verifying') return { allowed: false, reason: '検証の実行中は Merge できません。終わるまで待ちます', needsConfirm: false, primary: false };
   return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };

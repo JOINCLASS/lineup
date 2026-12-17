@@ -9,7 +9,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
 import { spawnPty } from '../src/server/pty';
 import { GitPanel } from '../src/web/components/GitPanel';
-import { completeTask } from '../src/web/taskViewState';
+import { parseRoute } from '../src/web/route';
+import { completeTask, mergeGate } from '../src/web/taskViewState';
 import { withDefaults } from './helpers';
 
 const ptyAvailable = (() => {
@@ -29,7 +30,7 @@ afterEach(async () => {
 
 const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
 
-async function start(agentArgs: string[] = ['-c', 'cat', 'sh']) {
+async function start(agentArgs: string[] = ['-c', 'cat', 'sh'], extraAgent: Record<string, unknown> = {}) {
   const base = realpathSync(mkdtempSync(join(tmpdir(), 'wb-mu-')));
   const repo = join(base, 'repo');
   mkdirSync(repo);
@@ -39,7 +40,7 @@ async function start(agentArgs: string[] = ['-c', 'cat', 'sh']) {
   writeFileSync(join(repo, 'README.md'), 'hello\n');
   writeFileSync(
     join(repo, 'workbench.config.json'),
-    JSON.stringify({ agents: [{ id: 'mine', label: 'Fake', command: 'sh', args: agentArgs, promptMode: 'immediate' }], allowCustomModel: true, verifyCommands: ['true', 'exit 1'], idleSeconds: 0.3 }),
+    JSON.stringify({ agents: [{ id: 'mine', label: 'Fake', command: 'sh', args: agentArgs, promptMode: 'immediate', ...extraAgent }], allowCustomModel: true, verifyCommands: ['true', 'exit 1'], idleSeconds: 0.3 }),
   );
   git(repo, 'add', '.');
   git(repo, 'commit', '-m', 'init');
@@ -120,6 +121,60 @@ describe('Workspace ルートの Merge は mergeTask と同じ条件・後片付
     const viaWs = await post(`/api/workspaces/${t.workspaceId}/merge`, { mode: 'ff' });
     expect(viaWs.statusCode).toBe(409);
     expect(viaWs.json().error).toContain('作業中');
+  });
+});
+
+describe('r10-#2: 要対応・作業中の Merge はサーバーが拒否する', () => {
+  ptyTest('要対応（確認画面）のタスクはタスク・Workspace どちらの Merge も既存のエラー形式で 409', async () => {
+    const { post, get, mk, wsPath } = await start(['-c', 'echo "Proceed? (y/n)"; sleep 60', 'sh'], { attentionPattern: 'Proceed\\?', attentionReason: '確認画面が出ています' });
+    const t = await mk();
+    const ws = await wsPath(t.workspaceId);
+    writeFileSync(join(ws.path, 'a.txt'), 'x\n');
+    await new Promise((r) => setTimeout(r, 1500));
+    expect((await get(`/api/tasks/${t.id}`)).json().state).toBe('attention');
+    for (const url of [`/api/tasks/${t.id}/complete`, `/api/workspaces/${t.workspaceId}/merge`]) {
+      const r = await post(url, { mode: 'ff', acknowledgeUnverified: true });
+      expect(r.statusCode).toBe(409);
+      expect(typeof r.json().error).toBe('string');
+      expect(r.json().error).toContain('確認画面');
+    }
+    expect((await get(`/api/tasks/${t.id}`)).json().status).toBe('active');
+  });
+
+  ptyTest('作業中のタスクは /complete でも拒否される', async () => {
+    const { post, mk } = await start(['-c', 'while true; do echo working; sleep 0.1; done', 'sh']);
+    const t = await mk();
+    await new Promise((r) => setTimeout(r, 1500));
+    const r = await post(`/api/tasks/${t.id}/complete`, { acknowledgeUnverified: true });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error).toContain('作業中');
+  });
+
+  ptyTest('完了状態（入力待ち）なら Merge できる', async () => {
+    const { post, get, mk, wsPath, settle } = await start(idleArgs);
+    const t = await mk();
+    const ws = await wsPath(t.workspaceId);
+    await settle();
+    writeFileSync(join(ws.path, 'ok.txt'), 'x\n');
+    expect((await post(`/api/tasks/${t.id}/complete`, {})).statusCode).toBe(200);
+    expect((await get(`/api/tasks/${t.id}`)).json().status).toBe('completed');
+  });
+
+  test('画面の Merge は要対応・作業中で無効になり理由が出る', () => {
+    for (const state of ['attention', 'working']) {
+      const g = mergeGate({ state, verify: 'passed' });
+      expect(g.allowed).toBe(false);
+      expect(g.reason).toBeTruthy();
+    }
+    expect(mergeGate({ state: 'waiting', verify: 'passed' }).allowed).toBe(true);
+    expect(readFileSync(join(__dirname, '../src/web/components/WorkspaceView.tsx'), 'utf8')).toContain("task?.state === 'attention'");
+  });
+
+  test('r10-#1: ?file= 付き href は query を分けて parseRoute に渡すと Workspace ルートに解決される', () => {
+    const href = '/workspaces/w1?file=src%2Fa.ts';
+    const [p, s = ''] = href.split('?');
+    expect(parseRoute(p, `?${s}`)).toEqual({ page: 'workspace', id: 'w1', file: 'src/a.ts' });
+    expect(readFileSync(join(__dirname, '../src/web/main.tsx'), 'utf8')).toContain("href.split('?')");
   });
 });
 

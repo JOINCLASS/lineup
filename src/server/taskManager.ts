@@ -294,11 +294,16 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
-    const task = this.open(id);
-    // Agent が作業中のコードは取り込めない（Workspace 画面の Merge はこれを要求する。タスク画面は画面側で無効にする）
-    if (opts.refuseWhileWorking && task.status === 'active' && this.d.agents.list(task.workspaceId).some((a) => a.status === 'running'))
-      throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {    const task = this.open(id);
+    // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
+    // 公開ルート（タスク・Workspace）は refuseWhileWorking を必ず付ける。内部の complete() は従来どおり
+    if (opts.refuseWhileWorking && task.status === 'active') {
+      const list = this.d.agents.list(task.workspaceId);
+      const last = list[list.length - 1];
+      const st = last?.status ?? (last ? undefined : task.demoState === 'attention' ? 'needs-attention' : task.demoState === 'working' ? 'running' : undefined);
+      if (st === 'needs-attention') throw new TaskError('Agent が確認画面で止まっているため Merge できない。Terminal で答えてから実行する', 409);
+      if (st === 'running') throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
+    }
     if (task.verifyCommand && !opts.acknowledgeUnverified) {
       const v = verifyOf(task);
       const fresh = await this.freshnessOf(task);

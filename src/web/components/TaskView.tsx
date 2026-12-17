@@ -480,7 +480,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
         else setError(r.error);
       })}
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
-      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId))}
+      onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId, task.conflictFiles))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
       onDuplicate={() => onCompose(duplicateDraft(task))}
       onCopyBranch={() => void api.workspaces().then((all) => {

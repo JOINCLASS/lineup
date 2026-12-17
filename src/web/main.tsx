@@ -240,7 +240,7 @@ function App() {
             api={api}
             id={route.id}
             token={token}
-            onLeave={(href) => { history.pushState(null, '', href); setRoute(parseRoute(href, '')); refresh(); }}
+            onLeave={(href) => { history.pushState(null, '', href); const [p, s = ''] = href.split('?'); setRoute(parseRoute(p, s ? `?${s}` : '')); refresh(); }}
             onCompose={(d) => setQuick(d)}
           />
         )}
