@@ -82,7 +82,8 @@ describe('merge', () => {
     const html = render({ mergeMode: 'merge' });
     expect(html).toContain('早送り');
     expect(html).toContain('マージコミットを作る');
-    expect(html).toMatch(/value="merge"[^>]*checked=""|checked=""[^>]*value="merge"/);
+    expect(html).toMatch(/aria-checked="true"[^>]*data-value="merge"/);
+    expect(html).not.toContain('type="radio"');
     const { api, calls } = setup();
     await runMerge(api, 'w1', 'ff');
     await runMerge(api, 'w1', 'merge');

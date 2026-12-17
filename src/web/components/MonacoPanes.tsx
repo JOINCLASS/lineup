@@ -1,8 +1,8 @@
 import '../monacoSetup';
-import { DiffEditor, Editor } from '@monaco-editor/react';
+import { DiffEditor, Editor, type EditorProps } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
 import { THEME_NAME } from '../themes';
-import { DIFF_EDITOR_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
+import { DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
 
@@ -20,6 +20,11 @@ interface RevealTarget {
   revealLineInCenter: (n: number) => void;
   setPosition: (p: { lineNumber: number; column: number }) => void;
   focus: () => void;
+}
+
+/** ファイル表示の共通部品。タスク画面の File 切替（読み取り専用）と Workspace の編集で同じ部品・同じ Monaco 設定を使う */
+export function MonacoFileView({ readOnly = true, ...rest }: Omit<EditorProps, 'height' | 'theme' | 'options'> & { readOnly?: boolean }) {
+  return <Editor height="100%" theme={THEME_NAME} options={{ ...DIFF_VIEW_OPTIONS, automaticLayout: true, readOnly }} {...rest} />;
 }
 
 export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: CodeProps) {
@@ -42,12 +47,10 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
   return (
-    <Editor
-      height="100%"
-      theme={THEME_NAME}
+    <MonacoFileView
       path={modelKey ?? path}
       value={value}
-      options={{ automaticLayout: true, ...NO_OVERVIEW_RULER }}
+      readOnly={false}
       onChange={(v) => onChange(v ?? '')}
       onMount={(ed, monaco) => {
         edRef.current = ed;
@@ -60,7 +63,7 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
 
 /** 読み取り専用のファイル表示（タスク画面の File 切替） */
 export function MonacoFile({ path, value }: { path: string; value: string }) {
-  return <Editor height="100%" theme={THEME_NAME} path={`view:${path}`} value={value} options={{ ...DIFF_EDITOR_OPTIONS, ...NO_OVERVIEW_RULER }} />;
+  return <MonacoFileView path={`view:${path}`} value={value} />;
 }
 
 export function MonacoDiff({
