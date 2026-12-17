@@ -83,7 +83,7 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
     const r = one([mk({ durationMs: 10000 }, { workMs: 1000 }), mk({ durationMs: 10000 }, { workMs: 3000 }), mk({ durationMs: 5000 })]);
     expect(r.avgDurationMs).toBe((1000 + 3000 + 5000) / 3);
   });
-  test('変更なし完了は件数に入り、完了率・合格率の分子に入らない', () => {
+  test('変更なし完了は完了数に入り、合格率の分母・分子から除かれる（r10-#3）', () => {
     const r = one([
       mk({ verifyResult: 'passed' }),
       mk({ verifyResult: 'passed' }, { noChanges: true }),
@@ -91,8 +91,8 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
       mk({ verifyResult: 'passed' }, { noChanges: true }),
     ]);
     expect(r.count).toBe(4);
-    expect(r.completionRate).toBe(2 / 4);
-    expect(r.passRate).toBe(1 / 4);
+    expect(r.completionRate).toBe(4 / 4);
+    expect(r.passRate).toBe(1 / 2);
   });
   test('全体費用の合計は各タスク費用の和、合格1件あたり費用・期間つき', () => {
     const o = aggregateOverall([
@@ -123,7 +123,7 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
       mk({ verifyResult: 'failed', cost: c(2) }),
       mk({ verifyResult: 'passed', cost: c(9) }, { noChanges: true }),
     ]);
-    expect(o.verifiedCount).toBe(5); // 変更なし完了も検証は実行済みなので分母に入る
+    expect(o.verifiedCount).toBe(4); // 変更なし完了は合格率の分母から除く（r10-#3）
     expect(o.passCount).toBe(3);
     expect(o.costedPassCount).toBe(2);
     expect(o.totalCost).toEqual(c(12.5));

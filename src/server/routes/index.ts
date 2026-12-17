@@ -673,7 +673,7 @@ export function defineRoutes(): Route[] {
       return { ok: true };
     }),
   );
-  post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verify(params.id)));
+  post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する。検証中にコードが変わった古い結果は stale:true（ok だけで合格と見なさない）', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verifyWithFreshness(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
     task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true }))),
   );

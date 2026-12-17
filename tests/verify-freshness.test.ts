@@ -7,7 +7,8 @@ import type { AddressInfo } from 'node:net';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
-import { createMcp } from '../src/mcp/server';
+import { createMcp, mcpToolRequests } from '../src/mcp/server';
+import { defineRoutes } from '../src/server/routes';
 import { buildApp } from '../src/server/app';
 import { HomeView } from '../src/web/components/Home';
 import { TaskViewView } from '../src/web/components/TaskView';
@@ -134,6 +135,39 @@ describe('検証中に作業ツリーが変わる', () => {
     } finally {
       await agents.stopAll();
     }
+  });
+});
+
+describe('r10-#9: 検証は古い結果に stale を返す', () => {
+  const mkTask = (tm: TaskManager, cmd: string) => tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: cmd });
+  test('検証中にコードが変わると stale:true、変わらなければ stale:false（ok は結果のまま）', async () => {
+    const a = setup(['echo changed > during.txt']);
+    const b = setup(['true']);
+    try {
+      const t1 = await mkTask(a.tm, 'echo changed > during.txt');
+      const t2 = await mkTask(b.tm, 'true');
+      const r1 = await a.tm.verifyWithFreshness(t1.id);
+      expect(r1.ok).toBe(true);
+      expect(r1.stale).toBe(true);
+      const r2 = await b.tm.verifyWithFreshness(t2.id);
+      expect(r2.ok).toBe(true);
+      expect(r2.stale).toBe(false);
+    } finally {
+      await a.agents.stopAll();
+      await b.agents.stopAll();
+    }
+  }, 30_000);
+
+  test('検証ルートの記述に stale があり、MCP の task_verify は同じルートを呼ぶ', () => {
+    const d = defineRoutes().find((x) => x.method === 'POST' && x.path === '/api/tasks/:id/verify')!;
+    expect(JSON.stringify(d)).toContain('stale');
+    const r = mcpToolRequests().find((x) => x.tool === 'task_verify')!;
+    expect(r.path.replace(/~/g, ':id')).toBe('/api/tasks/:id/verify');
+  });
+
+  test('画面は stale の検証結果を未検証として扱う', () => {
+    const reason = unverifiedReason({ id: 't', workspaceId: 'w', verifyCommand: 'true', verifyResult: { ok: true, output: '', at: 'x', taskId: 't', workspaceId: 'w' }, verifyFreshness: 'stale' });
+    expect(reason).toContain('古い');
   });
 });
 
