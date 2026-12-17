@@ -112,7 +112,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .sidebar { min-height: 0; display: flex; flex-direction: column; background: var(--bg-app); border-right: 1px solid var(--border-subtle); min-width: 0; }
 .titlebar { height: var(--header-h); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
 /* Mac のアプリ: 左上に OS の本物の窓のボタン（幅 約 68px）が来るので空け、上の帯をつかんで窓を動かせるようにする。操作できる部品はつかまない */
-.mac-app .titlebar { padding-left: 80px; }
+.mac-app .titlebar { padding-left: 76px; }
+.mac-app .sidebar .titlebar .repo-mark { display: none; }
 .mac-app .titlebar, .mac-app .page-head { -webkit-app-region: drag; }
 .mac-app .titlebar :is(button, a, input, .repo-switch), .mac-app .page-head :is(button, a, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region: no-drag; }
 .repo-switch { white-space: nowrap; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); font-weight: var(--weight-semibold); }

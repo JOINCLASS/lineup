@@ -94,7 +94,7 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
       document.documentElement.classList.remove('mac-app');
       return { ...r, hasHead: !!head };
     });
-    expect(app.pad).toBe('80px');
+    expect(app.pad).toBe('76px');
     expect(app.drag).toBe('drag');
     expect(app.btn).toBe('no-drag');
     // 狭い幅（左の欄が印だけ）でも、本物の窓のボタン（左 16〜約 76px）が左の欄に収まる
@@ -136,5 +136,20 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
     expect(m.swRight).toBeLessThanOrEqual(m.bLeft);
     expect(m.ellipsis).toBe('ellipsis');
     expect(m.overflow).toBe(true);
+  }, 60_000);
+  // デザインレビュー第4回 N49: 長い名前の直しの後、Mac アプリでは 9 文字の「demo-repo」でも「dem…」に切れていた
+  it('Mac アプリで普通の長さのリポジトリ名は切れない', async () => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server.url}?token=${TOKEN}`);
+    await expect.poll(() => page.locator('.titlebar .repo-name').textContent()).toBe('demo-repo');
+    const m = await page.evaluate(() => {
+      document.documentElement.classList.add('mac-app');
+      const n = document.querySelector('.titlebar .repo-name') as HTMLElement;
+      const r = { text: n.textContent, cut: n.scrollWidth > n.clientWidth };
+      document.documentElement.classList.remove('mac-app');
+      return r;
+    });
+    expect(m.text).toBe('demo-repo');
+    expect(m.cut).toBe(false);
   }, 60_000);
 });
