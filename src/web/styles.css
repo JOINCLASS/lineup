@@ -909,9 +909,9 @@ button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 
   --font-md: 14px;
   --font-lg: 16px;
   --font-xl: 20px;
-  --bg-panel: #25262a;
-  --bg-raised: #2b2d30;
-  --bg-select: #32343a;
+  --bg-panel: var(--bg-app);
+  --bg-raised: var(--bg-elevated);
+  --bg-select: var(--bg-active);
   --text-sub: #a0a4ad;
   --text-muted: #9599a2;
 }
@@ -930,9 +930,9 @@ button.stepper-btn, .stepper button { min-height: 0; border-radius: 0; padding: 
   --weight-normal: 400;
   --weight-strong: 600;
   --bg: #1e1f22;
-  --line: #393b40;
+  --line: var(--border);
   --text: #d8dade;
-  --primary: #3574f0;
+  --primary: var(--accent);
   --focus: #7cb7ff;
   --state-running: #6fbf73;
   --state-idle: #e5c07b;
@@ -962,17 +962,10 @@ a { color: inherit; text-decoration: none; }
 .state-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--state-exited); }
 .state-dot.running { background: var(--state-running); }
 .state-dot.idle { background: var(--state-idle); }
-button { background: #2b2d30; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: var(--space-1) var(--space-2); min-height: 28px; font: inherit; font-size: var(--font-sm); white-space: nowrap; cursor: pointer; }
-button:hover { background: var(--bg-select); }
-button.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
-button.primary:hover { background: #4a84f2; }
-button.danger { color: var(--state-failed); border-color: var(--danger); }
-button.danger:hover { background: #3a2326; }
-button.ghost { background: transparent; border-color: transparent; color: var(--text-sub); }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; white-space: nowrap; cursor: pointer; }
 /* アイコン共通指定（:root の --icon-size / --icon-stroke） */
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 button svg { width: var(--icon-size); height: var(--icon-size); stroke-width: var(--icon-stroke); flex-shrink: 0; }
-button.ghost:hover { background: var(--bg-select); color: var(--text); }
 button:disabled { cursor: not-allowed; color: var(--text-disabled); }
 .tab { padding: var(--space-2) var(--space-4); white-space: nowrap; }
 .tab.active { background: var(--bg); border-bottom: 2px solid var(--primary); }
@@ -1069,8 +1062,8 @@ main:has(.workspace-view) { overflow: hidden; }
 .git-panel { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: var(--space-2); }
 .git-panel ul { list-style: none; margin: 0; padding: 0; }
 .git-panel .status { color: var(--state-idle); display: inline-block; width: 1.2em; }
-.git-commit { display: flex; gap: var(--space-1); }
-.git-commit input { flex: 1; }
+.git-commit { display: flex; gap: var(--space-1); min-width: 0; }
+.git-commit input { flex: 1 1 0; min-width: 0; }
 .git-merge, .git-remote { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 
 .diff-text { font-family: monospace; font-size: var(--font-xs); overflow: auto; margin: 0; }
@@ -1112,7 +1105,6 @@ main:has(.workspace-view) { overflow: hidden; }
 .tab-x { min-height: 0; padding: 0 var(--space-1); font-size: var(--font-xs); }
 .tree-new{width:100%}
 .radio { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
-.radio input { margin: 0; accent-color: var(--accent); }
 .git-commit .btn { flex: none; white-space: nowrap; }
 .ws-bar > .task-back { flex: 0 1 auto; max-width: 40%; display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); text-decoration: none; }
 .ws-bar > .task-back:hover { color: var(--text-primary); }

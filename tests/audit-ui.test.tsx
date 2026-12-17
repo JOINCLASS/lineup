@@ -41,7 +41,7 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
   test(':root に余白6段・文字5段・色の役割が入る', () => {
     const root = allRoots;
     for (const n of [1, 2, 3, 4, 5, 6]) expect(root).toContain(`--space-${n}:`);
-    for (const c of ['#1e1f22', '#25262a', '#2b2d30', '#32343a', '#393b40', '#d8dade', '#a0a4ad', '#3574f0', '#7cb7ff']) expect(root).toContain(c);
+    for (const c of ['#1e1f22', '#d8dade', '#a0a4ad', '#7cb7ff']) expect(root).toContain(c);
     for (const px of [12, 13, 14, 16, 20]) expect(root).toContain(`${px}px`);
   });
   test('余白は 2/6/10/14/20px を使わず、太さは 400 と 600 だけ', () => {
@@ -53,12 +53,12 @@ describe('項番 2: デザインの決まりとボタン4種', () => {
   });
   test('button の既定は従で、主・危険・枠なしと :disabled・:focus-visible を全体に定義する', () => {
     const base = rule('button');
-    expect(base).toContain('#2b2d30');
-    expect(base).not.toContain('#3574f0');
-    expect(rule('button.primary')).toMatch(/#3574f0|--primary/);
-    expect(rule('button.primary')).toContain('600');
-    expect(rule('button.danger')).toMatch(/#c94f4f|--danger/);
-    expect(rule('button.ghost')).toMatch(/background:\s*transparent/);
+    // r4-#1: 全体の button は見た目を持たない。見た目は .btn（主・危険・枠なし）に持たせる
+    expect(base).not.toMatch(/#2b2d30|#3574f0/);
+    expect(base).toContain('background: none');
+    expect(rule('.btn.primary')).toContain('--accent');
+    expect(rule('.btn.danger')).toMatch(/--danger/);
+    expect(rule('.btn.ghost')).toMatch(/background:\s*transparent/);
     // review-r2 の色の指摘: opacity .4 だと無効の Merge が 1.34:1 で読めない。色（--text-disabled）で示す
     expect(rule('button:disabled')).toContain('var(--text-disabled)');
     expect(rule('button:disabled')).not.toMatch(/opacity/);

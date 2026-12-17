@@ -72,13 +72,10 @@ export function GitPanel(p: Props) {
       <div className="git-merge merge-box">
         <button type="button" className="btn sm" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}><GitMerge aria-hidden="true" />Merge</button>
         {p.mergeDisabledReason && <p className="meta" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
-        <div className="git-merge-detail" role="radiogroup" aria-label="Merge の方式">
-          <label className="radio">
-            <input type="radio" className="radio-dot" name="merge-mode" value="ff" checked={p.mergeMode === 'ff'} onChange={() => p.onMergeMode('ff')} /> 早送り
-          </label>
-          <label className="radio">
-            <input type="radio" className="radio-dot" name="merge-mode" value="merge" checked={p.mergeMode === 'merge'} onChange={() => p.onMergeMode('merge')} /> マージコミットを作る
-          </label>
+        <div className="git-merge-detail radio-list" role="radiogroup" aria-label="Merge の方式">
+          {([['ff', '早送り'], ['merge', 'マージコミットを作る']] as const).map(([m, label]) => (
+            <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} data-value={m} className="radio" onClick={() => p.onMergeMode(m)}><i />{label}</button>
+          ))}
         </div>
       </div>
       {p.conflicts.length > 0 && (
