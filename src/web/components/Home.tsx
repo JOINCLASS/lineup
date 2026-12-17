@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
-import { filterTasks, groupTasks, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
@@ -139,7 +139,7 @@ export function HomeView(p: HomeViewProps) {
           <FilterMenu label="Agent" value={filter.agentKind} options={(p.agentKinds ?? []).map((k) => ({ value: k, label: p.agentLabel(k) }))} onPick={(v) => p.onFilter?.({ ...filter, agentKind: v })} />
           <FilterMenu label="種類" value={filter.kind} options={(p.taskKinds ?? []).map((k) => ({ value: k, label: k }))} onPick={(v) => p.onFilter?.({ ...filter, kind: v })} />
           {p.showSearch && (
-            <input className="filter-input" name="filter" aria-label="題名で絞り込む" placeholder="題名で絞り込む" autoFocus value={filter.text ?? ''} onChange={(e) => p.onFilter?.({ ...filter, text: e.target.value })} />
+            <input className="filter-input" name="filter" aria-label="題名で絞り込む" placeholder="題名で絞り込む" autoFocus value={filter.text ?? ''} onKeyDown={(e) => { if (searchKeyAction(e.key) === 'close') { e.preventDefault(); e.stopPropagation(); p.onFilter?.({ ...filter, text: undefined }); } }} onChange={(e) => p.onFilter?.({ ...filter, text: e.target.value })} />
           )}
           <button type="button" className="btn ghost icon-only" aria-label="題名で絞り込む" title="題名で絞り込む  /" onClick={() => p.onFilter?.({ ...filter, text: filter.text ?? '' })}>
             <Search className="icon-sm" aria-hidden="true" />

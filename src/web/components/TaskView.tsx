@@ -83,7 +83,7 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -110,6 +110,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onStop?: () => void;
   /** 検証を実行中 */
   verifying?: boolean;
+  /** 変更ファイルの読み込みが終わったか（false の間は「変更なし」を描かず骨組みを出す） */
+  changesLoaded?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -161,7 +163,16 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
   const layout = useSideBySide<HTMLDivElement>();
   const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
-  const diffBody = (actions: ReactNode, note?: string) => (
+  const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? (
+    <div className="diff-skeleton" data-testid="diff-skeleton" aria-busy="true" aria-label="Diff を読み込み中">
+      <div className="pane-head diff-bar"><span className="skeleton sk-file" /></div>
+      <div className="diff-body sk-lines">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="sk-line"><span className="sk-no" /><span className="skeleton" style={{ width: i % 2 === 0 ? '70%' : '40%' }} /></div>
+        ))}
+      </div>
+    </div>
+  ) : (
     <DiffModeContext.Provider value={diffMode}>
       <DiffLayoutContext.Provider value={layout.sideBySide}>
         <DiffBar
@@ -372,6 +383,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (d: ComposeInitial) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ head: string; working: string } | null>(null);
   const [message, setMessage] = useState('');
@@ -389,13 +401,14 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
       if (t.status !== 'active' && t.status !== 'conflict') {
         // 完了・Discard 済みは保存した差分の一覧
         setChanges(mark(t.changedEntries ?? (t.changedFiles ?? []).map((path) => ({ path, status: 'M' }))));
+        setChangesLoaded(true);
         return undefined;
       }
       // 見本モードの変更ファイルは Workspace の実体が無いので、見本の差分を使う
-      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); return undefined; }
+      if (t.demoDiff) { setChanges(demoChanges(t) as Change[]); setChangesLoaded(true); return undefined; }
       // merge-base 基準（commit 済み・未 commit を含む）。競合中も読める
-      return api.changes(t.workspaceId, t.baseBranch).then((l) => setChanges(mark(l)));
-    }).catch((e: unknown) => setError(errorMessage(e)));
+      return api.changes(t.workspaceId, t.baseBranch).then((l) => { setChanges(mark(l)); setChangesLoaded(true); });
+    }).catch((e: unknown) => { setError(errorMessage(e)); setChangesLoaded(true); });
   }, [api, id]);
   useEffect(load, [load]);
   useEvents(() => load(), token);
@@ -462,7 +475,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
 
   return (
     <TaskViewView
-      task={task} changes={changes} selected={current} message={message} busy={busy} error={error} now={now}
+      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} message={message} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
       terminal={termNode}
       viewer={viewer}

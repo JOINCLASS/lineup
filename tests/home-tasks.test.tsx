@@ -110,9 +110,10 @@ describe('ホーム', () => {
 describe('T6: 幅 1200 未満の行と完了の畳み', () => {
   const css = readFileSync('src/web/styles.css', 'utf8');
   const narrow = css.slice(css.indexOf('@media (max-width: 1199px) {'));
-  test('1199 以下は種類・検証の列を隠し、Diff・経過・費用は残す（列見出しも 1 段）', () => {
-    expect(narrow).toMatch(/\.row \.c-kind, \.list-head \.c-kind, \.row \.c-verify, \.list-head \.c-verify \{ display: none; \}/);
-    expect(narrow).toMatch(/\.row, \.list-head \{ grid-template-columns: 20px minmax\(240px, 1fr\) 200px 120px 56px 64px; \}/);
+  test('1199 以下は種類の列だけ隠し、Diff・検証・経過・費用は残す（列見出しも 1 段。r10-#10）', () => {
+    expect(narrow).toMatch(/\.row \.c-kind, \.list-head \.c-kind \{ display: none; \}/);
+    expect(narrow).not.toMatch(/\.c-verify[^{]*\{ display: none/);
+    expect(narrow).toMatch(/\.row, \.list-head \{ grid-template-columns: 20px minmax\(240px, 1fr\) 168px 96px 80px 56px 64px; \}/);
     expect(narrow).not.toMatch(/\.c-diff[^{]*\{ display: none/);
     expect(css).toMatch(/\.list-head > span \{[^}]*white-space: nowrap/);
     const h = home();
@@ -178,5 +179,44 @@ describe('T7: 一覧の途中費用', () => {
   test('今日の費用は途中 cost を含む', async () => {
     const { todayCost } = await import('../src/web/sidebarState');
     expect(todayCost([row({ createdAt: new Date().toISOString(), ...live } as never)])).toBeCloseTo(2.25);
+  });
+});
+
+describe('T7: ⌘K の並び・印・見出し、既定モデル、/ の Esc', () => {
+  test('r4-#5: ⌘K のタスクは状態順（要対応→競合→入力待ち→作業中→停止）', async () => {
+    const { paletteItems } = await import('../src/web/components/CommandPalette');
+    const ts = [
+      row({ id: 'w', title: 'w', state: 'working' }),
+      row({ id: 's', title: 's', state: 'stopped' }),
+      row({ id: 'c', title: 'c', status: 'conflict', state: 'stopped' }),
+      row({ id: 'a', title: 'a', state: 'attention' }),
+      row({ id: 'i', title: 'i', state: 'waiting' }),
+    ];
+    expect(paletteItems(ts, '').filter((i) => i.group === 'タスク').map((i) => i.key)).toEqual(['a', 'c', 'i', 'w', 's']);
+  });
+  test('r4-#5: ⌘K の行に状態の印、「操作」「タスク」の見出し、Settings を開く', async () => {
+    const { CommandPalette, paletteItems } = await import('../src/web/components/CommandPalette');
+    expect(paletteItems([], '').map((i) => i.label)).toContain('Settings を開く');
+    const h = renderToStaticMarkup(createElement(CommandPalette, { tasks: rows, onClose: () => {}, onPick: () => {} }));
+    expect(h).toContain('data-testid="cmdk-heading"');
+    expect(h).toMatch(/>操作</);
+    expect(h).toMatch(/>タスク</);
+    expect(h).toContain('data-task-status');
+  });
+  test('r10-#10: 推奨の無い種類の既定は入力単価が低いモデル', async () => {
+    const { pickAgent } = await import('../src/web/composeState');
+    const c = (model: string, inputPrice: number | null) => ({ agentKind: 'claude', label: 'C', model, modelLabel: model, count: null, passRate: null, avgCost: null, insufficient: false, recommended: false, inputPrice });
+    expect(pickAgent({ usable: [c('opus', 15), c('sonnet', 3), c('haiku', 1)] }, null)?.model).toBe('haiku');
+    expect(pickAgent({ usable: [c('opus', null), c('sonnet', 3)] }, null)?.model).toBe('sonnet');
+    expect(pickAgent({ usable: [c('opus', null), c('sonnet', null)] }, null)?.model).toBe('opus');
+  });
+  test('r10-#10: / の絞り込み欄は Esc で閉じる', async () => {
+    const { searchKeyAction } = await import('../src/web/taskListState');
+    expect(searchKeyAction('Escape')).toBe('close');
+    expect(searchKeyAction('a')).toBeNull();
+  });
+  test('r10-#10: 1024 幅でも検証の列を畳まない', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).not.toMatch(/\.row \.c-verify, \.list-head \.c-verify \{ display: none/);
   });
 });

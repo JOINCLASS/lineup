@@ -74,7 +74,7 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
   const files = task?.changes?.files;
   if (files === 0) return [['Workspace に変更がありません。完了にすると Workspace を削除します。', { title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]];
   const cmd = task?.verifyCommand;
-  const into = `Merge すると、${files ?? 0} files の変更が main に入ります。`;
+  const into = `Merge すると、${files ?? 0} ファイルの変更が main に入ります。`;
   if (!reason) return cmd ? [] : [['変更を Commit して Merge します。', { title: 'Merge しますか', confirmLabel: 'Merge する' }]];
   const v = task ? verifyOf(task) : undefined;
   if (!v) return [[`検証コマンド ${cmd} はまだ実行していません。${into}`, { title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
@@ -85,7 +85,7 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する。未コミットの変更があれば失われる旨を示して了承を得る */
 export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean; name?: string; files?: number } = {}) {
   const target = opts.name ? `Workspace ${opts.name}` : 'Workspace';
-  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} files）を削除します。元に戻せません。`;
+  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} ファイル）を削除します。元に戻せません。`;
   const ask: Step = [message, { title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true }];
   return confirmed(confirm, [ask], () => api.taskAbort(id, opts.dirty ? true : undefined));
 }
