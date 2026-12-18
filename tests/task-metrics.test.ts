@@ -86,7 +86,7 @@ function setup() {
   const ws = new Workspaces(repo);
   const tm = new TaskManager({ repo, workspaces: ws, agents, store, kinds: () => [fake()] as never, config: () => cfg, homeDir: home });
   const mk = (verifyCommand?: string) =>
-    tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', ...(verifyCommand ? { verifyCommand } : {}) });
+    tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: verifyCommand ?? '' });
   return { repo, store, ws, tm, mk, home };
 }
 

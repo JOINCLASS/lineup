@@ -60,7 +60,7 @@ async function start(max?: number) {
   const call = (method: 'GET' | 'POST', url: string, payload?: unknown) => app.inject({ method, url, payload: payload as never });
   return { repo, call };
 }
-const body = (o: Record<string, unknown>) => ({ title: 'T', prompt: 'do it', kind: '調査', baseBranch: 'main', ...o });
+const body = (o: Record<string, unknown>) => ({ title: 'T', prompt: 'do it', kind: '調査', baseBranch: 'main', verifyCommand: '', ...o });
 type Row = { id: string; state: string; model: string };
 
 describe('e2e: タスク', () => {

@@ -145,6 +145,33 @@ describe('MCP の merge は HTTP と同じ理由を返す', () => {
     for (const r of mcpToolRequests().filter((x) => x.tool.startsWith('task_'))) expect(http.has(norm(r.method, r.path)), r.tool).toBe(true);
   });
 
+  test('task_create は verifyCommand の省略・"" 明示を POST /api/tasks にそのまま渡す（既定値の解決は API 側 1 か所）', async () => {
+    const { createServer } = await import('node:http');
+    const bodies: Array<Record<string, unknown>> = [];
+    const srv = createServer((req, res) => {
+      let b = '';
+      req.on('data', (c) => (b += c));
+      req.on('end', () => {
+        bodies.push(JSON.parse(b));
+        res.setHeader('content-type', 'application/json');
+        res.end('{}');
+      });
+    });
+    await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r));
+    try {
+      const port = (srv.address() as { port: number }).port;
+      const mcp = createMcp({ baseUrl: `http://127.0.0.1:${port}`, token: 't' });
+      const base = { title: 'T', prompt: 'p', kind: '調査', agentKind: 'claude', baseBranch: 'main' };
+      for (const args of [base, { ...base, verifyCommand: '' }]) {
+        await mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'task_create', arguments: args } });
+      }
+      expect('verifyCommand' in bodies[0]).toBe(false);
+      expect(bodies[1].verifyCommand).toBe('');
+    } finally {
+      srv.close();
+    }
+  });
+
   test('task_list は HTTP の GET /api/tasks と同じ結果を返す', async () => {
     const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tpar-')));
     execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: repo });

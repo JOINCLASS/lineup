@@ -5,6 +5,8 @@ import type { Capabilities, Change } from './types';
 
 type Api = ReturnType<typeof createApi>;
 export type MergeMode = 'ff' | 'merge';
+/** Merge 前の検証の状態。実行中、または結果（ok） */
+export type VerifyState = { phase: 'running' } | { phase: 'done'; ok: boolean };
 export type MergeOutcome = { ok: true } | { ok: false; reason: string; conflicts: string[] };
 
 /** チェック状態を反転する: stage 済みなら unstage、未 stage なら stage */

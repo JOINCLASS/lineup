@@ -1,6 +1,6 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
-import { footerHints } from '../keyDefs';
+import { KEY_DEFS, footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
@@ -69,8 +69,20 @@ function SkeletonRow() {
 
 function FilterMenu({ label, value, options, onPick }: { label: string; value?: string; options: Array<{ value: string; label: string }>; onPick: (v: string | undefined) => void }) {
   const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  // 開いている間: Esc・外側クリック・⌘K／? のダイアログを開くキーで閉じる（キーの判定は KEY_DEFS と同じ定義）
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' || e.key === KEY_DEFS.help.key || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === KEY_DEFS.commandPalette.key)) setOpen(false);
+    };
+    const onDown = (e: MouseEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
+    addEventListener('keydown', onKey, true);
+    document.addEventListener('mousedown', onDown, true);
+    return () => { removeEventListener('keydown', onKey, true); document.removeEventListener('mousedown', onDown, true); };
+  }, [open]);
   return (
-    <span style={{ position: 'relative' }}>
+    <span ref={root} style={{ position: 'relative' }}>
       <button type="button" className="btn ghost" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Filter className="icon-sm" aria-hidden="true" />{value ? (options.find((o) => o.value === value)?.label ?? label) : label}
       </button>

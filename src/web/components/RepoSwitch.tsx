@@ -45,6 +45,8 @@ export function RepoSwitch({ repoName }: { repoName: string }) {
   useEffect(() => {
     if (open) items()[0]?.focus();
   }, [open, repos]);
+  // 取得前は偽の名前を出さず骨格にする
+  if (!repoName) return <div className="repo-switch static" aria-busy="true" aria-label="リポジトリを読み込み中"><span className="skeleton" style={{ width: 96, height: 14 }} /></div>;
   const label = (
     <>
       <span className="repo-mark">{repoName.slice(0, 1).toUpperCase()}</span>

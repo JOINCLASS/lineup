@@ -50,7 +50,7 @@ async function start(agentArgs: string[] = ['-c', 'cat', 'sh'], extraAgent: Reco
   const post = (url: string, payload?: unknown) => app.inject({ method: 'POST', url, payload: payload as never });
   const get = (url: string) => app.inject({ method: 'GET', url });
   const mk = async (verifyCommand?: string) => {
-    const r = await post('/api/tasks', { title: 'T', prompt: 'do it', kind: '調査', agentKind: 'mine', model: 'm1', baseBranch: 'main', ...(verifyCommand ? { verifyCommand } : {}) });
+    const r = await post('/api/tasks', { title: 'T', prompt: 'do it', kind: '調査', agentKind: 'mine', model: 'm1', baseBranch: 'main', verifyCommand: verifyCommand ?? '' });
     expect(r.statusCode).toBe(200);
     return r.json() as { id: string; workspaceId: string };
   };

@@ -405,6 +405,16 @@ describe('Workspace の Git 欄と差分（T4 / 設計 9.9）', () => {
     expect(html).toContain('class="commit-box"');
     expect(html).toMatch(/class="[^"]*\bmerge-box\b/);
   });
+  test('main の Workspace（hideMerge）には Merge の導線が出ず、そうでなければ出る', async () => {
+    expect(await render({ hideMerge: true })).not.toMatch(/merge-box|merge-btn/);
+    expect(await render({})).toMatch(/merge-btn/);
+  });
+  test('検証の状態（実行中・成功・失敗）が Merge の欄に出る', async () => {
+    expect(await render({ verifyState: { phase: 'running' } })).toMatch(/data-testid="merge-verify"[^>]*>[^<]*検証を実行中/);
+    expect(await render({ verifyState: { phase: 'done', ok: true } })).toMatch(/data-testid="merge-verify"[^>]*>[^<]*検証に成功/);
+    expect(await render({ verifyState: { phase: 'done', ok: false } })).toMatch(/data-testid="merge-verify"[^>]*>[^<]*検証に失敗/);
+    expect(await render({})).not.toContain('merge-verify');
+  });
   test('Workspace の File・差分がタスク画面と同じ api.diff（base 付き）を読む', async () => {
     const { baseDiffRequest } = await import('../src/web/editorState');
     const calls: string[] = [];

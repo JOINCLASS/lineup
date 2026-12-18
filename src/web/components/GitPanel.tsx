@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
 import { ArrowUp, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react';
 import type { Capabilities, Change } from '../types';
-import { canCommit, showRemoteActions, type MergeMode } from '../gitPanelState';
+import { canCommit, showRemoteActions, type MergeMode, type VerifyState } from '../gitPanelState';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 
@@ -28,6 +28,10 @@ interface Props {
   onMerge: () => void;
   /** 押せない理由（タスクが作業中など）。あれば Merge を無効にして理由を出す */
   mergeDisabledReason?: string;
+  /** main の Workspace では Merge の導線そのものを出さない */
+  hideMerge?: boolean;
+  /** Merge 前の「検証を実行」の状態（実行中・結果）。無ければ出さない */
+  verifyState?: VerifyState;
   onPush: () => void;
   onPr: () => void;
 }
@@ -126,7 +130,7 @@ export function GitPanel(p: Props) {
           <p className="help" data-testid="commit-reason">{commitHint(p.message, staged.length)}</p>
         </div>
       )}
-      <div className="merge-box">
+      {!p.hideMerge && <div className="merge-box">
         <div className="seg-control" role="radiogroup" aria-label="Merge の方式" onKeyDown={onModeKey}>
           {MODES.map(([m, label, help]) => (
             <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} tabIndex={p.mergeMode === m ? 0 : -1} data-value={m} className="seg" title={help} onClick={() => p.onMergeMode(m)}>{label}</button>
@@ -136,6 +140,11 @@ export function GitPanel(p: Props) {
           <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
         </button>
         {p.mergeDisabledReason && <p className="help" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
+        {p.verifyState && (
+          <p className="help" data-testid="merge-verify" role="status">
+            {p.verifyState.phase === 'running' ? '検証を実行中…' : p.verifyState.ok ? '検証に成功しました' : '検証に失敗しました'}
+          </p>
+        )}
         {p.conflicts.length > 0 && (
           <div className="chg-error" role="alert">
             Merge が衝突したため中止しました:
@@ -146,7 +155,7 @@ export function GitPanel(p: Props) {
             </ul>
           </div>
         )}
-      </div>
+      </div>}
       {showRemoteActions(p.caps) && (
         <div className="git-remote">
           <button type="button" className="btn" onClick={p.onPush}><ArrowUp className="icon-sm" aria-hidden="true" />Push</button>

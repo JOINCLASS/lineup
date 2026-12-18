@@ -43,6 +43,8 @@ const api = createApi(undefined, token);
 function App() {
   const [route, setRoute] = useState(() => parseRoute(location.pathname, location.search));
   const [repo, setRepo] = useState<RepoInfo | null>(null);
+  // 取得に失敗したら骨格のままにせず、既定の名前に戻す
+  const [repoFailed, setRepoFailed] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>(() => (window as unknown as { __WORKSPACES__?: Workspace[] }).__WORKSPACES__ ?? []);
   const [agents, setAgents] = useState<AgentSession[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
@@ -83,7 +85,7 @@ function App() {
   }, token);
 
   useEffect(() => {
-    api.repo().then(setRepo).catch((e: unknown) => notify.error(e));
+    api.repo().then(setRepo).catch((e: unknown) => { setRepoFailed(true); notify.error(e); });
     api.agentKinds().then(setKinds).catch(() => {});
     api.taskOptions().then((o) => setLimit(o.maxConcurrentTasks)).catch(() => {});
     api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
@@ -187,7 +189,7 @@ function App() {
     <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
-      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <ShortcutHelp screen="home" onClose={() => setHelpOpen(false)} />}
       {paletteOpen && (
         <CommandPalette
           tasks={tasks}
@@ -196,7 +198,7 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
       {quick && (
         <QuickCompose api={api} repoName={repo?.name} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
@@ -247,6 +249,7 @@ function App() {
         {route.page === 'task' && (
           <TaskView
             key={route.id}
+            titleHint={tasks.find((t) => t.id === route.id)?.title}
             api={api}
             id={route.id}
             token={token}

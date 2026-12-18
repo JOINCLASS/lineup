@@ -44,7 +44,7 @@ function setup(verifyCommands: string[] = ['echo hello-verify', 'exit 3']) {
   const ws = new Workspaces(repo);
   const tm = new TaskManager({ repo, workspaces: ws, agents, store, kinds: () => [fake()] as never, config: () => cfg });
   const mk = (verifyCommand?: string) =>
-    tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', ...(verifyCommand ? { verifyCommand } : {}) });
+    tm.create({ title: 'T', prompt: 'P', kind: '調査', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: verifyCommand ?? '' });
   return { repo, agents, store, ws, tm, mk };
 }
 

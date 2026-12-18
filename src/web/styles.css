@@ -288,11 +288,11 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .toast { display: flex; align-items: flex-start; gap: var(--space-3); width: 360px; padding: var(--space-3) var(--space-4); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }
 .toast .tt { font-weight: var(--weight-medium); }
 .toast .td { color: var(--text-secondary); font-size: var(--text-sm); }
-.dialog { width: 440px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); }
-.dialog-body { padding: var(--space-5) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
+.dialog { width: 440px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-xl); box-shadow: var(--shadow-popover); display: flex; flex-direction: column; max-height: calc(100vh - var(--space-5) * 2); }
+.dialog-body { padding: var(--space-5) var(--space-5) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; overflow-y: auto; }
 .dialog h2 { margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); }
 .dialog p { margin: 0; color: var(--text-secondary); font-size: var(--text-md); line-height: var(--leading-md); }
-.dialog-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border-subtle); }
+.dialog-foot { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-5); border-top: 1px solid var(--border-subtle); flex: none; }
 
 /* 空・読み込み・エラー */
 .empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); max-width: 420px; }
