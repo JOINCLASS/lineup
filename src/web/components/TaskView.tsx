@@ -80,6 +80,40 @@ function Crumb({ title, onRename }: { title: string; onRename: (t: string) => vo
   );
 }
 
+/** Diff の読み込み中の骨格 */
+function DiffSkeleton() {
+  return (
+    <div className="diff-skeleton" data-testid="diff-skeleton" aria-busy="true" aria-label="Diff を読み込み中">
+      <div className="pane-head diff-bar"><span className="skeleton sk-file" /></div>
+      <div className="diff-body sk-lines">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="sk-line"><span className="sk-no" /><span className="skeleton" style={{ width: i % 2 === 0 ? '70%' : '40%' }} /></div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** タスク本体が届く前の画面。パンくずと .task-head を保ち、Diff の場所に骨格を出す */
+function TaskLoading({ title }: { title?: string }) {
+  return (
+    <>
+      <header className="page-head task-head" aria-busy="true">
+        <nav className="crumb" aria-label="現在地">
+          <a href="/">Tasks</a>
+          <ChevronRight className="icon-sm" aria-hidden="true" />
+          {title ? <span className="here"><span className="t">{title}</span></span> : <span className="skeleton" style={{ width: 160, height: 14 }} />}
+        </nav>
+      </header>
+      <div className="task-grid">
+        <div className="work" style={{ gridTemplateRows: 'minmax(0, 1fr)' }}>
+          <section className="diff-pane" aria-label="Diff"><DiffSkeleton /></section>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
@@ -163,16 +197,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
   const layout = useSideBySide<HTMLDivElement>();
   const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
-  const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? (
-    <div className="diff-skeleton" data-testid="diff-skeleton" aria-busy="true" aria-label="Diff を読み込み中">
-      <div className="pane-head diff-bar"><span className="skeleton sk-file" /></div>
-      <div className="diff-body sk-lines">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <div key={i} className="sk-line"><span className="sk-no" /><span className="skeleton" style={{ width: i % 2 === 0 ? '70%' : '40%' }} /></div>
-        ))}
-      </div>
-    </div>
-  ) : (
+  const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? <DiffSkeleton /> : (
     <DiffModeContext.Provider value={diffMode}>
       <DiffLayoutContext.Provider value={layout.sideBySide}>
         <DiffBar
@@ -186,7 +211,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   );
   return (
     <>
-      <header className="page-head">
+      <header className="page-head task-head">
         <Crumb key={task.title} title={task.title} onRename={onRename} />
         <StatusBadge state={key} />
         <div className="head-actions">
@@ -380,7 +405,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }
 
 /** /tasks/:id。端末・変更差分・追加の指示・検証・Merge・Discard を既存部品で組み立てる */
-export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id: string; token?: string; onLeave: (href: string) => void; onCompose: (d: ComposeInitial) => void }) {
+export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { api: Api; id: string; token?: string; titleHint?: string; onLeave: (href: string) => void; onCompose: (d: ComposeInitial) => void }) {
   const [task, setTask] = useState<TaskRow | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
   const [changesLoaded, setChangesLoaded] = useState(false);
@@ -430,7 +455,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     api.diff(workspaceId, current, baseBranch).then(setDiff, (e: unknown) => setError(errorMessage(e)));
   }, [api, workspaceId, current, changes, closedDiscard, isDemo, baseBranch]);
 
-  if (!task) return error ? <p className="error">{error}</p> : <p className="empty">読み込み中…</p>;
+  if (!task) return error ? <p className="error">{error}</p> : <TaskLoading title={titleHint} />;
 
   const act = async (fn: () => Promise<{ ok: boolean; error?: string; href?: string }>) => {
     setBusy(true);

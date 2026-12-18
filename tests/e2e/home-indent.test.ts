@@ -111,7 +111,7 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
   it('Mac アプリで長いリポジトリ名でも検索ボタンが潰れず、名前は … で切れる', async () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${server.url}?token=${TOKEN}`);
-    await page.locator('.titlebar .repo-switch').waitFor();
+    await page.locator('.titlebar .repo-switch .repo-name').waitFor(); // 骨格ではなく名前が出てから測る
     const m = await page.evaluate(() => {
       document.documentElement.classList.add('mac-app');
       const name = document.querySelector('.titlebar .repo-switch .repo-name') as HTMLElement | null;

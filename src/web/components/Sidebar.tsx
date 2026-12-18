@@ -27,23 +27,27 @@ export interface SidebarProps {
   open?: boolean;
   /** 裏の通信が切れているとき左の欄の下に出す（トーストにしない） */
   disconnected?: boolean;
+  /** /api/repo が未取得（名前を出さず骨格にする） */
+  repoLoading?: boolean;
+  /** タスク・Workspace の一覧が未取得（件数を出さない） */
+  countsLoading?: boolean;
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false, repoLoading = false, countsLoading = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
   const slots = Math.max(1, limit);
   const nav = [
-    { href: '/', label: 'Tasks', Icon: ListTodo, count: tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
+    { href: '/', label: 'Tasks', Icon: ListTodo, count: countsLoading ? undefined : tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
     { href: '/stats', label: 'Stats', Icon: ChartColumn, count: undefined, on: route?.page === 'stats' },
-    { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: workspaceCount(workspaces, tasks), on: route?.page === 'workspaces' || route?.page === 'workspace' },
+    { href: '/workspaces', label: 'Workspaces', Icon: FolderGit2, count: countsLoading ? undefined : workspaceCount(workspaces, tasks), on: route?.page === 'workspaces' || route?.page === 'workspace' },
   ];
   return (
     <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
       <div className="titlebar">
-        <RepoSwitch repoName={repoName} />
+        <RepoSwitch repoName={repoLoading ? '' : repoName} />
         <button type="button" className="btn ghost icon-only side-search" title="コマンド ⌘K" aria-label="コマンド" onClick={onSearch}>
           <Search className="icon" aria-hidden="true" />
         </button>

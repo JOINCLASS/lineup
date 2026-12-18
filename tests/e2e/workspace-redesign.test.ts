@@ -111,6 +111,7 @@ describe.skipIf(!browser)('e2e: Workspace 画面の作り直し', () => {
         await page.evaluate((t) => localStorage.setItem('lineup.theme', t), theme);
         await page.goto(`${server.url}tasks/${taskId}`);
         await page.locator('.page-head .crumb').waitFor();
+        await page.locator('.task-grid .info').waitFor(); // 骨格ではなく本体が出てから測る
         const head = await page.locator('.page-head').first().evaluate((e) => {
           const cs = getComputedStyle(e);
           const here = e.querySelector('.crumb')!;
