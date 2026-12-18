@@ -122,7 +122,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
         const w = list.find((x) => x.id === id);
         const b = w && !w.isMain && !w.baseReason && w.baseBranch ? w.baseBranch : undefined;
         if (live) setBaseName(b);
-        return b ? api.changes(id, b) : null;
+        return b && !merged.current ? api.changes(id, b) : null;
       })
       .then((l) => live && setBaseChanges(l), () => live && setBaseChanges(null));
     return () => {
@@ -624,7 +624,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (task) {
                 // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
                 const full = await api.task(task.id);
-                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => api.merge(id, mergeMode, ack));
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => {
+                  // Merge 中に届く files-changed で、消える Workspace の changes を取りに行かない
+                  merged.current = true;
+                  return api.merge(id, mergeMode, ack).catch((e: unknown) => { merged.current = false; throw e; });
+                });
                 if (r.ok) {
                   merged.current = true;
                   notify.success(SUCCESS.merge);
@@ -642,7 +646,9 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                 } else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
                 return;
               }
-              const r = await runMerge(api, id, mergeMode);
+              merged.current = true;
+              const r = await runMerge(api, id, mergeMode).catch((e: unknown) => { merged.current = false; throw e; });
+              if (!r.ok) merged.current = false;
               setConflicts(r.ok ? [] : r.conflicts);
               if (r.ok) {
                 merged.current = true;

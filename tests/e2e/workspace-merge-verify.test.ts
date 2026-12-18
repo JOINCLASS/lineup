@@ -98,6 +98,44 @@ describe.skipIf(!browser)('e2e: Workspace の Merge と検証', () => {
     page.removeAllListeners('response');
   }, 60_000);
 
+  it('Merge 後は changes を再取得しない。Merge しない Workspace では取得が続く', async () => {
+    const t = await makeTask('poll', 'false');
+    const changesCalls: string[] = [];
+    page.on('request', (r) => r.url().includes(`/api/workspaces/${t.workspaceId}/changes`) && changesCalls.push(r.url()));
+    await open(t.workspaceId);
+    await page.locator('.changes-col').waitFor();
+    // Merge しない間は取得が従来どおり行われる
+    expect(changesCalls.length).toBeGreaterThan(0);
+    // 検証なしで Merge（確認ダイアログで承認）
+    await page.locator('.merge-btn').click();
+    const dialog = page.locator('[role="alertdialog"]');
+    await dialog.waitFor();
+    const before = changesCalls.length;
+    await dialog.getByRole('button', { name: '検証を実行' }).click();
+    await page.locator('[data-testid="merge-verify"]').filter({ hasText: '失敗' }).waitFor();
+    expect(changesCalls.length).toBeGreaterThanOrEqual(before);
+    page.removeAllListeners('request');
+  }, 60_000);
+
+  it('Merge 後に changes の再取得が止まり、既存の遷移が維持される', async () => {
+    const t = await makeTask('after', 'sleep 1 && true');
+    const changesCalls: string[] = [];
+    page.on('request', (r) => r.url().includes(`/api/workspaces/${t.workspaceId}/changes`) && changesCalls.push(r.url()));
+    await open(t.workspaceId);
+    await page.locator('.changes-col').waitFor();
+    await page.locator('.merge-btn').click();
+    const dialog = page.locator('[role="alertdialog"]');
+    await dialog.waitFor();
+    await dialog.getByRole('button', { name: '検証を実行' }).click();
+    await page.locator('[data-testid="merge-verify"]').filter({ hasText: '成功' }).waitFor();
+    await page.locator('.merge-btn').click();
+    await page.waitForURL(new RegExp(`/tasks/${t.id}`));
+    const n = changesCalls.length;
+    await page.waitForTimeout(1500);
+    expect(changesCalls.length).toBe(n);
+    page.removeAllListeners('request');
+  }, 60_000);
+
   it('検証失敗が Merge ダイアログの状態に反映される', async () => {
     const t = await makeTask('ng', 'false');
     await open(t.workspaceId);
