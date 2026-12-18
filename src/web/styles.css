@@ -396,8 +396,8 @@ button.combo.on { background: var(--bg-active); }
 .info { border-right: 1px solid var(--border-subtle); overflow: auto; min-height: 0; }
 .sec { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-subtle); }
 .sec:last-child { border-bottom: 0; }
-.sec-title { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); white-space: nowrap; }
-.sec-title .act { margin-left: auto; }
+.sec-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); white-space: nowrap; }
+.sec-title .act { margin-left: auto; flex: none; }
 .sec-title .muted { font-weight: var(--weight-regular); }
 .prompt { margin: 0; font-size: var(--text-base); line-height: var(--leading-base); color: var(--text-primary); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .more { display: inline-block; margin-top: var(--space-1); font-size: var(--text-sm); color: var(--accent-text); text-decoration: none; }
@@ -608,6 +608,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
+.figure .s.one-line > span { display: block; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: var(--term-fg); }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
@@ -1273,6 +1274,7 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 /* 浮く入力欄: 要素どうしの間隔は 8px 以上。幅が足りなければ折り返し、1100px 以下では「Agent n / 上限」を隠す（FR-10） */
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.quick-compose .composer-bar .opt:has(b) { flex: none; overflow: visible; }  /* Agent・モデルのチップは切らない。縮むのは他のチップ */
 .quick-compose .composer-bar .opt .muted { display: none; }
 .quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
 .quick-compose .composer-bar .composer-meta { flex: none; }

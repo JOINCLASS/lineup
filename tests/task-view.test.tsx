@@ -593,3 +593,15 @@ describe('T7: 骨組み・1 files・新規ファイルの行数', () => {
     expect(lineStats('a\nb', 'a\nc')).toEqual({ added: 1, deleted: 1 });
   });
 });
+
+describe('幅 1024 の切れ（r11-5）', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  test('検証の見出しは折り返せて、再実行ボタンは縮まない', () => {
+    expect(css).toMatch(/\.sec-title \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.sec-title \.act \{[^}]*flex: none/);
+  });
+  test('情報欄の「作業」「待ち」は切らずに 2 行に分ける', () => {
+    expect(css).toMatch(/\.figure \.s\.one-line > span \{ display: block/);
+    expect(readFileSync('src/web/components/TaskView.tsx', 'utf8')).toContain('うち待ち ${elapsedText(wait)}');
+  });
+});

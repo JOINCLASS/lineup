@@ -270,7 +270,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line">{wait > 0 ? `作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}` : `作業 ${elapsedText(work)}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : tokens ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
