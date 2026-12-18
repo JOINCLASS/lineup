@@ -1,4 +1,5 @@
-import { ChartColumn, ChevronDown, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
+import { RepoSwitch } from './RepoSwitch';
+import { ChartColumn, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
 import { runningCount, sideGroups, todayCost } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
@@ -42,11 +43,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   return (
     <aside className="sidebar" aria-label="サイドバー" data-open={open ? 'true' : undefined}>
       <div className="titlebar">
-        <div className="repo-switch">
-          <span className="repo-mark">{repoName.slice(0, 1).toUpperCase()}</span>
-          <span className="repo-name" title={repoName}>{repoName}</span>
-          <ChevronDown className="icon-sm muted" aria-hidden="true" />
-        </div>
+        <RepoSwitch repoName={repoName} />
         <button type="button" className="btn ghost icon-only side-search" title="コマンド ⌘K" aria-label="コマンド" onClick={onSearch}>
           <Search className="icon" aria-hidden="true" />
         </button>

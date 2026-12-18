@@ -116,7 +116,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .titlebar { height: var(--header-h); display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); }
 /* Mac のアプリ: 左上に OS の本物の窓のボタン（幅 約 68px）が来るので空け、上の帯をつかんで窓を動かせるようにする。操作できる部品はつかまない */
 .mac-app .titlebar { padding-left: 76px; }
-.mac-app .sidebar .titlebar .repo-mark { display: none; }
+.mac-app .sidebar .titlebar .repo-switch .repo-mark { display: none; }
 .mac-app .titlebar, .mac-app .page-head { -webkit-app-region: drag; }
 .mac-app .titlebar :is(button, a, input, .repo-switch), .mac-app .page-head :is(button, a, input, select, textarea, [role="button"], [tabindex]) { -webkit-app-region: no-drag; }
 .repo-switch { white-space: nowrap; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); font-weight: var(--weight-semibold); }
@@ -124,6 +124,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .repo-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .repo-switch > svg, .repo-mark { flex: none; }
 .side-search { flex: none; margin-left: auto; }
+.repo-menu-wrap { position: relative; display: flex; min-width: 0; }
+button.repo-switch { border: 0; background: transparent; min-height: 0; height: 28px; color: var(--text-primary); font: inherit; font-weight: var(--weight-semibold); cursor: pointer; }
+button.repo-switch:hover, button.repo-switch[aria-expanded="true"] { background: var(--bg-hover); }
+button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.repo-switch.static { cursor: default; }
+.repo-switch.static:hover { background: transparent; }
+.repo-menu { position: fixed; right: auto; width: 300px; max-width: calc(100vw - 16px); z-index: 40; }
+.menu-pop .repo-item { height: auto; min-height: 44px; padding: 6px var(--space-2); }
+.repo-item .repo-mark { flex: none; }
+.repo-item-text { display: flex; flex-direction: column; min-width: 0; line-height: 16px; }
+.repo-item-text .n { overflow: hidden; text-overflow: ellipsis; }
+.repo-item-text .p { font-size: var(--text-sm); color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; }
+.repo-item .check { margin-left: auto; color: var(--accent-text); flex: none; }
+.repo-menu .key-caps, .repo-menu .kbds { margin-left: auto; }
 .repo-mark { width: 18px; height: 18px; border-radius: var(--radius-sm); background: var(--bg-active); border: 1px solid var(--border-strong); display: grid; place-items: center; font-size: var(--text-xs); color: var(--text-secondary); }
 .side-body { padding: var(--space-2) var(--space-2) 0; display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-height: 0; overflow: auto; }
 .new-task { margin: 0 0 var(--space-3); }

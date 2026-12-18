@@ -17,6 +17,20 @@ export function loadLastRepo(file: string): string | undefined {
   return undefined;
 }
 
+const RECENT_MAX = 8;
+
+/** 最近開いたリポジトリ（新しい順・消えたフォルダは除く）。左上のリポジトリの切り替えに出す */
+export function loadRecentRepos(file: string): string[] {
+  try {
+    const v = JSON.parse(readFileSync(file, 'utf8')) as { lastRepo?: unknown; recentRepos?: unknown };
+    const list = [v.lastRepo, ...(Array.isArray(v.recentRepos) ? v.recentRepos : [])];
+    const seen = new Set<string>();
+    return list.filter((r): r is string => typeof r === 'string' && !!r && !seen.has(r) && !!seen.add(r) && existsSync(r) && statSync(r).isDirectory()).slice(0, RECENT_MAX);
+  } catch {
+    return [];
+  }
+}
+
 export function saveLastRepo(file: string, repo: string): void {
   mkdirSync(dirname(file), { recursive: true });
   let prev: Record<string, unknown> = {};
@@ -26,5 +40,7 @@ export function saveLastRepo(file: string, repo: string): void {
   } catch {
     // 無し・壊れている
   }
-  writeFileSync(file, JSON.stringify({ ...prev, lastRepo: repo }, null, 2));
+  const before = Array.isArray(prev.recentRepos) ? prev.recentRepos.filter((r): r is string => typeof r === 'string') : [];
+  const recentRepos = [repo, ...before.filter((r) => r !== repo)].slice(0, RECENT_MAX);
+  writeFileSync(file, JSON.stringify({ ...prev, lastRepo: repo, recentRepos }, null, 2));
 }

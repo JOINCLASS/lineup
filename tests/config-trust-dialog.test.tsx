@@ -173,8 +173,14 @@ const noop = () => {};
 function collect(node: ReactNode, attr: string, out: Array<ReactElement<Record<string, unknown>>> = []) {
   if (!isValidElement(node)) return out;
   const e = node as ReactElement<Record<string, unknown>>;
-  // 状態を持たない部品（AgentItem など）は中身を展開して探す
-  if (typeof e.type === 'function') return collect((e.type as (p: unknown) => ReactNode)(e.props), attr, out);
+  // 状態を持たない部品（AgentItem など）は中身を展開して探す。状態を持つ部品（RepoSwitch など）は描画の外では呼べないので飛ばす
+  if (typeof e.type === 'function') {
+    try {
+      return collect((e.type as (p: unknown) => ReactNode)(e.props), attr, out);
+    } catch {
+      return out;
+    }
+  }
   if (e.props[attr]) out.push(e);
   for (const k of ([] as ReactNode[]).concat((e.props.children as ReactNode) ?? []).flat(Infinity as 1)) collect(k, attr, out);
   return out;

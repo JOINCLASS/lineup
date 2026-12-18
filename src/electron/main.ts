@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, type MenuItemConstructorOptions } from 'electron';
 import { startServer, type Started } from '../server/start';
 import { withToken } from '../shared/ws-url';
-import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
+import { loadLastRepo, loadRecentRepos, saveLastRepo, settingsFile } from './lastRepo';
 import { confirmWindowClose } from './quitGuard';
 import { pickFreePort } from './ports';
 import { defaultPickerDir, findRepoRoot, NOT_REPO_MESSAGE, PICK_PROMPT } from './repoPicker';
@@ -107,9 +107,11 @@ async function openRepo(repo: string): Promise<boolean> {
   return true;
 }
 
-async function switchRepo(): Promise<void> {
-  const repo = await chooseRepo();
-  if (repo) await openRepo(repo);
+async function switchRepo(path?: string): Promise<void> {
+  // 一覧から選んだフォルダも、リポジトリのルートか確かめてから開く（消えた・移したフォルダならダイアログで選び直す）
+  const root = path ? await findRepoRoot(path) : undefined;
+  const repo = root ?? (await chooseRepo());
+  if (repo && repo !== current?.repo) await openRepo(repo);
 }
 
 function buildMenu(): void {
@@ -130,6 +132,9 @@ app.whenReady().then(async () => {
     const pref = applyTheme(value, { nativeTheme, win });
     saveTheme(settingsFile(app.getPath('userData')), pref);
   });
+  // 左上のリポジトリの切り替え（12/18 CEO「workspace のセレクトアイコンをクリックしても反応しない」）
+  ipcMain.handle('repo:list', () => ({ current: current?.repo ?? null, recent: loadRecentRepos(settingsFile(app.getPath('userData'))) }));
+  ipcMain.on('repo:open', (_e, path: unknown) => void switchRepo(typeof path === 'string' && path ? path : undefined));
   // GUI アプリは端末の PATH を引き継がないので、ログインシェルから取って子プロセス（端末・エージェント）へ渡す
   process.env.PATH = await resolveLoginPath();
   buildMenu();

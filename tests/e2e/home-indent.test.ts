@@ -142,6 +142,7 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${server.url}?token=${TOKEN}`);
     await expect.poll(() => page.locator('.titlebar .repo-name').textContent()).toBe('demo-repo');
+    await page.evaluate(() => document.fonts.ready);
     const m = await page.evaluate(() => {
       document.documentElement.classList.add('mac-app');
       const n = document.querySelector('.titlebar .repo-name') as HTMLElement;

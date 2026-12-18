@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadLastRepo, saveLastRepo, settingsFile } from '../src/electron/lastRepo';
+import { loadLastRepo, loadRecentRepos, saveLastRepo, settingsFile } from '../src/electron/lastRepo';
 import { defaultPickerDir, findRepoRoot } from '../src/electron/repoPicker';
 import { pickFreePort, RESERVED_PORTS } from '../src/electron/ports';
 import { applyTheme, backgroundFor, loadTheme, saveTheme, THEME_BACKGROUND } from '../src/electron/theme';
@@ -144,6 +144,19 @@ describe('最後に開いたリポジトリ', () => {
     expect(loadLastRepo(file)).toBeUndefined();
     saveLastRepo(file, join(base, 'gone'));
     expect(loadLastRepo(file)).toBeUndefined();
+  });
+
+  it('最近のリポジトリは新しい順・重複なし・消えたフォルダを除いて最大8件', () => {
+    const base = tmp();
+    const file = settingsFile(base);
+    const dirs = Array.from({ length: 10 }, (_, i) => join(base, `r${i}`));
+    for (const d of dirs) mkdirSync(d);
+    expect(loadRecentRepos(file)).toEqual([]);
+    for (const d of dirs) saveLastRepo(file, d);
+    saveLastRepo(file, dirs[5]);
+    rmSync(dirs[8], { recursive: true });
+    expect(loadRecentRepos(file)).toEqual([dirs[5], dirs[9], dirs[7], dirs[6], dirs[4], dirs[3], dirs[2]]);
+    expect(loadLastRepo(file)).toBe(dirs[5]);
   });
 });
 
