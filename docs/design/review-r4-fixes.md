@@ -11,3 +11,13 @@
 | r10-#10 | 設定の承認ダイアログでコマンドが切れず折り返す。Agent のコマンドの絶対パスは省略せず折り返す | `tests/config-trust-dialog.test.tsx`「r10-#10: 承認ダイアログのコマンドは切れずに折り返す」「r10-#10: Agent のコマンドの絶対パスは省略せず折り返す」 | 修正前: 失敗（承認ダイアログ）／絶対パスは既に折り返し済みで、回帰防止として追加 |
 
 注: 旧変数（`--bg-raised` `--primary` `--line` `--bg-panel` `--bg-select`）は v3 トークンへの別名にし、旧色の値は計算済みスタイルに現れない。Merge の方式は v3 の `.radio`（`role="radio"`）に置き換えた。
+
+## 追加分（T3〜T8）
+
+| 指摘番号 | 内容 | テスト名 | 修正前 |
+|---|---|---|---|
+| r4-#2（N52・N28） | Monaco の配色を設計 4.1 の値に | `tests/monaco-setup.test.tsx`（r4-#2: design-spec 4.1 の値） | 修正前: 失敗 |
+| r4-#3（N47・N48） | 浮く入力欄の上の空き・「⌘↵ 開始」「Esc」各1つ・種類の選択が縮まない | `tests/quick-compose.test.tsx` の `r4-#3: …`（3 件） | 修正前: 失敗 |
+| r4-#4（N50・N51・N30） | 浮く入力欄・⌘K を閉じるとフォーカスが元の要素へ戻る | `tests/pane-resize-shortcuts.test.tsx` の `r4-#4: …` | 修正前: 失敗 |
+| r10-#5（r4 N44・N29） | Diff の2列/1列と競合の帯の左右、競合の印を追加行にしない | `tests/editor-split.test.tsx`・`tests/editor-conflict.test.tsx`（r10-#5） | 修正前: 失敗 |
+| r4-#5（統合） | 競合 → Workspace → Merge の状態別の拒否/許可、停止理由、⌘K の見出し・フォーカス戻り、1024/1440 の横スクロール 0・console error 0 | `tests/e2e/integration-t8.test.ts`（4 件） | 修正前: 失敗（先行タスクの修正前の main では各断言が成立しない） |
