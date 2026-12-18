@@ -15,7 +15,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { completeTask, mergeGate } from '../taskViewState';
-import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode } from '../gitPanelState';
+import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -106,7 +106,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
   // 変更一覧の取得は重なりうる（監視イベントと stage 後の取り直し）。古い応答が新しい状態を上書きしないよう、最後に始めた取得だけを反映する
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
-  const loadChanges = useCallback(() => takeChanges(api.changes(id)).catch(fail), [api, id, takeChanges]);
+  // Merge した Workspace は取り込み後に消える。以後は取得しない（404 を起こさない）
+  const merged = useRef(false);
+  const loadChanges = useCallback(() => (merged.current ? Promise.resolve() : takeChanges(api.changes(id)).catch(fail)), [api, id, takeChanges]);
+  const [verifyState, setVerifyState] = useState<VerifyState | undefined>();
   // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
   const [baseChanges, setBaseChanges] = useState<Change[] | null>(null);
   const [baseName, setBaseName] = useState<string | undefined>();
@@ -154,6 +157,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setRightTabs([]);
     setRightActive(null);
     setSelected(null);
+    merged.current = false;
+    setVerifyState(undefined);
     // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
     setTermTab(initialAgent ?? null);
     setAgents([]);
@@ -611,6 +616,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             })
           }
           onMergeMode={setMergeMode}
+          hideMerge={workspace.isMain}
+          verifyState={verifyState}
           mergeDisabledReason={task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : undefined}
           onMerge={() =>
             void act(async () => {
@@ -619,16 +626,28 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                 const full = await api.task(task.id);
                 const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => api.merge(id, mergeMode, ack));
                 if (r.ok) {
+                  merged.current = true;
                   notify.success(SUCCESS.merge);
                   void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
-                } else if (r.runVerify) void onNavigate?.('/tasks/' + encodeURIComponent(task.id));
-                else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
+                } else if (r.runVerify) {
+                  // 「検証を実行」: 既存の検証 API を呼び、実行中・結果を Merge 欄に反映する（Merge は押し直してもらう）
+                  setVerifyState({ phase: 'running' });
+                  try {
+                    const v = await api.taskVerify(task.id);
+                    setVerifyState({ phase: 'done', ok: v.ok });
+                  } catch (e) {
+                    setVerifyState(undefined);
+                    throw e;
+                  }
+                } else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
                 return;
               }
               const r = await runMerge(api, id, mergeMode);
               setConflicts(r.ok ? [] : r.conflicts);
-              if (r.ok) notify.success(SUCCESS.merge);
-              else notify.error(r.reason);
+              if (r.ok) {
+                merged.current = true;
+                notify.success(SUCCESS.merge);
+              } else notify.error(r.reason);
             })
           }
           onPush={() =>
