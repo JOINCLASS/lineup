@@ -130,6 +130,12 @@ describe('API: タスク画面と Workspace の Git 欄', () => {
     expect(k.working).toBe('keep\nedited\n');
   });
 
+  test('競合の修復を始めて解消（未解消なし・merge 途中でない）したら conflictFiles は空になる', async () => {
+    const { app } = await start({ status: 'conflict', conflictFiles: ['keep.txt'], conflictFixing: true });
+    const t = (await app.inject({ method: 'GET', url: '/api/tasks/t1' })).json();
+    expect(t.conflictFiles).toEqual([]);
+  });
+
   test('競合のタスクでも一覧が読める', async () => {
     const { app } = await start({ status: 'conflict', conflictFiles: ['keep.txt'] });
     const t = (await app.inject({ method: 'GET', url: '/api/tasks/t1' })).json();

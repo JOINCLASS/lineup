@@ -639,6 +639,20 @@ export function defineRoutes(): Route[] {
     const c = svc.taskConfig().stats;
     return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
   });
+  /** 競合中のタスクの未解消ファイル。Base を取り込み済みで未解消が無ければ []（解消後に画面の競合表示を消す）。測れなければ undefined */
+  const unresolvedConflicts = async (t: Task, cwd?: string): Promise<string[] | undefined> => {
+    if (t.status !== 'conflict' || !t.conflictFixing || !cwd ||!t.baseBranch || t.baseBranch.startsWith('-')) return undefined;
+    try {
+      const unmerged = (await git(cwd, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
+      if (unmerged.length) return unmerged;
+      // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み
+      const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
+      return merging ? undefined : [];
+    } catch {
+      return undefined;
+    }
+  };
+
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(async () => {
       const t = svc.taskStore.get(params.id);
@@ -648,8 +662,10 @@ export function defineRoutes(): Route[] {
       // 終了済みは確定した実績、作業中は現在までの途中値
       const { tokens, cost } = await taskUsage(svc, t, ws?.path, now);
       const v = verifyOf(t);
+      const conflictFiles = await unresolvedConflicts(t, ws?.path);
       return {
         ...view(svc, t),
+        ...(conflictFiles ? { conflictFiles } : {}),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す
         ...(t.status !== 'active' && t.status !== 'conflict' && (t.finalDiff ?? t.lastDiff)?.text !== undefined ? { savedDiff: (t.finalDiff ?? t.lastDiff)!.text } : {}),

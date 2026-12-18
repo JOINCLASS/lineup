@@ -231,7 +231,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で答える<span className="kbds"><Kbd>⌘</Kbd><Kbd>J</Kbd></span></button></div>
         </div>
       ) : null}
-      {conflict && (
+      {conflict && task.conflictFiles?.length !== 0 && (
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
@@ -397,7 +397,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     api.task(id).then((t) => {
       setTask(t);
       // 競合ファイルには競合の札（U）を付ける
-      const mark = (list: Array<{ path: string; status: string }>): Change[] => list.map((c) => (t.conflictFiles?.includes(c.path) ? { ...c, status: 'U' } : c));
+      const mark = (list: Array<{ path: string; status: string }>): Change[] => list.map((c) => (t.status === 'conflict' && t.conflictFiles?.includes(c.path) ?{ ...c, status: 'U' } : c));
       if (t.status !== 'active' && t.status !== 'conflict') {
         // 完了・Discard 済みは保存した差分の一覧
         setChanges(mark(t.changedEntries ?? (t.changedFiles ?? []).map((path) => ({ path, status: 'M' }))));

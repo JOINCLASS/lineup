@@ -283,6 +283,12 @@ describe('タスク画面', () => {
     expect(h).toContain('Discard');
     expect(view(task())).not.toContain('band conflict');
   });
+  test('競合が解消済み（conflictFiles が空）なら競合の帯は消え、もう一度 Merge は残る', () => {
+    const h = view(task({ status: 'conflict', conflictFiles: [] }));
+    expect(h).not.toContain('band conflict');
+    expect(h).toContain('もう一度 Merge');
+    expect(view(task({ status: 'conflict', conflictFiles: ['a.ts'] }))).toContain('band conflict');
+  });
   test('discarded のタスク画面は Discard 済みの帯と最後の変更量が出て、停止とは別の表示になる', () => {
     const t = task({
       status: 'discarded', state: 'stopped', discardedAt: '2026-01-01T00:08:00Z',
