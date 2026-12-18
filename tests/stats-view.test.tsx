@@ -236,3 +236,30 @@ describe('r10-#8: Stats の推奨表と図の名前', () => {
     }
   });
 });
+
+describe('T2: 調査の検証は対象外・ラベルは重ならない', () => {
+  const res = row({ kind: '調査', model: 'r', count: 3, passRate: null, noChangeCount: 3, verifiedCount: 0, passCount: 0 });
+  const one = (r: StatsRow) => renderToStaticMarkup(createElement(StatsView, { rows: [r], kinds: [r.kind], kind: r.kind, onKind: () => {} }));
+  test('全件変更なしの行は「対象外」と出て「未実行」と出ない', () => {
+    const h = one(res);
+    expect(h).toContain('対象外');
+    expect(h).not.toContain('未実行');
+  });
+  test('変更ありで検証していない行は従来どおり「未実行」', () => {
+    expect(one(row({ passRate: null, noChangeCount: 0 }))).toContain('未実行');
+  });
+  test('近い点が密集しても名前の矩形は交差しない', () => {
+    const many = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => row({ model: `m${i}`, agentKind: i % 2 ? 'codex' : 'claude', count: 19, passRate: 0.9 + (i % 3) * 0.01, avgCost: { amount: 0.3 + i * 0.03, currency: 'USD' } }));
+    const h = renderToStaticMarkup(createElement(StatsView, { rows: many, kinds: ['不具合修正'], kind: '不具合修正', onKind: () => {} }));
+    const boxes = [...chart(h).matchAll(/<text x="([\d.-]+)" y="([\d.-]+)" text-anchor="(start|end)"[^>]*>(.*?)<\/text>/g)].map((m) => {
+      const w = [...m[4].replace(/<[^>]+>/g, '')].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
+      const x0 = m[3] === 'start' ? +m[1] : +m[1] - w;
+      return { x0, x1: x0 + w, y0: +m[2] - 11, y1: +m[2] + 3 };
+    });
+    expect(boxes.length).toBeGreaterThanOrEqual(6);
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      expect(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1).toBe(false);
+    }
+  });
+});

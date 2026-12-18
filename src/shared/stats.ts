@@ -29,6 +29,10 @@ export const isNoChangeDone = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean 
 export const isVerified = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => !!t.metrics && t.metrics.verifyResult !== 'notRun' && !isNoChangeDone(t);
 export const isPassed = (t: Pick<Task, 'metrics' | 'noChanges'>): boolean => isVerified(t) && t.metrics!.verifyResult === 'passed';
 
+/** 検証が対象外の行（全件が変更なしの完了。調査など）。合格率は null のままで、失敗・未実行とは扱わない */
+export const isVerifyExempt = (r: { count: number; noChangeCount?: number; passRate: number | null }): boolean =>
+  r.passRate == null && r.count > 0 && r.noChangeCount === r.count;
+
 /** 合格1件あたり費用 = 費用合計 ÷ 合格件数（画面・API 共通。合格 0 件・費用不明は null） */
 export function costPerPassOf(total: Money | null, passCount: number): Money | null {
   return total && passCount > 0 ? { amount: roundMoney(total.amount / passCount), currency: total.currency } : null;

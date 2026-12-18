@@ -96,3 +96,22 @@ describe('recommend', () => {
     expect(recommend([row({ kind: '調査' })], '機能追加').recommendation).toBeNull();
   });
 });
+
+describe('T2: 調査タスク（全件が変更なし完了）の検証は対象外', () => {
+  const research = (o: Partial<StatsRow> = {}) =>
+    row({ kind: '調査', model: 'r', count: 3, passRate: null, verifiedCount: 0, passCount: 0, noChangeCount: 3, avgCost: cost(0.5), ...o });
+  test('検証合格率が null でも全件変更なしなら推奨の候補になる', () => {
+    expect(recommend([research()], '調査').recommendation?.model).toBe('r');
+  });
+  test('調査の行は検証失敗・未実行扱いで除外されず、費用が最小のものが選ばれる', () => {
+    const r = recommend([research({ model: 'a', avgCost: cost(1) }), research({ model: 'b', avgCost: cost(0.2) })], '調査');
+    expect(r.recommendation?.model).toBe('b');
+    expect(r.reason).toBeNull();
+  });
+  test('変更ありで検証が未実行の行は従来どおり候補にならない', () => {
+    expect(recommend([row({ passRate: null, noChangeCount: 0, avgCost: cost(0.1) })], '機能追加').recommendation).toBeNull();
+  });
+  test('一部だけ変更なしの行は対象外にならない', () => {
+    expect(recommend([research({ noChangeCount: 1 })], '調査').recommendation).toBeNull();
+  });
+});
