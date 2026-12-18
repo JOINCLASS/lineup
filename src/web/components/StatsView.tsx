@@ -336,45 +336,76 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
   );
 }
 
+type StatsData = { rows: StatsRow[]; kinds: string[]; recs: KindRecommend[]; thresholds: { minCount?: number; minPassRate?: number }; overalls: Record<string, Overall> };
+
+// 前回の集計を期間ごとに覚えておき、開き直したときは骨組みを出さずにすぐ描く（届いた新しい値で一度だけ差し替える）
+const statsCache = new Map<string, StatsData>();
+const periodKey = (period: number | null) => String(period ?? 'all');
+const overallOf = (r: StatsRow[]): Overall => (r[0] as { overall?: Overall } | undefined)?.overall ?? null;
+const topKind = (kinds: string[], rows: StatsRow[]) => [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
+
+/** 一覧・種類・推奨・選んだ種類の集計をまとめて取り、そろってから一度に返す（届くたびに描き直すと画面がちらつく） */
+async function loadStats(api: Api, period: number | null, picked: string | null): Promise<StatsData> {
+  const [rows, opts] = await Promise.all([api.statsModels(undefined, period), api.taskOptions()]);
+  const kinds = opts.taskKinds;
+  const kind = picked ?? topKind(kinds, rows);
+  const [recs, kindRows] = await Promise.all([
+    Promise.all(kinds.map((k) => api.statsRecommend(k).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null })))),
+    kind ? api.statsModels(kind, period).catch(() => null) : Promise.resolve(null),
+  ]);
+  const overalls: Record<string, Overall> = { '': overallOf(rows) };
+  if (kind && kindRows) overalls[kind] = overallOf(kindRows);
+  return { rows, kinds, recs, thresholds: opts.stats ?? {}, overalls };
+}
+
+/** テスト用: 覚えた集計を消す */
+export function resetStatsCache() {
+  statsCache.clear();
+}
+
 /** /stats */
 export function Stats({ api, approvalVersion = 0, kind: urlKind, days, onChange }: { api: Api; approvalVersion?: number; kind?: string; days?: number | null; onChange?: (next: { kind?: string; days?: number | null }) => void }) {
-  const [rows, setRows] = useState<StatsRow[]>([]);
-  const [kinds, setKinds] = useState<string[]>([]);
-  const [recs, setRecs] = useState<KindRecommend[]>([]);
-  const [error, setError] = useState('');
-  const [loaded, setLoaded] = useState(false);
-  const [overalls, setOveralls] = useState<Record<string, Overall>>({});
-  const [thresholds, setThresholds] = useState<{ minCount?: number; minPassRate?: number }>({});
   // 種類・期間はアドレス（?kind=&range=）が持つ。再読込・戻るで復元される
   const picked = urlKind ?? null;
   const period = days ?? null;
-  // 期間を変えたら集計し直す（種類ごとの件数も取り直す）
+  const [data, setData] = useState<StatsData | undefined>(() => statsCache.get(periodKey(period)));
+  const [error, setError] = useState('');
+  // 期間・承認の版が変わったら集計し直す。前回の値があればそれを出したまま、そろってから差し替える
   useEffect(() => {
-    setOveralls({});
-    api.statsModels(undefined, period).then((r) => { setRows(r); setLoaded(true); setOveralls((o) => ({ ...o, '': (r[0] as { overall?: Overall } | undefined)?.overall ?? null })); }).catch((e: unknown) => { setError(errorMessage(e)); setLoaded(true); });
-  }, [api, period]);
-  useEffect(() => {
-    api.taskOptions()
-      .then(async (o) => {
-        setKinds(o.taskKinds);
-        setThresholds(o.stats ?? {});
-        const rs = await Promise.all(o.taskKinds.map((k) => api.statsRecommend(k).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null }))));
-        setRecs(rs);
+    let live = true;
+    setData(statsCache.get(periodKey(period)));
+    loadStats(api, period, picked)
+      .then((d) => {
+        if (!live) return;
+        statsCache.set(periodKey(period), d);
+        setData(d);
       })
-      .catch(() => {});
-  }, [api, approvalVersion]);
-  // 既定は件数のいちばん多い種類
-  const top = [...kinds].sort((a, b) => filterRows(rows, b).reduce((n, r) => n + r.count, 0) - filterRows(rows, a).reduce((n, r) => n + r.count, 0))[0] ?? '';
-  const kind = picked ?? top;
-  // 種類ごとの件数は API（kind 指定）の値をそのまま使う
+      .catch((e: unknown) => { if (live) setError(errorMessage(e)); });
+    return () => { live = false; };
+    // 種類を変えたときは下の effect がその種類の集計だけを足す（ここでは取り直さない）
+  }, [api, period, approvalVersion]);
+  const rows = data?.rows ?? [];
+  const kinds = data?.kinds ?? [];
+  const kind = picked ?? topKind(kinds, rows);
+  // 種類を切り替えたとき、その種類の件数を API（kind 指定）から取る
   useEffect(() => {
-    if (!kind || kind in overalls) return;
-    api.statsModels(kind, period).then((r) => setOveralls((o) => ({ ...o, [kind]: (r[0] as { overall?: Overall } | undefined)?.overall ?? null }))).catch(() => {});
-  }, [api, kind, overalls, period]);
+    if (!data || !kind || kind in data.overalls) return;
+    let live = true;
+    api.statsModels(kind, period).then((r) => {
+      if (!live) return;
+      setData((d) => {
+        if (!d) return d;
+        const next = { ...d, overalls: { ...d.overalls, [kind]: overallOf(r) } };
+        statsCache.set(periodKey(period), next);
+        return next;
+      });
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [api, kind, data, period]);
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={recs} overall={overalls[kind]} allOverall={overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!loaded} {...thresholds} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={data?.recs ?? []} overall={data?.overalls[kind]} allOverall={data?.overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!data && !error} {...(data?.thresholds ?? {})} />
     </>
   );
 }
