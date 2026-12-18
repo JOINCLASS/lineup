@@ -47,7 +47,8 @@
     "start": "tsx src/server/main.ts",
     "mcp": "tsx src/mcp/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "screenshots:light": "LINEUP_SHOTS=1 vitest run tests/e2e/theme-integration.spec.ts"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.8",

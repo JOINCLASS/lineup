@@ -196,7 +196,9 @@ describe.skipIf(!browser)('e2e: テーマ統合（設定→全画面→エディ
     await page.emulateMedia({ colorScheme: 'dark' });
   }, 180_000);
 
-  it('1024・1440 でライト／ダークの全画面を撮り、並べた比較画像を docs/screenshots/light/ に保存する。横スクロール 0', async () => {
+  // 全画面の撮影と比較画像の書き出し（docs/screenshots/light/）。全件の実行で最も重いテストのため、撮り直すときだけ動かす（npm run screenshots:light）。
+  // 各画面のテーマ・暗い面・文字の対比・横スクロールは theme-screens-a（ホーム・タスク）と theme-screens-b（その他）が 1024・1440 で毎回検査する。
+  it.runIf(process.env.LINEUP_SHOTS === '1')('1024・1440 でライト／ダークの全画面を撮り、並べた比較画像を docs/screenshots/light/ に保存する。横スクロール 0', async () => {
     mkdirSync(SHOTS, { recursive: true });
     // 幅ごとに別 context（localStorage が別）で並列に撮る
     const run = async (w: number) => {
