@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { File, Folder, FolderOpen, Plus } from 'lucide-react';
+import { ChevronDown, ChevronRight, File, FilePlus, Folder, FolderOpen } from 'lucide-react';
+import { IconButton } from './IconButton';
 import { treeNav, type TreeNavItem } from '../fileTreeOps';
 import type { TreeEntry } from '../types';
 
@@ -15,6 +16,8 @@ interface Props {
   onRename?: (path: string) => void;
   /** 開いているファイル（木の行を選んだ状態にする） */
   activePath?: string | null;
+  /** 変更のあるファイル（パス → 印の種類 m 変更・a 新規・x 競合）。行の右端に丸を出す */
+  marks?: Record<string, 'm' | 'a' | 'x'>;
 }
 
 /** 右クリックで出す 新規・名前変更・削除 のメニュー */
@@ -48,7 +51,7 @@ function FileTreeMenu({ path, isDir, onCreate, onRename, onDelete, onClose }: {
   );
 }
 
-export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDelete, onRename, activePath }: Props) {
+export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDelete, onRename, activePath, marks }: Props) {
   const [menu, setMenu] = useState<{ path: string; isDir: boolean } | null>(null);
   const ctx = (path: string, isDir: boolean) => (e: { preventDefault: () => void }) => {
     e.preventDefault();
@@ -73,37 +76,36 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
     if (r.collapse) onToggle(r.collapse);
     if (r.focus) Array.from(root.current?.querySelectorAll<HTMLElement>('[data-path]') ?? []).find((x) => x.dataset.path === r.focus)?.focus();
   };
-  const list = (dir: string) => (
-    <ul className="tree">
-      {(entries[dir] ?? []).map((e) => (
-        <li key={e.path}>
-          {e.type === 'dir' ? (
-            <>
-              <button type="button" data-path={e.path} aria-expanded={expanded.has(e.path)} className={e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
-                {expanded.has(e.path) ? <FolderOpen className="icon-sm" data-icon="folder-open" aria-hidden="true" /> : <Folder className="icon-sm" data-icon="folder" aria-hidden="true" />}
-                {e.name}
-              </button>
-              {expanded.has(e.path) && list(e.path)}
-            </>
-          ) : (
-            <button type="button" data-path={e.path} aria-current={e.path === activePath ? 'true' : undefined} className={`${e.ignored ? 'ghost tree-item ignored' : 'ghost tree-item'}${e.path === activePath ? ' on' : ''}`} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
-              <File className="icon-sm" data-icon="file" aria-hidden="true" />
+  const cls = (ignored: boolean | undefined, on = false) => `tree-item${ignored ? ' ignored' : ''}${on ? ' on' : ''}`;
+  // 行は平らに並べ、深さは --depth の字下げで示す（入れ子の ul の余白で示さない）
+  const list = (dir: string, depth: number): React.ReactNode =>
+    (entries[dir] ?? []).map((e) => (
+      <li key={e.path}>
+        {e.type === 'dir' ? (
+          <>
+            <button type="button" data-path={e.path} aria-expanded={expanded.has(e.path)} className={cls(e.ignored)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
+              {expanded.has(e.path) ? <ChevronDown className="tw" aria-hidden="true" /> : <ChevronRight className="tw" aria-hidden="true" />}
+              {expanded.has(e.path) ? <FolderOpen className="icon-sm" data-icon="folder-open" aria-hidden="true" /> : <Folder className="icon-sm" data-icon="folder" aria-hidden="true" />}
               {e.name}
             </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
+            {expanded.has(e.path) && <ul className="tree">{list(e.path, depth + 1)}</ul>}
+          </>
+        ) : (
+          <button type="button" data-path={e.path} data-mark={marks?.[e.path]} aria-current={e.path === activePath ? 'true' : undefined} className={cls(e.ignored, e.path === activePath)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
+            <File className="icon-sm" data-icon="file" aria-hidden="true" />
+            {e.name}
+          </button>
+        )}
+      </li>
+    ));
   return (
     <div className="file-tree" ref={root} onKeyDown={onKeyDown}>
-      {onCreate && (
-        <button type="button" className="btn tree-new" onClick={() => onCreate('')}>
-          <Plus className="icon-sm" aria-hidden="true" />新規ファイル
-        </button>
-      )}
+      <div className="side-head">
+        <span>ファイル</span>
+        {onCreate && <span className="right"><IconButton className="btn icon-only sm tree-new" label="新規ファイル" icon={FilePlus} onClick={() => onCreate('')} /></span>}
+      </div>
       {menu && <FileTreeMenu {...menu} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onClose={() => setMenu(null)} />}
-      {expanded.has('') && list('')}
+      {expanded.has('') && <ul className="tree tree-root">{list('', 0)}</ul>}
     </div>
   );
 }

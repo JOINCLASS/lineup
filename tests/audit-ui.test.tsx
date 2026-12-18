@@ -145,22 +145,22 @@ describe('項番 4: 作業場バーの作り直し', () => {
     renderToStaticMarkup(
       createElement(WorkspaceBar, { workspace: ws({ path: '/Users/someone/very/long/path/to/repo/work/feat-x' }), onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {}, ...o } as never),
     );
-  test('パスは末尾 2 段だけ表示し、全体は title に入る', () => {
+  test('パスは画面に出さず、ブランチの札の title に全体が入る（パスのコピーは札と「…」メニュー）', () => {
     expect(pathTail('/Users/someone/very/long/work/feat-x')).toBe('work/feat-x');
     expect(pathTail('/a')).toBe('a');
-    const html = bar();
-    expect(html).toContain('work/feat-x');
-    expect(html).toContain('title="/Users/someone/very/long/path/to/repo/work/feat-x"');
+    const html = bar({ task: { id: 't1', title: '題名' } });
+    expect(html).toMatch(/class="branch-tag"[^>]*title="\/Users\/someone\/very\/long\/path\/to\/repo\/work\/feat-x/);
     expect(html).not.toMatch(/>\/Users\/someone/);
     expect(html).toContain('パスをコピー');
   });
   test('削除は「…」メニューの中（閉じていると見えない）で、比較ボタンは無い', () => {
     const html = bar();
     expect(html).not.toContain('比較');
-    expect(html).not.toContain('削除');
+    expect(html).toMatch(/<div class="menu-pop" role="menu"[^>]*hidden=""/);
     expect(html).toContain('aria-label="その他"');
     const open = bar({ initialMenuOpen: true });
-    expect(open).toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>削除<\/button>|<button[^>]*danger[^>]*>削除<\/button>/);
+    expect(open).not.toMatch(/<div class="menu-pop"[^>]*hidden/);
+    expect(open).toMatch(/<button[^>]*class="[^"]*danger[^"]*"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Workspace を削除<\/button>/);
   });
   test('バーにエラーを出す口が無い', () => {
     expect(bar({ error: '長い英文のエラー' })).not.toContain('長い英文のエラー');
@@ -169,7 +169,7 @@ describe('項番 4: 作業場バーの作り直し', () => {
   test('ボタンは 1 字ずつ折り返さず、バーは 1 行で高さが固定', () => {
     expect(rule('.ws-bar')).toMatch(/flex-wrap:\s*nowrap/);
     expect(rule('.ws-bar')).toMatch(/(?<![-a-z])height:\s*(\d+px|var\(--header-h\))/);
-    expect(rule('.ws-path')).toContain('text-overflow: ellipsis');
+    expect(rule('.ws-bar .branch-tag .nm')).toContain('text-overflow: ellipsis');
     expect(rule('button')).toContain('white-space: nowrap');
   });
   test('WorkspaceView は WorkspaceBar を使い、エラーはバーに流さない', () => {

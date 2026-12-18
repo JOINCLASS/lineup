@@ -1,12 +1,16 @@
+import type { KeyboardEvent } from 'react';
 import { ArrowUp, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react';
 import type { Capabilities, Change } from '../types';
-import { changeKind } from '../changeLabel';
 import { canCommit, showRemoteActions, type MergeMode } from '../gitPanelState';
+import { FileChangeBadge } from './FileChangeBadge';
+import { Kbd } from './Kbd';
 
 interface Props {
   changes: Change[];
   /** 元ブランチとの差の変更件数（タスク画面と同じ数え方）。無ければ出さない */
   branchCount?: number | null;
+  /** Merge 先のブランチ名（無ければ「Merge」とだけ書く） */
+  baseName?: string;
   message: string;
   mergeMode: MergeMode;
   conflicts: string[];
@@ -16,6 +20,8 @@ interface Props {
   baseChanges?: Change[];
   onSelect?: (path: string, fromBase?: boolean) => void;
   onToggle: (c: Change) => void;
+  /** まとまりをすべて Stage する（stage: true）・すべて外す（false） */
+  onStageAll?: (paths: string[], stage: boolean) => void;
   onMessage: (m: string) => void;
   onCommit: () => void;
   onMergeMode: (m: MergeMode) => void;
@@ -26,72 +32,125 @@ interface Props {
   onPr: () => void;
 }
 
+const MODES: readonly (readonly [MergeMode, string, string])[] = [
+  ['ff', '早送り', '履歴を一直線にする（早送りできないときは中止）'],
+  ['merge', 'マージコミット', 'マージコミットを作って取り込む'],
+];
+
+/** パスを名前とディレクトリに分ける（名前を主に、ディレクトリを薄く出す） */
+const splitPath = (path: string) => {
+  const i = path.lastIndexOf('/');
+  return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i) };
+};
+
+function commitHint(message: string, stagedCount: number): string {
+  if (stagedCount === 0) return 'Stage したファイルがありません';
+  if (!message.trim()) return 'メッセージを書くと Commit できます';
+  return `Stage 済みの ${stagedCount} ${stagedCount === 1 ? 'file' : 'files'} を Commit します`;
+}
+
+/** 右の欄: 変更（Stage 済み・未 Stage・Base との差）・Commit・Merge・Push / PR（設計 9.9） */
 export function GitPanel(p: Props) {
   const staged = p.changes.filter((c) => c.staged);
   const unstaged = p.changes.filter((c) => !c.staged);
-  const stagedCount = staged.length;
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
   const base = (p.baseChanges ?? []).filter((b) => !p.changes.some((c) => c.path === b.path));
-  const row = (list: Change[], fromBase = false) =>
+  const commitOk = canCommit(p.message, staged.length);
+
+  const group = (label: string, list: Change[], opts: { fromBase?: boolean; all?: { text: string; stage: boolean }; testId?: string } = {}) =>
     list.length > 0 && (
-      <ul className="git-changes">
-        {list.map((c) => (
-          <li key={(fromBase ? 'base:' : '') + c.path} className={c.path === p.selected ? 'active' : undefined}>
-            {!fromBase && <input type="checkbox" className="check" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
-            <button type="button" className="ghost change-name" onClick={() => p.onSelect?.(c.path, fromBase)}>
-              <span className={`status change-kind ${changeKind(c.status).cls}`}>{changeKind(c.status).label}</span> {c.path}
-            </button>
-          </li>
-        ))}
-      </ul>
-    );
-  return (
-    <section className="git-panel">
-      <div className="git-changes-head">変更 {p.changes.length}{p.branchCount != null && <span className="muted" data-testid="branch-count"> · Base との差 {p.branchCount} 件</span>}</div>
-      {staged.length > 0 && <div className="git-group">Stage 済み {staged.length}</div>}
-      {row(staged)}
-      {unstaged.length > 0 && <div className="git-group">未 Stage {unstaged.length}</div>}
-      {row(unstaged)}
-      {base.length > 0 && (
-        <>
-          <div className="git-group" data-testid="base-changes">Base との差 {base.length}</div>
-          {row(base, true)}
-        </>
-      )}
-      {p.changes.length === 0 && base.length === 0 ? (
-        <p className="empty">変更はありません。ファイルを編集するとここに表示されます</p>
-      ) : p.changes.length > 0 ? (
-        <div className="commit-box">
-          <div className="git-commit">
-            <input type="text" placeholder="Commit メッセージ" value={p.message} onChange={(e) => p.onMessage(e.target.value)} />
-            <button type="button" className="btn primary" disabled={!canCommit(p.message, stagedCount)} onClick={p.onCommit}><GitCommitHorizontal aria-hidden="true" />Commit</button>
-          </div>
-          <p className="meta" data-testid="commit-reason">ステージ済み {stagedCount} / {p.changes.length}{stagedCount === 0 && ' · Stage したファイルがありません（左のチェックで選びます）'}</p>
+      <div className="chg-section">
+        <div className="chg-group" data-testid={opts.testId}>
+          <span>{label}</span>
+          <span className="n">{list.length}</span>
+          {opts.all && p.onStageAll && (
+            <button type="button" className="link-btn" onClick={() => p.onStageAll?.(list.map((c) => c.path), opts.all!.stage)}>{opts.all.text}</button>
+          )}
         </div>
-      ) : null}
-      <div className="git-merge merge-box">
-        <button type="button" className="btn sm" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}><GitMerge aria-hidden="true" />Merge</button>
-        {p.mergeDisabledReason && <p className="meta" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
-        <div className="git-merge-detail radio-list" role="radiogroup" aria-label="Merge の方式">
-          {([['ff', '早送り'], ['merge', 'マージコミットを作る']] as const).map(([m, label]) => (
-            <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} data-value={m} className="radio" onClick={() => p.onMergeMode(m)}><i />{label}</button>
+        <ul className="chg-list git-changes">
+          {list.map((c) => {
+            const { name, dir } = splitPath(c.path);
+            return (
+              <li key={(opts.fromBase ? 'base:' : '') + c.path} className={`chg-row${c.path === p.selected ? ' on' : ''}`}>
+                {!opts.fromBase && <input type="checkbox" className="check" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
+                <button type="button" className="change-name" title={c.path} onClick={() => p.onSelect?.(c.path, opts.fromBase)}>
+                  <span className="nm">{name}</span>
+                  {dir && <span className="dir">{dir}</span>}
+                </button>
+                <FileChangeBadge status={c.status} />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+
+  // ←→（↑↓）で方式を動かし、選んだ方へフォーカスも移す（radiogroup の決まり）
+  const onModeKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = MODES.findIndex(([m]) => m === p.mergeMode);
+    const next = MODES[(i + step + MODES.length) % MODES.length][0];
+    p.onMergeMode(next);
+    e.currentTarget.querySelector<HTMLElement>(`[data-value="${next}"]`)?.focus();
+  };
+
+  return (
+    <section className="git-panel" aria-label="Git">
+      <div className="side-head git-changes-head">
+        <span>変更</span>
+        <span className="count-pill">{p.changes.length}</span>
+        {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
+      </div>
+      <div className="ws-scroll">
+        {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false } })}
+        {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true } })}
+        {group('Base との差', base, { fromBase: true, testId: 'base-changes' })}
+        {p.changes.length === 0 && base.length === 0 && <p className="chg-empty">変更はありません。ファイルを編集するとここに表示されます</p>}
+      </div>
+      {p.changes.length > 0 && (
+        <div className="commit-box">
+          <input
+            type="text" className="input commit-msg" aria-label="Commit メッセージ" placeholder="Commit メッセージ" value={p.message}
+            onChange={(e) => p.onMessage(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !commitOk) return;
+              e.preventDefault();
+              p.onCommit();
+            }}
+          />
+          <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, staged.length)} onClick={p.onCommit}>
+            <GitCommitHorizontal className="icon-sm" aria-hidden="true" />Commit<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
+          </button>
+          <p className="help" data-testid="commit-reason">{commitHint(p.message, staged.length)}</p>
+        </div>
+      )}
+      <div className="merge-box">
+        <div className="seg-control" role="radiogroup" aria-label="Merge の方式" onKeyDown={onModeKey}>
+          {MODES.map(([m, label, help]) => (
+            <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} tabIndex={p.mergeMode === m ? 0 : -1} data-value={m} className="seg" title={help} onClick={() => p.onMergeMode(m)}>{label}</button>
           ))}
         </div>
+        <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}>
+          <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
+        </button>
+        {p.mergeDisabledReason && <p className="help" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
+        {p.conflicts.length > 0 && (
+          <div className="chg-error" role="alert">
+            Merge が衝突したため中止しました:
+            <ul>
+              {p.conflicts.map((f) => (
+                <li key={f} className="mono">{f}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-      {p.conflicts.length > 0 && (
-        <div className="error" role="alert">
-          Merge が衝突したため中止しました:
-          <ul>
-            {p.conflicts.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-        </div>
-      )}
       {showRemoteActions(p.caps) && (
         <div className="git-remote">
-          <button type="button" className="btn sm" onClick={p.onPush}><ArrowUp aria-hidden="true" />Push</button>
-          <button type="button" className="btn sm" onClick={p.onPr}><GitPullRequest aria-hidden="true" />Create PR</button>
+          <button type="button" className="btn" onClick={p.onPush}><ArrowUp className="icon-sm" aria-hidden="true" />Push</button>
+          <button type="button" className="btn" onClick={p.onPr}><GitPullRequest className="icon-sm" aria-hidden="true" />Create PR</button>
         </div>
       )}
     </section>

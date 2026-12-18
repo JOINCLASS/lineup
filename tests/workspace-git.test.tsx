@@ -81,7 +81,8 @@ describe('merge', () => {
   test('ff / merge commit を選べる', async () => {
     const html = render({ mergeMode: 'merge' });
     expect(html).toContain('早送り');
-    expect(html).toContain('マージコミットを作る');
+    expect(html).toContain('マージコミット');
+    expect(html).toContain('role="radiogroup"');
     expect(html).toMatch(/aria-checked="true"[^>]*data-value="merge"/);
     expect(html).not.toContain('type="radio"');
     const { api, calls } = setup();

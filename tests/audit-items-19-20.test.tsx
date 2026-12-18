@@ -16,18 +16,18 @@ const git = (changes: unknown[]) =>
 describe('項番 20: Git の欄', () => {
   test('変更0ならコミット欄が出ず、案内が出る', () => {
     const h = git([]);
-    expect(h).not.toContain('git-commit');
+    expect(h).not.toContain('commit-box');
     expect(h).not.toContain('コミットメッセージ');
     expect(h).toContain('変更はありません');
   });
   test('変更があればコミット欄が出て、取り込みの方式は radiogroup（details は使わない）', () => {
     const h = git([{ path: 'a.ts', status: 'M', staged: true }]);
-    expect(h).toContain('git-commit');
+    expect(h).toContain('class="commit-box"');
     expect(h).toMatch(/role="radiogroup"[\s\S]*早送り/);
-    expect(h).toContain('ステージ済み 1');
+    expect(h.replace(/<[^>]+>/g, ' ')).toMatch(/Stage 済み\s+1/);
   });
   test('作業場画面の空の状態に中央の案内が出る', () => {
-    const h = renderToStaticMarkup(createElement(SplitEditor, { split: false, onToggleSplit: noop, left: { tabs: [], active: null }, right: { tabs: [], active: null }, focus: 'left', Editor: () => null, DiffEditor: () => null, onFocus: noop, onSelect: noop, onClose: noop, onChange: noop, onSave: noop, onTakeDisk: noop, onOverwrite: noop } as never));
+    const h = renderToStaticMarkup(createElement(SplitEditor, { split: false, left: { tabs: [], active: null }, right: { tabs: [], active: null }, focus: 'left', Editor: () => null, DiffEditor: () => null, onFocus: noop, onSelect: noop, onClose: noop, onChange: noop, onSave: noop, onTakeDisk: noop, onOverwrite: noop } as never));
     expect(h).toContain('⌘P');
     expect(h).toContain('Agent');
     expect(h).toContain('最近の変更');
@@ -61,8 +61,8 @@ describe('項番 20: コントラスト 4.5:1 以上', () => {
   test('無視ファイルは opacity でなく色トークン', () => {
     const r = rule('.tree-item.ignored');
     expect(r).not.toMatch(/opacity/);
-    expect(r).toMatch(/color:\s*var\(--text-muted\)/);
-    expect(ratio(tok('text-muted'), tok('bg-panel'))).toBeGreaterThanOrEqual(4.5);
+    expect(r).toMatch(/color:\s*var\(--text-tertiary\)/);
+    expect(ratio(tok('text-tertiary'), tok('bg-app'))).toBeGreaterThanOrEqual(4.5);
   });
   test('12px 未満の文字が無い', () => {
     const small = (css.match(/font-size:\s*\d+(\.\d+)?px/g) ?? []).filter((m) => parseFloat(m.split(':')[1]) < 12);

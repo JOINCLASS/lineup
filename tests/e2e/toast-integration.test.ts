@@ -80,7 +80,7 @@ describe.skipIf(!browser)('e2e: 失敗のトーストと作業場バー', () => 
     expect(t.x + t.width / 2).toBeGreaterThan(vp.width / 2);
     expect(t.y + t.height / 2).toBeGreaterThan(vp.height / 2);
 
-    for (const name of ['検索', '設定']) {
+    for (const name of ['検索', 'その他']) {
       const btn = page.locator('.ws-bar').getByRole('button', { name, exact: true });
       const b = (await btn.boundingBox())!;
       const overlap = b.x < t.x + t.width && b.x + b.width > t.x && b.y < t.y + t.height && b.y + b.height > t.y;

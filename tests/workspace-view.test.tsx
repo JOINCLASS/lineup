@@ -49,7 +49,7 @@ describe('ファイルの木', () => {
         onOpen() {},
       }),
     );
-    const ic = '(?:<svg[^>]*>(?:(?!</svg>)[\\s\\S])*</svg>)?';
+    const ic = '(?:<svg[^>]*>(?:(?!</svg>)[\\s\\S])*</svg>)*';
     expect(html).toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*node_modules`));
     expect(html).toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*dist\\.js`));
     expect(html).not.toMatch(new RegExp(`class="[^"]*ignored[^"]*"[^>]*>${ic}[^<]*a\\.ts`));
@@ -137,7 +137,7 @@ describe('エディタ領域の整理（T7）', () => {
   test('トークン設定は作業場画面に直置きせずSettings ページから操作する', async () => {
     const html = await view();
     expect(html).not.toContain('トークンを保存する');
-    expect(html).toContain('aria-label="設定"');
+    expect(html).toMatch(/role="menuitem"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Settings<\/button>/);
   });
 });
 
@@ -398,9 +398,10 @@ describe('Workspace の Git 欄と差分（T4 / 設計 9.9）', () => {
   });
   test('Git 欄は設計 9.9 の構成（変更 n・Stage 済み/未 Stage のまとまり・Commit・Merge）', async () => {
     const html = await render({ changes: [{ path: 'a.ts', status: 'M', staged: true }, { path: 'b.ts', status: 'M', staged: false }, { path: 'c.ts', status: '?', staged: false }] });
-    expect(html).toMatch(/変更 3/);
-    expect(html).toContain('Stage 済み 1');
-    expect(html).toContain('未 Stage 2');
+    const text = html.replace(/<[^>]+>/g, ' ');
+    expect(text).toMatch(/変更\s+3/);
+    expect(text).toMatch(/Stage 済み\s+1/);
+    expect(text).toMatch(/未 Stage\s+2/);
     expect(html).toContain('class="commit-box"');
     expect(html).toMatch(/class="[^"]*\bmerge-box\b/);
   });
