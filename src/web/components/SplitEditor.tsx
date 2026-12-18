@@ -1,8 +1,12 @@
 import { Suspense, type ComponentType } from 'react';
-import { Columns2 } from 'lucide-react';
 import { DIFF_PREFIX, type Tab } from '../editorState';
 import { ConflictDialog, type ConflictEditor } from './ConflictDialog';
 import { EditorTabs } from './EditorTabs';
+import { KeyCaps } from './KeyCaps';
+import { KEY_DEFS } from '../keyDefs';
+
+/** 空のエディタに出すキーの案内（キーの単一定義から） */
+const EMPTY_KEYS = [KEY_DEFS.quickOpen, KEY_DEFS.search, KEY_DEFS.terminal, KEY_DEFS.help];
 
 export type Side = 'left' | 'right';
 export interface PaneData {
@@ -20,7 +24,6 @@ export type CodeEditorComponent = ComponentType<{
 
 interface Props {
   split: boolean;
-  onToggleSplit: () => void;
   left: PaneData;
   right: PaneData;
   focus: Side;
@@ -41,11 +44,6 @@ export function SplitEditor(p: Props) {
   const sides: Side[] = p.split ? ['left', 'right'] : ['left'];
   return (
     <div className={p.split ? 'split-editor split' : 'split-editor'}>
-      <div className="split-bar">
-        <button type="button" className="btn sm" aria-pressed={p.split} title={p.split ? '分割を解除' : 'エディタを左右に分割'} onClick={p.onToggleSplit}>
-          <Columns2 aria-hidden="true" />{p.split ? '分割解除' : '分割'}
-        </button>
-      </div>
       <div className="split-panes">
         {sides.map((s) => {
           const d = s === 'left' ? p.left : p.right;
@@ -77,12 +75,16 @@ export function SplitEditor(p: Props) {
                 ) : (
                   !cur && (
                     <div className="editor-empty">
-                      <p className="empty">左の木からファイルを開いてください</p>
-                      <ul>
-                        <li>⌘P でファイルを開く</li>
-                        <li>下の Terminal から Agent を起動する</li>
-                        <li>最近の変更は右の Git の欄で確認する</li>
-                      </ul>
+                      <p className="t">ファイルを開いていません</p>
+                      <dl className="keys">
+                        {EMPTY_KEYS.map((k) => (
+                          <div key={k.label} className="key-row">
+                            <dt>{k.label}</dt>
+                            <dd><KeyCaps keys={[...k.keys]} /></dd>
+                          </div>
+                        ))}
+                      </dl>
+                      <p className="help">Agent の起動は下の帯、最近の変更は右の欄から</p>
                     </div>
                   )
                 )}

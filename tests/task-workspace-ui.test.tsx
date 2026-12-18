@@ -55,17 +55,22 @@ describe('T7 情報欄', () => {
 describe('T7 Workspace 画面の部品', () => {
   const ws = { id: 'w', path: '/a/b', branch: 'feat', isMain: false } as never;
   test('上部右のアイコン群に title と aria-label が付く', () => {
-    const h = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: ws, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
-    for (const l of ['検索', '設定', 'ショートカット一覧', 'その他']) {
-      expect(h).toContain(`title="${l}"`);
-      expect(h).toContain(`aria-label="${l}"`);
+    const h = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: ws, onPalette() {}, onSearch() {}, onSplit() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
+    for (const l of ['ファイルを開く', '検索', 'エディタを左右に分ける', 'その他']) {
+      expect(h).toMatch(new RegExp(`<button[^>]*class="[^"]*btn[^"]*icon-only[^"]*"[^>]*title="[^"]+"[^>]*aria-label="${l}"`));
     }
+    // 設定とキー一覧は「…」メニューの中
+    for (const l of ['Settings', 'ショートカット一覧']) expect(h).toMatch(new RegExp(`role="menuitem"[^>]*>(?:<svg[\\s\\S]*?</svg>)?${l}</button>`));
   });
-  test('タスクへ戻るリンクが出てブランチ名を重ねない', () => {
+  test('タスクの題名をパンくずに出し、タスクへのリンクとブランチの札を添える（ブランチ名は1回だけ）', () => {
     const h = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: ws, task: { id: 't1', title: '検索を付ける' }, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
     expect(h).toContain('href="/tasks/t1"');
-    expect(h).toContain('検索を付ける');
-    expect(h).not.toContain('feat');
+    expect(h).toMatch(/class="here">検索を付ける</);
+    expect(h.match(/>feat</g)).toHaveLength(1);
+    // タスクが無ければブランチ名が題名になり、札は重ねない
+    const plain = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: ws, onSearch() {}, onSettings() {}, onHelp() {}, onDelete() {} }));
+    expect(plain).toMatch(/class="here">feat</);
+    expect(plain).not.toContain('branch-tag');
   });
   const panel = (changes: unknown[], message = 'm') => renderToStaticMarkup(createElement(GitPanel, {
     changes: changes as never, message, mergeMode: 'ff', conflicts: [], caps: null,
@@ -79,14 +84,15 @@ describe('T7 Workspace 画面の部品', () => {
   test('Commit は .btn primary、Merge 方式は v3 のラジオ', () => {
     const h = panel([{ path: 'a.ts', status: 'M', staged: true }]);
     expect(h).toMatch(/class="btn primary[^"]*"[^>]*>[^]*?Commit/);
-    expect(h).toContain('class="radio"');
-    expect(css).toContain('.radio');
+    expect(h).toMatch(/role="radiogroup"[\s\S]*role="radio"/);
+    expect(h).not.toContain('type="radio"');
+    expect(css).toContain('.seg-control');
   });
-  test('「＋ 新規ファイル」と「Agent を起動」が .btn', () => {
+  test('新規ファイルは木の見出し行の sm アイコンボタン、「Agent を起動」は帯の右の ghost sm（設計 9.9）', () => {
     const t = renderToStaticMarkup(createElement(FileTree, { entries: { '': [] }, expanded: new Set(['']), onToggle() {}, onOpen() {}, onCreate() {} }));
-    expect(t).toMatch(/class="btn[^"]*tree-new/);
+    expect(t).toMatch(/class="side-head"[\s\S]*<button[^>]*class="[^"]*btn icon-only sm tree-new"[^>]*aria-label="新規ファイル"/);
     const a = renderToStaticMarkup(createElement(AgentTabs, { agents: [], active: null, onSelect() {}, onStop() {}, onLaunch() {} }));
-    expect(a).toMatch(/class="btn primary"[^>]*>[^]*?Agent を起動/);
+    expect(a).toMatch(/class="btn ghost sm[^"]*"[^>]*>[^]*?Agent を起動/);
   });
 });
 

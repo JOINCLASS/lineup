@@ -30,6 +30,10 @@ import { WorkspaceBar } from './WorkspaceBar';
 import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
+/** 木の行の右端の丸（変更 黄・新規 緑・競合 紫。設計 7.7） */
+const treeMarks = (changes: Change[]): Record<string, 'm' | 'a' | 'x'> =>
+  Object.fromEntries(changes.filter((c) => !c.status.startsWith('D')).map((c) => [c.path, c.status.startsWith('U') ? 'x' : c.status.startsWith('?') || c.status.startsWith('A') ? 'a' : 'm']));
+
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 
@@ -521,7 +525,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   return (
     <div
       className="workspace-view"
-      style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto 1fr ${panes.terminal}px` }}
+      style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
     >
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
@@ -540,16 +544,25 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
         />
       )}
       <ConfigTrustDialog api={api} />
-      <WorkspaceBar workspace={workspace} task={task}onSearch={() => setSearchOpen((o) => !o)} onSettings={openSettings} onHelp={() => setHelpOpen(true)} onDelete={() => void remove()} />
+      <WorkspaceBar
+        workspace={workspace}
+        task={task}
+        split={split}
+        onPalette={() => void openPalette()}
+        onSearch={() => setSearchOpen((o) => !o)}
+        onSplit={() => void toggleSplit()}
+        onSettings={openSettings}
+        onHelp={() => setHelpOpen(true)}
+        onDelete={() => void remove()}
+      />
       {searchOpen ? (
         <SearchPanel query={searchQ} caseSensitive={searchCase} result={searchRes} error={searchErr} onQuery={setSearchQ} onCase={setSearchCase} onSearch={() => void runSearch()} onOpen={(p, l) => void open(p, l)} onClose={() => setSearchOpen(false)} replaceTo={replaceTo} onReplaceTo={setReplaceTo} onPreview={() => void runReplacePreview()} onApply={() => void runReplaceApply()} onToggle={(k) => setReplSel((s) => toggleKey(s, k))} preview={replPreview} selected={replSel} applyResults={replResults} />
       ) : (
-        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} activePath={focus === 'right' ? rightActive : active} />
+        <FileTree entries={entries} expanded={expanded} onToggle={toggle} onOpen={open} onCreate={createFile} onDelete={deleteFile} onRename={renameFile} activePath={focus === 'right' ? rightActive : active} marks={treeMarks(changes)} />
       )}
       <div className="editor-area">
         <SplitEditor
           split={split}
-          onToggleSplit={toggleSplit}
           left={{ tabs, active }}
           right={{ tabs: rightTabs, active: rightActive }}
           focus={focus}
@@ -581,12 +594,14 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onSelect={select}
           changes={changes}
           branchCount={branchCount}
+          baseName={baseName}
           baseChanges={baseChanges ?? undefined}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
           caps={caps}
           onToggle={(c) => void act(() => toggleStage(api, id, c))}
+          onStageAll={(paths, stage) => void act(() => (stage ? api.stage(id, paths) : api.unstage(id, paths)))}
           onMessage={setCommitMsg}
           onCommit={() =>
             void act(async () => {
@@ -651,7 +666,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
         ) : termId ? (
           <XTerm key={`${id}:${termId}`} path={terminalPath(id, termId)} token={token} />
         ) : (
-          <p className="empty">Terminal がありません。「＋」で追加してください</p>
+          <p className="term-empty">Terminal がありません。帯の ＋ で追加できます</p>
         )}
       </div>
     </div>

@@ -22,18 +22,18 @@ function Section({ title, files, op, onClick, onRevert }: { title: string; files
           {f.hunks.length === 0 && f.disabledReason && (
             <div className="hunk-head">
               <span className="hunk-note">{f.disabledReason}</span>
-              <button type="button" disabled title={f.disabledReason}>{label}</button>
+              <button type="button" className="btn sm" disabled title={f.disabledReason}>{label}</button>
             </div>
           )}
           {f.hunks.map((h, i) => (
             <div key={i} className="hunk">
               <div className="hunk-head">
-                <code>{h.header}</code>
-                <button type="button" disabled={!!f.disabledReason} title={f.disabledReason ?? undefined} onClick={() => onClick(f, h)}>
+                <code className="mono">{h.header}</code>
+                <button type="button" className="btn sm" disabled={!!f.disabledReason} title={f.disabledReason ?? undefined} onClick={() => onClick(f, h)}>
                   {label}
                 </button>
                 {op === 'stage' && onRevert && (
-                  <button type="button" className="danger" disabled={!!f.disabledReason} title={f.disabledReason ?? '作業ツリーのこの塊を元に戻す'} onClick={() => onRevert(f, h)}>
+                  <button type="button" className="btn ghost sm danger-text" disabled={!!f.disabledReason} title={f.disabledReason ?? '作業ツリーのこの塊を元に戻す'} onClick={() => onRevert(f, h)}>
                     取り消す
                   </button>
                 )}
@@ -54,8 +54,8 @@ export function HunkPanel(p: Props) {
       {p.error && (
         <div className="error" role="alert">{p.error}</div>
       )}
-      <Section title="未 stage の変更" files={p.unstaged} op="stage" onClick={p.onStage} onRevert={p.onRevert} />
-      <Section title="stage 済みの変更" files={p.staged} op="unstage" onClick={p.onUnstage} />
+      <Section title="未 Stage の変更" files={p.unstaged} op="stage" onClick={p.onStage} onRevert={p.onRevert} />
+      <Section title="Stage 済みの変更" files={p.staged} op="unstage" onClick={p.onUnstage} />
     </div>
   );
 }

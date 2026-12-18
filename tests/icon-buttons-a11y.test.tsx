@@ -16,7 +16,7 @@ const el = (c: any, p: any) => renderToStaticMarkup(createElement(c, p));
 
 describe('アイコンだけのボタン', () => {
   const htmls = [
-    el(WorkspaceBar, { workspace: ws, onSearch: noop, onSettings: noop, onHelp: noop, onDelete: noop }),
+    el(WorkspaceBar, { workspace: ws, onPalette: noop, onSearch: noop, onSplit: noop, onSettings: noop, onHelp: noop, onDelete: noop }),
     el(TerminalTabs, { terminals: [{ id: 't1' }], active: 't1', onSelect: noop, onAdd: noop, onClose: noop }),
     el(AgentTabs, { agents: [{ id: 'a', kindId: 'x', status: 'exited' }, { id: 'b', kindId: 'x', status: 'running' }], kinds: [], active: null, onSelect: noop, onStop: noop, onClose: noop, onLaunch: noop }),
     el(EditorTabs, { tabs: [{ path: 'a.ts' }], active: 'a.ts', onSelect: noop, onClose: noop }),
@@ -33,7 +33,7 @@ describe('アイコンだけのボタン', () => {
   });
   test('aria-label が旧文言と同じ意味', () => {
     const all = htmls.join('');
-    for (const l of ['パスをコピー', '検索', '設定', 'ショートカット一覧', 'Terminal を閉じる', 'Terminal を追加', '閉じる', '停止', '再読み込み', 'a.tsを閉じる']) {
+    for (const l of ['ファイルを開く', '検索', 'エディタを左右に分ける', 'Terminal を閉じる', 'Terminal を追加', '閉じる', '停止', '再読み込み', 'a.tsを閉じる']) {
       expect(all).toContain(`aria-label="${l}"`);
     }
   });
@@ -53,14 +53,14 @@ describe('アイコン＋文字ボタン', () => {
   });
   test('AgentTabs: Agent を起動', () => {
     const h = el(AgentTabs, { agents: [], kinds: [], active: null, onSelect: noop, onStop: noop, onLaunch: noop });
-    expect(h).toMatch(/class="(?:btn )?primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
+    expect(h).toMatch(/class="btn ghost sm[^"]*"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Agent を起動/);
   });
   test('GitPanel: Commit / Push / Create PR', () => {
     const h = el(GitPanel, {
       changes: [{ path: 'a', status: 'M', staged: true }], message: 'm', mergeMode: 'ff', conflicts: [],
       caps: { git: true, remote: true, gh: true } as any, onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop,
     });
-    expect(h).toMatch(/class="(?:btn )?primary"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Commit/);
+    expect(h).toMatch(/class="btn primary[^"]*"[^>]*><svg[^>]*aria-hidden="true"[\s\S]*<\/svg>Commit/);
     for (const t of ['Push', 'Create PR']) expect(h).toMatch(new RegExp(`<button[^>]*><svg[^>]*aria-hidden="true"[^>]*>[\\s\\S]*?</svg>${t}`));
   });
 });

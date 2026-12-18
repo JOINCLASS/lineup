@@ -241,7 +241,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await seesText(dlg, 'fake-c');
       await dlg.getByRole('button', { name: '承認する' }).click();
       await dlg.waitFor({ state: 'hidden' });
-      await page.getByRole('button', { name: '設定', exact: true }).click();
+      await page.locator('.ws-bar').getByRole('button', { name: 'その他', exact: true }).click();
+      await page.locator('.ws-bar').getByRole('menuitem', { name: 'Settings' }).click();
       await page.waitForURL('**/settings/general');
       await page.getByLabel('トークンを保存する').waitFor();
       expectNoErrors('作業場・設定の承認ダイアログ');
@@ -259,7 +260,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await box.click();
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     // 件数表示も stage 済みを示すまで待つ（コミットボタンはこの件数で有効になる）
-    await page.getByText(/ステージ済み [1-9]/).waitFor();
+    await page.locator('.git-panel .chg-group', { hasText: 'Stage 済み' }).waitFor();
     await page.getByPlaceholder('Commit メッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'Commit', exact: true }).click();
     const wt = await workspacePath('feature-e2e');

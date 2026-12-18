@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { SplitEditor } from '../src/web/components/SplitEditor';
+import { WorkspaceBar } from '../src/web/components/WorkspaceBar';
 import { editTab, isDirty, openTab, saveTab, syncSaved, type Tab } from '../src/web/editorState';
 
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
@@ -13,7 +14,6 @@ const render = (split: boolean, left: Tab[], right: Tab[], la: string | null = n
   renderToStaticMarkup(
     createElement(SplitEditor, {
       split,
-      onToggleSplit: noop,
       left: { tabs: left, active: la },
       right: { tabs: right, active: ra },
       focus: 'left',
@@ -32,7 +32,8 @@ const render = (split: boolean, left: Tab[], right: Tab[], la: string | null = n
 describe('エディタの左右分割', () => {
   test('分割ボタンで 2 ペインが表示される', () => {
     const one = render(false, [], []);
-    expect(one).toContain('分割');
+    const bar = renderToStaticMarkup(createElement(WorkspaceBar, { workspace: { id: 'w', branch: 'b', path: '/p', isMain: false } as never, onSearch: noop, onSplit: noop, onSettings: noop, onHelp: noop, onDelete: noop }));
+    expect(bar).toContain('aria-label="エディタを左右に分ける"');
     expect(one.match(/class="editor-pane/g)).toHaveLength(1);
     const two = render(true, [], []);
     expect(two.match(/class="editor-pane/g)).toHaveLength(2);

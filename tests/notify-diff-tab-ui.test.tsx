@@ -214,7 +214,7 @@ describe('項番 7: 差分をエディタのタブとして開く', () => {
     const noop = () => {};
     const html = renderToStaticMarkup(
       createElement(SplitEditor, {
-        split: false, onToggleSplit: noop, left: { tabs, active: tabs[1].path }, right: { tabs: [], active: null }, focus: 'left',
+        split: false, left: { tabs, active: tabs[1].path }, right: { tabs: [], active: null }, focus: 'left',
         Editor: Code, DiffEditor: Diff as never, onFocus: noop, onSelect: noop, onClose: noop, onChange: noop, onSave: noop, onTakeDisk: noop, onOverwrite: noop,
       }),
     );

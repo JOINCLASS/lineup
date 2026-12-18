@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { File, FileDiff, X } from 'lucide-react';
 import { IconButton } from './IconButton';
 import { DIFF_PREFIX, diffTabTitle, isDirty, type Tab } from '../editorState';
 
@@ -9,18 +9,22 @@ interface Props {
   onClose: (path: string) => void;
 }
 
+/** エディタのタブ（設計 9.9 の `.ed-tabs`）。× は選んだタブと乗ったタブだけ見え、保存していないタブは × の代わりに丸 */
 export function EditorTabs({ tabs, active, onSelect, onClose }: Props) {
   const cur = tabs.find((t) => t.path === active);
   return (
     <div className="editor-tabs">
-      <div className="tabs">
+      <div className="tab-list">
         {tabs.map((t) => {
           const title = t.diff ? diffTabTitle(t.path.slice(DIFF_PREFIX.length)) : t.path.split('/').pop();
+          const Icon = t.diff ? FileDiff : File;
+          const dirty = isDirty(t);
           return (
-            <span key={t.path} className={t.path === active ? 'tab active' : 'tab'}>
-              <button type="button" className="ghost tab-label" aria-current={t.path === active ? 'true' : undefined} onClick={() => onSelect(t.path)}>
+            <span key={t.path} className={`tab${t.path === active ? ' active' : ''}${dirty ? ' is-dirty' : ''}`} title={t.diff ? t.path.slice(DIFF_PREFIX.length) : t.path}>
+              <Icon className="icon-sm" aria-hidden="true" />
+              <button type="button" className="tab-label" aria-current={t.path === active ? 'true' : undefined} onClick={() => onSelect(t.path)}>
                 {title}
-                {isDirty(t) && <span className="dirty"> ●</span>}
+                {dirty && <span className="dirty" aria-label="未保存"> ●</span>}
               </button>
               <IconButton className="close" label={`${title}を閉じる`} icon={X} onClick={() => onClose(t.path)} />
             </span>
