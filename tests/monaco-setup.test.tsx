@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, test } from 'vitest';
 import { DIFF_EDITOR_OPTIONS, DIFF_THEME, DiffViewer, hunkSides } from '../src/web/components/DiffViewer';
 import { buildMonacoTheme, buildXtermTheme, THEME_NAME } from '../src/web/themes';
+import { DIFF_VIEW_OPTIONS, diffHighlightFor } from '../src/web/components/diffOptions';
 import { createGetWorker, disposeDiffEditor } from '../src/web/monacoWorkers';
 
 const make = (name: string) =>
@@ -170,10 +171,10 @@ describe('Monaco の配色が design-spec 4.1 の値', () => {
     ['editorOverviewRuler.border', '#00000000'],
     ['diffEditor.insertedLineBackground', '#3fb27f21'],
     ['diffEditorGutter.insertedLineBackground', '#3fb27f21'],
-    ['diffEditor.insertedTextBackground', '#4cc38a40'],
+    ['diffEditor.insertedTextBackground', '#4cc38a2e'],
     ['diffEditor.removedLineBackground', '#e5484d21'],
     ['diffEditorGutter.removedLineBackground', '#e5484d21'],
-    ['diffEditor.removedTextBackground', '#f0717a40'],
+    ['diffEditor.removedTextBackground', '#f0717a2e'],
     ['diffEditor.diagonalFill', '#1f2125'],
     ['diffEditor.border', '#1f2125'],
     ['diffEditorOverview.insertedForeground', '#4cc38a'],
@@ -208,5 +209,37 @@ describe('ライトのテーマ生成', () => {
     expect(m.base).toBe('vs');
     expect(m.colors['editor.background']).toBe('#ffffff');
     expect(Object.keys(buildXtermTheme((k) => vars[k] ?? '', 'light'))).toHaveLength(20);
+  });
+});
+
+describe('Diff の構文色・行内強調・現在行 (T5)', () => {
+  test('拡張子から Monaco の language を決める', async () => {
+    const { languageFromPath } = await import('../src/web/components/languageFromPath');
+    expect(languageFromPath('src/a.ts')).toBe('typescript');
+    expect(languageFromPath('a/b.tsx')).toBe('typescript');
+    expect(languageFromPath('x.json')).toBe('json');
+    expect(languageFromPath('README.md')).toBe('markdown');
+    expect(languageFromPath('s.css')).toBe('css');
+    expect(languageFromPath('Makefile')).toBe('plaintext');
+    expect(languageFromPath(undefined)).toBe('plaintext');
+  });
+  test('括弧の色分けを切り、行内の差分強調と現在行を有効にする', () => {
+    expect(DIFF_VIEW_OPTIONS.bracketPairColorization).toEqual({ enabled: false });
+    expect(DIFF_VIEW_OPTIONS.renderLineHighlight).toBe('line');
+    expect(DIFF_VIEW_OPTIONS.diffAlgorithm).toBe('advanced');
+    expect(DIFF_VIEW_OPTIONS.renderIndicators).toBe(true);
+  });
+  test('テーマ: 現在行・行内強調・対応しない括弧の色が変数から出る', () => {
+    const light: Record<string, string> = { ...vars, '--text-primary': '#1b1f24', '--bg-hover': '#f3f4f6', '--diff-add': '#17703f', '--diff-del': '#b0242d' };
+    const m = buildMonacoTheme((k) => light[k] ?? '', 'light');
+    expect(m.colors['editorBracketHighlight.unexpectedBracket.foreground']).toBe('#1b1f24');
+    expect(m.colors['editor.lineHighlightBackground']).toBe('#f3f4f6');
+    expect(m.colors['diffEditor.insertedTextBackground']).toBe('#17703f1f');
+    expect(m.colors['diffEditor.removedTextBackground']).toBe('#b0242d1f');
+  });
+  test('読むだけの Diff は現在行の灰を出さず、編集できる Diff は出す', () => {
+    expect(diffHighlightFor(false).renderLineHighlight).toBe('none');
+    expect(diffHighlightFor(true).renderLineHighlight).toBe('line');
+    expect(diffHighlightFor(false).diffAlgorithm).toBe('advanced');
   });
 });

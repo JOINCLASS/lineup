@@ -3,7 +3,8 @@ import { DiffEditor, Editor, type EditorProps } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
 import { monacoThemeFor } from '../themes';
 import { useResolvedTheme } from '../theme';
-import { DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
+import { diffHighlightFor,DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
+import { languageFromPath } from './languageFromPath';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
 
@@ -26,7 +27,7 @@ interface RevealTarget {
 /** ファイル表示の共通部品。タスク画面の File 切替（読み取り専用）と Workspace の編集で同じ部品・同じ Monaco 設定を使う */
 export function MonacoFileView({ readOnly = true, ...rest }: Omit<EditorProps, 'height' | 'theme' | 'options'> & { readOnly?: boolean }) {
   const theme = monacoThemeFor(useResolvedTheme());
-  return <Editor height="100%" theme={theme} options={{ ...DIFF_VIEW_OPTIONS, automaticLayout: true, readOnly }} {...rest} />;
+  return <Editor height="100%" theme={theme} language={languageFromPath(rest.path)} options={{ ...DIFF_VIEW_OPTIONS, automaticLayout: true, readOnly }} {...rest} />;
 }
 
 export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: CodeProps) {
@@ -110,11 +111,12 @@ export function MonacoDiff({
       }}
       height="100%"
       theme={theme}
+      language={languageFromPath(path)}
       original={original}
       modified={modified}
       originalModelPath={`head:${modelKey}`}
       modifiedModelPath={`work:${modelKey}`}
-      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true, ...NO_OVERVIEW_RULER, ...extraOptions }}
+      options={{ readOnly: !editable, originalEditable: false, automaticLayout: true, ...NO_OVERVIEW_RULER, ...diffHighlightFor(!!editable), ...extraOptions }}
     />
   );
 }

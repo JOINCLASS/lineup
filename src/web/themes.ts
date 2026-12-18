@@ -73,6 +73,8 @@ export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
   const del = v('--diff-del');
   // スクロールバーはライトで飾りの線（--border-strong）だと白に溶けるため、操作の部品の輪郭を使う（ダークは従来どおり）
   const strong = resolved === 'light' ? v('--border-control') : v('--border-strong');
+  // 行内の差分の地。白地では濃い帯になるため、ライトは薄くする（review-r5 L3）
+  const textBgAlpha = resolved === 'light' ? 0.12 : 0.18;
   const fg = (name: string) => ({ foreground: bare(v(name)) });
   return {
     base: resolved === 'light' ? ('vs' as const) : ('vs-dark' as const), // トークン規則の継承元だけ。配色は下で全て上書きする
@@ -99,6 +101,7 @@ export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
       'editorLineNumber.activeForeground': hx('--text-secondary'),
       'editor.lineHighlightBackground': hx('--bg-hover'),
       'editor.lineHighlightBorder': TRANSPARENT,
+      'editorBracketHighlight.unexpectedBracket.foreground': hx('--text-primary'),
       'editor.selectionBackground': hx('--selection'),
       'editor.inactiveSelectionBackground': hx('--accent-subtle'),
       'editor.findMatchHighlightBackground': hx('--accent-subtle'),
@@ -122,10 +125,10 @@ export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
       'editorOverviewRuler.border': TRANSPARENT,
       'diffEditor.insertedLineBackground': hx('--diff-add-bg'),
       'diffEditorGutter.insertedLineBackground': hx('--diff-add-bg'),
-      'diffEditor.insertedTextBackground': alpha(add, 0.25),
+      'diffEditor.insertedTextBackground': alpha(add, textBgAlpha),
       'diffEditor.removedLineBackground': hx('--diff-del-bg'),
       'diffEditorGutter.removedLineBackground': hx('--diff-del-bg'),
-      'diffEditor.removedTextBackground': alpha(del, 0.25),
+      'diffEditor.removedTextBackground': alpha(del, textBgAlpha),
       'diffEditor.diagonalFill': hx('--border-subtle'),
       'diffEditor.border': hx('--border-subtle'),
       'diffEditorOverview.insertedForeground': toHex(add),

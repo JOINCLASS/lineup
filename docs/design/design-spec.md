@@ -267,9 +267,9 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `scrollbarSlider.background` / `hoverBackground` / `activeBackground` | `--border-strong` の 40% / 60% / 80% | `#3b3e4566` / `#3b3e4599` / `#3b3e45cc` |
 | `editorOverviewRuler.border` | 透明 | `#00000000` |
 | `diffEditor.insertedLineBackground`・`diffEditorGutter.insertedLineBackground` | `--diff-add-bg` | `#3fb27f21` |
-| `diffEditor.insertedTextBackground` | `--diff-add` の 25% | `#3fb27f40` |
+| `diffEditor.insertedTextBackground` | `--diff-add` の 18% | `#4cc38a2e` |
 | `diffEditor.removedLineBackground`・`diffEditorGutter.removedLineBackground` | `--diff-del-bg` | `#e5484d21` |
-| `diffEditor.removedTextBackground` | `--diff-del` の 25% | `#e5484d40` |
+| `diffEditor.removedTextBackground` | `--diff-del` の 18% | `#f0717a2e` |
 | `diffEditor.diagonalFill`・`diffEditor.border` | `--border-subtle` | `#1f2125` |
 | `diffEditorOverview.insertedForeground` / `removedForeground` | `--diff-add` / `--diff-del` | `#4cc38a` / `#f0717a` |
 | `merge.currentHeaderBackground` / `currentContentBackground` | `--status-conflict` の 30% / 12% | `#b58cf54d` / `#b58cf51f` |
@@ -403,10 +403,10 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `editorOverviewRuler.border` | 透明 | `#00000000` |
 | `diffEditor.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
 | `diffEditorGutter.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
-| `diffEditor.insertedTextBackground` | --diff-add の 25% | `#17703f40` |
+| `diffEditor.insertedTextBackground` | --diff-add の 12% | `#17703f1f` |
 | `diffEditor.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
 | `diffEditorGutter.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
-| `diffEditor.removedTextBackground` | --diff-del の 25% | `#b0242d40` |
+| `diffEditor.removedTextBackground` | --diff-del の 12% | `#b0242d1f` |
 | `diffEditor.diagonalFill` | `--border-subtle` | `#e8eaee` |
 | `diffEditor.border` | `--border-subtle` | `#e8eaee` |
 | `diffEditorOverview.insertedForeground` | `--diff-add` | `#17703f` |
