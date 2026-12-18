@@ -11,3 +11,15 @@ await build({
   external: ['electron', 'node-pty', 'vite'],
   logLevel: 'info',
 });
+
+// レンダラへ Electron 専用 API（外観設定の通知）を渡す preload
+await build({
+  entryPoints: ['src/electron/preload.ts'],
+  outfile: 'dist/electron/preload.cjs',
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  external: ['electron'],
+  logLevel: 'info',
+});
