@@ -1385,3 +1385,78 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .table.rec-table th:first-child { width: 28%; }
 .table.rec-table th.r { width: 22%; }
 .table.rec-table td.why { white-space: normal; }
+
+/* ======================================================================
+   ライトの色変数（第5版L T2）。ダーク値は上の :root, [data-theme="dark"]。
+   本文 4.5:1 以上、大きい文字・アイコン・線の要所 3:1 以上（tests/e2e/theme-tokens.spec.ts が測る）
+   ====================================================================== */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #f6f7f9;
+  --bg-canvas: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: #eef0f3;
+  --bg-active: #e9ecf0;
+  --bg-inset: #f0f2f5;
+
+  --border-subtle: #e8eaee;
+  --border: #d5d9e0;
+  --border-strong: #767c88;
+
+  --text-primary: #16181d;
+  --text-secondary: #444953;
+  --text-tertiary: #5a5f69;
+  --text-disabled: #7b808a;
+
+  --accent: #1f5fd6;
+  --accent-hover: #1a54c0;
+  --accent-subtle: rgb(31 95 214 / .10);
+  --accent-text: #1a54c0;
+  --on-accent: #ffffff;
+  --danger: #c42b31;
+  --danger-hover: #ae2329;
+  --danger-subtle: rgb(196 43 49 / .10);
+  --danger-text: #b3232a;
+  --focus-ring: #1f5fd6;
+
+  --status-working: #0b5fbf;
+  --status-waiting: #86560a;
+  --status-attention: #ad4608;
+  --status-stopped: #c0262d;
+  --status-done: #16703d;
+  --status-neutral: #5a5f69;
+  --status-conflict: #7440c4;
+  --status-discarded: #5a5f69;
+
+  --diff-add: #17703f;
+  --diff-add-bg: rgb(31 150 85 / .14);
+  --diff-del: #b0242d;
+  --diff-del-bg: rgb(207 34 46 / .12);
+
+  --overlay: rgb(15 17 21 / .45);
+  --overlay-soft: rgb(15 17 21 / .22);
+  --shadow-popover: 0 8px 24px rgb(16 24 40 / .16);
+
+  --syntax-keyword: #8250df;
+  --syntax-string: #0a6b3c;
+  --syntax-comment: #5f6672;
+  --syntax-function: #1f5fd6;
+  --syntax-number: #b34a12;
+  --syntax-type: #8a5a00;
+  --term-fg: #2b2f36;
+  --selection: rgb(31 95 214 / .22);
+
+  --text-sub: #4a4f59;
+  --text-muted: #5a5f69;
+  --bg: #ffffff;
+  --text: #20232a;
+  --focus: #1a54c0;
+  --state-running: #1d7a2e;
+  --state-idle: #86560a;
+  --state-exited: #5a5f69;
+  --state-failed: #b3232a;
+  --state-success: #1d7a2e;
+  --replace-del-bg: rgb(207 34 46 / .16);
+  --replace-add-bg: rgb(31 150 85 / .18);
+}

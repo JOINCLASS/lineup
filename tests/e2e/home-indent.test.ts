@@ -28,7 +28,7 @@ describe.skipIf(!browser)('e2e: ホームの一覧の字下げ', () => {
     const webRoot = join(tmp, 'web');
     await buildWeb(webRoot);
     server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot });
-    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
     page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
     await page.goto(`${server.url}?token=${TOKEN}`);
