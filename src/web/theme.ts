@@ -30,6 +30,13 @@ export function getResolvedTheme(): ResolvedTheme {
   return resolveTheme(getThemePref(), systemLight());
 }
 
+/** Electron の main へ設定値を通知する。Electron 専用 API（preload の lineupElectron）が無い Web 単体では何もしない */
+export function notifyElectronTheme(pref: ThemePref): void {
+  try {
+    (globalThis as { lineupElectron?: { setTheme?: (t: ThemePref) => void } }).lineupElectron?.setTheme?.(pref);
+  } catch { /* 通知に失敗しても画面は切り替える */ }
+}
+
 function apply() {
   const t = getResolvedTheme();
   if (typeof document !== 'undefined') {
@@ -41,6 +48,7 @@ function apply() {
 
 export function setThemePref(pref: ThemePref): void {
   try { localStorage.setItem(THEME_KEY, pref); } catch { /* 保存できなくても画面は切り替える */ }
+  notifyElectronTheme(pref);
   apply();
 }
 
@@ -59,6 +67,7 @@ export function subscribeTheme(fn: () => void): () => void {
 
 /** 起動時に一度呼ぶ。OS の変更を購読し続ける */
 export function initTheme(): void {
+  notifyElectronTheme(getThemePref());
   apply();
   subscribeTheme(() => {});
 }

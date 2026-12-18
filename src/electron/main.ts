@@ -1,13 +1,14 @@
 // Electron のメイン処理。アプリの中で src/server を 127.0.0.1 の空き番号で起動し、起動ごとのランダムなトークンを必須にして、そのページをウィンドウで開く。
 // テストする部品は ports / shellPath / lastRepo に分けてある。
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, Menu, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, type MenuItemConstructorOptions } from 'electron';
 import { startServer, type Started } from '../server/start';
 import { withToken } from '../shared/ws-url';
 import { loadLastRepo, saveLastRepo, settingsFile } from './lastRepo';
 import { confirmWindowClose } from './quitGuard';
 import { pickFreePort } from './ports';
 import { defaultPickerDir, findRepoRoot, NOT_REPO_MESSAGE, PICK_PROMPT } from './repoPicker';
+import { applyTheme, backgroundFor, loadTheme, saveTheme } from './theme';
 import { resolveLoginPath } from './shellPath';
 
 let win: BrowserWindow | null = null;
@@ -69,7 +70,7 @@ async function openRepo(repo: string): Promise<boolean> {
   if (!win) {
     // macOS は OS の窓の帯を隠し、本物の閉じる・しまう・広げるのボタンを左の欄の上の帯に置く（Linear・Cursor と同じ。12/16 CEO「三つの丸は何？」で偽物の丸を消した）
     const macFrame = process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 17 } } : {};
-    win = new BrowserWindow({ width: 1400, height: 900, title: 'Lineup', ...macFrame, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+    win = new BrowserWindow({ width: 1400, height: 900, title: 'Lineup', backgroundColor: backgroundFor(loadTheme(settingsFile(app.getPath('userData'))), nativeTheme.shouldUseDarkColors), ...macFrame, webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
     // 未保存の変更があれば閉じる前に確認する（Cmd+Q・メニュー・× のどれもウィンドウの close を通る）
     let confirmed = false;
     // 画面の beforeunload（ブラウザ用）は、承認済みの close を止めさせない
@@ -123,6 +124,12 @@ function buildMenu(): void {
 }
 
 app.whenReady().then(async () => {
+  // 外観設定の通知。nativeTheme と窓の背景色を更新し、次の起動のために保存する
+  nativeTheme.themeSource = loadTheme(settingsFile(app.getPath('userData')));
+  ipcMain.on('theme:set', (_e, value: unknown) => {
+    const pref = applyTheme(value, { nativeTheme, win });
+    saveTheme(settingsFile(app.getPath('userData')), pref);
+  });
   // GUI アプリは端末の PATH を引き継がないので、ログインシェルから取って子プロセス（端末・エージェント）へ渡す
   process.env.PATH = await resolveLoginPath();
   buildMenu();

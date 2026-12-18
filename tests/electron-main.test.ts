@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadLastRepo, saveLastRepo, settingsFile } from '../src/electron/lastRepo';
 import { defaultPickerDir, findRepoRoot } from '../src/electron/repoPicker';
 import { pickFreePort, RESERVED_PORTS } from '../src/electron/ports';
+import { applyTheme, backgroundFor, loadTheme, saveTheme, THEME_BACKGROUND } from '../src/electron/theme';
+import { notifyElectronTheme } from '../src/web/theme';
 import { mergePaths, parseShellPath, resolveLoginPath } from '../src/electron/shellPath';
 
 const dirs: string[] = [];
@@ -142,6 +144,82 @@ describe('最後に開いたリポジトリ', () => {
     expect(loadLastRepo(file)).toBeUndefined();
     saveLastRepo(file, join(base, 'gone'));
     expect(loadLastRepo(file)).toBeUndefined();
+  });
+});
+
+describe('テーマの同期（nativeTheme・窓の背景色）', () => {
+  // 本物の nativeTheme と同じく、shouldUseDarkColors は themeSource に追従する（system のときだけ OS の配色）
+  const mocks = (osDark = true) => {
+    const native = {
+      themeSource: 'system' as 'system' | 'light' | 'dark',
+      get shouldUseDarkColors() { return this.themeSource === 'system' ? osDark : this.themeSource === 'dark'; },
+    };
+    const win = { calls: [] as string[], setBackgroundColor(c: string) { this.calls.push(c); }, isDestroyed: () => false };
+    return { native, win };
+  };
+
+  it('theme:set で nativeTheme.themeSource が設定値になる', () => {
+    for (const t of ['system', 'light', 'dark'] as const) {
+      const { native, win } = mocks();
+      applyTheme(t, { nativeTheme: native, win });
+      expect(native.themeSource).toBe(t);
+    }
+  });
+
+  it('setBackgroundColor がテーマ別の値で呼ばれ、themeSource と一致する', () => {
+    const { native, win } = mocks();
+    applyTheme('light', { nativeTheme: native, win });
+    expect(native.themeSource).toBe('light');
+    applyTheme('dark', { nativeTheme: native, win });
+    expect(native.themeSource).toBe('dark');
+    expect(win.calls).toEqual([THEME_BACKGROUND.light, THEME_BACKGROUND.dark]);
+    expect(THEME_BACKGROUND.light).not.toBe(THEME_BACKGROUND.dark);
+  });
+
+  it('OS がダークのとき、Light から System に戻すと背景も dark になる', () => {
+    const { native, win } = mocks(true);
+    applyTheme('light', { nativeTheme: native, win });
+    applyTheme('system', { nativeTheme: native, win });
+    expect(win.calls).toEqual([THEME_BACKGROUND.light, THEME_BACKGROUND.dark]);
+  });
+
+  it('不正な値は system 扱い', () => {
+    const { native, win } = mocks(false);
+    applyTheme('bogus', { nativeTheme: native, win });
+    expect(native.themeSource).toBe('system');
+    expect(win.calls).toEqual([THEME_BACKGROUND.light]);
+  });
+
+  it('起動時の backgroundColor は保存テーマに応じる。保存値が無ければ OS の配色', () => {
+    const file = settingsFile(tmp());
+    expect(loadTheme(file)).toBe('system');
+    expect(backgroundFor(loadTheme(file), true)).toBe(THEME_BACKGROUND.dark);
+    expect(backgroundFor(loadTheme(file), false)).toBe(THEME_BACKGROUND.light);
+    saveTheme(file, 'light');
+    expect(backgroundFor(loadTheme(file), true)).toBe(THEME_BACKGROUND.light);
+    saveTheme(file, 'dark');
+    expect(backgroundFor(loadTheme(file), false)).toBe(THEME_BACKGROUND.dark);
+  });
+
+  it('テーマの保存は最後に開いたリポジトリを消さず、逆も同じ', () => {
+    const base = tmp();
+    const repo = join(base, 'repo');
+    mkdirSync(repo);
+    const file = settingsFile(base);
+    saveLastRepo(file, repo);
+    saveTheme(file, 'dark');
+    expect(loadLastRepo(file)).toBe(repo);
+    saveLastRepo(file, repo);
+    expect(loadTheme(file)).toBe('dark');
+  });
+
+  it('Electron API が無い Web 単体では通知が無視されエラーにならない', () => {
+    expect(() => notifyElectronTheme('dark')).not.toThrow();
+    const calls: string[] = [];
+    (globalThis as { lineupElectron?: unknown }).lineupElectron = { setTheme: (t: string) => calls.push(t) };
+    notifyElectronTheme('light');
+    delete (globalThis as { lineupElectron?: unknown }).lineupElectron;
+    expect(calls).toEqual(['light']);
   });
 });
 
