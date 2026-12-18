@@ -1,7 +1,8 @@
 import '../monacoSetup';
 import { DiffEditor, Editor, type EditorProps } from '@monaco-editor/react';
 import { useEffect, useRef } from 'react';
-import { THEME_NAME } from '../themes';
+import { monacoThemeFor } from '../themes';
+import { useResolvedTheme } from '../theme';
 import { DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOptions';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
@@ -24,7 +25,8 @@ interface RevealTarget {
 
 /** ファイル表示の共通部品。タスク画面の File 切替（読み取り専用）と Workspace の編集で同じ部品・同じ Monaco 設定を使う */
 export function MonacoFileView({ readOnly = true, ...rest }: Omit<EditorProps, 'height' | 'theme' | 'options'> & { readOnly?: boolean }) {
-  return <Editor height="100%" theme={THEME_NAME} options={{ ...DIFF_VIEW_OPTIONS, automaticLayout: true, readOnly }} {...rest} />;
+  const theme = monacoThemeFor(useResolvedTheme());
+  return <Editor height="100%" theme={theme} options={{ ...DIFF_VIEW_OPTIONS, automaticLayout: true, readOnly }} {...rest} />;
 }
 
 export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: CodeProps) {
@@ -82,6 +84,7 @@ export function MonacoDiff({
   editable?: boolean;
   onModifiedChange?: (v: string) => void;
 }) {
+  const theme = monacoThemeFor(useResolvedTheme());
   const edRef = useRef<DiffEditorLike | null>(null);
   const onChangeRef = useRef(onModifiedChange);
   onChangeRef.current = onModifiedChange;
@@ -106,7 +109,7 @@ export function MonacoDiff({
         mod.onDidChangeModelContent(() => onChangeRef.current?.(mod.getValue()));
       }}
       height="100%"
-      theme={THEME_NAME}
+      theme={theme}
       original={original}
       modified={modified}
       originalModelPath={`head:${modelKey}`}

@@ -2,12 +2,16 @@ import { createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, 
 import { FileCode } from 'lucide-react';
 import { FileChangeBadge } from './FileChangeBadge';
 import { conflictNote, sideBySideFor } from '../diffLayout';
+import { monacoThemeFor, THEME_NAME } from '../themes';
+import { useResolvedTheme } from '../theme';
 
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 const MonacoFile = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoFile })));
 
 /** 差分の配色。Monaco に登録するテーマ名（themes.ts の THEME_NAME）と同じ */
-export const DIFF_THEME = 'lineup-dark';
+export const DIFF_THEME = THEME_NAME;
+/** 実効テーマ別の差分テーマ名 */
+export const diffThemeFor = monacoThemeFor;
 
 export { DIFF_EDITOR_OPTIONS } from './diffOptions';
 
@@ -97,6 +101,7 @@ export function DiffBar({ path, status, added, deleted, mode, onMode, note, acti
 
 /** Monaco の差分表示。帯は1段（ファイルの札・増減・Diff / File の切替） */
 export function DiffViewer({ path, original, modified, status = 'M', note, conflictBase }: { path: string; original: string; modified: string; status?: string; note?: string; /** 競合のファイルのとき Base 側の名前。帯に左右 / 上下の文言を出す */ conflictBase?: string }) {
+  const themeName = diffThemeFor(useResolvedTheme());
   const hosted = useContext(DiffModeContext);
   const hostedSide = useContext(DiffLayoutContext);
   const own = useSideBySide<HTMLDivElement>();
@@ -109,7 +114,7 @@ export function DiffViewer({ path, original, modified, status = 'M', note, confl
   useEffect(() => setMounted(true), []);
   const { added, deleted } = lineStats(original, modified);
   return (
-    <div className="diff-viewer" data-theme-name={DIFF_THEME} data-layout={sideBySide ? 'side-by-side' : 'inline'}>
+    <div className="diff-viewer" data-theme-name={themeName} data-layout={sideBySide ? 'side-by-side' : 'inline'}>
       {hosted === null && <DiffBar path={path} status={status} added={added} deleted={deleted} mode={mode} onMode={setMode} note={barNote} />}
       <div className="diff-editor" data-mode={mode} ref={own.ref}>
         {mounted && (
