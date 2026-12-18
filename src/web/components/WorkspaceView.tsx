@@ -527,7 +527,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       className="workspace-view"
       style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
     >
-      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
       {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
