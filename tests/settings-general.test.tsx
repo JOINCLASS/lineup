@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test } from 'vitest';
-import { TaskLimitView } from '../src/web/components/SettingsScreen';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { TaskLimitView, ThemeSettingView } from '../src/web/components/SettingsScreen';
+import { getResolvedTheme, getThemePref, parseTheme, setThemePref, subscribeTheme } from '../src/web/theme';
 import { TokenPersistView } from '../src/web/components/ConfigTrustDialog';
 import { agentsBadgeCount, createLatestGate, createLimitCommitter, parseMaxConcurrent } from '../src/web/settingsState';
 
@@ -99,5 +100,59 @@ describe('Agents 数の取得一本化', () => {
   test('Agents の変更後に丸の数が親の状態から更新される', () => {
     expect(src('AgentsScreen.tsx')).toMatch(/onAgentsChange/);
     expect(agentsBadgeCount([{ status: 'login-required' }, { status: 'ready' as never }])).toBe(1);
+  });
+});
+
+// 第5版L T1: 外観（System / Light / Dark）
+describe('外観の設定', () => {
+  const themeHtml = (value: 'system' | 'light' | 'dark' = 'system') => renderToStaticMarkup(createElement(ThemeSettingView, { value, onChange() {} }));
+  test('3 択（System / Light / Dark）に Monitor / Sun / Moon のアイコンが付き、見出しは「外観」', () => {
+    const h = themeHtml();
+    for (const l of ['System', 'Light', 'Dark']) expect(h).toMatch(new RegExp(`<button[^>]*><svg[^>]*>[\\s\\S]*?</svg>${l}</button>`));
+    expect(h).toContain('lucide-monitor');
+    expect(h).toContain('lucide-sun');
+    expect(h).toContain('lucide-moon');
+    expect(src('SettingsScreen.tsx')).toMatch(/title="外観"/);
+  });
+  test('選択中の項目が押された状態になる', () => {
+    expect(themeHtml('light')).toMatch(/aria-pressed="true"[^>]*><svg[^>]*>[\s\S]*?<\/svg>Light/);
+  });
+});
+
+describe('theme.ts', () => {
+  const store = new Map<string, string>();
+  let light = false;
+  const changes: Array<() => void> = [];
+  beforeEach(() => {
+    store.clear();
+    light = false;
+    changes.length = 0;
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
+    vi.stubGlobal('matchMedia', () => ({ get matches() { return light; }, addEventListener: (_: string, f: () => void) => changes.push(f), removeEventListener() {} }));
+    vi.stubGlobal('document', { documentElement: { setAttribute() {}, style: {} } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  test('theme 未設定は System として扱い、OS に従う', () => {
+    expect(getThemePref()).toBe('system');
+    expect(getResolvedTheme()).toBe('dark');
+    light = true;
+    expect(getResolvedTheme()).toBe('light');
+    expect(parseTheme('bogus')).toBe('system');
+  });
+  test('変更・OS の切替が購読に届き、保存値が OS より優先される', () => {
+    let n = 0;
+    const un = subscribeTheme(() => n++);
+    setThemePref('light');
+    expect(n).toBe(1);
+    expect(getResolvedTheme()).toBe('light');
+    setThemePref('dark');
+    light = true;
+    expect(getResolvedTheme()).toBe('dark');
+    setThemePref('system');
+    light = false;
+    changes.forEach((f) => f());
+    expect(n).toBe(4);
+    expect(getResolvedTheme()).toBe('dark');
+    un();
   });
 });

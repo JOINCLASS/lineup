@@ -200,3 +200,13 @@ describe('Monaco の配色が design-spec 4.1 の値', () => {
     expect(r('')?.foreground).toBe('e8e9ec');
   });
 });
+
+describe('ライトのテーマ生成', () => {
+  test('lineup-light は vs を継承し、背景は --bg-canvas。xterm は 16 色がそろう', () => {
+    const vars: Record<string, string> = { '--bg-canvas': '#ffffff', '--bg-inset': '#f0f2f5' };
+    const m = buildMonacoTheme((k) => vars[k] ?? '', 'light');
+    expect(m.base).toBe('vs');
+    expect(m.colors['editor.background']).toBe('#ffffff');
+    expect(Object.keys(buildXtermTheme((k) => vars[k] ?? '', 'light'))).toHaveLength(20);
+  });
+});

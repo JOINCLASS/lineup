@@ -1,5 +1,10 @@
 // 色変数（styles.css の :root）から Monaco と xterm の配色を生成する。配色の定義はここ一か所
 export const THEME_NAME = 'lineup-dark';
+export const THEME_NAME_LIGHT = 'lineup-light';
+
+type Resolved = 'light' | 'dark';
+/** 実効テーマに対応する Monaco のテーマ名 */
+export const monacoThemeFor = (resolved: Resolved) => (resolved === 'light' ? THEME_NAME_LIGHT : THEME_NAME);
 
 export type VarReader = (name: string) => string;
 
@@ -60,7 +65,7 @@ const bare = (color: string) => toHex(color).slice(1, 7);
 const TRANSPARENT = '#00000000';
 
 /** 設計 4.1 の対応表。Monaco は CSS の変数を読めないので、起動時に読んで 16 進にして渡す */
-export function buildMonacoTheme(read: VarReader) {
+export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
   const v = pick(read);
   const hx = (name: string) => toHex(v(name));
   const add = v('--diff-add');
@@ -68,7 +73,7 @@ export function buildMonacoTheme(read: VarReader) {
   const strong = v('--border-strong');
   const fg = (name: string) => ({ foreground: bare(v(name)) });
   return {
-    base: 'vs-dark' as const, // トークン規則の継承元だけ。配色は下で全て上書きする
+    base: resolved === 'light' ? ('vs' as const) : ('vs-dark' as const), // トークン規則の継承元だけ。配色は下で全て上書きする
     inherit: true,
     rules: [
       { token: '', ...fg('--text-primary') },
@@ -133,8 +138,35 @@ export function buildMonacoTheme(read: VarReader) {
   };
 }
 
-export function buildXtermTheme(read: VarReader) {
+/** ライト背景（--bg-inset #f0f2f5）上で 4.5:1 以上になる、変数に無い ANSI 色 */
+const LIGHT_ANSI = { cyan: '#0b6b7a', brightCyan: '#0a5f6d', brightMagenta: '#6b38bd' };
+
+export function buildXtermTheme(read: VarReader, resolved: Resolved = 'dark') {
   const v = pick(read);
+  if (resolved === 'light') {
+    return {
+      background: v('--bg-inset'),
+      foreground: v('--text-primary'),
+      cursor: v('--accent-text'),
+      selectionBackground: alpha(v('--accent'), 0.25),
+      black: v('--text-primary'),
+      red: v('--status-stopped'),
+      green: v('--status-done'),
+      yellow: v('--status-waiting'),
+      blue: v('--status-working'),
+      magenta: v('--status-conflict'),
+      cyan: LIGHT_ANSI.cyan,
+      white: v('--text-secondary'),
+      brightBlack: v('--text-tertiary'),
+      brightRed: v('--diff-del'),
+      brightGreen: v('--diff-add'),
+      brightYellow: v('--status-attention'),
+      brightBlue: v('--accent-text'),
+      brightMagenta: LIGHT_ANSI.brightMagenta,
+      brightCyan: LIGHT_ANSI.brightCyan,
+      brightWhite: v('--text-primary'),
+    };
+  }
   return {
     background: v('--bg-inset'),
     foreground: v('--text-primary'),

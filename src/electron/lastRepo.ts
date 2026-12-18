@@ -19,5 +19,12 @@ export function loadLastRepo(file: string): string | undefined {
 
 export function saveLastRepo(file: string, repo: string): void {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify({ lastRepo: repo }, null, 2));
+  let prev: Record<string, unknown> = {};
+  try {
+    const v = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+    if (v && typeof v === 'object') prev = v as Record<string, unknown>;
+  } catch {
+    // 無し・壊れている
+  }
+  writeFileSync(file, JSON.stringify({ ...prev, lastRepo: repo }, null, 2));
 }

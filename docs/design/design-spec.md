@@ -299,6 +299,171 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 
 書体は `--font-mono` 12px、行の高さ 1.5。左右 16px・上下 8px の余白を Terminal の枠の中に取る。
 
+### 4.3 ライトの色（第5版L。テーマ名 `lineup-light`）
+
+`<html data-theme="light">` のとき、`styles.css` の `[data-theme="light"]` が下の値を定義する（ダークは `:root, [data-theme="dark"]` で、4 の値のまま変えない）。比較水準は Linear・Raycast・Cursor・Vercel・GitHub のライト。測定比は WCAG 2.x の相対輝度比で、半透明の地は `--bg-canvas` に重ねた色で測る。必要比は、本文・文字として使うものが 4.5、アイコン・線の要所が 3。判定の `AA` は、測定比が必要比以上であること。
+
+この表の値と測定比は、`tests/e2e/design-spec-colors.spec.ts` が computed style と突き合わせる（値が違う・測定比が違う・必要比に届かない場合は落ちる）。
+
+#### トークン
+
+| トークン | 値 | 対比先 | 測定比 | 必要比 | 判定 | 用途 |
+|---|---|---|---|---|---|---|
+| `--bg-app` | `#f6f7f9` | — | — | — | — | 背景の段 |
+| `--bg-canvas` | `#ffffff` | — | — | — | — | 背景の段 |
+| `--bg-elevated` | `#ffffff` | — | — | — | — | 背景の段 |
+| `--bg-hover` | `#eef0f3` | — | — | — | — | 背景の段 |
+| `--bg-active` | `#e9ecf0` | — | — | — | — | 背景の段 |
+| `--bg-inset` | `#f0f2f5` | — | — | — | — | 背景の段 |
+| `--text-primary` | `#16181d` | `--bg-canvas` | 17.76 | 4.5 | AA | 文字 |
+| `--text-secondary` | `#444953` | `--bg-canvas` | 9.04 | 4.5 | AA | 文字 |
+| `--text-tertiary` | `#5a5f69` | `--bg-canvas` | 6.41 | 4.5 | AA | 文字 |
+| `--text-primary` | `#16181d` | `--bg-app` | 16.57 | 4.5 | AA | 文字 |
+| `--text-secondary` | `#444953` | `--bg-app` | 8.43 | 4.5 | AA | 文字 |
+| `--text-tertiary` | `#5a5f69` | `--bg-app` | 5.98 | 4.5 | AA | 文字 |
+| `--text-primary` | `#16181d` | `--bg-active` | 14.99 | 4.5 | AA | 文字 |
+| `--text-secondary` | `#444953` | `--bg-active` | 7.63 | 4.5 | AA | 文字 |
+| `--text-tertiary` | `#5a5f69` | `--bg-active` | 5.41 | 4.5 | AA | 文字 |
+| `--text-disabled` | `#7b808a` | `--bg-canvas` | 3.96 | 3 | AA | 無効の文字・アイコン |
+| `--border-subtle` | `#e8eaee` | — | — | — | — | 線（装飾） |
+| `--border` | `#d5d9e0` | — | — | — | — | 線（装飾） |
+| `--border-strong` | `#767c88` | `--bg-canvas` | 4.19 | 3 | AA | 線の要所 |
+| `--accent` | `#1f5fd6` | `--bg-canvas` | 5.73 | 3 | AA | アクセント（アイコン・線） |
+| `--accent-hover` | `#1a54c0` | `--bg-canvas` | 6.83 | 3 | AA | アクセント hover |
+| `--accent-text` | `#1a54c0` | `--bg-canvas` | 6.83 | 4.5 | AA | アクセントの文字 |
+| `--accent-subtle` | `rgb(31 95 214 / .10)` | — | — | — | — | アクセントの地 |
+| `--on-accent` | `#ffffff` | `--accent` | 5.73 | 4.5 | AA | アクセント上の文字 |
+| `--focus-ring` | `#1f5fd6` | `--bg-canvas` | 5.73 | 3 | AA | フォーカスリング |
+| `--danger` | `#c42b31` | `--bg-canvas` | 5.62 | 3 | AA | 危険 |
+| `--danger-text` | `#b3232a` | `--bg-canvas` | 6.58 | 4.5 | AA | 危険の文字 |
+| `--danger-subtle` | `rgb(196 43 49 / .10)` | — | — | — | — | 危険の地 |
+| `--status-working` | `#0b5fbf` | `--bg-canvas` | 6.17 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-waiting` | `#86560a` | `--bg-canvas` | 6.27 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-attention` | `#ad4608` | `--bg-canvas` | 5.74 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-conflict` | `#7440c4` | `--bg-canvas` | 6.42 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-stopped` | `#c0262d` | `--bg-canvas` | 5.90 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-done` | `#16703d` | `--bg-canvas` | 6.14 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-neutral` | `#5a5f69` | `--bg-canvas` | 6.41 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-discarded` | `#5a5f69` | `--bg-canvas` | 6.41 | 4.5 | AA | 状態色 |
+| `--diff-add` | `#17703f` | `--bg-canvas` | 6.13 | 4.5 | AA | Diff 追加の文字 |
+| `--diff-del` | `#b0242d` | `--bg-canvas` | 6.70 | 4.5 | AA | Diff 削除の文字 |
+| `--diff-add-bg` | `rgb(31 150 85 / .14)` | — | — | — | — | Diff 追加の地 |
+| `--diff-del-bg` | `rgb(207 34 46 / .12)` | — | — | — | — | Diff 削除の地 |
+| `--syntax-keyword` | `#8250df` | `--bg-canvas` | 5.05 | 4.5 | AA | コードの書式 |
+| `--syntax-string` | `#0a6b3c` | `--bg-canvas` | 6.60 | 4.5 | AA | コードの書式 |
+| `--syntax-comment` | `#5f6672` | `--bg-canvas` | 5.78 | 4.5 | AA | コードの書式 |
+| `--syntax-function` | `#1f5fd6` | `--bg-canvas` | 5.73 | 4.5 | AA | コードの書式 |
+| `--syntax-number` | `#b34a12` | `--bg-canvas` | 5.38 | 4.5 | AA | コードの書式 |
+| `--syntax-type` | `#8a5a00` | `--bg-canvas` | 5.93 | 4.5 | AA | コードの書式 |
+| `--term-fg` | `#2b2f36` | `--bg-inset` | 11.98 | 4.5 | AA | Terminal の文字 |
+| `--selection` | `rgb(31 95 214 / .22)` | — | — | — | — | 選択 |
+| `--diff-meta` | `#5f6672` | `--bg-canvas` | 5.78 | 4.5 | AA | Diff のメタ行 |
+| `--overlay` | `rgb(15 17 21 / .45)` | — | — | — | — | 幕（意図的な例外） |
+| `--overlay-soft` | `rgb(15 17 21 / .22)` | — | — | — | — | 幕（意図的な例外） |
+
+#### 意図的な例外
+
+- **幕（`--overlay`・`--overlay-soft`）は、ライトでも暗色の半透明にする。** ダイアログ・⌘K の背後を暗くする役目のため。画面の「暗い面が残っていない（相対輝度 < 0.2）」の検査から除外する。測定比は付けない。
+- 上の幕以外に、例外は無い。
+
+#### Monaco（`lineup-light`）
+
+ダークの `lineup-dark`（4.1）と同じ対応で、`base: 'vs'` から `defineTheme('lineup-light', …)` する。値は `--bg-canvas` などのライトの変数を読んで作る。エディタ・Diff エディタは、実効テーマが変わると `monaco.editor.setTheme` で再マウントせずに切り替える。
+
+| Monaco の色の鍵 | 変数 | 値（ライト） |
+|---|---|---|
+| `editor.background` | `--bg-canvas` | `#ffffff` |
+| `editorGutter.background` | `--bg-canvas` | `#ffffff` |
+| `editor.foreground` | `--text-primary` | `#16181d` |
+| `editorLineNumber.foreground` | `--text-disabled` | `#7b808a` |
+| `editorLineNumber.activeForeground` | `--text-secondary` | `#444953` |
+| `editor.lineHighlightBackground` | `--bg-hover` | `#eef0f3` |
+| `editor.lineHighlightBorder` | 透明 | `#00000000` |
+| `editor.selectionBackground` | `--selection` | `#1f5fd638` |
+| `editor.inactiveSelectionBackground` | `--accent-subtle` | `#1f5fd61a` |
+| `editor.findMatchHighlightBackground` | `--accent-subtle` | `#1f5fd61a` |
+| `editorCursor.foreground` | `--accent-text` | `#1a54c0` |
+| `editorWhitespace.foreground` | `--border-subtle` | `#e8eaee` |
+| `editorIndentGuide.background1` | `--border-subtle` | `#e8eaee` |
+| `editorIndentGuide.activeBackground1` | `--border-strong` | `#767c88` |
+| `editorWidget.background` | `--bg-elevated` | `#ffffff` |
+| `editorSuggestWidget.background` | `--bg-elevated` | `#ffffff` |
+| `editorHoverWidget.background` | `--bg-elevated` | `#ffffff` |
+| `editorWidget.border` | `--border` | `#d5d9e0` |
+| `editorSuggestWidget.border` | `--border` | `#d5d9e0` |
+| `editorHoverWidget.border` | `--border` | `#d5d9e0` |
+| `input.border` | `--border` | `#d5d9e0` |
+| `editorSuggestWidget.selectedBackground` | `--bg-active` | `#e9ecf0` |
+| `list.activeSelectionBackground` | `--bg-active` | `#e9ecf0` |
+| `focusBorder` | `--accent` | `#1f5fd6` |
+| `scrollbarSlider.background` | --border-strong の 40% | `#767c8866` |
+| `scrollbarSlider.hoverBackground` | --border-strong の 60% | `#767c8899` |
+| `scrollbarSlider.activeBackground` | --border-strong の 80% | `#767c88cc` |
+| `editorOverviewRuler.border` | 透明 | `#00000000` |
+| `diffEditor.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
+| `diffEditorGutter.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
+| `diffEditor.insertedTextBackground` | --diff-add の 25% | `#17703f40` |
+| `diffEditor.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
+| `diffEditorGutter.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
+| `diffEditor.removedTextBackground` | --diff-del の 25% | `#b0242d40` |
+| `diffEditor.diagonalFill` | `--border-subtle` | `#e8eaee` |
+| `diffEditor.border` | `--border-subtle` | `#e8eaee` |
+| `diffEditorOverview.insertedForeground` | `--diff-add` | `#17703f` |
+| `diffEditorOverview.removedForeground` | `--diff-del` | `#b0242d` |
+| `merge.currentHeaderBackground` | --status-conflict の 30% | `#7440c44d` |
+| `merge.currentContentBackground` | --status-conflict の 12% | `#7440c41f` |
+| `merge.incomingHeaderBackground` | --status-working の 30% | `#0b5fbf4d` |
+| `merge.incomingContentBackground` | --status-working の 12% | `#0b5fbf1f` |
+| `editorError.foreground` | `--status-stopped` | `#c0262d` |
+| `editorWarning.foreground` | `--status-waiting` | `#86560a` |
+| `keyword` | `--syntax-keyword` | `#8250df` |
+| `storage` | `--syntax-keyword` | `#8250df` |
+| `string` | `--syntax-string` | `#0a6b3c` |
+| `comment` | `--syntax-comment` | `#5f6672` |
+| `entity.name.function` | `--syntax-function` | `#1f5fd6` |
+| `support.function` | `--syntax-function` | `#1f5fd6` |
+| `function` | `--syntax-function` | `#1f5fd6` |
+| `number` | `--syntax-number` | `#b34a12` |
+| `constant` | `--syntax-number` | `#b34a12` |
+| `type` | `--syntax-type` | `#8a5a00` |
+| `entity.name.type` | `--syntax-type` | `#8a5a00` |
+
+#### Diff（追加／削除の地と文字）
+
+Diff の行（`DIFF_THEME`）と Monaco の Diff は、同じ変数を使う。文字と地の対比は 4.5 以上。地は `--bg-canvas` に重ねて測る。
+
+| 文字 | 地 | 測定比 | 判定 |
+|---|---|---|---|
+| `--diff-add` | `--diff-add-bg` | 5.19 | AA |
+| `--diff-del` | `--diff-del-bg` | 5.51 | AA |
+
+#### xterm（Terminal）
+
+ダークは 4.2。ライトは地が `--bg-inset`。ANSI 色は、状態の色に対応するものは変数から、状態に無い色（cyan・brightCyan・brightMagenta）だけ、ライトの地で 4.5 以上になる値を `themes.ts` に持つ。切り替えは各 Terminal の `options.theme` を更新するだけで、再マウントしない。
+
+| xterm の鍵 | 変数 | 値（ライト） | 測定比（対 `--bg-inset`） |
+|---|---|---|---|
+| `background` | `--bg-inset` | `#f0f2f5` | — |
+| `foreground` | `--text-primary` | `#16181d` | `15.83` |
+| `cursor` | `--accent-text` | `#1a54c0` | `6.09` |
+| `selectionBackground` | `--accent` の 25% | `#1f5fd640` | — |
+| `black` | `--text-primary` | `#16181d` | `15.83` |
+| `red` | `--status-stopped` | `#c0262d` | `5.26` |
+| `green` | `--status-done` | `#16703d` | `5.48` |
+| `yellow` | `--status-waiting` | `#86560a` | `5.59` |
+| `blue` | `--status-working` | `#0b5fbf` | `5.50` |
+| `magenta` | `--status-conflict` | `#7440c4` | `5.72` |
+| `cyan` | （状態に無い色） | `#0b6b7a` | `5.51` |
+| `white` | `--text-secondary` | `#444953` | `8.06` |
+| `brightBlack` | `--text-tertiary` | `#5a5f69` | `5.72` |
+| `brightRed` | `--diff-del` | `#b0242d` | `5.97` |
+| `brightGreen` | `--diff-add` | `#17703f` | `5.47` |
+| `brightYellow` | `--status-attention` | `#ad4608` | `5.12` |
+| `brightBlue` | `--accent-text` | `#1a54c0` | `6.09` |
+| `brightMagenta` | （状態に無い色） | `#6b38bd` | `6.40` |
+| `brightCyan` | （状態に無い色） | `#0a5f6d` | `6.52` |
+| `brightWhite` | `--text-primary` | `#16181d` | `15.83` |
+
 ## 5. 文字
 
 v1 のまま（書体は system-ui＋SF Mono、外部配信から読まない。`--text-xs` 11 〜 `--text-2xl` 24、太さ 400/500/600、700 は使わない）。

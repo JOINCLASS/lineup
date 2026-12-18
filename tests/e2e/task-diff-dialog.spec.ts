@@ -29,7 +29,7 @@ describe.skipIf(!browser)('e2e: タスク画面の Monaco 差分と確認ダイ�
     const webRoot = join(tmp, 'web');
     await buildWeb(webRoot);
     server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot });
-    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'dark' });
     page = await ctx.newPage();
     page.setDefaultTimeout(20_000);
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
