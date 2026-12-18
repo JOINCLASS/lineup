@@ -156,19 +156,19 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
     <div className="chart">
       <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
         {yTicks.map((v) => (
-          <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} stroke="#23252a" /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
+          <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} style={{ stroke: 'var(--bg-active)' }} /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
         {xTicks.map((v) => (
-          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} stroke="#1c1e22" /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(dec)}</text></g>
+          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(dec)}</text></g>
         ))}
         <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">1件あたりの平均費用（{cur}）</text>
         <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
-        {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} stroke="#3b3e45" strokeDasharray="4 4" />}
+        {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} style={{ stroke: 'var(--border-strong)' }} strokeDasharray="4 4" />}
         {labelled.map(({ r, name, count, insufficient, b, px, py, pick }) => {
-          const col = b ? '#8ab0ff' : '#a8abb3';
+          const col = b ? 'var(--accent-text)' : 'var(--text-secondary)';
           return (
             <g key={`${r.kind}|${r.agentKind}|${r.model}`}>
-              <circle cx={px} cy={py} r={5} fill={insufficient ? '#131417' : col} stroke={col} strokeWidth={1.5} />
+              <circle cx={px} cy={py} r={5} style={{ fill: insufficient ? 'var(--bg-canvas)' : col, stroke: col }} strokeWidth={1.5} />
               <text x={px + pick[0]} y={py + pick[1]} textAnchor={pick[2]} className={b ? 'lbl-rec' : ''}>
                 {`${name} `}<tspan className="axis">{count}件{b ? ' · 推奨' : ''}</tspan>
               </text>
