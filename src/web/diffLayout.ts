@@ -14,8 +14,8 @@ export const conflictNote = (base: string, sideBySide: boolean) =>
  */
 export function splitConflict(original: string, modified: string): { original: string; modified: string } {
   if (!/^<<<<<<< /m.test(modified)) return { original, modified };
-  const ours: string[] = [];
-  const theirs: string[] = [];
+  const taskSide: string[] = [];
+  const baseSide: string[] = [];
   let part: 'both' | 'ours' | 'base' | 'theirs' = 'both';
   const lines = modified.split('\n');
   const tail = lines[lines.length - 1] === '' ? lines.pop() : undefined;
@@ -25,13 +25,14 @@ export function splitConflict(original: string, modified: string): { original: s
     else if ((part === 'ours' || part === 'base') && l === '=======') part = 'theirs';
     else if (part === 'theirs' && l.startsWith('>>>>>>>')) part = 'both';
     else {
-      if (part === 'both' || part === 'ours') ours.push(l);
-      if (part === 'both' || part === 'theirs') theirs.push(l);
+      // タスクの Workspace で Base を merge するので HEAD 側（ours）= タスク、theirs = Base。見出しは左 Base・右 タスク
+      if (part === 'both' || part === 'ours') taskSide.push(l);
+      if (part === 'both' || part === 'theirs') baseSide.push(l);
     }
   }
   if (tail !== undefined) {
-    ours.push(tail);
-    theirs.push(tail);
+    taskSide.push(tail);
+    baseSide.push(tail);
   }
-  return { original: ours.join('\n'), modified: theirs.join('\n') };
+  return { original: baseSide.join('\n'), modified: taskSide.join('\n') };
 }

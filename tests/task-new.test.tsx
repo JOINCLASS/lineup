@@ -272,3 +272,10 @@ describe('案内の吹き出しの位置（FR-5）', () => {
     expect(readFileSync('src/web/components/Composer.tsx', 'utf8')).toMatch(/placeBubble/);
   });
 });
+
+describe('浮く入力欄のチップ（r11-6）', () => {
+  test('チップは折り返し、中身を切らない', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.quick-compose \.composer-bar \.opt:has\(b\) \{ flex: none; overflow: visible/);
+  });
+});

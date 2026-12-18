@@ -283,6 +283,12 @@ describe('タスク画面', () => {
     expect(h).toContain('Discard');
     expect(view(task())).not.toContain('band conflict');
   });
+  test('競合が解消済み（conflictFiles が空）なら競合の帯は消え、もう一度 Merge は残る', () => {
+    const h = view(task({ status: 'conflict', conflictFiles: [] }));
+    expect(h).not.toContain('band conflict');
+    expect(h).toContain('もう一度 Merge');
+    expect(view(task({ status: 'conflict', conflictFiles: ['a.ts'] }))).toContain('band conflict');
+  });
   test('discarded のタスク画面は Discard 済みの帯と最後の変更量が出て、停止とは別の表示になる', () => {
     const t = task({
       status: 'discarded', state: 'stopped', discardedAt: '2026-01-01T00:08:00Z',
@@ -585,5 +591,17 @@ describe('T7: 骨組み・1 files・新規ファイルの行数', () => {
     expect(lineStats('', 'a\nb\n')).toEqual({ added: 2, deleted: 0 });
     expect(lineStats('a\n', '')).toEqual({ added: 0, deleted: 1 });
     expect(lineStats('a\nb', 'a\nc')).toEqual({ added: 1, deleted: 1 });
+  });
+});
+
+describe('幅 1024 の切れ（r11-5）', () => {
+  const css = readFileSync('src/web/styles.css', 'utf8');
+  test('検証の見出しは折り返せて、再実行ボタンは縮まない', () => {
+    expect(css).toMatch(/\.sec-title \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.sec-title \.act \{[^}]*flex: none/);
+  });
+  test('情報欄の「作業」「待ち」は切らずに 2 行に分ける', () => {
+    expect(css).toMatch(/\.figure \.s\.one-line > span \{ display: block/);
+    expect(readFileSync('src/web/components/TaskView.tsx', 'utf8')).toContain('うち待ち ${elapsedText(wait)}');
   });
 });

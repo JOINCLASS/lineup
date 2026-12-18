@@ -14,7 +14,7 @@ const STATUS = ['--status-working', '--status-waiting', '--status-attention', '-
 // 変更前（main）のダークの computed 値
 const DARK: Record<string, string> = {
   '--bg-app': 'rgb(14, 15, 17)', '--bg-canvas': 'rgb(19, 20, 23)', '--bg-elevated': 'rgb(26, 27, 31)', '--bg-hover': 'rgb(28, 30, 34)', '--bg-active': 'rgb(35, 37, 42)', '--bg-inset': 'rgb(11, 12, 14)',
-  '--border-subtle': 'rgb(31, 33, 37)', '--border': 'rgb(42, 44, 49)', '--border-strong': 'rgb(59, 62, 69)',
+  '--border-subtle': 'rgb(31, 33, 37)', '--border': 'rgb(42, 44, 49)', '--border-strong': 'rgb(59, 62, 69)', '--border-control': 'rgb(90, 94, 102)',
   '--text-primary': 'rgb(232, 233, 236)', '--text-secondary': 'rgb(168, 171, 179)', '--text-tertiary': 'rgb(141, 145, 154)', '--text-disabled': 'rgb(122, 126, 135)',
   '--accent': 'rgb(47, 107, 232)', '--accent-hover': 'rgb(59, 118, 238)', '--accent-subtle': 'rgba(47, 107, 232, 0.16)', '--accent-text': 'rgb(138, 176, 255)', '--on-accent': 'rgb(255, 255, 255)',
   '--danger': 'rgb(207, 58, 63)', '--danger-hover': 'rgb(219, 69, 73)', '--danger-subtle': 'rgba(229, 72, 77, 0.14)', '--danger-text': 'rgb(255, 133, 137)', '--focus-ring': 'rgb(138, 176, 255)',
@@ -115,11 +115,13 @@ describe.skipIf(!browser)('e2e: 色変数（ライト／ダーク）', () => {
     const c = (n: string) => parse(v[n]!);
     const bad: string[] = [];
     for (const b of SURFACES) {
-      for (const s of [...STATUS, '--status-discarded', '--focus-ring', '--accent', '--danger', '--border-strong', '--text-tertiary', '--text-disabled']) {
+      for (const s of [...STATUS, '--status-discarded', '--focus-ring', '--accent', '--danger', '--text-tertiary', '--text-disabled']) {
         const r = ratio(c(s), c(b));
         if (r < 3) bad.push(`${s} on ${b} ${r.toFixed(2)}`);
       }
     }
+    // 操作の部品の輪郭（r5 L1）は --bg-canvas・--bg-elevated の上で 3:1。--border-strong は装飾の線なので 3:1 を求めない
+    for (const b of ['--bg-canvas', '--bg-elevated']) if (ratio(c('--border-control'), c(b)) < 3) bad.push(`--border-control on ${b}`);
     for (const s of ['--state-running', '--state-idle', '--state-exited', '--state-failed', '--state-success']) if (ratio(c(s), c('--bg')) < 3) bad.push(`${s} on --bg`);
     for (const b of BG.slice(0, 3)) if (ratio(c('--border'), c(b)) < 1.3) bad.push(`border on ${b}`);
     expect(bad).toEqual([]);

@@ -228,7 +228,7 @@ export class TaskManager {
         }
       }
       const files = await unmerged();
-      this.d.store.update(id, (t) => ({ ...t, conflictFiles: files, updatedAt: new Date().toISOString() }));
+      this.d.store.update(id, (t) => ({ ...t, conflictFiles: files, conflictFixing: true, updatedAt: new Date().toISOString() }));
       const lines = [
         `Base branch「${task.baseBranch}」の最新を取り込んだところ、競合しました。`,
         files.length ? `競合しているファイル: ${files.join(', ')}` : '競合は残っていません。',
@@ -370,7 +370,8 @@ export class TaskManager {
       const now = new Date().toISOString();
       const metrics = await this.buildMetrics(task, ws.path, stats, 'done', now, fresh);
       this.d.store.update(id, (t) => {
-        const done = { ...t, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
+        const { conflictFiles: _resolved, conflictFixing: _fixing, ...rest } = t; // 完了後に競合の印を残さない
+        const done = { ...rest, status: 'completed' as const, updatedAt: now, finishedAt: now, mergedAt: now, metrics, finalDiff };
         const workMs = taskWorkMs(done, Date.parse(now));
         return {
           ...done,

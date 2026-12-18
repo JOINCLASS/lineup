@@ -15,6 +15,7 @@
   --border-subtle: #1f2125;
   --border: #2a2c31;
   --border-strong: #3b3e45;
+  --border-control: #5a5e66;  /* 操作の部品の輪郭（switch のオフ・radio・check） */
 
   /* 文字 */
   --text-primary: #e8e9ec;
@@ -144,6 +145,11 @@ button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline
 .nav-item { display: flex; align-items: center; gap: var(--space-2); height: 30px; font-size: var(--text-base); padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); text-decoration: none; }
 .nav-item:hover { background: var(--bg-hover); color: var(--text-primary); }
 .nav-item[aria-current="page"] { background: var(--bg-active); color: var(--text-primary); }
+/* ライト（r5 L2）: 地の差だけに頼らず、選んだ行は primary・medium、乗っただけ・選んでいない行は secondary・regular */
+/* 太さはダークと同じ（変えると寸法が動く）。差は文字色で付ける */
+[data-theme="light"] .nav-item:not([aria-current="page"]) { color: var(--text-secondary); }
+[data-theme="light"] .nav-item[aria-current="page"], [data-theme="light"] .chg-row.on { color: var(--text-primary); }
+[data-theme="light"] .chg-row:not(.on) { color: var(--text-secondary); }
 .nav-item .count { margin-left: auto; font-size: var(--text-sm); color: var(--text-tertiary); font-weight: 400; }
 .side-group { margin-top: var(--space-4); }
 .side-group-title { display: flex; align-items: center; justify-content: space-between; height: 28px; padding: 0 var(--space-2); font-size: var(--text-sm); color: var(--text-tertiary); font-weight: var(--weight-medium); }
@@ -396,8 +402,8 @@ button.combo.on { background: var(--bg-active); }
 .info { border-right: 1px solid var(--border-subtle); overflow: auto; min-height: 0; }
 .sec { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--border-subtle); }
 .sec:last-child { border-bottom: 0; }
-.sec-title { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); white-space: nowrap; }
-.sec-title .act { margin-left: auto; }
+.sec-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-2); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--text-secondary); white-space: nowrap; }
+.sec-title .act { margin-left: auto; flex: none; }
 .sec-title .muted { font-weight: var(--weight-regular); }
 .prompt { margin: 0; font-size: var(--text-base); line-height: var(--leading-base); color: var(--text-primary); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .more { display: inline-block; margin-top: var(--space-1); font-size: var(--text-sm); color: var(--accent-text); text-decoration: none; }
@@ -608,6 +614,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
+.figure .s.one-line > span { display: block; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: var(--term-fg); }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
@@ -682,7 +689,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 
 /* ---------- 設定の部品（切り替え・数の入力・ラジオ） ---------- */
 /* 全体の button（min-height 28px・角丸 4px）を打ち消し、32×18 の丸い帯にする（28px に伸びて四角く見えていた。12/16 CEO） */
-button.switch, .switch { position: relative; width: 32px; height: 18px; min-height: 0; flex: none; border-radius: 9px; background: var(--border-strong); border: 0; padding: 0; cursor: pointer; }
+button.switch, .switch { position: relative; width: 32px; height: 18px; min-height: 0; flex: none; border-radius: 9px; background: var(--border-control); border: 0; padding: 0; cursor: pointer; }
 .switch::after { content: ""; position: absolute; top: 50%; transform: translateY(-50%); left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--text-primary); }
 .num-field { width: 72px; text-align: right; }
 .set-row .num-wrap { flex-direction: column; align-items: flex-end; gap: var(--space-1); }
@@ -696,7 +703,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
 .stepper .v small { color: var(--text-tertiary); font-size: var(--text-sm); margin-left: 2px; font-weight: var(--weight-regular); }
 .radio-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .radio { display: flex; align-items: flex-start; gap: var(--space-2); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
-.radio i { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--bg-elevated); display: grid; place-items: center; }
+.radio i { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1px solid var(--border-control); background: var(--bg-elevated); display: grid; place-items: center; }
 .radio[aria-checked="true"] i { border-color: var(--accent); }
 .radio[aria-checked="true"] i::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .radio .d { display: block; font-size: var(--text-sm); color: var(--text-tertiary); }
@@ -1158,7 +1165,7 @@ button.primary:hover { background: var(--accent-hover); }
 .select-trigger { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: var(--control-h); background: var(--bg-elevated); border-color: var(--border); text-align: left; }
 .select-trigger span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .select-trigger svg { color: var(--text-tertiary); }
-.select-list { position: absolute; z-index: 30; top: 100%; left: 0; right: 0; margin: var(--space-1) 0 0; padding: var(--space-1); list-style: none; max-height: 240px; overflow: auto; background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow-popover); }
+.select-list { position: absolute; z-index: 30; top: 100%; left: 0; right: 0; margin: var(--space-1) 0 0; padding: var(--space-1); list-style: none; max-height: 240px; overflow: auto; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow-popover); }
 .select-list li { padding: var(--space-1) var(--space-2); border-radius: 4px; cursor: pointer; }
 .select-list li.active { background: var(--bg-active); }
 .select-list li[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); }
@@ -1173,7 +1180,7 @@ button.primary:hover { background: var(--accent-hover); }
 .page-head .period-select { flex: none; margin-left: auto; }
 .confirm-message { margin: 0 0 var(--space-3); color: var(--text-secondary); white-space: pre-wrap; }
 .modal-backdrop:has(.command-palette) { align-items: flex-start; padding-top: 96px; background: var(--overlay-soft); }
-.modal.command-palette { overflow: hidden; width: 560px; max-width: calc(100vw - 32px); padding: 0; background: var(--bg-elevated); border-color: var(--border-strong); box-shadow: var(--shadow-popover); }
+.modal.command-palette { overflow: hidden; width: 560px; max-width: calc(100vw - 32px); padding: 0; background: var(--bg-elevated); border-color: var(--border); box-shadow: var(--shadow-popover); }
 .command-palette h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .command-palette input { width: 100%; height: 48px; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; }
 .command-palette ul { list-style: none; margin: 0; padding: var(--space-1); max-height: 50vh; overflow: auto; }
@@ -1273,6 +1280,7 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 /* 浮く入力欄: 要素どうしの間隔は 8px 以上。幅が足りなければ折り返し、1100px 以下では「Agent n / 上限」を隠す（FR-10） */
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.quick-compose .composer-bar .opt:has(b) { flex: none; overflow: visible; }  /* Agent・モデルのチップは切らない。縮むのは他のチップ */
 .quick-compose .composer-bar .opt .muted { display: none; }
 .quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
 .quick-compose .composer-bar .composer-meta { flex: none; }
@@ -1294,7 +1302,7 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .create-dialog .stack-form { max-width: none; }
 .create-dialog .inline-foot { padding: var(--space-3) 0 0; border-top: 0; }
 /* ⌘P のファイル検索は ⌘K と同じ形（箱は角丸 8px で内側を切り、入力は枠なし・下に細い線） */
-.palette { padding: 0; overflow: hidden; background: var(--bg-elevated); border-color: var(--border-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }
+.palette { padding: 0; overflow: hidden; background: var(--bg-elevated); border-color: var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-popover); }
 .palette input { height: 48px; padding: 0 var(--space-4); border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; background: transparent; outline: none; }
 .palette input:focus-visible { outline: none; }
 .palette ul { padding: var(--space-1); }
@@ -1319,7 +1327,7 @@ button.switch::after { width: 14px; height: 14px; }
 .stepper { box-sizing: border-box; }
 .stepper button { box-sizing: border-box; width: 32px; height: 32px; }
 /* 素のチェックボックス・ラジオを使わない（設計 7.23。入力そのものは残し、見た目だけを部品にする） */
-input.check, input.radio-dot { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; flex: none; display: inline-grid; place-items: center; border: 1px solid var(--border-strong); background: var(--bg-elevated); cursor: pointer; vertical-align: middle; }
+input.check, input.radio-dot { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; margin: 0; flex: none; display: inline-grid; place-items: center; border: 1px solid var(--border-control); background: var(--bg-elevated); cursor: pointer; vertical-align: middle; }
 input.check { border-radius: var(--radius-sm); }
 input.radio-dot { border-radius: 50%; }
 input.check:checked { background: var(--accent); border-color: var(--accent); }
@@ -1346,13 +1354,14 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
   --bg-app: #f6f7f9;
   --bg-canvas: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-hover: #eef0f3;
-  --bg-active: #e9ecf0;
+  --bg-hover: #f3f4f6;
+  --bg-active: #e4e8ee;
   --bg-inset: #f0f2f5;
 
   --border-subtle: #e8eaee;
   --border: #d5d9e0;
-  --border-strong: #767c88;
+  --border-strong: #b8bec8;
+  --border-control: #8c939e;
 
   --text-primary: #16181d;
   --text-secondary: #444953;
@@ -1371,7 +1380,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
   --focus-ring: #1f5fd6;
 
   --status-working: #0b5fbf;
-  --status-waiting: #86560a;
+  --status-waiting: #7a6300;
   --status-attention: #ad4608;
   --status-stopped: #c0262d;
   --status-done: #16703d;
@@ -1384,11 +1393,11 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
   --diff-del: #b0242d;
   --diff-del-bg: rgb(207 34 46 / .12);
 
-  --overlay: rgb(15 17 21 / .45);
-  --overlay-soft: rgb(15 17 21 / .22);
-  --shadow-popover: 0 8px 24px rgb(16 24 40 / .16);
-  --shadow-menu: 0 4px 16px rgb(16 24 40 / .14);
-  --shadow-palette: 0 8px 32px rgb(16 24 40 / .18);
+  --overlay: rgb(15 17 21 / .32);
+  --overlay-soft: rgb(15 17 21 / .12);
+  --shadow-popover: 0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .14);
+  --shadow-menu: 0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .12);
+  --shadow-palette: 0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .16);
   --diff-meta: #5f6672;
 
   --syntax-keyword: #8250df;

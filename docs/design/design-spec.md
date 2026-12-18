@@ -267,9 +267,9 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `scrollbarSlider.background` / `hoverBackground` / `activeBackground` | `--border-strong` の 40% / 60% / 80% | `#3b3e4566` / `#3b3e4599` / `#3b3e45cc` |
 | `editorOverviewRuler.border` | 透明 | `#00000000` |
 | `diffEditor.insertedLineBackground`・`diffEditorGutter.insertedLineBackground` | `--diff-add-bg` | `#3fb27f21` |
-| `diffEditor.insertedTextBackground` | `--diff-add` の 25% | `#3fb27f40` |
+| `diffEditor.insertedTextBackground` | `--diff-add` の 18% | `#4cc38a2e` |
 | `diffEditor.removedLineBackground`・`diffEditorGutter.removedLineBackground` | `--diff-del-bg` | `#e5484d21` |
-| `diffEditor.removedTextBackground` | `--diff-del` の 25% | `#e5484d40` |
+| `diffEditor.removedTextBackground` | `--diff-del` の 18% | `#f0717a2e` |
 | `diffEditor.diagonalFill`・`diffEditor.border` | `--border-subtle` | `#1f2125` |
 | `diffEditorOverview.insertedForeground` / `removedForeground` | `--diff-add` / `--diff-del` | `#4cc38a` / `#f0717a` |
 | `merge.currentHeaderBackground` / `currentContentBackground` | `--status-conflict` の 30% / 12% | `#b58cf54d` / `#b58cf51f` |
@@ -312,8 +312,8 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `--bg-app` | `#f6f7f9` | — | — | — | — | 背景の段 |
 | `--bg-canvas` | `#ffffff` | — | — | — | — | 背景の段 |
 | `--bg-elevated` | `#ffffff` | — | — | — | — | 背景の段 |
-| `--bg-hover` | `#eef0f3` | — | — | — | — | 背景の段 |
-| `--bg-active` | `#e9ecf0` | — | — | — | — | 背景の段 |
+| `--bg-hover` | `#f3f4f6` | — | — | — | — | 背景の段 |
+| `--bg-active` | `#e4e8ee` | — | — | — | — | 背景の段 |
 | `--bg-inset` | `#f0f2f5` | — | — | — | — | 背景の段 |
 | `--text-primary` | `#16181d` | `--bg-canvas` | 17.76 | 4.5 | AA | 文字 |
 | `--text-secondary` | `#444953` | `--bg-canvas` | 9.04 | 4.5 | AA | 文字 |
@@ -321,13 +321,14 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `--text-primary` | `#16181d` | `--bg-app` | 16.57 | 4.5 | AA | 文字 |
 | `--text-secondary` | `#444953` | `--bg-app` | 8.43 | 4.5 | AA | 文字 |
 | `--text-tertiary` | `#5a5f69` | `--bg-app` | 5.98 | 4.5 | AA | 文字 |
-| `--text-primary` | `#16181d` | `--bg-active` | 14.99 | 4.5 | AA | 文字 |
-| `--text-secondary` | `#444953` | `--bg-active` | 7.63 | 4.5 | AA | 文字 |
-| `--text-tertiary` | `#5a5f69` | `--bg-active` | 5.41 | 4.5 | AA | 文字 |
+| `--text-primary` | `#16181d` | `--bg-active` | 14.44 | 4.5 | AA | 文字 |
+| `--text-secondary` | `#444953` | `--bg-active` | 7.35 | 4.5 | AA | 文字 |
+| `--text-tertiary` | `#5a5f69` | `--bg-active` | 5.21 | 4.5 | AA | 文字 |
 | `--text-disabled` | `#7b808a` | `--bg-canvas` | 3.96 | 3 | AA | 無効の文字・アイコン |
 | `--border-subtle` | `#e8eaee` | — | — | — | — | 線（装飾） |
 | `--border` | `#d5d9e0` | — | — | — | — | 線（装飾） |
-| `--border-strong` | `#767c88` | `--bg-canvas` | 4.19 | 3 | AA | 線の要所 |
+| `--border-strong` | `#b8bec8` | — | — | — | — | 線（装飾。白に 1.87:1） |
+| `--border-control` | `#8c939e` | `--bg-canvas` | 3.10 | 3 | AA | 操作の部品の輪郭（switch のオフ・radio・check） |
 | `--accent` | `#1f5fd6` | `--bg-canvas` | 5.73 | 3 | AA | アクセント（アイコン・線） |
 | `--accent-hover` | `#1a54c0` | `--bg-canvas` | 6.83 | 3 | AA | アクセント hover |
 | `--accent-text` | `#1a54c0` | `--bg-canvas` | 6.83 | 4.5 | AA | アクセントの文字 |
@@ -338,7 +339,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `--danger-text` | `#b3232a` | `--bg-canvas` | 6.58 | 4.5 | AA | 危険の文字 |
 | `--danger-subtle` | `rgb(196 43 49 / .10)` | — | — | — | — | 危険の地 |
 | `--status-working` | `#0b5fbf` | `--bg-canvas` | 6.17 | 4.5 | AA | 状態色（文字としても使う） |
-| `--status-waiting` | `#86560a` | `--bg-canvas` | 6.27 | 4.5 | AA | 状態色（文字としても使う） |
+| `--status-waiting` | `#7a6300` | `--bg-canvas` | 5.81 | 4.5 | AA | 状態色（文字としても使う） |
 | `--status-attention` | `#ad4608` | `--bg-canvas` | 5.74 | 4.5 | AA | 状態色（文字としても使う） |
 | `--status-conflict` | `#7440c4` | `--bg-canvas` | 6.42 | 4.5 | AA | 状態色（文字としても使う） |
 | `--status-stopped` | `#c0262d` | `--bg-canvas` | 5.90 | 4.5 | AA | 状態色（文字としても使う） |
@@ -358,8 +359,8 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `--term-fg` | `#2b2f36` | `--bg-inset` | 11.98 | 4.5 | AA | Terminal の文字 |
 | `--selection` | `rgb(31 95 214 / .22)` | — | — | — | — | 選択 |
 | `--diff-meta` | `#5f6672` | `--bg-canvas` | 5.78 | 4.5 | AA | Diff のメタ行 |
-| `--overlay` | `rgb(15 17 21 / .45)` | — | — | — | — | 幕（意図的な例外） |
-| `--overlay-soft` | `rgb(15 17 21 / .22)` | — | — | — | — | 幕（意図的な例外） |
+| `--overlay` | `rgb(15 17 21 / .32)` | — | — | — | — | 幕（意図的な例外） |
+| `--overlay-soft` | `rgb(15 17 21 / .12)` | — | — | — | — | 幕（意図的な例外） |
 
 #### 意図的な例外
 
@@ -377,7 +378,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `editor.foreground` | `--text-primary` | `#16181d` |
 | `editorLineNumber.foreground` | `--text-disabled` | `#7b808a` |
 | `editorLineNumber.activeForeground` | `--text-secondary` | `#444953` |
-| `editor.lineHighlightBackground` | `--bg-hover` | `#eef0f3` |
+| `editor.lineHighlightBackground` | `--bg-hover` | `#f3f4f6` |
 | `editor.lineHighlightBorder` | 透明 | `#00000000` |
 | `editor.selectionBackground` | `--selection` | `#1f5fd638` |
 | `editor.inactiveSelectionBackground` | `--accent-subtle` | `#1f5fd61a` |
@@ -385,7 +386,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `editorCursor.foreground` | `--accent-text` | `#1a54c0` |
 | `editorWhitespace.foreground` | `--border-subtle` | `#e8eaee` |
 | `editorIndentGuide.background1` | `--border-subtle` | `#e8eaee` |
-| `editorIndentGuide.activeBackground1` | `--border-strong` | `#767c88` |
+| `editorIndentGuide.activeBackground1` | `--border-strong` | `#b8bec8` |
 | `editorWidget.background` | `--bg-elevated` | `#ffffff` |
 | `editorSuggestWidget.background` | `--bg-elevated` | `#ffffff` |
 | `editorHoverWidget.background` | `--bg-elevated` | `#ffffff` |
@@ -393,19 +394,19 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `editorSuggestWidget.border` | `--border` | `#d5d9e0` |
 | `editorHoverWidget.border` | `--border` | `#d5d9e0` |
 | `input.border` | `--border` | `#d5d9e0` |
-| `editorSuggestWidget.selectedBackground` | `--bg-active` | `#e9ecf0` |
-| `list.activeSelectionBackground` | `--bg-active` | `#e9ecf0` |
+| `editorSuggestWidget.selectedBackground` | `--bg-active` | `#e4e8ee` |
+| `list.activeSelectionBackground` | `--bg-active` | `#e4e8ee` |
 | `focusBorder` | `--accent` | `#1f5fd6` |
-| `scrollbarSlider.background` | --border-strong の 40% | `#767c8866` |
-| `scrollbarSlider.hoverBackground` | --border-strong の 60% | `#767c8899` |
-| `scrollbarSlider.activeBackground` | --border-strong の 80% | `#767c88cc` |
+| `scrollbarSlider.background` | --border-control の 40% | `#8c939e66` |
+| `scrollbarSlider.hoverBackground` | --border-control の 60% | `#8c939e99` |
+| `scrollbarSlider.activeBackground` | --border-control の 80% | `#8c939ecc` |
 | `editorOverviewRuler.border` | 透明 | `#00000000` |
 | `diffEditor.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
 | `diffEditorGutter.insertedLineBackground` | `--diff-add-bg` | `#1f965524` |
-| `diffEditor.insertedTextBackground` | --diff-add の 25% | `#17703f40` |
+| `diffEditor.insertedTextBackground` | --diff-add の 12% | `#17703f1f` |
 | `diffEditor.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
 | `diffEditorGutter.removedLineBackground` | `--diff-del-bg` | `#cf222e1f` |
-| `diffEditor.removedTextBackground` | --diff-del の 25% | `#b0242d40` |
+| `diffEditor.removedTextBackground` | --diff-del の 12% | `#b0242d1f` |
 | `diffEditor.diagonalFill` | `--border-subtle` | `#e8eaee` |
 | `diffEditor.border` | `--border-subtle` | `#e8eaee` |
 | `diffEditorOverview.insertedForeground` | `--diff-add` | `#17703f` |
@@ -415,7 +416,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `merge.incomingHeaderBackground` | --status-working の 30% | `#0b5fbf4d` |
 | `merge.incomingContentBackground` | --status-working の 12% | `#0b5fbf1f` |
 | `editorError.foreground` | `--status-stopped` | `#c0262d` |
-| `editorWarning.foreground` | `--status-waiting` | `#86560a` |
+| `editorWarning.foreground` | `--status-waiting` | `#7a6300` |
 | `keyword` | `--syntax-keyword` | `#8250df` |
 | `storage` | `--syntax-keyword` | `#8250df` |
 | `string` | `--syntax-string` | `#0a6b3c` |
@@ -450,7 +451,7 @@ Diff の行（`DIFF_THEME`）と Monaco の Diff は、同じ変数を使う。�
 | `black` | `--text-primary` | `#16181d` | `15.83` |
 | `red` | `--status-stopped` | `#c0262d` | `5.26` |
 | `green` | `--status-done` | `#16703d` | `5.48` |
-| `yellow` | `--status-waiting` | `#86560a` | `5.59` |
+| `yellow` | `--status-waiting` | `#7a6300` | `5.18` |
 | `blue` | `--status-working` | `#0b5fbf` | `5.50` |
 | `magenta` | `--status-conflict` | `#7440c4` | `5.72` |
 | `cyan` | （状態に無い色） | `#0b6b7a` | `5.51` |

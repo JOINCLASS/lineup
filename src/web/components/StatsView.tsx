@@ -3,7 +3,7 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { agentDisplayName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
-import { costPerPassOf, type StatsSummary } from '../../shared/stats';
+import { costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
 import { Select } from './Select';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
@@ -147,7 +147,13 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
       const q = box(c);
       return q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
     };
-    const pick = CANDS.find((c) => !hit(c)) ?? CANDS[0];
+    // 固定の候補が全部ふさがったら、14px ずつ縦にずらして空きを探す（重なったまま置かない）
+    let pick = CANDS.find((c) => !hit(c));
+    for (let k = 1; !pick && k <= 40; k++) {
+      const shifted: Cand[] = [[10, 4 + 14 * k, 'start'], [10, 4 - 14 * k, 'start'], [-10, 4 + 14 * k, 'end'], [-10, 4 - 14 * k, 'end']];
+      pick = shifted.find((c) => !hit(c));
+    }
+    pick ??= CANDS[0];
     placed.push(box(pick));
     return { r, name, count, insufficient, b, px, py, pick };
   });
@@ -181,7 +187,8 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
       </div>
       {([
         ['費用が取れないため', skipped.filter((r) => !r.avgCost)],
-        ['検証が未実行のため', skipped.filter((r) => r.avgCost && r.passRate == null)],
+        ['検証が未実行のため', skipped.filter((r) => r.avgCost && r.passRate == null && !isVerifyExempt(r))],
+        ['検証が対象外のため', skipped.filter((r) => r.avgCost && isVerifyExempt(r))],
       ] as const).map(([why, xs]) => xs.length > 0 && (
         <div className="chart-legend" key={why}>
           <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
@@ -313,7 +320,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                             <td className="r">{r.count}</td>
                             <td className="r">{pct(r.completionRate)}</td>
                             <td className="r">
-                              {r.passRate == null ? <span className="muted">未実行</span> : (
+                              {r.passRate == null ? <span className="muted">{isVerifyExempt(r) ? '対象外' : '未実行'}</span> : (
                                 <span className="bar">{pct(r.passRate)}<i><b className={r.passRate < minPassRate ? 'low' : ''} style={{ width: `${r.passRate * 100}%` }} /></i></span>
                               )}
                             </td>

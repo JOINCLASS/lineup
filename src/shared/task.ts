@@ -42,7 +42,7 @@ export function verifyOf(t: Pick<Task, 'id' | 'workspaceId' | 'verifyResult'>): 
 /** 作業時間（ms）。完了・Discard 済みは終了時刻で止める */
 export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt'>, now: number): number {
   const start = Date.parse(t.createdAt);
-  const end = t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+  const end = t.status !== 'active' && t.status !== 'conflict' && t.finishedAt ? Date.parse(t.finishedAt) : now;
   return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
 }
 
@@ -72,7 +72,7 @@ export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt
   for (let i = 0; i < h.length; i++) {
     if (h[i].state !== 'working') continue;
     const start = Date.parse(h[i].at);
-    const next = i + 1 < h.length ? Date.parse(h[i + 1].at) : t.status !== 'active' && t.finishedAt ? Date.parse(t.finishedAt) : now;
+    const next = i + 1 < h.length ? Date.parse(h[i + 1].at) : t.status !== 'active' && t.status !== 'conflict' && t.finishedAt ? Date.parse(t.finishedAt) : now;
     if (Number.isFinite(start) && Number.isFinite(next)) sum += Math.max(0, next - start);
   }
   return sum;
@@ -134,6 +134,8 @@ export interface Task {
   finalDiff?: DiffSummary;
   /** 競合しているファイル名（conflict の帯に出す）。Merge 失敗時と Base 取り込み試行時に更新 */
   conflictFiles?: string[];
+  /** 競合の修復を始めた（Base を Workspace へ取り込み済み）。解消後に競合表示を消す判定に使う */
+  conflictFixing?: boolean;
   /** 変更 0 件で Merge・完了した印 */
   noChanges?: boolean;
   /** Discard 時刻と、その直前に確定した変更量 */

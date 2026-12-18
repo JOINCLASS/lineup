@@ -159,8 +159,9 @@ describe('Electron の終了確認', () => {
 // r10-#5: 競合の Diff
 import { conflictNote, splitConflict } from '../src/web/diffLayout';
 describe('競合の Diff は左 main・右 タスクの2列で、印を追加行にしない', () => {
-  const marked = 'a\n<<<<<<< HEAD\n// base 側\n=======\n// タスクの変更\n>>>>>>> demo-01\nz\n';
-  test('左右の中身に分け、印の行は消える', () => {
+  // タスクの Workspace で Base を merge するので、HEAD（ours）= タスク側、theirs = Base 側
+  const marked = 'a\n<<<<<<< HEAD\n// タスクの変更\n=======\n// base 側\n>>>>>>> main\nz\n';
+  test('左右の中身に分け、印の行は消える（左 = Base 側 = theirs、右 = タスク側 = ours）', () => {
     const s = splitConflict('', marked);
     expect(s.original).toBe('a\n// base 側\nz\n');
     expect(s.modified).toBe('a\n// タスクの変更\nz\n');
@@ -172,5 +173,21 @@ describe('競合の Diff は左 main・右 タスクの2列で、印を追加行
   test('帯の文言は列の並びに合う', () => {
     expect(conflictNote('main', true)).toBe('競合 · 左 main 側 · 右 タスク側');
     expect(conflictNote('main', false)).toBe('競合 · 上 main 側 · 下 タスク側');
+  });
+});
+
+import { taskElapsedMs, taskWorkMs } from '../src/shared/task';
+describe('競合中の経過時間は進行する', () => {
+  test('conflict は終了扱いにせず now まで数える', () => {
+    const t = { status: 'conflict' as const, createdAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:10:00Z' };
+    expect(taskElapsedMs(t, Date.parse('2026-01-01T01:00:00Z'))).toBe(3600000);
+  });
+  test('完了は終了時刻で止まる', () => {
+    const t = { status: 'completed' as const, createdAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:10:00Z' };
+    expect(taskElapsedMs(t, Date.parse('2026-01-01T01:00:00Z'))).toBe(600000);
+  });
+  test('作業時間も conflict 中は進む', () => {
+    const t = { status: 'conflict' as const, finishedAt: '2026-01-01T00:10:00Z', stateHistory: [{ state: 'working', at: '2026-01-01T00:00:00Z' }] };
+    expect(taskWorkMs(t, Date.parse('2026-01-01T01:00:00Z'))).toBe(3600000);
   });
 });

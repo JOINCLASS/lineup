@@ -1,4 +1,5 @@
 /** 推奨関数（純粋関数）。推奨の決め方はここに集約する */
+import { isVerifyExempt } from '../shared/stats';
 import { DEFAULT_STATS_CONFIG, type StatsConfig } from '../shared/task';
 import type { StatsRow } from './statsAggregate';
 
@@ -55,7 +56,7 @@ export function recommend(rows: StatsRow[], kind: string, config: Partial<StatsC
   const enough = mine.filter((r) => r.count >= c.minCount);
   if (!enough.length) return { recommendation: null, reason: `件数不足（各組み合わせ ${c.minCount} 件未満）`, basis: null, excluded: [] };
   const cands = enough.filter(
-    (r) => r.completionRate >= c.minCompletionRate && r.passRate != null && r.passRate >= c.minPassRate,
+    (r) => r.completionRate >= c.minCompletionRate && (isVerifyExempt(r) || (r.passRate != null && r.passRate >= c.minPassRate)),
   );
   if (!cands.length) {
     return {

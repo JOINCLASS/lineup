@@ -231,7 +231,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で答える<span className="kbds"><Kbd>⌘</Kbd><Kbd>J</Kbd></span></button></div>
         </div>
       ) : null}
-      {conflict && (
+      {conflict && task.conflictFiles?.length !== 0 && (
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
@@ -270,7 +270,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line">{wait > 0 ? `作業 ${elapsedText(work)} · うち待ち ${elapsedText(wait)}` : `作業 ${elapsedText(work)}`}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : tokens ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
@@ -397,7 +397,7 @@ export function TaskView({ api, id, token, onLeave, onCompose }: { api: Api; id:
     api.task(id).then((t) => {
       setTask(t);
       // 競合ファイルには競合の札（U）を付ける
-      const mark = (list: Array<{ path: string; status: string }>): Change[] => list.map((c) => (t.conflictFiles?.includes(c.path) ? { ...c, status: 'U' } : c));
+      const mark = (list: Array<{ path: string; status: string }>): Change[] => list.map((c) => (t.status === 'conflict' && t.conflictFiles?.includes(c.path) ?{ ...c, status: 'U' } : c));
       if (t.status !== 'active' && t.status !== 'conflict') {
         // 完了・Discard 済みは保存した差分の一覧
         setChanges(mark(t.changedEntries ?? (t.changedFiles ?? []).map((path) => ({ path, status: 'M' }))));
