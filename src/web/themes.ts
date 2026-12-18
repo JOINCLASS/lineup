@@ -20,6 +20,7 @@ const FALLBACK: Record<string, string> = {
   '--border-subtle': '#1f2125',
   '--border': '#2a2c31',
   '--border-strong': '#3b3e45',
+  '--border-control': '#5a5e66',
   '--text-primary': '#e8e9ec',
   '--text-secondary': '#a8abb3',
   '--text-tertiary': '#8d919a',
@@ -70,7 +71,8 @@ export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
   const hx = (name: string) => toHex(v(name));
   const add = v('--diff-add');
   const del = v('--diff-del');
-  const strong = v('--border-strong');
+  // スクロールバーはライトで飾りの線（--border-strong）だと白に溶けるため、操作の部品の輪郭を使う（ダークは従来どおり）
+  const strong = resolved === 'light' ? v('--border-control') : v('--border-strong');
   const fg = (name: string) => ({ foreground: bare(v(name)) });
   return {
     base: resolved === 'light' ? ('vs' as const) : ('vs-dark' as const), // トークン規則の継承元だけ。配色は下で全て上書きする

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, test, vi } from 'vitest';
+import { afterAll, describe, expect, test, vi } from 'vitest';
 import { createApi } from '../src/web/api';
 import { ErrorBoundary, ErrorView } from '../src/web/components/ErrorBoundary';
 import { installGlobalErrorHandlers, errorMessage } from '../src/web/errors';
@@ -274,5 +274,106 @@ describe('T1: workbench.css 土台と共通部品', () => {
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
     for (const f of walk('src/web').filter((x) => /\.tsx?$/.test(x))) expect(readFileSync(f, 'utf8'), f).not.toMatch(/window\.confirm\(|(?<![\w.])confirm\(\s*['"`]/);
     expect(readFileSync('src/web/confirmState.ts', 'utf8')).toContain('askConfirm');
+  });
+});
+
+// T4: ライトのトークン（review-r5 L1・L2・L5・L7）。実ブラウザで styles.css の計算値を測る
+describe('T4: ライトのトークンと幕・影', async () => {
+  const { chromium } = await import('playwright-core');
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 }).catch(() => null);
+  const css = readFileSync(join(__dirname, '../src/web/styles.css'), 'utf8');
+  const vars = ['--bg-hover', '--bg-active', '--border', '--border-strong', '--border-control', '--overlay', '--overlay-soft', '--shadow-popover', '--shadow-menu', '--shadow-palette', '--status-waiting', '--status-attention'];
+  const read = async (theme: 'light' | 'dark') => {
+    const page = await browser!.newPage();
+    await page.setContent(`<!doctype html><html data-theme="${theme}"><body><div id="p"></div><div class="row" id="r"></div><div class="row selected" id="s"></div></body></html>`);
+    await page.addStyleTag({ content: css });
+    const out = await page.evaluate((names) => {
+      const cs = getComputedStyle(document.documentElement);
+      const o: Record<string, string> = {};
+      for (const n of names) o[n] = cs.getPropertyValue(n).trim();
+      const probe = document.getElementById('p')!;
+      const color = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+      const bg = (id: string) => getComputedStyle(document.getElementById(id)!).backgroundColor;
+      return { raw: o, hover: color('--bg-hover'), active: color('--bg-active'), strong: color('--border-strong'), control: color('--border-control'), border: color('--border'), selBg: bg('s') };
+    }, vars);
+    await page.close();
+    return out;
+  };
+  const lum = (c: string) => {
+    const [r, g, b] = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x! + 0.05) / (y! + 0.05); };
+  const t = browser ? test : test.skip;
+  afterAll(async () => { await browser?.close().catch(() => undefined); }, 30_000);
+
+  t('ライトで hover と選択の背景色が異なる', async () => {
+    const l = await read('light');
+    expect(l.hover).toBe('rgb(243, 244, 246)');
+    expect(l.active).toBe('rgb(228, 232, 238)');
+    expect(ratio(l.hover, l.active)).toBeGreaterThanOrEqual(1.1);
+    expect(l.selBg).toBe(l.active);
+  });
+  t('ライトの --border / --border-strong / --border-control が段階的に異なる', async () => {
+    const l = await read('light');
+    expect(l.strong).toBe('rgb(184, 190, 200)');
+    expect(l.control).toBe('rgb(140, 147, 158)');
+    expect(new Set([l.border, l.strong, l.control]).size).toBe(3);
+    const white = 'rgb(255, 255, 255)';
+    expect(ratio(l.border, white)).toBeLessThan(ratio(l.strong, white));
+    expect(ratio(l.strong, white)).toBeLessThan(ratio(l.control, white));
+    expect(ratio(l.control, white)).toBeGreaterThanOrEqual(3);
+  });
+  t('ライトの幕と影が r5 の寸法に合う', async () => {
+    const { raw } = await read('light');
+    const norm = (s: string) => s.replace(/\s+/g, ' ');
+    expect(norm(raw['--overlay']!)).toBe('rgb(15 17 21 / .32)');
+    expect(norm(raw['--overlay-soft']!)).toBe('rgb(15 17 21 / .12)');
+    expect(norm(raw['--shadow-popover']!)).toBe('0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .14)');
+    expect(norm(raw['--shadow-menu']!)).toBe('0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .12)');
+    expect(norm(raw['--shadow-palette']!)).toBe('0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .16)');
+  });
+  t('ライトで操作の部品の枠が --border-control、選んだ行の文字が primary・medium になる', async () => {
+    const page = await browser!.newPage();
+    await page.setContent('<!doctype html><html data-theme="light"><body><button class="switch" id="sw"></button><label class="radio"><i id="rd"></i></label><input class="check" id="ck" type="checkbox"><a class="nav-item" id="n1">a</a><a class="nav-item" id="n2" aria-current="page">b</a><div class="chg-row on" id="c1">x</div><div class="chg-row" id="c2">y</div></body></html>');
+    await page.addStyleTag({ content: css });
+    const r = await page.evaluate(() => {
+      const s = (id: string) => getComputedStyle(document.getElementById(id)!);
+      return { sw: s('sw').backgroundColor, rd: s('rd').borderTopColor, ck: s('ck').borderTopColor, n1: [s('n1').color, s('n1').fontWeight], n2: [s('n2').color, s('n2').fontWeight], c1: s('c1').color, c2: s('c2').color };
+    });
+    await page.close();
+    expect([r.sw, r.rd, r.ck]).toEqual(['rgb(140, 147, 158)', 'rgb(140, 147, 158)', 'rgb(140, 147, 158)']);
+    expect(r.n2[0]).not.toBe(r.n1[0]);
+    expect(r.n2[1]).toBe(r.n1[1]); // 太さを変えるとライトだけ寸法が動くので、差は色で付ける
+    expect(r.c1).not.toBe(r.c2);
+  });
+  t('ライトで浮く部品（⌘K・⌘P・select）の枠が --border、input.radio-dot が --border-control（r5 L1）', async () => {
+    const page = await browser!.newPage();
+    await page.setContent('<!doctype html><html data-theme="light"><body><div class="modal command-palette" id="a"></div><div class="palette" id="b"></div><ul class="select-list" id="c"></ul><input class="radio-dot" id="d" type="radio"><div id="p"></div></body></html>');
+    await page.addStyleTag({ content: css });
+    const r = await page.evaluate(() => {
+      const s = (id: string) => getComputedStyle(document.getElementById(id)!);
+      const p = document.getElementById('p')!; p.style.color = 'var(--border)';
+      return { border: getComputedStyle(p).color, a: s('a').borderTopColor, b: s('b').borderTopColor, c: s('c').borderTopColor, d: s('d').borderTopColor };
+    });
+    await page.close();
+    expect([r.a, r.b, r.c]).toEqual([r.border, r.border, r.border]);
+    expect(r.d).toBe('rgb(140, 147, 158)');
+  });
+  t('ライトの待ちの色が r5 の指定に合い、要対応と離れる', async () => {
+    const l = await read('light');
+    expect(l.raw['--status-waiting']).toBe('#7a6300');
+    expect(l.raw['--status-waiting']).not.toBe(l.raw['--status-attention']);
+  });
+  t('ダークのトークン値が変わらない', async () => {
+    const d = await read('dark');
+    expect(d.raw['--bg-hover']).toBe('#1c1e22');
+    expect(d.raw['--bg-active']).toBe('#23252a');
+    expect(d.raw['--border-strong']).toBe('#3b3e45');
+    expect(d.raw['--border-control']).toBe('#5a5e66');
+    expect(d.raw['--overlay']).toBe('rgb(0 0 0 / .6)');
+    expect(d.raw['--overlay-soft']).toBe('rgb(0 0 0 / .32)');
+    expect(d.raw['--shadow-popover']).toBe('0 8px 24px rgb(0 0 0 / .45)');
+    expect(d.raw['--status-waiting']).toBe('#e5b54a');
   });
 });
