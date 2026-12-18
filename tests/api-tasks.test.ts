@@ -1,6 +1,6 @@
 // T6: タスクの HTTP API（作成・一覧・詳細・追加の指示・検証・完了・やめる）
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
@@ -203,8 +203,8 @@ describe('タスク API', () => {
 
   ptyTest('競合時は 409 で状態が conflict になり応答に解消手順が含まれ、Discard で discarded になる', async () => {
     const { call, repo } = await start();
-    const t = (await call('POST', '/api/tasks', body({ verifyCommand: undefined }))).json();
-    const w = (await call('GET', '/api/workspaces')).json().find((x: { id: string }) => x.id === t.workspaceId);
+    const t = (await call('POST', '/api/tasks', body({ verifyCommand: '' }))).json();
+    const w =(await call('GET', '/api/workspaces')).json().find((x: { id: string }) => x.id === t.workspaceId);
     writeFileSync(join(w.path, 'README.md'), 'from-task\n');
     writeFileSync(join(repo, 'README.md'), 'from-main\n');
     execFileSync('git', ['commit', '-am', 'm'], { cwd: repo, stdio: 'ignore' });
@@ -218,6 +218,33 @@ describe('タスク API', () => {
     const d = (await call('POST', `/api/tasks/${t.id}/abort`, { confirmDiscardDirty: true })).json();
     expect(d.status).toBe('discarded');
     expect(d.discardedAt).toBeTruthy();
+  });
+
+  ptyTest('verifyCommand を省くと承認済み verifyCommands[0] が入る', async () => {
+    const { call } = await start();
+    const r = await call('POST', '/api/tasks', body({ verifyCommand: undefined }));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().verifyCommand).toBe('true');
+  });
+
+  ptyTest('verifyCommand: "" 明示は検証なし（空）', async () => {
+    const { call } = await start();
+    const r = await call('POST', '/api/tasks', body({ verifyCommand: '' }));
+    expect(r.statusCode).toBe(200);
+    expect(r.json().verifyCommand ?? '').toBe('');
+  });
+
+  ptyTest('承認済み verifyCommands が空で省略すると空', async () => {
+    const repo = makeRepo();
+    const cfg = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8'));
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ ...cfg, verifyCommands: [] }));
+    execFileSync('git', ['commit', '-qam', 'cfg'], { cwd: repo, stdio: 'ignore' });
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-store-')));
+    const app = withDefaults(await buildApp({ repo, taskStoreDir: dir }));
+    cleanups.push(() => app.close());
+    const r = await app.inject({ method: 'POST', url: '/api/tasks', payload: body({ verifyCommand: undefined }) as never });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().verifyCommand ?? '').toBe('');
   });
 
   ptyTest('GET /api/tasks は FR-4 の並び順（止まったより作業中などが先）で返る', async () => {

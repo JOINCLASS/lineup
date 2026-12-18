@@ -112,6 +112,26 @@ describe('設定の信頼', () => {
   });
 });
 
+describe('Agent command の絶対パス判定', () => {
+  test('絶対パスは join せずそのパス自体の実行可否で判定する', async () => {
+    const { onPath } = await import('../src/server/config');
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-abs-')));
+    const exe = join(dir, 'tool');
+    writeFileSync(exe, '#!/bin/sh\n', { mode: 0o755 });
+    const noexec = join(dir, 'plain');
+    writeFileSync(noexec, 'x', { mode: 0o644 });
+    const prev = process.env.PATH;
+    try {
+      process.env.PATH = '/nonexistent-dir';
+      expect(onPath(exe)).toBe(true); // PATH に無くても絶対パスなら有効
+      expect(onPath(noexec)).toBe(false);
+      expect(onPath(join(dir, 'missing'))).toBe(false);
+    } finally {
+      process.env.PATH = prev;
+    }
+  });
+});
+
 describe('設定承認の一貫適用（baseBranch・setup）', () => {
   async function setupWith(extra: Record<string, unknown>) {
     const t = await setup();

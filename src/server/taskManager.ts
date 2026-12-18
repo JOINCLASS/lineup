@@ -117,7 +117,9 @@ export class TaskManager {
     if (typeof input.baseBranch !== 'string' || !input.baseBranch || input.baseBranch.startsWith('-')) throw new TaskError('元ブランチが不正');
     const listed = cliDefault || effectiveModels(cfg.models).some((m) => m.agentKind === input.agentKind && m.model === input.model);
     if (!listed && !cfg.allowCustomModel) throw new TaskError(`一覧に無いモデルは指定できない: ${input.model}`);
-    if (input.verifyCommand !== undefined && !cfg.verifyCommands.includes(input.verifyCommand))
+    // 省略時は承認済み verifyCommands[0]（画面と同じ）。検証なしは "" を明示したときだけ。MCP task_create もこの経路を通る
+    const verifyCommand = input.verifyCommand === undefined ? (cfg.verifyCommands[0] ?? '') : input.verifyCommand;
+    if (verifyCommand !== '' && !cfg.verifyCommands.includes(verifyCommand))
       throw new TaskError('検証コマンドが承認済み設定に無い');
     const inst = this.installStatus(input.agentKind);
     if (!inst.installed) throw new TaskError(inst.reason!, 409);
@@ -146,7 +148,7 @@ export class TaskManager {
         ...(input.effort ? { effort: input.effort } : {}),
         baseBranch: input.baseBranch,
         workspaceId: ws.id,
-        ...(input.verifyCommand ? { verifyCommand: input.verifyCommand } : {}),
+        ...(verifyCommand ? { verifyCommand } : {}),
         status: 'active',
         createdAt: now,
         updatedAt: now,

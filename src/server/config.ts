@@ -1,6 +1,6 @@
 // workbench.config.json からエージェント種別を読む。不正なら既定値と警告。
 import { accessSync, constants, readFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 import { AGENT_KIND_DEFAULTS, defaultPromptMode, type AttentionPattern, isPromptMode, validateKindSettings, type PromptMode } from './agentKinds';
 import { normalizeSetupCommands } from './configTrust';
 
@@ -35,6 +35,15 @@ export interface AgentKind extends AgentKindDef {
 const DEFAULTS: AgentKindDef[] = AGENT_KIND_DEFAULTS; // 既定値表は agentKinds.ts に集約
 
 export function onPath(command: string): boolean {
+  if (isAbsolute(command)) {
+    // 絶対パスは PATH の各 dir と join せず、そのパス自体が実行可能かで判定する
+    try {
+      accessSync(command, constants.X_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
     try {
       accessSync(join(dir, command), constants.X_OK);
