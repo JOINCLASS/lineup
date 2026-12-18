@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Minus, Plus } from 'lucide-react';
+import { ChevronRight, Minus, Monitor, Moon, Plus, Sun } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { settingsKeyRows } from '../keyDefs';
@@ -7,6 +7,7 @@ import { KeyCaps } from './KeyCaps';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../route';
 import { agentsBadgeCount, createLimitCommitter } from '../settingsState';
 import { saveMaxConcurrent, type TaskOptions } from '../taskNewState';
+import { setThemePref, useThemePref, type ThemePref } from '../theme';
 import { notify } from '../toastState';
 import type { TaskRow } from '../taskListState';
 import type { AgentDetection, Workspace } from '../types';
@@ -127,9 +128,43 @@ function Row({ title, desc, children }: { title: string; desc?: string; children
   );
 }
 
+const THEME_OPTIONS: Array<{ value: ThemePref; label: string; Icon: typeof Monitor }> = [
+  { value: 'system', label: 'System', Icon: Monitor },
+  { value: 'light', label: 'Light', Icon: Sun },
+  { value: 'dark', label: 'Dark', Icon: Moon },
+];
+
+/** 外観（System / Light / Dark）。選ぶとすぐ反映・保存する */
+export function ThemeSettingView({ value, onChange }: { value: ThemePref; onChange: (v: ThemePref) => void }) {
+  return (
+    <div className="set-row">
+      <div>
+        <div className="t">テーマ</div>
+        <div className="d">Mac の設定に合わせるか、明るい／暗いを選びます。</div>
+      </div>
+      <div className="ctl">
+        <div className="segmented" role="group" aria-label="外観">
+          {THEME_OPTIONS.map(({ value: v, label, Icon }) => (
+            <button key={v} type="button" className="chip" aria-pressed={v === value} onClick={() => onChange(v)}>
+              <Icon className="icon-sm" aria-hidden="true" />{label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ThemeSetting() {
+  return <ThemeSettingView value={useThemePref()} onChange={setThemePref} />;
+}
+
 function General({ api }: { api: Api }) {
   return (
     <>
+      <Section id="g0" title="外観">
+        <ThemeSetting />
+      </Section>
       <Section id="g1" title="Agent の実行">
         <TaskLimitSetting api={api} />
       </Section>

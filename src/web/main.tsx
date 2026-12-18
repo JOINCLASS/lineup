@@ -1,6 +1,7 @@
 import { useCallback, useRef, useEffect, useState, type MouseEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+import { initTheme } from './theme';
 import { createApi } from './api';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
@@ -290,6 +291,7 @@ function App() {
 // Mac のアプリでは窓の帯を画面が持つ（左上に本物の窓のボタンが来る分を空け、上の帯で窓を動かせるようにする）
 document.documentElement.classList.toggle('mac-app', /Electron/.test(navigator.userAgent) && /Mac/.test(navigator.platform));
 
+initTheme();
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
