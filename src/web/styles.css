@@ -614,7 +614,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
-.figure .s.one-line > span { display: block; }
+.figure .s.one-line > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: var(--term-fg); }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
