@@ -31,6 +31,14 @@ export function resolveBilling(e: { billing?: Billing; price?: ModelPrice }): Bi
   return e.billing ?? (e.price ? 'api' : 'subscription');
 }
 
+/** 実績確定時の費用。subscription は cost を null にし、単価があれば API 換算を別に持つ。api は従来どおり */
+export function settleCost(
+  usageCost: { amount: number; currency: string } | null,
+  billing: Billing,
+): { cost: { amount: number; currency: string } | null; apiEquivalentCost?: { amount: number; currency: string } | null } {
+  return billing === 'subscription' ? { cost: null, apiEquivalentCost: usageCost } : { cost: usageCost };
+}
+
 /** Agent 定義の billing / plan の検査 */
 export function validateBillingFields(e: { billing?: unknown; plan?: unknown }): { ok: boolean; errors: string[] } {
   const errors: string[] = [];

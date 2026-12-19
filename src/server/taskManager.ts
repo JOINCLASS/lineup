@@ -13,7 +13,7 @@ import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
 import { changedEntries, diff as gitDiff, diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
-import type { TaskConfig } from './taskConfig';
+import { resolveBilling, settleCost, type Billing, type TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
 import { WorkspaceError, type Workspaces } from './workspaces';
 
@@ -518,7 +518,7 @@ export class TaskManager {
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
-      | { price?: ModelPrice }
+      | { price?: ModelPrice; billing?: Billing }
       | undefined;
     const usage = await computeTokenUsage({
       agentKind: task.agentKind,
@@ -539,7 +539,7 @@ export class TaskManager {
       linesAdded,
       linesDeleted,
       tokens: usage.tokens,
-      cost: usage.cost,
+      ...settleCost(usage.cost, resolveBilling(entry ?? {})),
     };
   }
 

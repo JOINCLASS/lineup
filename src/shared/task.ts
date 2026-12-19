@@ -174,6 +174,8 @@ export interface TaskMetrics {
   linesDeleted: number | null;
   tokens: TokenCounts | null;
   cost: { amount: number; currency: string } | null;
+  /** 定額 Agent の API 換算の参考費用（単価があるときのみ） */
+  apiEquivalentCost?: { amount: number; currency: string } | null;
 }
 
 /** トークン数。input はキャッシュを含まない。cacheRead・cacheWrite は旧データに無いことがある */
