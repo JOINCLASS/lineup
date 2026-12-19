@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_MODELS } from '../shared/models';
-import { DEFAULT_STATS_CONFIG, type ModelPrice, type StatsConfig } from '../shared/task';
+import { DEFAULT_STATS_CONFIG, resolveBilling, type Billing, type ModelPrice, type StatsConfig } from '../shared/task';
 
 export const DEFAULT_TASK_KINDS = ['不具合修正', '機能追加', 'リファクタ', 'テスト追加', '調査', 'ドキュメント'];
 export const DEFAULT_MAX_CONCURRENT_TASKS = 4;
@@ -16,6 +16,34 @@ export interface ModelEntry {
   effort?: string;
   description?: string;
   price?: ModelPrice;
+  /** 課金形態。設定から読んだ項目には resolveBilling で解決済みの値が入る */
+  billing?: Billing;
+  /** 契約プラン名（任意、1〜64 文字） */
+  plan?: string;
+}
+
+export type { Billing };
+export const BILLINGS: Billing[] = ['subscription', 'api'];
+export const PLAN_MAX_LENGTH = 64;
+
+export { resolveBilling };
+
+/** 実績確定時の費用。subscription は cost を null にし、単価があれば API 換算を別に持つ。api は従来どおり */
+export function settleCost(
+  usageCost: { amount: number; currency: string } | null,
+  billing: Billing,
+): { cost: { amount: number; currency: string } | null; apiEquivalentCost?: { amount: number; currency: string } | null } {
+  return billing === 'subscription' ? { cost: null, apiEquivalentCost: usageCost } : { cost: usageCost };
+}
+
+/** Agent 定義の billing / plan の検査 */
+export function validateBillingFields(e: { billing?: unknown; plan?: unknown }): { ok: boolean; errors: string[] } {
+  const errors: string[] = [];
+  if (e.billing !== undefined && !BILLINGS.includes(e.billing as Billing)) errors.push(`billing が不正: ${String(e.billing)}（${BILLINGS.join(' / ')} のいずれか）`);
+  if (e.plan !== undefined && !(typeof e.plan === 'string' && e.plan.length >= 1 && e.plan.length <= PLAN_MAX_LENGTH)) {
+    errors.push(`plan は 1〜${PLAN_MAX_LENGTH} 文字の文字列で指定する`);
+  }
+  return { ok: errors.length === 0, errors };
 }
 
 export interface TaskConfig {
@@ -92,8 +120,13 @@ function loadRaw(repo: string, trusted: boolean): TaskConfig {
             ...(typeof pr.cacheWrite === 'number' && pr.cacheWrite >= 0 ? { cacheWrite: pr.cacheWrite } : {}),
           } : undefined;
         if (m.price !== undefined && !price) out.warnings.push('models: price が不正な項目は価格なしとした');
+        const bp = validateBillingFields(m);
+        if (!bp.ok) out.warnings.push(`models(${m.model}): ${bp.errors.join(' / ')}。該当項目は既定値を使う`);
+        const billing = m.billing === 'api' || m.billing === 'subscription' ? m.billing : undefined; // 省略時の既定は resolveBilling で解決する
         out.models.push({
           agentKind: m.agentKind,
+          ...(billing ? { billing } : {}),
+          ...(typeof m.plan === 'string' && validateBillingFields({ plan: m.plan }).ok ? { plan: m.plan } : {}),
           model: m.model,
           label: isStr(m.label) ? m.label : m.model,
           ...(isStr(m.effort) ? { effort: m.effort } : {}),

@@ -111,6 +111,10 @@ export interface Task {
   baseBranch: string;
   /** 既存の作業場の id */
   workspaceId: string;
+  /** 作成者（git user.name と user.email の SHA-256 先頭 16 桁）。旧データ・git 設定なしでは無い */
+  author?: { name: string; emailHash: string };
+  /** インストール単位の識別子。旧データには無い */
+  installId?: string;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
@@ -170,6 +174,8 @@ export interface TaskMetrics {
   linesDeleted: number | null;
   tokens: TokenCounts | null;
   cost: { amount: number; currency: string } | null;
+  /** 定額 Agent の API 換算の参考費用（単価があるときのみ） */
+  apiEquivalentCost?: { amount: number; currency: string } | null;
 }
 
 /** トークン数。input はキャッシュを含まない。cacheRead・cacheWrite は旧データに無いことがある */
@@ -181,6 +187,13 @@ export interface TokenCounts {
 }
 
 /** 100万トークンあたりの金額。cacheRead・cacheWrite 省略時は入力単価の 0.1 倍・1.25 倍 */
+export type Billing = 'subscription' | 'api';
+
+/** billing の既定解決（唯一の場所）: 明示指定 > 単価あり=api > subscription */
+export function resolveBilling(e: { billing?: Billing; price?: unknown }): Billing {
+  return e.billing ?? (e.price ? 'api' : 'subscription');
+}
+
 export interface ModelPrice {
   input: number;
   output: number;

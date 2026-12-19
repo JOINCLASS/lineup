@@ -2,7 +2,8 @@
 // 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTokenUsage } from './tokenUsage';
@@ -12,7 +13,7 @@ import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
 import { changedEntries, diff as gitDiff, diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
-import type { TaskConfig } from './taskConfig';
+import { resolveBilling, settleCost, type Billing, type TaskConfig } from './taskConfig';
 import type { TaskStore } from './taskStore';
 import { WorkspaceError, type Workspaces } from './workspaces';
 
@@ -63,6 +64,23 @@ export interface TaskManagerDeps {
   killWorkspace?: (workspaceId: string) => Promise<void>;
   /** Claude Code の jsonl を探すホーム（テスト用。未指定は実ホーム） */
   homeDir?: string;
+  /** installId を置く設定フォルダ（テスト用。未指定は既定の設定フォルダ） */
+  installIdDir?: string;
+  /** git config 読み取り時の追加環境変数（テスト用） */
+  gitEnv?: Record<string, string>;
+}
+
+function gitConfigValue(cwd: string, key: string, env?: Record<string, string>): Promise<string> {
+  return new Promise((resolve) => {
+    execFile('git', ['config', '--get', key], { cwd, env: { ...process.env, ...env } }, (err, stdout) => resolve(err ? '' : stdout.trim()));
+  });
+}
+
+/** FR-1: git の user.name / user.email から author を作る。メール本体は保持せず SHA-256 先頭 16 桁のみ */
+async function readAuthor(cwd: string, env?: Record<string, string>): Promise<Task['author']> {
+  const [name, email] = await Promise.all([gitConfigValue(cwd, 'user.name', env), gitConfigValue(cwd, 'user.email', env)]);
+  if (!name || !email) return undefined;
+  return { name, emailHash: createHash('sha256').update(email).digest('hex').slice(0, 16) };
 }
 
 /** Workspaceに紐づく最新のエージェントセッション */
@@ -124,6 +142,13 @@ export class TaskManager {
     const inst = this.installStatus(input.agentKind);
     if (!inst.installed) throw new TaskError(inst.reason!, 409);
     const kind = this.d.kinds().find((k) => k.id === input.agentKind)!;
+    const author = await readAuthor(this.d.repo, this.d.gitEnv);
+    let installId: string | undefined;
+    try {
+      installId = getInstallId(this.d.installIdDir);
+    } catch {
+      installId = undefined; // 保存できなくてもタスク作成は止めない
+    }
 
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const active = this.activeCount();
@@ -148,6 +173,8 @@ export class TaskManager {
         ...(input.effort ? { effort: input.effort } : {}),
         baseBranch: input.baseBranch,
         workspaceId: ws.id,
+        ...(author ? { author } : {}),
+        ...(installId ? { installId } : {}),
         ...(verifyCommand ? { verifyCommand } : {}),
         status: 'active',
         createdAt: now,
@@ -491,7 +518,7 @@ export class TaskManager {
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
-      | { price?: ModelPrice }
+      | { price?: ModelPrice; billing?: Billing }
       | undefined;
     const usage = await computeTokenUsage({
       agentKind: task.agentKind,
@@ -512,7 +539,7 @@ export class TaskManager {
       linesAdded,
       linesDeleted,
       tokens: usage.tokens,
-      cost: usage.cost,
+      ...settleCost(usage.cost, resolveBilling(entry ?? {})),
     };
   }
 

@@ -23,11 +23,13 @@ import { capabilities, createPr, push } from '../gitRemote';
 import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
 import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
-import type { TaskConfig } from '../taskConfig';
+import { resolveBilling, type TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
 import { computeTokenUsage } from '../tokenUsage';
+import { buildExportRows, computeRepoId } from '../stats-export';
+import { getInstallId } from '../installId';
 import { recommend } from '../statsRecommend';
 import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type VerifyFreshness } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
@@ -41,6 +43,11 @@ export class HttpError extends Error {
   ) {
     super(message);
   }
+}
+
+/** JSON 以外の本文を返すルートの戻り値（Content-Type 付き） */
+export class RawBody {
+  constructor(readonly contentType: string, readonly body: string) {}
 }
 
 export interface Services {
@@ -634,6 +641,23 @@ export function defineRoutes(): Route[] {
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
   });
+  get('/api/stats/export', '終わったタスクの実績を本文なしの NDJSON（1 件 1 行）で返す。from・to（finishedAt の期間。ISO 8601）で絞れる', { from: 'query: 開始日時（任意）', to: 'query: 終了日時（任意）' }, async ({ svc, query }) => {
+    for (const k of ['from', 'to'] as const) if (query[k] && !Number.isFinite(Date.parse(query[k]!))) throw new HttpError(k + ' が不正です: ' + query[k]);
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; plan?: string; price?: unknown; billing?: 'subscription' | 'api' }>;
+    let installId: string | null = null;
+    try { installId = getInstallId(svc.settingsDir); } catch { /* 保存できなければ null */ }
+    const rows = buildExportRows(svc.taskStore.list(), {
+      installId,
+      repoId: await computeRepoId(svc.repo),
+      ...(query.from ? { from: query.from } : {}),
+      ...(query.to ? { to: query.to } : {}),
+      billingOf: (t) => {
+        const m = models.find((x) => x.agentKind === t.agentKind && x.model === t.model);
+        return { billing: resolveBilling((m ?? {}) as never), plan: m?.plan ?? null };
+      },
+    });
+    return new RawBody('application/x-ndjson; charset=utf-8', rows.map((r) => JSON.stringify(r) + '\n').join(''));
+  });
   get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, true)!;
     const c = svc.taskConfig().stats;
@@ -713,6 +737,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
     body: d.object({ title: d.string(), prompt: d.string(), kind: d.string(), agentKind: d.string(), model: d.optional(d.text()), baseBranch: d.string(), effort: d.optional(d.text()), verifyCommand: d.optional(d.text()) }),
   },
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()), days: d.optional(d.text()) }) },
+  'GET /api/stats/export': { query: d.object({ from: d.optional(d.text()), to: d.optional(d.text()) }) },
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
   'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
