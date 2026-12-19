@@ -27,7 +27,7 @@ export const CSP = [
   "frame-ancestors 'none'",
 ].join('; ');
 import { ripgrepAvailable } from './search';
-import { defineRoutes, type Ctx, type Services } from './routes';
+import { defineRoutes, RawBody, type Ctx, type Services } from './routes';
 import { Workspaces } from './workspaces';
 import { TaskManager } from './taskManager';
 import { TaskStore } from './taskStore';
@@ -201,7 +201,11 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
         }
       });
     } else {
-      app.route({ method: route.method, url: route.path, handler: async (req) => route.handler(ctxOf(req)) });
+      app.route({ method: route.method, url: route.path, handler: async (req, reply) => {
+        const out = await route.handler(ctxOf(req));
+        if (out instanceof RawBody) return reply.type(out.contentType).send(out.body);
+        return out;
+      } });
     }
   }
 

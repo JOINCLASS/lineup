@@ -44,6 +44,7 @@ const EXCLUDED: Record<string, string> = {
   'PUT /api/task-options': '同時実行上限は画面の設定。MCP から変更させない（今回の MCP 範囲外）',
   'GET /api/workspaces/:/agents': '作業場ごとのエージェント一覧。画面の表示用（今回の MCP 範囲外）',
   'PATCH /api/tasks/:': 'タスク題名の更新は画面のパンくず編集用。MCP の task_create は題名を直接受ける（今回の MCP 範囲外）',
+  'GET /api/stats/export': '本文なし実績の NDJSON 書き出し。JSON-RPC の 1 往復に載せず、人間が取り出す用途（今回の MCP 範囲外）',
   'GET /api/agents': 'エージェント全体の一覧。画面の表示用で、MCP は start_agent が返す ID を使う（今回の MCP 範囲外）',
 };
 
