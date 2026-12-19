@@ -42,7 +42,9 @@ describe('既存データと Stats', () => {
   test('cost が null のタスクを Stats 集計が費用ありとして数えず、従来の null と同じ結果', () => {
     const a = aggregateStats([mk({ cost: null }), mk({ cost: null }), mk({ cost: null })], 3);
     const b = aggregateStats([mk({ cost: null, apiEquivalentCost: usd }), mk({ cost: null }), mk({ cost: null })], 3);
-    expect(b).toEqual(a);
+    // API 換算は別フィールド（T4）。費用に関わる項目は変わらない
+    expect({ ...b[0], apiEquivalentCost: null }).toEqual(a[0]);
+    expect(b[0].apiEquivalentCost).toEqual(usd);
     expect(a[0].avgCost).toBeNull();
   });
   test('billing なしの旧設定（cost あり）の Stats の値が変わらない', () => {

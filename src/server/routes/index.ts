@@ -636,7 +636,9 @@ export function defineRoutes(): Route[] {
     const days = query.days ? Number(query.days) : null;
     if (days != null && !(Number.isInteger(days) && days > 0)) throw new HttpError('days が不正です: ' + query.days);
     const tasks = filterByPeriod(svc.taskStore.list(), days);
-    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount);
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
+    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));

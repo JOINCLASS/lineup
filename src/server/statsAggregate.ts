@@ -1,6 +1,6 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
 import { isNoChangeDone, summarizeStats, type StatsSummary } from '../shared/stats';
-import { taskWorkMs, type Task, type TokenCounts } from '../shared/task';
+import { taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
   kind: string;
@@ -26,6 +26,26 @@ export interface StatsRow {
   totalCost?: { amount: number; currency: string } | null;
   /** 変更なしで完了した件数（完了に数え、Discard・失敗に数えない） */
   noChangeCount?: number;
+  /** 課金形態（集計時に billingOf を渡したときのみ） */
+  billing?: Billing;
+  /** 定額向け: 合格 1 件あたりの重み付きトークン。合格 0 件・トークン不明は null */
+  weightedTokensPerPass?: number | null;
+  /** 定額向け: 合格 1 件あたりの作業時間（ms）。合格 0 件は null */
+  workMsPerPass?: number | null;
+  /** 上限で停止した回数の合計（旧データは 0 扱い） */
+  limitHits?: number;
+  /** 定額の API 換算（参考）の合計。単価が無い・通貨混在は null。費用の合計には含めない */
+  apiEquivalentCost?: { amount: number; currency: string } | null;
+}
+
+/** 重み付きトークン = input + cache_creation + output + cache_read × 0.1 */
+export function weightedTokens(t: TokenCounts): number {
+  return t.input + (t.cacheWrite ?? 0) + t.output + (t.cacheRead ?? 0) * 0.1;
+}
+
+function sumCost(xs: Array<{ amount: number; currency: string }>): { amount: number; currency: string } | null {
+  if (!xs.length || xs.some((x) => x.currency !== xs[0].currency)) return null;
+  return { amount: xs.reduce((a, x) => a + x.amount, 0), currency: xs[0].currency };
 }
 
 const mean = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -55,7 +75,7 @@ export function aggregateOverall(tasks: Task[]): OverallCost {
   return { ...summarizeStats(items), period };
 }
 
-export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
+export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: Task) => Billing): StatsRow[] {
   const groups = new Map<string, { kind: string; agentKind: string; model: string; items: Array<{ m: NonNullable<Task['metrics']>; t: Task }> }>();
   for (const t of tasks) {
     const m = t.metrics;
@@ -73,7 +93,16 @@ export function aggregateStats(tasks: Task[], minCount: number): StatsRow[] {
     const done = g.items.filter((i) => i.m.outcome === 'done').length;
     const sm = summarizeStats(g.items.map((i) => i.t));
     const toks = ms.flatMap((m) => (m.tokens ? [m.tokens] : []));
+    const workOf = (t: Task, m: NonNullable<Task['metrics']>) => t.workMs ?? taskWorkMs(t, Date.parse(t.finishedAt ?? t.createdAt)) ?? m.durationMs;
+    const works = g.items.flatMap((i) => { const d = workOf(i.t, i.m); return d == null ? [] : [d]; });
+    const wts = toks.map(weightedTokens);
+    const billing = billingOf?.(g.items[0].t);
     rows.push({
+      ...(billing ? { billing } : {}),
+      weightedTokensPerPass: sm.passCount > 0 && wts.length ? wts.reduce((a, b) => a + b, 0) / sm.passCount : null,
+      workMsPerPass: sm.passCount > 0 && works.length ? works.reduce((a, b) => a + b, 0) / sm.passCount : null,
+      limitHits: ms.reduce((a, m) => a + (m.limitHits ?? 0), 0),
+      apiEquivalentCost: sumCost(ms.flatMap((m) => (m.apiEquivalentCost ? [m.apiEquivalentCost] : []))),
       kind: g.kind,
       agentKind: g.agentKind,
       model: g.model,
