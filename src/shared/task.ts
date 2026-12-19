@@ -174,6 +174,9 @@ export interface TaskMetrics {
   linesDeleted: number | null;
   tokens: TokenCounts | null;
   cost: { amount: number; currency: string } | null;
+  /** 上限（rate limit）で止まった回数と待ち時間（ms）。旧データには無い */
+  limitHits?: number;
+  limitWaitMs?: number;
   /** 定額 Agent の API 換算の参考費用（単価があるときのみ） */
   apiEquivalentCost?: { amount: number; currency: string } | null;
 }

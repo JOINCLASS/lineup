@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
-import { computeTokenUsage } from './tokenUsage';
+import { computeTaskLimitHits, computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
@@ -528,6 +528,13 @@ export class TaskManager {
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
+    const limits = await computeTaskLimitHits({
+      agentKind: task.agentKind,
+      workdir: wsPath,
+      startMs,
+      endMs,
+      ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
+    });
     const vr = (freshness ?? (await this.freshnessOf(task))) === 'fresh' ? verifyOf(task) : undefined;
     return {
       durationMs: Number.isFinite(startMs) && Number.isFinite(endMs) ? Math.max(0, endMs - startMs) : null,
@@ -539,6 +546,8 @@ export class TaskManager {
       linesAdded,
       linesDeleted,
       tokens: usage.tokens,
+      limitHits: limits.limitHits,
+      limitWaitMs: limits.limitWaitMs,
       ...settleCost(usage.cost, resolveBilling(entry ?? {})),
     };
   }

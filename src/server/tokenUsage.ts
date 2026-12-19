@@ -112,6 +112,42 @@ export function tokenCost(t: TokenCounts, p: ModelPrice): number {
   return (t.input * p.input + t.output * p.output + (t.cacheRead ?? 0) * read + (t.cacheWrite ?? 0) * write) / 1_000_000;
 }
 
+/** Workspace に対応する Claude Code のプロジェクトディレクトリ直下の *.jsonl の実パス一覧。範囲外のディレクトリなら null、読めないファイルは除く */
+async function claudeJsonlFiles(workdir: string, homeDir?: string): Promise<string[] | null> {
+  const root = join(homeDir ?? homedir(), '.claude', 'projects');
+  // Claude Code は実パス（/var → /private/var 等）からディレクトリ名を作る
+  const real = await realpath(workdir).catch(() => workdir);
+  const dir = await realpath(join(root, claudeProjectDirName(real)));
+  if (!dir.startsWith((await realpath(root)) + sep)) return null;
+  const out: string[] = [];
+  for (const name of await readdir(dir)) {
+    if (!name.endsWith('.jsonl')) continue;
+    try {
+      const f = await realpath(join(dir, name));
+      if (f.startsWith(dir + sep) && (await stat(f)).isFile()) out.push(f);
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** タスク実行期間の上限ヒットを Claude の会話記録から数える。読めない・Claude 以外は 0 / 0（例外にしない） */
+export async function computeTaskLimitHits(opts: { agentKind: string; workdir: string; startMs: number; endMs: number; homeDir?: string }): Promise<LimitHitsResult> {
+  const total = { limitHits: 0, limitWaitMs: 0 };
+  if (opts.agentKind !== 'claude') return total;
+  try {
+    for (const f of (await claudeJsonlFiles(opts.workdir, opts.homeDir)) ?? []) {
+      const r = await computeLimitHits({ file: f, startMs: opts.startMs, endMs: opts.endMs });
+      total.limitHits += r.limitHits;
+      total.limitWaitMs += r.limitWaitMs;
+    }
+  } catch {
+    return { limitHits: 0, limitWaitMs: 0 };
+  }
+  return total;
+}
+
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
   if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
     const a = { workdir: opts.workdir, startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}) };
@@ -125,23 +161,10 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
   }
   if (opts.agentKind !== 'claude') return NONE;
   try {
-    const root = join(opts.homeDir ?? homedir(), '.claude', 'projects');
-    // Claude Code は実パス（/var → /private/var 等）からディレクトリ名を作る
-    const workdir = await realpath(opts.workdir).catch(() => opts.workdir);
-    const dir = await realpath(join(root, claudeProjectDirName(workdir)));
-    if (!dir.startsWith((await realpath(root)) + sep)) return NONE;
+    const files = await claudeJsonlFiles(opts.workdir, opts.homeDir);
+    if (!files) return NONE;
     const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    for (const name of await readdir(dir)) {
-      if (!name.endsWith('.jsonl')) continue;
-      let real: string;
-      try {
-        real = await realpath(join(dir, name));
-        if (!real.startsWith(dir + sep) || !(await stat(real)).isFile()) continue;
-      } catch {
-        continue;
-      }
-      await sumFile(real, opts.startMs, opts.endMs, acc);
-    }
+    for (const f of files) await sumFile(f, opts.startMs, opts.endMs, acc);
     const p = opts.price;
     const cost = p ? { amount: tokenCost(acc, p), currency: p.currency } : null;
     return { tokens: acc, cost };
