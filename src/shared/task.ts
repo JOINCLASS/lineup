@@ -187,6 +187,13 @@ export interface TokenCounts {
 }
 
 /** 100万トークンあたりの金額。cacheRead・cacheWrite 省略時は入力単価の 0.1 倍・1.25 倍 */
+export type Billing = 'subscription' | 'api';
+
+/** billing の既定解決（唯一の場所）: 明示指定 > 単価あり=api > subscription */
+export function resolveBilling(e: { billing?: Billing; price?: unknown }): Billing {
+  return e.billing ?? (e.price ? 'api' : 'subscription');
+}
+
 export interface ModelPrice {
   input: number;
   output: number;

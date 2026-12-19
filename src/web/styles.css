@@ -527,7 +527,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 .agent-item[open] > .agent-row .chev { transform: rotate(90deg); }
 .agent-row .nm { display: flex; flex-direction: column; min-width: 0; }
 .agent-row .nm b { font-size: var(--text-base); color: var(--text-primary); font-weight: var(--weight-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.agent-row .nm .mono { color: var(--text-tertiary); font-size: var(--text-sm); }
+.agent-row .nm .mono { color: var(--text-tertiary); font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agent-row .models-sum { min-width: 0; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); }
 .agent-row .models-sum.attn { font-family: inherit; color: var(--status-waiting); }
 .agent-row .ver { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

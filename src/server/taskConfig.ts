@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_MODELS } from '../shared/models';
-import { DEFAULT_STATS_CONFIG, type ModelPrice, type StatsConfig } from '../shared/task';
+import { DEFAULT_STATS_CONFIG, resolveBilling, type Billing, type ModelPrice, type StatsConfig } from '../shared/task';
 
 export const DEFAULT_TASK_KINDS = ['不具合修正', '機能追加', 'リファクタ', 'テスト追加', '調査', 'ドキュメント'];
 export const DEFAULT_MAX_CONCURRENT_TASKS = 4;
@@ -22,14 +22,11 @@ export interface ModelEntry {
   plan?: string;
 }
 
-export type Billing = 'subscription' | 'api';
+export type { Billing };
 export const BILLINGS: Billing[] = ['subscription', 'api'];
 export const PLAN_MAX_LENGTH = 64;
 
-/** billing の既定解決（唯一の場所）: 明示指定 > 単価あり=api > subscription */
-export function resolveBilling(e: { billing?: Billing; price?: ModelPrice }): Billing {
-  return e.billing ?? (e.price ? 'api' : 'subscription');
-}
+export { resolveBilling };
 
 /** 実績確定時の費用。subscription は cost を null にし、単価があれば API 換算を別に持つ。api は従来どおり */
 export function settleCost(
