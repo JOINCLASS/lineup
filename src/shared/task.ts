@@ -111,6 +111,10 @@ export interface Task {
   baseBranch: string;
   /** 既存の作業場の id */
   workspaceId: string;
+  /** 作成者（git user.name と user.email の SHA-256 先頭 16 桁）。旧データ・git 設定なしでは無い */
+  author?: { name: string; emailHash: string };
+  /** インストール単位の識別子。旧データには無い */
+  installId?: string;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
