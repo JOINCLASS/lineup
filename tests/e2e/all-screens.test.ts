@@ -108,54 +108,61 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Agent への指示');
   }, STEP);
 
+  // 1 回の訪問で、その画面の検査に要るもの（横スクロール量・使わないもの・構造・表示テキスト）をまとめて取る。
+  // 同じ幅・同じ画面を検査ごとに開き直さない（検査の項目と対象の画面・幅は変えない）
+  type Seen = { over: number; found: string[]; html: string; text: string };
+  const seen = new Map<string, Seen>();
+  const inspect = async (vp: (typeof VIEWPORTS)[number], path: string): Promise<Seen> => {
+    const key = `${vp.width}x${vp.height} ${path}`;
+    const hit = seen.get(key);
+    if (hit) return hit;
+    await page.setViewportSize(vp);
+    await open(path);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const found = await page.evaluate(() => {
+      const bad: string[] = [];
+      const emoji = /\p{Extended_Pictographic}/u;
+      // Monaco（外部ライブラリ）の内部描画は数えない。自前のマークアップだけを対象にする
+      for (const el of Array.from(document.body.querySelectorAll('*:not(.monaco-editor *):not(.monaco-editor)'))) {
+        const cs = getComputedStyle(el);
+        if (/gradient/.test(cs.backgroundImage)) bad.push(`gradient ${el.className}`);
+        if (el.tagName === 'SELECT') bad.push('select');
+        if (parseFloat(cs.animationDuration) > 0 && cs.animationName !== 'none') bad.push(`animation ${el.className}`);
+        const own = Array.from(el.childNodes)
+          .filter((n) => n.nodeType === 3 && n.textContent?.trim())
+          .map((n) => n.textContent)
+          .join('');
+        if (own) {
+          if (parseFloat(cs.fontSize) < 11) bad.push(`font ${cs.fontSize} ${el.className}`);
+          if (emoji.test(own)) bad.push(`emoji ${own.trim()}`);
+        }
+      }
+      return bad;
+    });
+    const r: Seen = { over, found, html: await page.content(), text: await page.locator('body').innerText() };
+    seen.set(key, r);
+    return r;
+  };
+
   it('全画面で 1440 と 1280 に横スクロールが無い', async () => {
     for (const vp of VIEWPORTS) {
-      await page.setViewportSize(vp);
       for (const s of screens()) {
-        await open(s.path);
-        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-        expect(over, `${vp.width}x${vp.height} ${s.path}`).toBeLessThanOrEqual(0);
+        expect((await inspect(vp, s.path)).over, `${vp.width}x${vp.height} ${s.path}`).toBeLessThanOrEqual(0);
       }
     }
   }, STEP);
 
   it('全画面で使わないものが0件・構造の約束が全項目通る', async () => {
-    await page.setViewportSize(VIEWPORTS[0]);
     for (const s of screens()) {
-      await open(s.path);
-      const found = await page.evaluate(() => {
-        const bad: string[] = [];
-        const emoji = /\p{Extended_Pictographic}/u;
-        // Monaco（外部ライブラリ）の内部描画は数えない。自前のマークアップだけを対象にする
-        for (const el of Array.from(document.body.querySelectorAll('*:not(.monaco-editor *):not(.monaco-editor)'))) {
-          const cs = getComputedStyle(el);
-          if (/gradient/.test(cs.backgroundImage)) bad.push(`gradient ${el.className}`);
-          if (el.tagName === 'SELECT') bad.push('select');
-          if (parseFloat(cs.animationDuration) > 0 && cs.animationName !== 'none') bad.push(`animation ${el.className}`);
-          const own = Array.from(el.childNodes)
-            .filter((n) => n.nodeType === 3 && n.textContent?.trim())
-            .map((n) => n.textContent)
-            .join('');
-          if (own) {
-            if (parseFloat(cs.fontSize) < 11) bad.push(`font ${cs.fontSize} ${el.className}`);
-            if (emoji.test(own)) bad.push(`emoji ${own.trim()}`);
-          }
-        }
-        return bad;
-      });
-      expect(found, s.path).toEqual([]);
-      expect(violations(await page.content(), s.rules), s.path).toEqual([]);
+      const r = await inspect(VIEWPORTS[0], s.path);
+      expect(r.found, s.path).toEqual([]);
+      expect(violations(r.html, s.rules), s.path).toEqual([]);
     }
   }, STEP);
 
   it('全画面の表示テキストに「Codex ·」（CLI なし）が無く、Stats に「Codex CLI · gpt-5」が出る', async () => {
-    await page.setViewportSize(VIEWPORTS[0]);
-    for (const s of screens()) {
-      await open(s.path);
-      expect(await page.locator('body').innerText(), s.path).not.toMatch(/Codex ·/);
-    }
-    await open('/stats');
-    expect(await page.locator('body').innerText()).toContain('Codex CLI · gpt-5');
+    for (const s of screens()) expect((await inspect(VIEWPORTS[0], s.path)).text, s.path).not.toMatch(/Codex ·/);
+    expect((await inspect(VIEWPORTS[0], '/stats')).text).toContain('Codex CLI · gpt-5');
   }, STEP);
 
   it('入力欄で ⌘↵ → 一覧に新しい行 → 要対応のタスクを Merge できる', async () => {

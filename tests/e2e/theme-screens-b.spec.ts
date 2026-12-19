@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
 import { startServer, type Started } from '../../src/server/start';
 import { buildWeb } from './buildWeb';
+import { settle, trackRequests } from './settle';
 
 const TOKEN = 'e2e-theme-a-token-0123456789';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 }).catch(() => null);
@@ -36,6 +37,7 @@ describe.skipIf(!browser)('e2e: ライト／ダークの画面（ホーム・New
       const ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
       await ctx.addInitScript((v) => { try { localStorage.setItem('lineup.theme', v); } catch { /* */ } }, t);
       const p = await ctx.newPage();
+      trackRequests(p);
       p.setDefaultTimeout(20_000);
       p.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
       p.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
@@ -59,9 +61,8 @@ describe.skipIf(!browser)('e2e: ライト／ダークの画面（ホーム・New
   const scan = async (page: Page, path: string, w: number, act?: (p: Page) => Promise<void>): Promise<Scan> => {
     await page.setViewportSize({ width: w, height: 900 });
     await page.goto(`${server.url}${path.replace(/^\//, '')}`);
-    await page.waitForLoadState('networkidle').catch(() => undefined);
-    await page.waitForTimeout(700);
-    if (act) { await act(page); await page.waitForTimeout(400); }
+    await settle(page);
+    if (act) { await act(page); await settle(page); }
     // 負荷で描画が遅れても、寸法が 2 回続けて同じになるまで待ってから測る
     let prev = '';
     for (let i = 0; i < 10; i++) {
@@ -129,15 +130,14 @@ describe.skipIf(!browser)('e2e: ライト／ダークの画面（ホーム・New
       { name: 'Workspace', path: '/workspaces', act: openWs },
       ...['general', 'agents', 'tasks', 'config-files', 'keys'].map((s) => ({ name: `Settings ${s}`, path: `/settings/${s}` })),
       { name: '?キー表', path: '/', act: async (p: Page) => { await p.keyboard.press('?'); await p.locator('.shortcut-help').waitFor(); } },
-      { name: '⌘K', path: '/', act: async (p: Page) => { await p.keyboard.press('Meta+k'); await p.waitForTimeout(300); } },
+      { name: '⌘K', path: '/', act: async (p: Page) => { await p.keyboard.press('Meta+k'); await p.getByRole('combobox', { name: '操作・タスクを検索' }).waitFor(); } },
     ];
   };
 
   for (const w of [1024, 1440]) {
     it(`ライトに暗い面・読めない文字が無く、ダークと寸法・配置が一致し、横スクロールが無い（${w}）`, async () => {
       for (const { name, path, act } of paths()) {
-        const l = await scan(pages.light, path, w, act);
-        const d = await scan(pages.dark, path, w, act);
+        const [l, d] = await Promise.all([scan(pages.light, path, w, act), scan(pages.dark, path, w, act)]);
         expect(l.dark, `${name} 暗い面`).toEqual([]);
         expect(l.text, `${name} 文字の対比`).toEqual([]);
         expect(l.hscroll, `${name} 横スクロール(ライト)`).toBe(false);
