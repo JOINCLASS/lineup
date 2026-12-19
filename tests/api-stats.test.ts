@@ -157,3 +157,42 @@ describe('成績 API', () => {
     expect(keys).toContain('GET /api/stats/recommend');
   });
 });
+
+// T8: Agent ごとの直近 5 時間の上限ヒット（最新 resetsAt）
+describe('T8: 直近 5 時間の上限ヒット', () => {
+  const fx = (n: string) => join(__dirname, 'fixtures', n);
+  const at = (iso: string) => Date.parse(iso);
+
+  test('直近 5 時間内にヒットがあれば最新の resetsAt が返る', async () => {
+    const { latestFileLimit } = await import('../src/server/tokenUsage');
+    const r = await latestFileLimit(fx('limit-hit-one.jsonl'), at('2026-01-01T02:00:00Z'));
+    expect(r).toEqual({ hitAt: '2026-01-01T00:12:00.000Z', resetsAt: '2026-01-01T00:15:00.000Z' });
+  });
+
+  test('5 時間より前のヒットしか無ければ返さない', async () => {
+    const { latestFileLimit } = await import('../src/server/tokenUsage');
+    expect(await latestFileLimit(fx('limit-hit-one.jsonl'), at('2026-01-01T05:13:00Z'))).toBeNull();
+  });
+
+  test('ヒットが無ければ返さない', async () => {
+    const { latestFileLimit } = await import('../src/server/tokenUsage');
+    expect(await latestFileLimit(fx('limit-none.jsonl'), at('2026-01-01T01:00:00Z'))).toBeNull();
+  });
+
+  test('現在時刻より後のヒットは数えない（現在時刻を注入して判定）', async () => {
+    const { latestFileLimit } = await import('../src/server/tokenUsage');
+    expect(await latestFileLimit(fx('limit-hit-one.jsonl'), at('2026-01-01T00:10:00Z'))).toBeNull();
+  });
+
+  test('Codex など上限情報が取れない Agent は返さない', async () => {
+    const { computeRecentLimits } = await import('../src/server/tokenUsage');
+    const home = realpathSync(mkdtempSync(join(tmpdir(), 'wb-home-')));
+    const wd = realpathSync(mkdtempSync(join(tmpdir(), 'wb-wd-')));
+    const dir = join(home, '.claude', 'projects', wd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 's.jsonl'), '{"timestamp":"2026-01-01T00:12:00Z","rate_limit_info":{"status":"rejected","resetsAt":1767226500}}\nbroken\n');
+    const out = await computeRecentLimits({ agentKinds: ['claude', 'codex', 'gemini'], workdirs: [wd], nowMs: at('2026-01-01T01:00:00Z'), homeDir: home });
+    expect(Object.keys(out)).toEqual(['claude']);
+    expect(out.claude.resetsAt).toBe('2026-01-01T00:15:00.000Z');
+  });
+});

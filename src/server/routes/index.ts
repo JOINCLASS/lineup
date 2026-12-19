@@ -27,7 +27,7 @@ import { resolveBilling, type TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
-import { computeTokenUsage } from '../tokenUsage';
+import { computeRecentLimits, computeTokenUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
 import { recommend } from '../statsRecommend';
@@ -401,14 +401,20 @@ export function defineRoutes(): Route[] {
   });
   // LINEUP_DEMO の開発モードだけ、検出結果を見本（3種が使える）にする。実データの経路は変えない
   const detect = (kinds: Parameters<typeof detectAgents>[0]) => (process.env.LINEUP_DEMO_AGENTS === '1' ? Promise.resolve(demoAgentDetections(kinds)) : detectAgents(kinds));
-  get('/api/agents/status', '各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
+  // status と rescan で同じ形。recentLimits は種別ごとの直近 5 時間の最新上限ヒット（取れない種別・ヒット無しは含めない）
+  const agentsStatusBody = async (svc: Services) => ({
+    agents: await detect(svc.kinds),
+    searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()),
+    recentLimits: await computeRecentLimits({ agentKinds: svc.kinds.map((k) => k.id), workdirs: [svc.repo], nowMs: Date.now() }),
+  });
+  get('/api/agents/status','各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
     svc.refreshKinds();
-    return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
+    return agentsStatusBody(svc);
   });
   post('/api/agents/rescan', 'ログインシェルから PATH を取り直して Agent を再検出する（結果は /api/agents/status と同じ形）', {}, async ({ svc }) => {
     await refreshPathFromLoginShell();
     svc.refreshKinds();
-    return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
+    return agentsStatusBody(svc);
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
     svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null, previousContent: null },

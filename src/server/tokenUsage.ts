@@ -105,6 +105,63 @@ export async function computeLimitHits(opts: { file: string; startMs: number; en
   return { limitHits, limitWaitMs };
 }
 
+export interface RecentLimit {
+  hitAt: string;
+  resetsAt: string;
+}
+
+export const RECENT_LIMIT_WINDOW_MS = 5 * 3_600_000;
+
+/** 1 ファイルから、[now-5h, now] 内にヒットした行のうち最新の resetsAt を返す。無い・読めない場合は null */
+export async function latestFileLimit(file: string, nowMs: number): Promise<RecentLimit | null> {
+  let best: { t: number; reset: number } | null = null;
+  try {
+    const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const text of rl) {
+      if (!text.includes('rate_limit')) continue;
+      try {
+        const row = JSON.parse(text);
+        const t = typeof row?.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+        if (!Number.isFinite(t) || t > nowMs || nowMs - t > RECENT_LIMIT_WINDOW_MS) continue;
+        const info = row?.rate_limit_info;
+        const err = row?.rate_limit_error;
+        const rejected = info && typeof info === 'object' && info.status === 'rejected';
+        if (!rejected && !(err && typeof err === 'object')) continue;
+        const reset = parseResetsAt((rejected ? info : err).resetsAt);
+        if (!Number.isFinite(reset)) continue;
+        if (!best || reset > best.reset) best = { t, reset };
+      } catch {
+        // 壊れた行は飛ばす
+      }
+    }
+  } catch {
+    return null;
+  }
+  return best ? { hitAt: new Date(best.t).toISOString(), resetsAt: new Date(best.reset).toISOString() } : null;
+}
+
+/**
+ * Agent 種別ごとの直近 5 時間の最新上限ヒット。上限情報が取れる種別（Claude）のみ対象で、
+ * 取れない種別（Codex 等）・ヒット無しはキーごと含めない。nowMs は注入できる。
+ */
+export async function computeRecentLimits(opts: { agentKinds: string[]; workdirs: string[]; nowMs: number; homeDir?: string }): Promise<Record<string, RecentLimit>> {
+  const out: Record<string, RecentLimit> = {};
+  if (!opts.agentKinds.includes('claude')) return out;
+  let latest: RecentLimit | null = null;
+  for (const wd of opts.workdirs) {
+    try {
+      for (const f of (await claudeJsonlFiles(wd, opts.homeDir)) ?? []) {
+        const r = await latestFileLimit(f, opts.nowMs);
+        if (r && (!latest || Date.parse(r.resetsAt) > Date.parse(latest.resetsAt))) latest = r;
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (latest) out.claude = latest;
+  return out;
+}
+
 /** 費用（価格と同じ通貨）。cacheRead・cacheWrite の単価が無ければ入力単価の 0.1 倍・1.25 倍 */
 export function tokenCost(t: TokenCounts, p: ModelPrice): number {
   const read = p.cacheRead ?? p.input * 0.1;
