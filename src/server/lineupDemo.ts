@@ -191,7 +191,10 @@ function buildTasks(wsIds: string[], baseBranch: string, now: number): Task[] {
         linesAdded: diff.linesAdded,
         linesDeleted: diff.linesDeleted,
         tokens: { input: 20_000 + i * 3_000, output: 6_000 + i * 500, cacheRead: 80_000, cacheWrite: 10_000 },
-        cost: { amount: s.cost ?? 0, currency: 'USD' },
+        // 定額は費用を持たず、単価から出した API 換算（参考）だけを持つ
+        ...(s.agentKind === DEMO_SUBSCRIPTION_AGENT.agentKind && s.model === DEMO_SUBSCRIPTION_AGENT.model
+          ? { cost: null, apiEquivalentCost: { amount: s.cost ?? 0, currency: 'USD' } }
+          : { cost: { amount: s.cost ?? 0, currency: 'USD' } }),
         ...(s.limit ? { limitHits: s.limit.hits, limitWaitMs: s.limit.waitMin * 60_000 } : {}),
       };
       return {

@@ -30,7 +30,7 @@ import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggreg
 import { computeRecentLimits, computeTokenUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
-import { recommend } from '../statsRecommend';
+import { recommend, recommendSubscription } from '../statsRecommend';
 import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type VerifyFreshness } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
@@ -666,9 +666,14 @@ export function defineRoutes(): Route[] {
     });
     return new RawBody('application/x-ndjson; charset=utf-8', rows.map((r) => JSON.stringify(r) + '\n').join(''));
   });
-  get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類' }, ({ svc, query }) => {
+  get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類', billing: 'query: subscription なら定額の推奨（重み付きトークンと合格率で比べる）。省略は API' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, true)!;
+    if (query.billing && query.billing !== 'subscription' && query.billing !== 'api') throw new HttpError('billing が不正です: ' + query.billing);
     const c = svc.taskConfig().stats;
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string }>;
+    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    // billing 指定なしは従来どおり（全タスクを同じ軸で比べる）。定額の推奨だけ billing で絞る
+    if (query.billing === 'subscription') return recommendSubscription(aggregateStats(svc.taskStore.list(), c.minCount, billingOf), kind, c);
     return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
   });
   /** 競合中のタスクの未解消ファイル。Base を取り込み済みで未解消が無ければ []（解消後に画面の競合表示を消す）。測れなければ undefined */
@@ -746,7 +751,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   },
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()), days: d.optional(d.text()) }) },
   'GET /api/stats/export': { query: d.object({ from: d.optional(d.text()), to: d.optional(d.text()) }) },
-  'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
+  'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()), billing: d.optional(d.text()) }) },
   'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
   'PATCH /api/tasks/:id': { body: d.object({ title: d.string() }) },

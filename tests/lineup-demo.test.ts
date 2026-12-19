@@ -196,7 +196,8 @@ describe('LINEUP_DEMO 見本データの拡充（第5版F）', () => {
 
   test('全見本タスクに単価（費用）が入っている', () => {
     for (const t of load().tasks) {
-      const c = t.metrics?.cost ?? t.demoCost;
+      // 定額の見本は費用の代わりに API 換算を持つ
+      const c = t.metrics?.cost ?? t.metrics?.apiEquivalentCost ?? t.demoCost;
       expect(c, t.title).toBeTruthy();
       expect(c!.amount, t.title).toBeGreaterThan(0);
     }
