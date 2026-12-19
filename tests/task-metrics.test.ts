@@ -154,9 +154,61 @@ describe('metrics', () => {
     expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000, cacheRead: 0, cacheWrite: 0 });
     expect(done.metrics!.cost).toEqual({ amount: 18, currency: 'USD' });
   });
+
+  async function withJsonl(lines: string[] | null) {
+    const { tm, mk, ws, home } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    const dir = join(home, '.claude', 'projects', w.path.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(dir, { recursive: true });
+    if (lines) writeFileSync(join(dir, 's.jsonl'), lines.join('\n') + '\n');
+    return { tm, t };
+  }
+
+  ptyTest('完了時に limitHits と limitWaitMs が metrics に保存される', async () => {
+    const { tm, mk, ws, home } = setup();
+    const t = await mk();
+    const w = await ws.get(t.workspaceId);
+    const dir = join(home, '.claude', 'projects', w.path.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(dir, { recursive: true });
+    const at = Date.parse(t.createdAt) + 1;
+    // 終了時刻で打ち切られるので、待ち時間は 0 より大きく、ヒットは 1 回
+    writeFileSync(join(dir, 's.jsonl'), JSON.stringify({ timestamp: new Date(at).toISOString(), rate_limit_info: { status: 'rejected', resetsAt: Math.floor(at / 1000) + 3600 } }) + '\n');
+    const done = await tm.complete(t.id);
+    expect(done.metrics!.limitHits).toBe(1);
+    expect(done.metrics!.limitWaitMs).toBeGreaterThanOrEqual(0);
+    expect(typeof done.metrics!.limitWaitMs).toBe('number');
+  });
+
+  ptyTest('上限記録が無いタスクでは 0 / 0 が保存される', async () => {
+    const { tm, t } = await withJsonl([JSON.stringify({ timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1 } } })]);
+    const done = await tm.complete(t.id);
+    expect(done.metrics).toMatchObject({ limitHits: 0, limitWaitMs: 0 });
+  });
+
+  ptyTest('記録が読めなくても完了処理が失敗しない', async () => {
+    const { tm, t } = await withJsonl(['{ broken', '\u0000\u0001']);
+    const done = await tm.complete(t.id);
+    expect(done.metrics).toMatchObject({ outcome: 'done', limitHits: 0, limitWaitMs: 0 });
+    const { tm: tm2, mk } = setup();
+    const t2 = await mk();
+    expect((await tm2.complete(t2.id)).metrics).toMatchObject({ limitHits: 0, limitWaitMs: 0 });
+  });
 });
 
 describe('互換', () => {
+  test('limitHits・limitWaitMs の無い旧 metrics を読み込んでもエラーにならない', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wb-tmo-'));
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tmr-')));
+    const store = new TaskStore(repo, dir);
+    const metrics = { durationMs: 1, extraPrompts: 0, verifyResult: 'notRun', verifyRuns: 0, outcome: 'done', filesChanged: 0, linesAdded: 0, linesDeleted: 0, tokens: null, cost: null } as const;
+    store.save({ id: 'b', title: 't', prompt: 'p', kind: '調査', agentKind: 'claude', model: 'x', baseBranch: 'main', workspaceId: 'w', status: 'completed', createdAt: 'x', updatedAt: 'x', metrics });
+    const m = store.get('b')!.metrics!;
+    expect(m.limitHits).toBeUndefined();
+    expect(m.limitWaitMs).toBeUndefined();
+    expect(store.list()).toHaveLength(1);
+  });
+
   test('metrics の無い第5版Aの Task を読んでも失敗せず metrics は無いまま', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wb-tmo-'));
     const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wb-tmr-')));

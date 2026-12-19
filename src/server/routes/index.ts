@@ -27,10 +27,10 @@ import { resolveBilling, type TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
-import { computeTokenUsage } from '../tokenUsage';
+import { computeRecentLimits, computeTokenUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
-import { recommend } from '../statsRecommend';
+import { recommend, recommendSubscription } from '../statsRecommend';
 import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type VerifyFreshness } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
@@ -401,14 +401,20 @@ export function defineRoutes(): Route[] {
   });
   // LINEUP_DEMO の開発モードだけ、検出結果を見本（3種が使える）にする。実データの経路は変えない
   const detect = (kinds: Parameters<typeof detectAgents>[0]) => (process.env.LINEUP_DEMO_AGENTS === '1' ? Promise.resolve(demoAgentDetections(kinds)) : detectAgents(kinds));
-  get('/api/agents/status', '各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
+  // status と rescan で同じ形。recentLimits は種別ごとの直近 5 時間の最新上限ヒット（取れない種別・ヒット無しは含めない）
+  const agentsStatusBody = async (svc: Services) => ({
+    agents: await detect(svc.kinds),
+    searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()),
+    recentLimits: await computeRecentLimits({ agentKinds: svc.kinds.map((k) => k.id), workdirs: [svc.repo], nowMs: Date.now() }),
+  });
+  get('/api/agents/status','各 Agent の場所・版（--version は3秒で打ち切り）・状態（使える／未導入／ログインが必要／不明）・導入コマンド例', {}, async ({ svc }) => {
     svc.refreshKinds();
-    return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
+    return agentsStatusBody(svc);
   });
   post('/api/agents/rescan', 'ログインシェルから PATH を取り直して Agent を再検出する（結果は /api/agents/status と同じ形）', {}, async ({ svc }) => {
     await refreshPathFromLoginShell();
     svc.refreshKinds();
-    return { agents: await detect(svc.kinds), searched: searchedPlaces(process.env.PATH ?? '', process.env.HOME || homedir()) };
+    return agentsStatusBody(svc);
   });
   get('/api/config-trust', 'workbench.config.json の承認状態・内容・SHA-256', {}, ({ svc }) =>
     svc.trust?.status() ?? { required: false, approved: true, hash: null, content: null, agents: [], setupCommands: null, previousContent: null },
@@ -636,7 +642,9 @@ export function defineRoutes(): Route[] {
     const days = query.days ? Number(query.days) : null;
     if (days != null && !(Number.isInteger(days) && days > 0)) throw new HttpError('days が不正です: ' + query.days);
     const tasks = filterByPeriod(svc.taskStore.list(), days);
-    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount);
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
+    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
@@ -658,9 +666,14 @@ export function defineRoutes(): Route[] {
     });
     return new RawBody('application/x-ndjson; charset=utf-8', rows.map((r) => JSON.stringify(r) + '\n').join(''));
   });
-  get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類' }, ({ svc, query }) => {
+  get('/api/stats/recommend', '種類ごとの推奨（種別・モデル・根拠）。無ければ推奨なしと理由', { kind: 'query: 種類', billing: 'query: subscription なら定額の推奨（重み付きトークンと合格率で比べる）。省略は API' }, ({ svc, query }) => {
     const kind = statsKind(svc, query.kind, true)!;
+    if (query.billing && query.billing !== 'subscription' && query.billing !== 'api') throw new HttpError('billing が不正です: ' + query.billing);
     const c = svc.taskConfig().stats;
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string }>;
+    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    // billing 指定なしは従来どおり（全タスクを同じ軸で比べる）。定額の推奨だけ billing で絞る
+    if (query.billing === 'subscription') return recommendSubscription(aggregateStats(svc.taskStore.list(), c.minCount, billingOf), kind, c);
     return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
   });
   /** 競合中のタスクの未解消ファイル。Base を取り込み済みで未解消が無ければ []（解消後に画面の競合表示を消す）。測れなければ undefined */
@@ -738,7 +751,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   },
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()), days: d.optional(d.text()) }) },
   'GET /api/stats/export': { query: d.object({ from: d.optional(d.text()), to: d.optional(d.text()) }) },
-  'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()) }) },
+  'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()), billing: d.optional(d.text()) }) },
   'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
   'PATCH /api/tasks/:id': { body: d.object({ title: d.string() }) },

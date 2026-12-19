@@ -58,6 +58,21 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall
   };
 }
 
+/** 合格 1 件あたりの値を合格件数で重みづけて合算する。値のある行が無ければ null */
+function perPassMean(g: StatsRow[], f: (r: StatsRow) => number | null | undefined): number | null {
+  const xs = g.filter((r) => f(r) != null && (r.passCount ?? 0) > 0);
+  const n = sum(xs, (r) => r.passCount ?? 0);
+  return n ? sum(xs, (r) => (r.passCount ?? 0) * f(r)!) / n : null;
+}
+type Money = { amount: number; currency: string };
+/** 金額を足す。null が混ざる・通貨が違うときは、取れた分だけを同じ通貨で足す（全部 null なら null） */
+function sumMoney(xs: Array<Money | null>): Money | null {
+  const ys = xs.filter((x): x is Money => !!x);
+  if (!ys.length || ys.some((y) => y.currency !== ys[0].currency)) return null;
+  return { amount: sum(ys, (y) => y.amount), currency: ys[0].currency };
+}
+const num0 = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
+
 /** 種類をまたいで同じ Agent · モデルの行を 1 行にする（件数で重みづけ。local の表記は統一） */
 export function mergeByModel(rows: StatsRow[]): StatsRow[] {
   const groups = new Map<string, StatsRow[]>();
@@ -97,6 +112,11 @@ export function mergeByModel(rows: StatsRow[]): StatsRow[] {
       avgTokens: null,
       avgCost: cn && cur && costs.length === g.filter((r) => r.avgCost).length ? { amount: sum(costs, (r) => r.count * r.avgCost!.amount) / cn, currency: cur } : null,
       insufficient: g.every((r) => r.insufficient),
+      // 定額の指標: 合格件数で重みづけて合算（同じ Agent · モデルなので billing は共通）
+      weightedTokensPerPass: perPassMean(g, (r) => r.weightedTokensPerPass),
+      workMsPerPass: perPassMean(g, (r) => r.workMsPerPass),
+      limitHits: sum(g, (r) => r.limitHits ?? 0),
+      apiEquivalentCost: sumMoney(g.map((r) => r.apiEquivalentCost ?? null)),
     };
   });
 }
@@ -198,7 +218,7 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   );
 }
 
-export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
+export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
   const empty = rows.length === 0;
   const picked = filterRows(rows, kind);
   const s = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
@@ -211,6 +231,9 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
   const kindN = (k: string) => sum(filterRows(rows, k), (r) => r.count);
   const sorted = [...mine].sort((a, b) => Number(isBest(b, best)) - Number(isBest(a, best)) || b.count - a.count);
   const title = kind || 'すべて';
+  const hasSub = mine.some((r) => r.billing === 'subscription');
+  const hasEq = mine.some((r) => r.billing === 'subscription' && r.apiEquivalentCost);
+  const apiTotal = sumMoney(mine.filter((r) => r.billing !== 'subscription').map((r) => r.totalCost ?? null))?.amount ?? null;
   return (
     <>
       <header className="page-head">
@@ -298,23 +321,58 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                       </tbody>
                     </table>
                   </div>
+                  {hasSub && (
+                    <>
+                      <h2 className="sec-h sub-rec-h">定額の推奨<span className="sub">重み付きトークンと合格率で比べます</span></h2>
+                      <div className="tbl-wrap">
+                        <table className="table rec-table sub-rec-table">
+                          <thead><tr><th>種類</th><th>推奨</th><th className="r" title="合格1件あたりの重み付きトークン">重み付きトークン<span className="secondary"> / 合格1件</span></th></tr></thead>
+                          <tbody>
+                            {kinds.map((k) => {
+                              const res = subscriptionRecommends.find((x) => x.kind === k)?.result;
+                              const b = res?.recommendation;
+                              if (!b) {
+                                const why = res === undefined ? '読み込み中…' : res === null ? '推奨を取得できませんでした' : `推奨なし · ${res.reason}`;
+                                return <tr key={k} className={k === kind ? 'rec' : undefined}><td className="kind-cell" title={k}>{k}</td><td colSpan={2} className="why">{why}</td></tr>;
+                              }
+                              const hit = rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model);
+                              return (
+                                <tr key={k} className={k === kind ? 'rec' : undefined}>
+                                  <td className="kind-cell" title={k}>{k}</td>
+                                  <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
+                                  <td className="r">{num0(hit?.weightedTokensPerPass)}</td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </section>
               </div>
               <section>
                 <h2 className="sec-h">{title}の組み合わせ<span className="sub">完了または Discard したタスクを数えます。時間は Agent が動いていた時間</span></h2>
                 <div className="tbl-wrap">
                   <table className="table">
-                    <thead><tr><th>Agent · モデル</th><th className="r">件数</th><th className="r">完了率</th><th className="r">検証合格率</th><th className="r">平均時間</th><th className="r">追加の指示</th><th className="r">平均費用</th><th className="r">合格1件あたり</th></tr></thead>
+                    <thead><tr>
+                      <th>Agent · モデル</th><th className="r">件数</th><th className="r">完了率</th><th className="r">検証合格率</th><th className="r">平均時間</th><th className="r">追加の指示</th>
+                      {hasSub && <><th className="r" title="合格1件あたり。キャッシュ読み取りは 0.1 倍で数えたトークン">重み付きトークン<span className="secondary"> /合格1件</span></th><th className="r" title="合格1件あたりの作業時間">時間<span className="secondary"> /合格1件</span></th><th className="r">上限で停止</th></>}
+                      <th className="r">{hasSub ? '費用' : '平均費用'}</th><th className="r">合格1件あたり</th>
+                      {hasEq && <th className="r api-eq-h" title="定額の利用分を API の単価に換算した参考値。費用の合計には含めません">API 換算<span className="secondary">（参考）</span></th>}
+                    </tr></thead>
                     <tbody>
                       {sorted.map((r) => {
                         const perPass = costPerPassOf(r.totalCost ?? null, r.passCount ?? 0);
+                        const subscription = r.billing === 'subscription';
                         return (
                           <tr key={`${r.kind}|${r.agentKind}|${r.model}`} className={r.insufficient ? 'thin' : undefined}>
                             <td>
                               <span className="agent"><AgentModel r={r} />
                                 {isBest(r, best) && <span className="badge accent">推奨</span>}
                                 {r.insufficient && <span className="badge warn">実績不足</span>}
-                                {!r.avgCost && <span className="badge">費用不明</span>}
+                                {!r.avgCost && !subscription && <span className="badge">費用不明</span>}
+                                {subscription && <span className="badge">定額</span>}
                               </span>
                             </td>
                             <td className="r">{r.count}</td>
@@ -326,12 +384,30 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
                             </td>
                             <td className="r">{r.avgDurationMs == null ? '—' : elapsedText(r.avgDurationMs)}</td>
                             <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
-                            <td className="r">{usd(r.avgCost?.amount ?? null)}</td>
-                            <td className="r">{usd(perPass?.amount ?? null)}</td>
+                            {hasSub && (subscription ? (
+                              <>
+                                <td className="r">{num0(r.weightedTokensPerPass)}</td>
+                                <td className="r">{r.workMsPerPass == null ? '—' : elapsedText(r.workMsPerPass)}</td>
+                                <td className="r">{`${r.limitHits ?? 0}回`}</td>
+                              </>
+                            ) : <><td className="r">—</td><td className="r">—</td><td className="r">—</td></>)}
+                            <td className="r">{subscription ? '—' : usd(r.avgCost?.amount ?? null)}</td>
+                            <td className="r">{subscription ? '—' : usd(perPass?.amount ?? null)}</td>
+                            {hasEq && <td className="r api-eq">{subscription && r.apiEquivalentCost ? usd(r.apiEquivalentCost.amount) : '—'}</td>}
                           </tr>
                         );
                       })}
                     </tbody>
+                    {hasSub && mine.some((r) => r.billing !== 'subscription') && (
+                      <tfoot>
+                        <tr>
+                          <td colSpan={9}>合計（API の費用のみ）</td>
+                          <td className="r">{usd(apiTotal)}</td>
+                          <td className="r">—</td>
+                          {hasEq && <td className="r api-eq">—</td>}
+                        </tr>
+                      </tfoot>
+                    )}
                   </table>
                 </div>
               </section>
@@ -343,7 +419,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], overall,
   );
 }
 
-type StatsData = { rows: StatsRow[]; kinds: string[]; recs: KindRecommend[]; thresholds: { minCount?: number; minPassRate?: number }; overalls: Record<string, Overall> };
+type StatsData = { rows: StatsRow[]; kinds: string[]; recs: KindRecommend[]; subRecs: KindRecommend[]; thresholds: { minCount?: number; minPassRate?: number }; overalls: Record<string, Overall> };
 
 // 前回の集計を期間ごとに覚えておき、開き直したときは骨組みを出さずにすぐ描く（届いた新しい値で一度だけ差し替える）
 const statsCache = new Map<string, StatsData>();
@@ -356,13 +432,16 @@ async function loadStats(api: Api, period: number | null, picked: string | null)
   const [rows, opts] = await Promise.all([api.statsModels(undefined, period), api.taskOptions()]);
   const kinds = opts.taskKinds;
   const kind = picked ?? topKind(kinds, rows);
-  const [recs, kindRows] = await Promise.all([
-    Promise.all(kinds.map((k) => api.statsRecommend(k).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null })))),
+  const fetchRecs = (billing?: 'subscription') => Promise.all(kinds.map((k) => api.statsRecommend(k, billing).then((result): KindRecommend => ({ kind: k, result })).catch((): KindRecommend => ({ kind: k, result: null }))));
+  const anySub = rows.some((r) => r.billing === 'subscription');
+  const [recs, subRecs, kindRows] = await Promise.all([
+    fetchRecs(),
+    anySub ? fetchRecs('subscription') : Promise.resolve([] as KindRecommend[]),
     kind ? api.statsModels(kind, period).catch(() => null) : Promise.resolve(null),
   ]);
   const overalls: Record<string, Overall> = { '': overallOf(rows) };
   if (kind && kindRows) overalls[kind] = overallOf(kindRows);
-  return { rows, kinds, recs, thresholds: opts.stats ?? {}, overalls };
+  return { rows, kinds, recs, subRecs, thresholds: opts.stats ?? {}, overalls };
 }
 
 /** テスト用: 覚えた集計を消す */
@@ -412,7 +491,7 @@ export function Stats({ api, approvalVersion = 0, kind: urlKind, days, onChange 
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={data?.recs ?? []} overall={data?.overalls[kind]} allOverall={data?.overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!data && !error} {...(data?.thresholds ?? {})} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={data?.recs ?? []} subscriptionRecommends={data?.subRecs ?? []} overall={data?.overalls[kind]} allOverall={data?.overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!data && !error} {...(data?.thresholds ?? {})} />
     </>
   );
 }

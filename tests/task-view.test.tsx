@@ -331,6 +331,13 @@ describe('T7: 状態別表示と費用・時間', () => {
     expect(view(task({ metrics: { tokens: { input: 10, output: 5 } } } as never))).toContain('単価が未設定');
     expect(view(task())).not.toContain('単価が未設定');
   });
+  test('上限停止: limitHits=1・待ち 42 分で表示、0・未定義では出さない', () => {
+    expect(view(task({ metrics: { limitHits: 1, limitWaitMs: 42 * 60000 } } as never))).toContain('上限で停止 1 回・待ち 42 分');
+    // 狭い列で省略（text-overflow）されても title に全文が残る。配色は既存の .figure .s のトークンを継承
+    expect(view(task({ metrics: { limitHits: 1, limitWaitMs: 42 * 60000 } } as never))).toContain('title="上限で停止 1 回・待ち 42 分"');
+    expect(view(task({ metrics: { limitHits: 0, limitWaitMs: 0 } } as never))).not.toContain('上限で停止');
+    expect(view(task({ metrics: { tokens: { input: 1, output: 1 } } } as never))).not.toContain('上限で停止');
+  });
   test('Merge 済みタスクは Workspace のリンク・送信欄・見つからない文言を出さず保存差分を出す', () => {
     const t = task({ status: 'completed', state: 'done', finalDiff: { filesChanged: 1, linesAdded: 3, linesDeleted: 1, files: ['src/a.ts'] } as never, changes: { files: 1, added: 3, deleted: 1 }, changedFiles: ['src/a.ts'] } as never);
     const h = view(t, { changes: [] });

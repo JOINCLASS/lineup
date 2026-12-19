@@ -188,6 +188,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
   const cost = money(task);
   const tokens = task.metrics?.tokens;
+  const limitHits = task.metrics?.limitHits ?? 0;
+  const limitText = `上限で停止 ${limitHits} 回・待ち ${Math.round((task.metrics?.limitWaitMs ?? 0) / 60000)} 分`;
   const costSub = [task.status === 'active' && cost ? '途中' : '', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' · ');
   const wsHref = workspaceHref(task.workspaceId);
   const selectedChange = changes.find((c) => c.path === selected);
@@ -295,7 +297,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </section>
           <section className="sec">
             <div className="figures">
-              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}</div></div>
+              <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}{limitHits > 0 && <span title={limitText}>{limitText}</span>}</div></div>
               <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : tokens ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>

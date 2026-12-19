@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { claudeProjectDirName, computeTokenUsage } from '../src/server/tokenUsage';
+import { claudeProjectDirName, computeLimitHits, computeTokenUsage } from '../src/server/tokenUsage';
 
 const T0 = Date.parse('2026-01-01T00:10:00Z');
 const T1 = Date.parse('2026-01-01T00:20:00Z');
@@ -219,5 +219,42 @@ describe('Gemini / Codex 使用量アダプタ', () => {
     writeFileSync(gsecret, JSON.stringify({ messages: [gm('2026-01-01T00:11:00Z', { input: 5, output: 5, cached: 0 })] }));
     symlinkSync(gsecret, join(g, 'l.json'));
     expect((await computeGeminiUsage(opts(home))).kind).toBe('unknown');
+  });
+});
+
+describe('上限ヒットの抽出', () => {
+  const fx = (n: string) => join(__dirname, 'fixtures', n);
+  const range = { startMs: T0, endMs: T1 };
+  const ZERO = { limitHits: 0, limitWaitMs: 0 };
+  const hit = (ts: string, resetsAt: string) =>
+    JSON.stringify({ timestamp: ts, rate_limit_info: { status: 'rejected', resetsAt } });
+
+  test('ヒット 1 回', async () => {
+    expect(await computeLimitHits({ file: fx('limit-hit-one.jsonl'), ...range })).toEqual({ limitHits: 1, limitWaitMs: 180000 });
+  });
+  test('複数回（重複除外・Unix 秒・rate_limit_error・期間外除外）', async () => {
+    expect(await computeLimitHits({ file: fx('limit-hit-multi.jsonl'), ...range })).toEqual({ limitHits: 3, limitWaitMs: 360000 });
+  });
+  test('上限情報なしは 0 / 0', async () => {
+    expect(await computeLimitHits({ file: fx('limit-none.jsonl'), ...range })).toEqual(ZERO);
+  });
+  test('壊れた行・存在しないファイルは 0', async () => {
+    const s = setup();
+    const f = join(s.dir, 'broken.jsonl');
+    writeFileSync(f, '{broken\n');
+    expect(await computeLimitHits({ file: f, ...range })).toEqual(ZERO);
+    expect(await computeLimitHits({ file: join(s.dir, 'none.jsonl'), ...range })).toEqual(ZERO);
+  });
+  test('resetsAt が過去なら待ち 0（ヒットは数える）', async () => {
+    const s = setup();
+    const f = join(s.dir, 'past.jsonl');
+    writeFileSync(f, hit('2026-01-01T00:12:00Z', '2026-01-01T00:11:00Z'));
+    expect(await computeLimitHits({ file: f, ...range })).toEqual({ limitHits: 1, limitWaitMs: 0 });
+  });
+  test('待ちはタスク終了時刻で打ち切る', async () => {
+    const s = setup();
+    const f = join(s.dir, 'cap.jsonl');
+    writeFileSync(f, hit('2026-01-01T00:18:00Z', '2026-01-01T01:00:00Z'));
+    expect(await computeLimitHits({ file: f, ...range })).toEqual({ limitHits: 1, limitWaitMs: 120000 });
   });
 });

@@ -1,6 +1,6 @@
 // T4: 成績の集計関数
 import { describe, expect, test } from 'vitest';
-import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
+import { aggregateOverall, aggregateStats, filterByPeriod } from '../src/server/statsAggregate';
 import type { Task, TaskMetrics } from '../src/shared/task';
 
 let n = 0;
@@ -135,5 +135,59 @@ describe('T5: 作業時間・変更なし完了・全体費用', () => {
   });
   test('変更なし完了は合格件数に入れない', () => {
     expect(aggregateOverall([mk({ cost: c(1), verifyResult: 'passed' }, { noChanges: true })]).costPerPass).toBeNull();
+  });
+});
+
+describe('T4: billing 別の指標', () => {
+  const c = (amount: number) => ({ amount, currency: 'USD' });
+  const sub = () => 'subscription' as const;
+  const pass = { verifyResult: 'passed' as const };
+  const rows = (tasks: Task[], billingOf: (t: Task) => 'subscription' | 'api' = sub) => {
+    const r = aggregateStats(tasks, 1, billingOf);
+    expect(r).toHaveLength(1);
+    return r[0];
+  };
+  test('重み付きトークンは input+cache_creation+output+cache_read×0.1', () => {
+    const r = rows([mk({ ...pass, tokens: { input: 100, output: 50, cacheRead: 1000, cacheWrite: 200 } })]);
+    expect(r.weightedTokensPerPass).toBeCloseTo(100 + 200 + 50 + 100);
+  });
+  test('合格1件あたりの重み付きトークンと作業時間', () => {
+    const r = rows([
+      mk({ ...pass, tokens: { input: 100, output: 0 } }, { workMs: 2000 }),
+      mk({ verifyResult: 'failed', tokens: { input: 300, output: 0 } }, { workMs: 4000 }),
+    ]);
+    expect(r.billing).toBe('subscription');
+    expect(r.weightedTokensPerPass).toBe(400);
+    expect(r.workMsPerPass).toBe(6000);
+  });
+  test('合格0件なら合格1件あたりは null', () => {
+    const r = rows([mk({ verifyResult: 'failed', tokens: { input: 300, output: 0 } })]);
+    expect(r.weightedTokensPerPass).toBeNull();
+    expect(r.workMsPerPass).toBeNull();
+  });
+  test('上限停止回数は期間フィルタ後のタスクで集計される', () => {
+    const old = mk({ limitHits: 5 }, { finishedAt: '2026-01-01T00:00:00Z' });
+    const recent = mk({ limitHits: 2 }, { finishedAt: '2026-03-01T00:00:00Z' });
+    const legacy = mk({}, { finishedAt: '2026-03-02T00:00:00Z' });
+    const kept = filterByPeriod([old, recent, legacy], 30, Date.parse('2026-03-10T00:00:00Z'));
+    expect(rows(kept).limitHits).toBe(2);
+    expect(rows([old, recent, legacy]).limitHits).toBe(7);
+  });
+  test('単価が無い定額では API 換算が出ない／あれば合算される', () => {
+    expect(rows([mk({ apiEquivalentCost: null })]).apiEquivalentCost).toBeNull();
+    expect(rows([mk({})]).apiEquivalentCost).toBeNull();
+    expect(rows([mk({ apiEquivalentCost: c(1) }), mk({ apiEquivalentCost: c(2) })]).apiEquivalentCost).toEqual(c(3));
+  });
+  test('API の費用集計は従来と同じ', () => {
+    const r = rows([mk({ cost: c(1) }), mk({ cost: c(3) })], () => 'api');
+    expect(r.billing).toBe('api');
+    expect(r.avgCost).toEqual(c(2));
+    expect(r.totalCost).toEqual(c(4));
+    expect(r.apiEquivalentCost).toBeNull();
+    expect(aggregateStats([mk({ cost: c(1) })], 1)[0].avgCost).toEqual(c(1));
+  });
+  test('合計の費用は API のみで API 換算を含まない', () => {
+    const o = aggregateOverall([mk({ cost: c(1) }), mk({ cost: null, apiEquivalentCost: c(50) })]);
+    expect(o.totalCost).toEqual(c(1));
   });
 });

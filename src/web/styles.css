@@ -477,7 +477,7 @@ button.combo.on { background: var(--bg-active); }
 h2.sec-h { white-space: nowrap; margin: 0 0 var(--space-2); font-size: var(--text-md); font-weight: var(--weight-semibold); display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 h2.sec-h .sub { font-size: var(--text-sm); color: var(--text-tertiary); font-weight: 400; }
 h2.sec-h .right { margin-left: auto; }
-.tbl-wrap { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.tbl-wrap { border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; overflow-x: auto; }
 .tbl-wrap .table tr:last-child td { border-bottom: 0; }
 .bar { display: inline-flex; align-items: center; gap: var(--space-2); justify-content: flex-end; }
 .bar i { display: block; width: 48px; height: 4px; border-radius: 2px; background: var(--border); position: relative; overflow: hidden; }
@@ -614,7 +614,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
 }
 .figure .s { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .figure .s.one-line { white-space: nowrap; overflow: hidden; overflow-wrap: normal; }
-.figure .s.one-line > span { display: block; }
+.figure .s.one-line > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .demo-term, .demo-diff { margin: 0; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow: auto; }
 .demo-term { color: var(--term-fg); }
 .demo-diff .add { color: var(--diff-add); } .demo-diff .del { color: var(--diff-del); } .demo-diff .hunk { color: var(--text-tertiary); }
@@ -1338,10 +1338,16 @@ input.check:focus-visible, input.radio-dot:focus-visible { outline: 2px solid va
 label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 
 /* r10-#8: 推奨表は列幅を固定し、長い名前は … で切って箱の外へ出さない */
+.sub-rec-h { margin-top: 16px; }
+.table .api-eq, .table .api-eq-h { font-size: var(--text-sm); white-space: nowrap; color: var(--text-secondary); font-weight: 400; }
+.table tfoot td { border-top: 1px solid var(--border-strong); font-weight: 600; }
+.table tfoot td[colspan] { font-weight: 400; color: var(--text-secondary); }
 .table.rec-table { table-layout: fixed; }
 .table.rec-table td, .table.rec-table th { overflow: hidden; text-overflow: ellipsis; }
 .table.rec-table th:first-child { width: 28%; }
 .table.rec-table th.r { width: 22%; }
+.table.sub-rec-table th { white-space: normal; text-overflow: clip; line-height: 1.3; }
+.table.sub-rec-table th.r { width: 34%; }
 .table.rec-table td.why { white-space: normal; }
 
 /* ======================================================================

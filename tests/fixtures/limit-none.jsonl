@@ -1,0 +1,2 @@
+{"timestamp":"2026-01-01T00:11:00Z","message":{"usage":{"input_tokens":10,"output_tokens":5}}}
+{"timestamp":"2026-01-01T00:12:00Z","rate_limit_info":{"status":"allowed","resetsAt":"2026-01-01T00:15:00Z"}}

@@ -55,11 +55,154 @@ async function sumFile(file: string, startMs: number, endMs: number, acc: Requir
   }
 }
 
+export interface LimitHitsResult {
+  limitHits: number;
+  limitWaitMs: number;
+}
+
+/** resetsAt は Unix 秒・Unix ミリ秒・ISO 文字列のいずれも受ける。読めなければ NaN */
+function parseResetsAt(v: unknown): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v < 1e11 ? v * 1000 : v;
+  if (typeof v === 'string' && v.trim()) return /^\d+(\.\d+)?$/.test(v.trim()) ? parseResetsAt(Number(v)) : Date.parse(v);
+  return NaN;
+}
+
+/**
+ * 会話記録 JSONL（1 ファイル）から、[startMs, endMs] 内の上限ヒット（rate_limit_info の rejected / rate_limit_error）を数える。
+ * 待ち時間は「ヒット時刻 → resetsAt」。終了時刻で打ち切り、負値は 0。同じ resetsAt は 1 回。
+ * 本文は保持せず、回数と時間のみ返す。読めない・壊れた場合は 0 / 0（例外にしない）。
+ */
+export async function computeLimitHits(opts: { file: string; startMs: number; endMs: number }): Promise<LimitHitsResult> {
+  const seen = new Set<number>();
+  let limitHits = 0;
+  let limitWaitMs = 0;
+  try {
+    const rl = createInterface({ input: createReadStream(opts.file, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const text of rl) {
+      if (!text.includes('rate_limit')) continue;
+      try {
+        const row = JSON.parse(text);
+        const t = typeof row?.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+        if (!Number.isFinite(t) || t < opts.startMs || t > opts.endMs) continue;
+        const info = row?.rate_limit_info;
+        const err = row?.rate_limit_error;
+        const rejected = info && typeof info === 'object' && info.status === 'rejected';
+        if (!rejected && !(err && typeof err === 'object')) continue;
+        const reset = parseResetsAt((rejected ? info : err).resetsAt);
+        if (Number.isFinite(reset)) {
+          if (seen.has(reset)) continue;
+          seen.add(reset);
+          limitWaitMs += Math.max(0, Math.min(reset, opts.endMs) - t);
+        }
+        limitHits += 1;
+      } catch {
+        // 壊れた行は飛ばす
+      }
+    }
+  } catch {
+    return { limitHits: 0, limitWaitMs: 0 };
+  }
+  return { limitHits, limitWaitMs };
+}
+
+export interface RecentLimit {
+  hitAt: string;
+  resetsAt: string;
+}
+
+export const RECENT_LIMIT_WINDOW_MS = 5 * 3_600_000;
+
+/** 1 ファイルから、[now-5h, now] 内にヒットした行のうち最新の resetsAt を返す。無い・読めない場合は null */
+export async function latestFileLimit(file: string, nowMs: number): Promise<RecentLimit | null> {
+  let best: { t: number; reset: number } | null = null;
+  try {
+    const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+    for await (const text of rl) {
+      if (!text.includes('rate_limit')) continue;
+      try {
+        const row = JSON.parse(text);
+        const t = typeof row?.timestamp === 'string' ? Date.parse(row.timestamp) : NaN;
+        if (!Number.isFinite(t) || t > nowMs || nowMs - t > RECENT_LIMIT_WINDOW_MS) continue;
+        const info = row?.rate_limit_info;
+        const err = row?.rate_limit_error;
+        const rejected = info && typeof info === 'object' && info.status === 'rejected';
+        if (!rejected && !(err && typeof err === 'object')) continue;
+        const reset = parseResetsAt((rejected ? info : err).resetsAt);
+        if (!Number.isFinite(reset)) continue;
+        if (!best || reset > best.reset) best = { t, reset };
+      } catch {
+        // 壊れた行は飛ばす
+      }
+    }
+  } catch {
+    return null;
+  }
+  return best ? { hitAt: new Date(best.t).toISOString(), resetsAt: new Date(best.reset).toISOString() } : null;
+}
+
+/**
+ * Agent 種別ごとの直近 5 時間の最新上限ヒット。上限情報が取れる種別（Claude）のみ対象で、
+ * 取れない種別（Codex 等）・ヒット無しはキーごと含めない。nowMs は注入できる。
+ */
+export async function computeRecentLimits(opts: { agentKinds: string[]; workdirs: string[]; nowMs: number; homeDir?: string }): Promise<Record<string, RecentLimit>> {
+  const out: Record<string, RecentLimit> = {};
+  if (!opts.agentKinds.includes('claude')) return out;
+  let latest: RecentLimit | null = null;
+  for (const wd of opts.workdirs) {
+    try {
+      for (const f of (await claudeJsonlFiles(wd, opts.homeDir)) ?? []) {
+        const r = await latestFileLimit(f, opts.nowMs);
+        if (r && (!latest || Date.parse(r.resetsAt) > Date.parse(latest.resetsAt))) latest = r;
+      }
+    } catch {
+      continue;
+    }
+  }
+  if (latest) out.claude = latest;
+  return out;
+}
+
 /** 費用（価格と同じ通貨）。cacheRead・cacheWrite の単価が無ければ入力単価の 0.1 倍・1.25 倍 */
 export function tokenCost(t: TokenCounts, p: ModelPrice): number {
   const read = p.cacheRead ?? p.input * 0.1;
   const write = p.cacheWrite ?? p.input * 1.25;
   return (t.input * p.input + t.output * p.output + (t.cacheRead ?? 0) * read + (t.cacheWrite ?? 0) * write) / 1_000_000;
+}
+
+/** Workspace に対応する Claude Code のプロジェクトディレクトリ直下の *.jsonl の実パス一覧。範囲外のディレクトリなら null、読めないファイルは除く */
+async function claudeJsonlFiles(workdir: string, homeDir?: string): Promise<string[] | null> {
+  const root = join(homeDir ?? homedir(), '.claude', 'projects');
+  // Claude Code は実パス（/var → /private/var 等）からディレクトリ名を作る
+  const real = await realpath(workdir).catch(() => workdir);
+  const dir = await realpath(join(root, claudeProjectDirName(real)));
+  if (!dir.startsWith((await realpath(root)) + sep)) return null;
+  const out: string[] = [];
+  for (const name of await readdir(dir)) {
+    if (!name.endsWith('.jsonl')) continue;
+    try {
+      const f = await realpath(join(dir, name));
+      if (f.startsWith(dir + sep) && (await stat(f)).isFile()) out.push(f);
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** タスク実行期間の上限ヒットを Claude の会話記録から数える。読めない・Claude 以外は 0 / 0（例外にしない） */
+export async function computeTaskLimitHits(opts: { agentKind: string; workdir: string; startMs: number; endMs: number; homeDir?: string }): Promise<LimitHitsResult> {
+  const total = { limitHits: 0, limitWaitMs: 0 };
+  if (opts.agentKind !== 'claude') return total;
+  try {
+    for (const f of (await claudeJsonlFiles(opts.workdir, opts.homeDir)) ?? []) {
+      const r = await computeLimitHits({ file: f, startMs: opts.startMs, endMs: opts.endMs });
+      total.limitHits += r.limitHits;
+      total.limitWaitMs += r.limitWaitMs;
+    }
+  } catch {
+    return { limitHits: 0, limitWaitMs: 0 };
+  }
+  return total;
 }
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
@@ -75,23 +218,10 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
   }
   if (opts.agentKind !== 'claude') return NONE;
   try {
-    const root = join(opts.homeDir ?? homedir(), '.claude', 'projects');
-    // Claude Code は実パス（/var → /private/var 等）からディレクトリ名を作る
-    const workdir = await realpath(opts.workdir).catch(() => opts.workdir);
-    const dir = await realpath(join(root, claudeProjectDirName(workdir)));
-    if (!dir.startsWith((await realpath(root)) + sep)) return NONE;
+    const files = await claudeJsonlFiles(opts.workdir, opts.homeDir);
+    if (!files) return NONE;
     const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    for (const name of await readdir(dir)) {
-      if (!name.endsWith('.jsonl')) continue;
-      let real: string;
-      try {
-        real = await realpath(join(dir, name));
-        if (!real.startsWith(dir + sep) || !(await stat(real)).isFile()) continue;
-      } catch {
-        continue;
-      }
-      await sumFile(real, opts.startMs, opts.endMs, acc);
-    }
+    for (const f of files) await sumFile(f, opts.startMs, opts.endMs, acc);
     const p = opts.price;
     const cost = p ? { amount: tokenCost(acc, p), currency: p.currency } : null;
     return { tokens: acc, cost };

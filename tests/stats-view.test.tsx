@@ -237,6 +237,59 @@ describe('r10-#8: Stats の推奨表と図の名前', () => {
   });
 });
 
+describe('T7: 定額の Stats（billing 切り替え）', () => {
+  const sub = (o: Partial<StatsRow> = {}) => row({
+    agentKind: 'claude', model: 'sonnet', billing: 'subscription', avgCost: null, totalCost: null, passCount: 2, verifiedCount: 2,
+    weightedTokensPerPass: 12345, workMsPerPass: 600000, limitHits: 3, apiEquivalentCost: null, ...o,
+  });
+  const api = (o: Partial<StatsRow> = {}) => row({ billing: 'api', model: 'opus', passCount: 4, verifiedCount: 5, totalCost: { amount: 1.5, currency: 'USD' }, ...o });
+  const view = (r: StatsRow[]) => renderToStaticMarkup(createElement(StatsView, { rows: r, kinds: ['不具合修正'], kind: '不具合修正', onKind: () => {}, recommends: [] }));
+  const tbody = (h: string) => h.split('<tbody>').pop()!.split('</tbody>')[0];
+
+  test('定額の行に合格1件あたりの重み付きトークン・時間・上限停止が出る', () => {
+    const h = view([sub()]);
+    expect(h).toContain('重み付きトークン');
+    expect(h).toContain('12,345');
+    expect(h).toContain('10分');
+    expect(h).toContain('3回');
+  });
+  test('合格 0 件のとき「—」が出る', () => {
+    const h = tbody(view([sub({ passCount: 0, weightedTokensPerPass: null, workMsPerPass: null, limitHits: 0 })]));
+    expect(h).not.toContain('12,345');
+    expect(h).toContain('—');
+  });
+  test('混在時に「費用」と「API 換算」の見出しが出る', () => {
+    const h = view([api(), sub({ apiEquivalentCost: { amount: 9.99, currency: 'USD' } })]);
+    expect(h).toMatch(/<th[^>]*>費用<\/th>/);
+    expect(h).toMatch(/<th[^>]*>API 換算/);
+    expect(h).toContain('$9.99');
+  });
+  test('合計行は API の費用だけを集計し API 換算を含まない', () => {
+    const h = view([api(), sub({ apiEquivalentCost: { amount: 9.99, currency: 'USD' } })]);
+    const foot = h.split('<tfoot>')[1].split('</tfoot>')[0];
+    expect(foot).toContain('$1.50');
+    expect(foot).not.toContain('9.99');
+    expect(foot).not.toContain('$11.49');
+  });
+  test('単価の無い定額では「API 換算」が出ない', () => {
+    expect(view([sub()])).not.toContain('API 換算');
+  });
+  test('API 換算は小さく控えめ（--text-sm・secondary 色）で、表は横にはみ出さずスクロールできる', () => {
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    const eq = css.match(/\.table \.api-eq, \.table \.api-eq-h \{([^}]*)\}/)![1];
+    expect(eq).toContain('var(--text-sm)');
+    expect(eq).toContain('var(--text-secondary)');
+    expect(css).toMatch(/\.tbl-wrap \{[^}]*overflow-x: auto/);
+    expect(css).toMatch(/\.table\.sub-rec-table th \{[^}]*white-space: normal/);
+  });
+  test('API の行は従来どおり費用が主で表示される', () => {
+    const h = view([api()]);
+    expect(h).not.toContain('API 換算');
+    expect(h).not.toContain('<tfoot>');
+    expect(tbody(h)).toContain('$0.25');
+  });
+});
+
 describe('T2: 調査の検証は対象外・ラベルは重ならない', () => {
   const res = row({ kind: '調査', model: 'r', count: 3, passRate: null, noChangeCount: 3, verifiedCount: 0, passCount: 0 });
   const one = (r: StatsRow) => renderToStaticMarkup(createElement(StatsView, { rows: [r], kinds: [r.kind], kind: r.kind, onKind: () => {} }));
