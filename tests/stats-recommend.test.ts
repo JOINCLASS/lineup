@@ -1,6 +1,6 @@
 // T5: 推奨関数
 import { describe, expect, test } from 'vitest';
-import { recommend } from '../src/server/statsRecommend';
+import { recommend, recommendSubscription, recommendByBilling } from '../src/server/statsRecommend';
 import { aggregateStats, type StatsRow } from '../src/server/statsAggregate';
 
 describe('T5: 推奨は作業時間を使う', () => {
@@ -94,6 +94,36 @@ describe('recommend', () => {
   });
   test('他の種類の行は無視される', () => {
     expect(recommend([row({ kind: '調査' })], '機能追加').recommendation).toBeNull();
+  });
+});
+
+describe('T5: 定額（subscription）の推薦', () => {
+  const sub = (o: Partial<StatsRow> = {}) => row({ billing: 'subscription', weightedTokensPerPass: 1000, passCount: 5, ...o });
+  test('定額の Agent 同士が重み付きトークンと合格率で比較される', () => {
+    const r = recommendSubscription([sub({ model: 'a', weightedTokensPerPass: 2000 }), sub({ model: 'b', weightedTokensPerPass: 500 })], '機能追加');
+    expect(r.recommendation?.model).toBe('b');
+    expect(r.basis).toBe('weightedTokens');
+    const tie = recommendSubscription([sub({ model: 'a', passRate: 0.8 }), sub({ model: 'b', passRate: 1 })], '機能追加');
+    expect(tie.recommendation?.model).toBe('b');
+  });
+  test('API の Agent の推薦結果が従来と変わらない', () => {
+    const rows = [row({ model: 'a', avgCost: cost(2) }), row({ model: 'b', avgCost: cost(1) })];
+    const r = recommendByBilling(rows, '機能追加');
+    expect(r.api).toEqual(recommend(rows, '機能追加'));
+    expect(r.api.recommendation?.model).toBe('b');
+  });
+  test('定額と API が同じ順位表で費用比較されず billing ごとに別の推薦になる', () => {
+    const rows = [row({ model: 'api', billing: 'api', avgCost: cost(5) }), sub({ model: 'sub', avgCost: cost(0.01) })];
+    const r = recommendByBilling(rows, '機能追加');
+    expect(r.api.recommendation?.model).toBe('api');
+    expect(r.subscription.recommendation?.model).toBe('sub');
+    expect(recommend(rows, '機能追加').recommendation?.model).toBe('api');
+  });
+  test('合格データが不足する定額では推薦を出さない', () => {
+    const r = recommendSubscription([sub({ passCount: 0, weightedTokensPerPass: null, passRate: 0 })], '機能追加');
+    expect(r.recommendation).toBeNull();
+    const r2 = recommendSubscription([sub({ passRate: null, noChangeCount: 0 })], '機能追加');
+    expect(r2.recommendation).toBeNull();
   });
 });
 

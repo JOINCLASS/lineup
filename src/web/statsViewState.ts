@@ -31,7 +31,7 @@ export function recommendLine(r: RecommendResult, modelLabel: (agentKind: string
   const x = r.recommendation;
   const bits = [`${x.count} 件`, `合格率 ${pct(x.passRate)}`];
   if (x.avgCost) bits.push(`平均費用 ${costText(x.avgCost)}`);
-  if (r.basis) bits.push(`比べた指標: ${{ cost: '費用', tokens: 'トークン', duration: '作業時間' }[r.basis]}`);
+  if (r.basis) bits.push(`比べた指標: ${{ cost: '費用', tokens: 'トークン', duration: '作業時間', weightedTokens: '重み付きトークン' }[r.basis]}`);
   if (r.excluded?.length) bits.push(`除外 ${r.excluded.length} 件: ${r.excluded[0].reason}`);
   return `推奨: ${x.agentKind} / ${modelLabel(x.agentKind, x.model)}（${bits.join('・')}）`;
 }
