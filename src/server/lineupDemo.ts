@@ -26,7 +26,14 @@ interface Spec {
   verify?: 'passed' | 'failed' | 'notRun';
   files?: string[];
   workMin: number;
+  /** 作成を now の何分前にするか（省略時は既定の並び）。定額 Agent の見本で直近 5 時間を再現するのに使う */
+  agoMin?: number;
+  /** 上限（rate limit）で止まった回数と待ち時間（分）。作業開始から hitAtMin 分後にヒットする */
+  limit?: { hits: number; waitMin: number; hitAtMin: number };
 }
+
+/** 見本の定額（subscription）Agent。単価を持たないモデルは resolveBilling で定額になる */
+export const DEMO_SUBSCRIPTION_AGENT = { agentKind: 'claude', model: 'claude-max' } as const;
 
 const SPECS: Spec[] = [
   { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', cost: 0.46, files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
@@ -101,7 +108,13 @@ function historySpecs(): Spec[] {
   return out;
 }
 
-const ALL_SPECS: Spec[] = [...SPECS, ...historySpecs()];
+/** 定額 Agent の見本（既存の並びの末尾に足す）。2 件目は直近 5 時間内に上限へ当たった */
+const SUBSCRIPTION_SPECS: Spec[] = [
+  { title: 'ログ出力のレベル設定を追加', kind: '機能追加', ...DEMO_SUBSCRIPTION_AGENT, state: 'done', cost: 0.2, verify: 'passed', files: ['src/logger.ts'], workMin: 20, agoMin: 600 },
+  { title: '一覧画面の並び替えを直す', kind: '不具合修正', ...DEMO_SUBSCRIPTION_AGENT, state: 'done', cost: 0.35, verify: 'passed', files: ['src/list.ts'], workMin: 50, agoMin: 180, limit: { hits: 1, waitMin: 42, hitAtMin: 30 } },
+];
+
+const ALL_SPECS: Spec[] = [...SPECS, ...historySpecs(), ...SUBSCRIPTION_SPECS];
 
 /** 見本の擬似差分（実在しそうな 2 ファイルの小さな差分）。ファイル名に対応する内容が無ければ汎用の差分 */
 const DEMO_DIFFS: Record<string, string> = {
@@ -149,7 +162,7 @@ function buildTasks(wsIds: string[], baseBranch: string, now: number): Task[] {
   return ALL_SPECS.map((s, i) => {
     const wsId = wsIds[i];
     // 先頭の見本タスク（SPECS）は直近、履歴は 2 時間おきに遡る
-    const created = i < SPECS.length ? now - (SPECS.length - i) * 3_600_000 : now - (SPECS.length + (i - SPECS.length) * 2) * 3_600_000;
+    const created = s.agoMin !== undefined ? now - s.agoMin * 60_000 : i < SPECS.length ? now - (SPECS.length - i) * 3_600_000 : now - (SPECS.length + (i - SPECS.length) * 2) * 3_600_000;
     const finished = created + s.workMin * 60_000;
     const iso = (ms: number) => new Date(ms).toISOString();
     const base: Task = {
@@ -179,6 +192,7 @@ function buildTasks(wsIds: string[], baseBranch: string, now: number): Task[] {
         linesDeleted: diff.linesDeleted,
         tokens: { input: 20_000 + i * 3_000, output: 6_000 + i * 500, cacheRead: 80_000, cacheWrite: 10_000 },
         cost: { amount: s.cost ?? 0, currency: 'USD' },
+        ...(s.limit ? { limitHits: s.limit.hits, limitWaitMs: s.limit.waitMin * 60_000 } : {}),
       };
       return {
         ...base,
@@ -221,8 +235,23 @@ function buildTasks(wsIds: string[], baseBranch: string, now: number): Task[] {
   });
 }
 
+export interface DemoLimitHit { agentKind: string; model: string; taskId: string; hitAt: string; resetsAt: string }
+
+/** 上限ヒットのあるタスクから、直近 5 時間のヒット時刻と resetsAt を now 基準で再現する */
+function demoLimitHits(now: number): DemoLimitHit[] {
+  const out: DemoLimitHit[] = [];
+  ALL_SPECS.forEach((s, i) => {
+    if (!s.limit || s.agoMin === undefined) return;
+    const hit = now - s.agoMin * 60_000 + s.limit.hitAtMin * 60_000;
+    out.push({ agentKind: s.agentKind, model: s.model, taskId: demoIdOf(i), hitAt: new Date(hit).toISOString(), resetsAt: new Date(hit + s.limit.waitMin * 60_000).toISOString() });
+  });
+  return out.filter((h) => now - Date.parse(h.hitAt) <= 5 * 3_600_000);
+}
+
 export interface LineupDemo {
   repo: string;
+  /** 定額 Agent の上限ヒットの見本（now 基準の相対時刻。loadLineupDemo の now で固定できる） */
+  limitHits: DemoLimitHit[];
   /** タスクを保存した一時のユーザー設定フォルダ（WORKBENCH_CONFIG_DIR に使う） */
   configDir: string;
   tasks: Task[];
@@ -234,7 +263,7 @@ export interface LineupDemo {
   workspaces: Record<string, { id: string; path: string }>;
 }
 
-export function loadLineupDemo(o: { env?: Record<string, string | undefined>; dev: boolean; baseDir?: string }): LineupDemo | null {
+export function loadLineupDemo(o: { env?: Record<string, string | undefined>; dev: boolean; baseDir?: string; now?: number }): LineupDemo | null {
   if (!demoEnabled(o.env ?? process.env, o.dev)) return null;
   const root = realpathSync(mkdtempSync(join(o.baseDir ?? tmpdir(), 'lineup-demo-')));
   const repo = join(root, 'demo-repo');
@@ -272,11 +301,12 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
     workspaces[id] = { id: workspaceId(path), path };
     return workspaces[id].id;
   });
-  const tasks = buildTasks(wsIds, 'main', Date.now());
+  const now = o.now ?? Date.now();
+  const tasks = buildTasks(wsIds, 'main', now);
   const store = new TaskStore(repo, configDir);
   for (const t of tasks) store.save(t);
   const states = new Map(ALL_SPECS.map((s, i) => [tasks[i].id, s.state]));
-  return { repo, configDir, tasks, terminalEnv: { PS1: '$ ' }, workspaces, stateOf: (id) => states.get(id) ?? 'stopped' };
+  return { repo, configDir, tasks, limitHits: demoLimitHits(now), terminalEnv: { PS1: '$ ' }, workspaces, stateOf: (id) => states.get(id) ?? 'stopped' };
 }
 
 /** 見本データの Agents 検出結果。Claude Code・Codex CLI・Gemini CLI を「使える」にする（実機の PATH に依らない） */

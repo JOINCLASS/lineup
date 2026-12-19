@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
-import { demoAgentDetections, demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
+import { DEMO_SUBSCRIPTION_AGENT, demoAgentDetections, demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
+import { resolveBilling } from '../src/shared/task';
 import { spawnPty } from '../src/server/pty';
 import { DEFAULT_TASK_KINDS } from '../src/server/taskConfig';
 import { aggregateOverall, aggregateStats } from '../src/server/statsAggregate';
@@ -338,5 +339,43 @@ describe('統合: 主要な流れ', () => {
     expect(s.statusCode).toBe(200);
     expect(JSON.stringify(s.json())).toContain('claude');
     expect((await call('POST', '/api/agents/rescan')).statusCode).toBe(200);
+  });
+});
+
+describe('LINEUP_DEMO 定額 Agent と上限記録（第5版P）', () => {
+  const NOW = Date.parse('2026-06-01T12:00:00Z');
+  const load = () => loadLineupDemo({ env: ON, dev: true, baseDir: tmp('wb-demo-'), now: NOW })!;
+  const isSub = (t: { agentKind: string; model: string }) => t.agentKind === DEMO_SUBSCRIPTION_AGENT.agentKind && t.model === DEMO_SUBSCRIPTION_AGENT.model;
+
+  test('billing=subscription の Agent が 1 つ含まれる', () => {
+    const d = load();
+    expect(d.tasks.filter(isSub).length).toBeGreaterThan(0);
+    expect(resolveBilling({})).toBe('subscription'); // 単価の無いモデルは定額として解決される
+  });
+
+  test('定額 Agent のタスクに limitHits>0 の metrics がある', () => {
+    const hit = load().tasks.filter(isSub).filter((t) => (t.metrics?.limitHits ?? 0) > 0);
+    expect(hit.length).toBeGreaterThan(0);
+    expect(hit[0].metrics!.limitWaitMs).toBeGreaterThan(0);
+  });
+
+  test('直近 5 時間の上限ヒットが固定時刻で再現できる', () => {
+    const d = load();
+    expect(d.limitHits).toHaveLength(1);
+    const h = d.limitHits[0];
+    expect(h.agentKind).toBe(DEMO_SUBSCRIPTION_AGENT.agentKind);
+    expect(h.model).toBe(DEMO_SUBSCRIPTION_AGENT.model);
+    expect(NOW - Date.parse(h.hitAt)).toBeLessThan(5 * 3_600_000);
+    expect(NOW - Date.parse(h.hitAt)).toBeGreaterThan(0);
+    expect(Date.parse(h.resetsAt)).toBeGreaterThan(Date.parse(h.hitAt));
+    expect(load().limitHits).toEqual(d.limitHits);
+  });
+
+  test('既存のデモの Agent・タスクが変わっていない', () => {
+    const base = load().tasks.filter((t) => !isSub(t));
+    expect(base.slice(0, 10).map((t) => t.id)).toEqual(Array.from({ length: 10 }, (_, i) => `demo-${String(i + 1).padStart(2, '0')}`));
+    expect(base[0].title).toBe('ルーティングの見直し');
+    expect(new Set(base.map((t) => `${t.agentKind}/${t.model}`))).toEqual(new Set(['claude/sonnet', 'claude/opus', 'codex/gpt-5', 'gemini/gemini-2.5-pro']));
+    expect(base.every((t) => (t.metrics?.limitHits ?? 0) === 0)).toBe(true);
   });
 });
