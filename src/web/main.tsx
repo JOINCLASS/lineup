@@ -189,7 +189,7 @@ function App() {
     <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
-      {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' ? route.page : 'home'}onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' || route.page === 'settings' || route.page === 'workspaces' ? route.page : 'home'} onClose={() => setHelpOpen(false)} />}
       {paletteOpen && (
         <CommandPalette
           tasks={tasks}

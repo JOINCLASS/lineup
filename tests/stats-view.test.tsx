@@ -199,7 +199,8 @@ describe('Stats の期間・図の規則（T7）', () => {
     const rs = [row({ model: 'a' }), row({ model: 'b' }), row({ model: 'c', passRate: 0.5, avgCost: { amount: 1, currency: 'USD' } })];
     const c = chart(html(rs));
     expect(c.match(/<circle/g)).toHaveLength(2);
-    expect(c).toContain('a 5件 · b 5件');
+    // まとめたラベルにも Agent 名が残り、1 行ずつ並ぶ
+    expect(c).toMatch(/Claude Code · a 5件.*Claude Code · b 5件/);
   });
   test('縦軸は 104% まで取り、目盛りは 100% まで', () => {
     const rs = [row({ model: 'a', passRate: 1 }), row({ model: 'b', passRate: 0.6, avgCost: { amount: 1, currency: 'USD' } })];

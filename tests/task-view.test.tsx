@@ -368,9 +368,9 @@ describe('T7: 状態別表示と費用・時間', () => {
     expect(h).toContain('role="menu"');
     expect(h).toContain('指示を複製して書き直す');
   });
-  test('未追跡ファイルの印は「?」ではなく「U」', () => {
+  test('未追跡ファイルの印は「?」ではなく「A 新規」（Workspace と同じ表記）', () => {
     const h = view(task(), { changes: [{ path: 'new.ts', status: '??', staged: false } as never] });
-    expect(h).toMatch(/<span class="fs u">U<\/span>/);
+    expect(h).toContain('data-file-state="A 新規"');
     expect(h).not.toMatch(/<span class="fs \?">/);
   });
   test('作業中は Merge が無効になる', () => {

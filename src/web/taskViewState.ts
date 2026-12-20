@@ -142,7 +142,7 @@ export function savedFileDiff(text: string, path: string): string | null {
 
 /** 見本モード専用: 見本タスクの変更ファイル（通常のタスクは空） */
 export function demoChanges(t: Pick<Task, 'demoDiff'>): Array<{ path: string; status: string }> {
-  return Object.keys(t.demoDiff ?? {}).map((path) => ({ path, status: 'M' }));
+  return Object.keys(t.demoDiff ?? {}).map((path) => ({ path, status: 'A' })); // 見本の worktree ではどれも main に無い新規。Workspace の表記と合わせる
 }
 
 /** 見本モード専用: ファイルの擬似差分。無ければ null */

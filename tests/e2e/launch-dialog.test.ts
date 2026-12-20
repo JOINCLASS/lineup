@@ -185,10 +185,10 @@ describe.skipIf(!browser)('e2e: Agent を起動ダイアログ', () => {
     await page.unroute('**/api/agent-kinds');
   });
 
-  it('小見出し「Agent」「最初の指示（任意）」が 2 つある', async () => {
+  it('小見出し「Agent」「モデル」「最初の指示（任意）」が 3 つある', async () => {
     await openDialog(1440, 'light');
     const heads = await page.locator('[role="dialog"] .launch-head').allTextContents();
-    expect(heads.map((t) => t.trim())).toEqual(['Agent', '最初の指示（任意）']);
+    expect(heads.map((t) => t.trim())).toEqual(['Agent', 'モデル', '最初の指示（任意）']);
     await page.keyboard.press('Escape');
   });
 

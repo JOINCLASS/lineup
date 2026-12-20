@@ -12,6 +12,7 @@ import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
+import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
@@ -52,7 +53,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
   /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
-  task?: { id: string; title: string; state?: string; changes?: { files: number } } | null;
+  task?: { id: string; title: string; state?: string; status?: string; changes?: { files: number } } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -132,6 +133,16 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       live = false;
     };
   }, [api, id, changes]);
+  // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
+  const [conflictFiles, setConflictFiles] = useState<string[]>([]);
+  const conflictTaskId = task?.status === 'conflict' ? task.id : null;
+  useEffect(() => {
+    if (!conflictTaskId) { setConflictFiles([]); return; }
+    let live = true;
+    api.task(conflictTaskId).then((t) => live && setConflictFiles(t.conflictFiles ?? []), () => undefined);
+    return () => { live = false; };
+  }, [api, conflictTaskId]);
+  const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
     let live = true;
@@ -226,9 +237,16 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     return () => clearInterval(t);
   }, [loadAgents]);
 
-  const launch = async (kindId: string, prompt: string) => {
+  const [launchModels, setLaunchModels] = useState<ModelOption[]>([]);
+  useEffect(() => {
+    if (!launching) return;
+    let live = true;
+    api.taskOptions().then((o) => { if (live) setLaunchModels(o.models); }, () => undefined);
+    return () => { live = false; };
+  }, [launching, api]);
+  const launch = async (kindId: string, prompt: string, model?: string) => {
     try {
-      const a = await api.startAgent(id, kindId, prompt || undefined);
+      const a = await api.startAgent(id, kindId, prompt || undefined, model);
       setLaunching(false);
       await loadAgents();
       setTermTab(a.id);
@@ -541,7 +559,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
     >
       {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
-      {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
+      {launching && <LaunchDialog kinds={kinds} models={launchModels} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
       <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
@@ -615,7 +633,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           loading={!changesLoaded}
           branchCount={branchCount}
           baseName={baseName}
-          baseChanges={baseChanges ?? undefined}
+          baseChanges={shownBaseChanges ?? undefined}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}

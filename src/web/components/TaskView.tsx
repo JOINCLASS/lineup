@@ -115,7 +115,6 @@ function TaskLoading({ title }: { title?: string }) {
 }
 
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
-const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
 export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
@@ -363,9 +362,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   const [dir, base] = splitPath(c.path);
                   return (
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
-                      <span className={`fs ${changeMark(c.status).toLowerCase()}`}>{changeMark(c.status)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
-                      {conflict && changeMark(c.status) === 'U' && <FileChangeBadge status="U" />}
+                      <FileChangeBadge status={c.status} />
                       {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>
                   );
@@ -564,7 +562,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         if (!b) { notify.error('ブランチ名を取得できませんでした'); return; }
         return copyText(b).then((ok) => (ok ? notify.success(`ブランチ名をコピーしました: ${b}`) : notify.error('コピーできませんでした')));
       }, () => notify.error('ブランチ名を取得できませんでした'))}
-      onStop={task.agentId ? () => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { await api.stopAgent(task.agentId!); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } }) : undefined}
+      onStop={() => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { const aid = task.agentId ?? (await api.agents()).find((a) => a.workspaceId === task.workspaceId && a.status !== 'exited')?.id; if (!aid) return { ok: false as const, error: '動いている Agent が見つかりません（すでに止まっています）' }; await api.stopAgent(aid); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
     />
   );
 }

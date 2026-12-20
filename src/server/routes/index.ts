@@ -471,9 +471,9 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/agents',
     'エージェントを起動する（未導入は 4xx）',
-    { id: 'path: Workspace ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
+    { id: 'path: Workspace ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）', model: 'body: モデル（任意）' },
     async ({ svc, params, body }) => {
-      const ws = await svc.workspaces.get(params.id);
+      const ws =await svc.workspaces.get(params.id);
       svc.refreshKinds();
       const un = svc.unapprovedAgent?.(String(body.kindId));
       if (un) throw new HttpError(un, 403);
@@ -481,7 +481,12 @@ export function defineRoutes(): Route[] {
       if (!kind && svc.trust && svc.trust.status().agents.some((a) => a.id === body.kindId) && !svc.trust.status().approved) {
         throw new HttpError('workbench.config.json が未承認のため、この種別は使えない', 403);
       }
-      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch);
+      const model = typeof body.model === 'string' && body.model !== '' ? body.model : undefined;
+      if (model !== undefined) {
+        const chk = checkTaskModel(String(body.kindId), model);
+        if (!chk.ok) throw new HttpError(chk.reason, 400);
+      }
+      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch, model);
     },
   );
   get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
