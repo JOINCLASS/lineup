@@ -1,12 +1,12 @@
 import { Fragment, useState, type KeyboardEvent } from 'react';
-import { BarChart3, Bot, FolderGit2, Keyboard, Plus, RefreshCw, Settings, ShieldCheck } from 'lucide-react';
+import { BarChart3, Bot, CircleCheck, FolderGit2, Keyboard, Plus, RefreshCw, Settings, ShieldCheck } from 'lucide-react';
 import type { TaskRow } from '../taskListState';
 import { stateLabel, statusKeyOf, taskHref } from '../taskListState';
 import { TASK_STATUS_ORDER, TaskStatusIcon, type TaskStatusKey } from '../taskStatus';
 import { Modal } from './Modal';
 import { Kbd } from './Kbd';
 
-export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings' | 'approve' | 'compose' | 'rescan' | 'keys'; hint?: string; prompt?: string; state?: TaskStatusKey }
+export interface PaletteItem { key: string; group: '操作' | 'タスク'; label: string; href?: string; action?: 'settings' | 'approve' | 'compose' | 'rescan' | 'keys' | 'complete'; hint?: string; prompt?: string; state?: TaskStatusKey }
 
 const ACTIONS: PaletteItem[] = [
   { key: 'new', group: '操作', label: 'New task', href: '/tasks/new', hint: 'C' },
@@ -19,12 +19,16 @@ const ACTIONS: PaletteItem[] = [
 ];
 
 /** 操作と生きているタスクを、題名・操作名で絞り込む */
-export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = false, withStart = false): PaletteItem[] {
+export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = false, withStart = false, canComplete = false): PaletteItem[] {
   const q = query.trim().toLowerCase();
   const hit = (s: string) => !q || s.toLowerCase().includes(q);
   // 完了・破棄済みも検索の対象にする。入力が無いときは一覧が長くならないよう生きているものだけ
   const live = q ? tasks : tasks.filter((t) => t.status !== 'completed' && t.status !== 'aborted' && t.status !== 'discarded');
-  const actions = pendingApproval ? [{ key: 'approve', group: '操作', label: '設定を承認', action: 'approve' } as PaletteItem, ...ACTIONS] : ACTIONS;
+  const extra: PaletteItem[] = [
+    ...(canComplete ? [{ key: 'complete', group: '操作', label: '完了にする', action: 'complete' } as PaletteItem] : []),
+    ...(pendingApproval ? [{ key: 'approve', group: '操作', label: '設定を承認', action: 'approve' } as PaletteItem] : []),
+  ];
+  const actions = [...extra, ...ACTIONS];
   const start: PaletteItem[] = withStart && q ? [{ key: 'start', group: '操作', label: `「${query.trim()}」で開始`, action: 'compose', prompt: query.trim() }] : [];
   // 並びは状態の順（要対応→競合→入力待ち→作業中→停止→完了→Discard 済み）。同じ状態は更新が新しい順
   const taskItems = live
@@ -34,12 +38,12 @@ export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = 
   return [...start, ...actions.filter((a) => hit(a.label)), ...taskItems];
 }
 
-const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings, agents: Bot, rescan: RefreshCw, keys: Keyboard, approve: ShieldCheck, start: Plus } as const;
+const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings, agents: Bot, rescan: RefreshCw, keys: Keyboard, approve: ShieldCheck, complete: CircleCheck, start: Plus } as const;
 
-export function CommandPalette({ tasks, pendingApproval = false, onClose, onPick }: { tasks: TaskRow[]; pendingApproval?: boolean; onClose: () => void; onPick: (item: PaletteItem) => void }) {
+export function CommandPalette({ tasks, pendingApproval = false, canComplete = false, onClose, onPick }: { tasks: TaskRow[]; pendingApproval?: boolean; canComplete?: boolean; onClose: () => void; onPick: (item: PaletteItem) => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
-  const items = paletteItems(tasks, q, pendingApproval, true);
+  const items = paletteItems(tasks, q, pendingApproval, true, canComplete);
   const idx = Math.min(active, Math.max(0, items.length - 1));
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(items.length - 1, idx + 1)); }

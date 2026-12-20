@@ -148,6 +148,17 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   changesLoaded?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // 変更 0 の進行中タスクだけ「完了にする」を出す（上部の帯・⋯メニュー・⌘K）。⌘K は画面の外にあるので窓口を登録する
+  const canCompleteEmpty = task.changes?.files === 0 && task.status === 'active';
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
+  useEffect(() => {
+    if (!canCompleteEmpty) return;
+    const w = window as unknown as { __wbCompleteEmpty?: () => void };
+    const h = () => completeRef.current();
+    w.__wbCompleteEmpty = h;
+    return () => { if (w.__wbCompleteEmpty === h) delete w.__wbCompleteEmpty; };
+  }, [canCompleteEmpty]);
   const menuRef = useRef<HTMLDivElement>(null);
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
   const closeMenu = (restore: boolean) => { setMenuOpen(false); if (restore) document.querySelector<HTMLElement>('.more-menu > button')?.focus(); };
@@ -232,6 +243,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="more-menu">
             <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
             <div className="menu-pop" role="menu" aria-label="その他" hidden={!menuOpen} ref={menuRef} onKeyDown={onMenuKey}>
+              {canCompleteEmpty && <button type="button" role="menuitem" tabIndex={-1} data-menu-item="complete" className="menu-item" onClick={() => { setMenuOpen(false); onComplete(); }} disabled={busy}><CircleCheck className="icon-sm" aria-hidden="true" />完了にする</button>}
               {moreMenuItems(key).map((m) => {
                 const done = (fn?: () => void) => () => { setMenuOpen(false); fn?.(); };
                 switch (m) {
@@ -288,6 +300,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
             {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines.join('\n')}</pre>}
           </div>
+        </div>
+      )}
+      {canCompleteEmpty && (
+        <div className="band no-changes" role="status">
+          <CircleCheck className="icon" aria-hidden="true" />
+          <div className="bt"><span className="main-line">変更がありません</span><span className="sub-line">変更なしで完了にできます。不要なら Discard。</span></div>
+          <div className="acts"><button type="button" className="btn primary" onClick={onComplete} disabled={busy}>完了にする</button></div>
         </div>
       )}
       {discarded && (
