@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { buildTargets, matchKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { openHit, type SearchResponse } from '../searchState';
+import { Button } from './Button';
 
 /** ヒットをファイルごとにまとめる（出現順） */
 function groupHits<T extends { file: string }>(hits: T[]): Array<[string, T[]]> {
@@ -53,9 +54,9 @@ export function SearchPanel({ open = true, onClose, query, caseSensitive, result
       <div className="search-head">
         <strong>検索</strong>
         {onClose && (
-          <button type="button" className="ghost" onClick={onClose}>
+          <Button variant="ghost" size="sm" onClick={onClose}>
             ファイルの木に戻る
-          </button>
+          </Button>
         )}
       </div>
       <form
@@ -69,14 +70,14 @@ export function SearchPanel({ open = true, onClose, query, caseSensitive, result
           <input type="checkbox" className="check" checked={caseSensitive} onChange={(e) => onCase(e.target.checked)} />
           大文字小文字を区別
         </label>
-        <button type="submit" className="primary">検索</button>
+        <Button variant="primary" type="submit">検索</Button>
       </form>
       {onReplaceTo && (
         <div className="replace-bar">
           <input type="text" aria-label="置換語" placeholder="置換語" value={replaceTo ?? ''} onChange={(e) => onReplaceTo(e.target.value)} />
-          <button type="button" onClick={() => onPreview?.()}>
+          <Button onClick={() => onPreview?.()}>
             プレビュー
-          </button>
+          </Button>
         </div>
       )}
       {error && <p className="error">{error}</p>}
@@ -122,9 +123,9 @@ export function SearchPanel({ open = true, onClose, query, caseSensitive, result
               </li>
             ))}
           </ul>
-          <button type="button" disabled={!selected || buildTargets(preview, selected).length === 0} onClick={() => onApply?.()}>
+          <Button disabled={!selected || buildTargets(preview, selected).length === 0} onClick={() => onApply?.()}>
             適用
-          </button>
+          </Button>
         </div>
       )}
       {applyResults && (

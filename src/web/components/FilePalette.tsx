@@ -32,6 +32,7 @@ export function FilePalette({ files, query, index, onQuery, onIndex, onOpen, onC
           <li key={f} className={i === index ? 'active' : undefined}>
             <button
               type="button"
+              className="palette-item"
               onClick={() => {
                 onOpen(f);
                 onClose();

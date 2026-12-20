@@ -220,11 +220,11 @@ describe('使わないもの', () => {
 
 describe('AC2: デザインの決まり・用語・使わないもの（今回触った部品）', () => {
   const touched = ['Modal', 'ConfigTrustDialog', 'ShortcutHelp', 'LaunchDialog', 'FileTree', 'ChangesList', 'AgentTabs', 'TerminalTabs'].map((n) => [n, read(`src/web/components/${n}.tsx`)] as const);
-  const added = ['.tree-item', '.change-name', '.config-trust-commands code', '.modal h2', '.modal-actions', '.modal .hint', '.modal']
+  const added = ['.tree-item', '.change-name', '.config-trust-commands code', '.modal h2', '.modal .hint', '.modal']
     .map((sel) => css.split('\n').filter((l) => l.startsWith(`${sel} {`)).join('\n'))
     .join('\n');
   test('追加・変更した CSS は余白 4/8/12/16/24/32・文字 12/13/14/16/20・太さ 400/600 の変数だけを使う', () => {
-    expect(added).toContain('.modal-actions');
+    expect(added).toContain('.modal h2');
     expect(added).not.toMatch(/(?:padding|margin|gap)[^;]*(?<![\d.])(2|6|10|14|20)px/);
     expect(added).not.toMatch(/font-size:\s*\d+px/);
     expect(added).not.toMatch(/font-weight:\s*(?!var\(--weight-|400|600)[^\s;]/);

@@ -1,5 +1,6 @@
 import { useState, type ComponentType } from 'react';
 import type { Tab } from '../editorState';
+import { Button } from './Button';
 
 export type ConflictEditor = ComponentType<{
   original: string;
@@ -39,12 +40,12 @@ export function ConflictDialog({
         <Editor original={tab.conflict.content} modified={tab.content} path={tab.path} editable={manual} onModifiedChange={onEdit} />
       </div>
       <div className="conflict-actions">
-        <button type="button" onClick={onTakeDisk}>ディスクを採る</button>
-        <button type="button" className="danger" onClick={onOverwrite}>自分の変更で上書き</button>
+        <Button onClick={onTakeDisk}>ディスクを採る</Button>
+        <Button variant="danger" onClick={onOverwrite}>自分の変更で上書き</Button>
         {manual ? (
-          <button type="button" className="primary" onClick={onOverwrite}>この内容で保存</button>
+          <Button variant="primary" onClick={onOverwrite}>この内容で保存</Button>
         ) : (
-          <button type="button" onClick={() => setMode('manual')}>両方を見て手で直す</button>
+          <Button onClick={() => setMode('manual')}>両方を見て手で直す</Button>
         )}
       </div>
     </div>
