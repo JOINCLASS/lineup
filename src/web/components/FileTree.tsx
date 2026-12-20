@@ -33,6 +33,7 @@ function FileTreeMenu({ path, isDir, onCreate, onRename, onDelete, onClose }: {
     <button
       type="button"
       role="menuitem"
+      className="ctx-item"
       onClick={() => {
         onClose();
         fn?.();
