@@ -4,7 +4,7 @@ import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
 import { startServer, type Started } from '../../src/server/start';
 import { buildWeb } from './buildWeb';
@@ -62,6 +62,11 @@ describe.skipIf(!browser)('e2e: 定額は API 換算として費用と分離す�
     if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }, 60_000);
 
+  // 1 件ごとに閉じる（12 件分の文脈を最後まで開いたままにすると、負荷の高い全件の実行で遅くなり時間切れになった）
+  afterEach(async () => {
+    for (const c of ctxs.splice(0)) await c.close().catch(() => undefined);
+  });
+
   const open = async (path: string, width: number, scheme: 'light' | 'dark', sample: Sample, errors: string[]): Promise<Page> => {
     const ctx = await browser!.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
     ctxs.push(ctx);
@@ -114,14 +119,18 @@ describe.skipIf(!browser)('e2e: 定額は API 換算として費用と分離す�
         expect(errors).toEqual([]);
       }, 90_000);
 
-      it(`${tag}: API のみは費用の軸、混在は費用／トークンの切り替え（初期値は費用）`, async () => {
+      it(`${tag}: API のみは費用の軸で、切り替えを出さない`, async () => {
         const errors: string[] = [];
         const apiOnly = await openStats(width, scheme, 'apiOnly', errors);
         expect(await metric(apiOnly, '費用の合計').count()).toBe(1);
         expect(await metric(apiOnly, 'API 換算の合計（参考）').count()).toBe(0);
         expect(await axisTitle(apiOnly)).toContain('平均費用');
         expect(await apiOnly.locator('[aria-label="横軸"]').count()).toBe(0);
+        expect(errors).toEqual([]);
+      }, 90_000);
 
+      it(`${tag}: 混在は費用／トークンの切り替え（初期値は費用）`, async () => {
+        const errors: string[] = [];
         const mixed = await openStats(width, scheme, 'mixed', errors);
         const rows = transform((await api('/stats/models')) as Row[], 'mixed');
         const apiTotal = rows.filter((r) => r.billing !== 'subscription').reduce((n, r) => n + (r.totalCost?.amount ?? 0), 0);
