@@ -156,3 +156,12 @@ describe('theme.ts', () => {
     un();
   });
 });
+
+describe('第5版Q4 T2: Settings › タスクの文言', () => {
+  test('バッククォートが無い', async () => {
+    const { TasksSection } = await import('../src/web/components/SettingsScreen');
+    const h = renderToStaticMarkup(createElement(TasksSection, { api: { taskOptions: () => new Promise(() => {}) } as never }));
+    expect(h).toContain('workbench.config.json');
+    expect(h).not.toContain('`');
+  });
+});

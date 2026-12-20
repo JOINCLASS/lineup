@@ -174,6 +174,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const key = statusKeyOf(task);
   const v = verifyOf(task) ?? task.verifyResult;
   const discarded = task.status === 'discarded';
+  // 変更が 0 件（集計済みで 0）なら Merge するものが無い
+  const noChanges = task.changes?.files === 0;
   const closed = task.status !== 'active' && task.status !== 'conflict';
   // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
   const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
@@ -224,7 +226,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
                 ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
-                : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed} title={gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
+                : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed || noChanges} title={noChanges ? '変更がないので Merge するものがありません' : gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
           <div className="more-menu">
@@ -526,7 +528,10 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         if (!r.ok && r.runVerify) return verifyNow();
         return r;
       })}
-      onAbort={() => void act(() => abortTask(api, id, (m, o) => confirmMessage(m, { ...o }), { dirty: changes.length > 0, name: task.workspaceId, files: task.changes?.files ?? changes.length }))}
+      onAbort={() => void act(async () => {
+        const branch = await api.workspaces().then((all) => all.find((w) => w.id === task.workspaceId)?.branch, () => undefined);
+        return abortTask(api, id, (m, o) => confirmMessage(m, { ...o }), { dirty: changes.length > 0, branch, files: task.changes?.files ?? changes.length });
+      })}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
         else setError(r.error);

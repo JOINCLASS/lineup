@@ -9,7 +9,9 @@ import { AgentTabs } from '../src/web/components/AgentTabs';
 import { FileTree } from '../src/web/components/FileTree';
 import { verifyTail } from '../src/shared/task';
 import { createApi } from '../src/web/api';
-import { completeTask, fixInWorkspace } from '../src/web/taskViewState';
+import { abortTask, completeTask, fixInWorkspace } from '../src/web/taskViewState';
+import { ConfirmDialog } from '../src/web/components/ConfirmDialog';
+import { DiffViewer, isNewFileDiff, lineStats } from '../src/web/components/DiffViewer';
 import { parseRoute } from '../src/web/route';
 import { ApiError } from '../src/web/errors';
 import { ErrorDetail } from '../src/web/components/ErrorDetail';
@@ -130,5 +132,44 @@ describe('T2 競合タスクの流れ（画面側）', () => {
     const h = renderToStaticMarkup(createElement(ErrorDetail, { error: err }));
     expect(h).toContain('Commit できません: 未解決の競合が 1 件あります');
     expect(h).toMatch(/<details[^>]*>[^]*<summary[^>]*>詳細[^]*fatal: x/);
+  });
+});
+
+describe('第5版Q4 T2: 文言・Merge 方式・新規ファイルの Diff', () => {
+  const api = () => createApi({ baseUrl: 'http://x/', token: 't', fetch: (async () => new Response('{}')) as never } as never);
+  test('検証の失敗は「たった今失敗しました」で、旧文言「たった今に」が無い', async () => {
+    const failed = (at: string) => task({ verifyCommand: 'npm test', changes: { files: 1, added: 1, deleted: 0 }, verifyResult: { ok: false, output: 'x', at, workspaceId: 'w1', taskId: 't1' } });
+    const msgs: string[] = [];
+    await completeTask(api(), 't1', (m) => (msgs.push(m), false), failed(new Date().toISOString()));
+    expect(msgs[0]).toContain('たった今失敗しました');
+    expect(msgs[0]).not.toContain('たった今に');
+    await completeTask(api(), 't1', (m) => (msgs.push(m), false), failed(new Date(Date.now() - 5 * 60_000).toISOString()));
+    expect(msgs[1]).toContain('分前に失敗しました');
+  });
+  test('Discard の確認はブランチ名を出し、16 進 ID を出さない', async () => {
+    const msgs: string[] = [];
+    await abortTask(api(), 't1', (m) => (msgs.push(m), false), { name: '3f9a1c2b7d4e', branch: 'task/3f9a1c2b', files: 2 });
+    expect(msgs[0]).toContain('task/3f9a1c2b');
+    expect(msgs[0]).not.toMatch(/[0-9a-f]{12}/);
+  });
+  test('タスクの Workspace に方式の切り替えが無く、Merge ダイアログ内にだけある', () => {
+    const p = (extra: Record<string, unknown>) => renderToStaticMarkup(createElement(GitPanel, {
+      changes: [{ path: 'a.ts', status: 'M', staged: true }] as never, message: 'm', mergeMode: 'ff', conflicts: [], caps: null,
+      onToggle() {}, onMessage() {}, onCommit() {}, onMergeMode() {}, onMerge() {}, onPush() {}, onPr() {}, ...extra,
+    }));
+    expect(p({ mergeModeInDialog: true })).not.toContain('Merge の方式');
+    expect(p({})).toContain('Merge の方式');
+    const dlg = renderToStaticMarkup(createElement(ConfirmDialog, { title: 'Merge しますか', message: 'm', choices: [{ value: 'ff', label: '早送り' }, { value: 'merge', label: 'マージコミット' }], choice: 'ff', onChoice() {}, onResult() {} }));
+    expect(dlg).toContain('Merge の方式');
+    expect(dlg).toContain('早送り');
+    expect(dlg).toContain('マージコミット');
+  });
+  test('新規ファイルは空の「−」行が出る差分ではなく追加だけの表示にする', () => {
+    expect(isNewFileDiff('', 'a\nb\n')).toBe(true);
+    expect(isNewFileDiff('a\n', 'a\nb\n')).toBe(false);
+    expect(isNewFileDiff('', '')).toBe(false);
+    const h = renderToStaticMarkup(createElement(DiffViewer, { path: 'n.ts', original: '', modified: 'a\n', status: 'A' }));
+    expect(h).toContain('data-new-file="true"');
+    expect(lineStats('', 'a\nb\n').deleted).toBe(0);
   });
 });

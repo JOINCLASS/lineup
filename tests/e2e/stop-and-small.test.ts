@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadLineupDemo } from '../../src/server/lineupDemo';
 import { startServer, type Started } from '../../src/server/start';
 import { buildWeb } from './buildWeb';
 import { settle } from './settle';
@@ -30,6 +31,7 @@ describe.skipIf(!browser)('e2e: Agent の停止（確認・記録・表示）', 
   let server: Started;
   let ctx: BrowserContext;
   let page: Page;
+  let stoppedId = '';
   const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
   const headers = { authorization: `Bearer ${TOKEN}`, 'x-workbench': '1', 'content-type': 'application/json' };
   const api = async <T = any>(method: string, path: string, body?: unknown): Promise<T> => {
@@ -65,7 +67,6 @@ describe.skipIf(!browser)('e2e: Agent の停止（確認・記録・表示）', 
 
   afterAll(async () => {
     await ctx?.close().catch(() => undefined);
-    await browser?.close().catch(() => undefined);
     await server?.close().catch(() => undefined);
     if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
     else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
@@ -119,5 +120,83 @@ describe.skipIf(!browser)('e2e: Agent の停止（確認・記録・表示）', 
     // 作業時間 ≤ 経過時間
     const row = (await api<any[]>('GET', '/api/tasks')).find((r) => r.id === t.id);
     expect(row.workMs).toBeLessThanOrEqual(Date.now() - Date.parse(row.createdAt));
+    stoppedId = t.id;
   }, 120_000);
+
+  it('変更 0 のとき、タスク画面と Workspace の Merge が disabled', async () => {
+    const t = await api<any>('GET', `/api/tasks/${stoppedId}`);
+    await page.goto(`${server.url}tasks/${stoppedId}?token=${TOKEN}`);
+    await settle(page);
+    const merge = page.locator('.head-actions').getByRole('button', { name: 'Merge', exact: true });
+    await merge.waitFor();
+    expect(await merge.isDisabled()).toBe(true);
+    await page.goto(`${server.url}workspaces/${encodeURIComponent(t.workspaceId)}?token=${TOKEN}`);
+    await settle(page);
+    const wsMerge = page.locator('.merge-btn');
+    await wsMerge.waitFor();
+    expect(await wsMerge.isDisabled()).toBe(true);
+    // タスクの Workspace に方式の切り替えは無い
+    expect(await page.getByRole('radiogroup', { name: 'Merge の方式' }).count()).toBe(0);
+  }, 60_000);
+
+  it('確認ダイアログを閉じた後、フォーカスは押したボタンへ戻る', async () => {
+    await page.goto(`${server.url}tasks/${stoppedId}?token=${TOKEN}`);
+    await settle(page);
+    const discard = page.locator('.head-actions').getByRole('button', { name: 'Discard', exact: true });
+    await discard.click();
+    await page.getByRole('alertdialog').waitFor();
+    await page.getByRole('alertdialog').getByRole('button', { name: /キャンセル/ }).click();
+    await page.getByRole('alertdialog').waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.textContent?.trim() === 'Discard').catch(async (e) => { throw new Error(`${e.message} active=${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`); });
+    expect(await page.evaluate(() => document.activeElement?.textContent?.trim())).toBe('Discard');
+  }, 60_000);
+});
+
+describe.skipIf(!browser)('e2e: 幅 1024 のホームでモデル名が切れない', () => {
+  let tmp: string;
+  let server: Started;
+  let ctx: BrowserContext;
+  let page: Page;
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+  const prevFlag = process.env.LINEUP_DEMO_AGENTS;
+  const TOKEN2 = 'stop-home-token-0123456789';
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-small-')));
+    const demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp })!;
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    process.env.LINEUP_DEMO_AGENTS = '1';
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo: demo.repo, port: 0, token: TOKEN2, webRoot });
+    ctx = await browser!.newContext({ viewport: { width: 1024, height: 700 } });
+    page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+  }, 300_000);
+
+  afterAll(async () => {
+    await ctx?.close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (prevFlag === undefined) delete process.env.LINEUP_DEMO_AGENTS;
+    else process.env.LINEUP_DEMO_AGENTS = prevFlag;
+    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, 60_000);
+
+  it('モデル名の要素は scrollWidth <= clientWidth（Agent 名は省く）', async () => {
+    await page.goto(`${server.url}?token=${TOKEN2}`);
+    await page.locator('.row[data-id]').first().waitFor();
+    const r = await page.evaluate(() => {
+      const els = Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent .agent-model'));
+      return { n: els.length, bad: els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent), name: Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent b')).every((e) => e.offsetWidth === 0) };
+    });
+    expect(r.n).toBeGreaterThan(0);
+    expect(r.bad).toEqual([]);
+    expect(r.name).toBe(true);
+  }, 60_000);
+});
+
+afterAll(async () => {
+  await browser?.close().catch(() => undefined);
 });

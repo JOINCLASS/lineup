@@ -191,7 +191,7 @@ describe('Workspace 画面', () => {
   test('Workspace 画面の Merge はタスク画面と同じ completeTask（確認ダイアログ）を通る', () => {
     const src = readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');
     expect(src).toContain('completeTask(api, task.id');
-    expect(src).toContain('api.merge(id, mergeMode, ack)');
+    expect(src).toContain('api.merge(id, mode, ack)');
   });
   test('確認ダイアログは検証が古いとき検証に触れ「検証を実行」を出す', async () => {
     const seen: Array<{ m: string; extra?: string }> = [];

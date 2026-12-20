@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
+import { Bot, ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { KEY_DEFS, footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
 import { EQ_TITLE, filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
@@ -45,14 +45,18 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
       <TaskStatusIcon state={key} />
       <span className="title"><span className="t" title={t.title}>{t.title}</span>{t.conflictResolved ? <span className="reason">解消済み · もう一度 Merge</span> : t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
       <span className="cell c-kind"><span className="badge" title={t.kind}>{t.kind}</span></span>
-      <span className="cell agent"><b>{agentLabel(t.agentKind)}</b><span>{t.model ? `· ${t.model}` : '· CLI の既定'}</span></span>
+      <span className="cell agent" title={`${agentLabel(t.agentKind)} · ${t.model || 'CLI の既定'}`}>
+        <Bot className="icon-sm muted" aria-hidden="true" />
+        <b>{agentLabel(t.agentKind)}</b>
+        <span className="agent-model"><span className="agent-sep">· </span>{t.model || 'CLI の既定'}</span>
+      </span>
       {t.changes && t.changes.files > 0 ? (
         <span className="cell num"><FileDiff className="icon-sm muted" aria-hidden="true" /> {t.changes.files} · <span className="add">+{t.changes.added}</span> <span className="del">−{t.changes.deleted}</span></span>
       ) : (
         <span className="cell muted">{key === 'working' || key === 'waiting' ? '—' : '変更なし'}</span>
       )}
       {v && t.verifyFreshness === 'stale' ? (
-        <span className="cell c-verify verify s-stopped" data-testid="verify-stale" title="コードが変わったため、この検証結果は今のコードのものではありません"><CircleX className="icon-sm" aria-hidden="true" />古い（再実行が必要）</span>
+        <span className="cell c-verify verify s-stopped" data-testid="verify-stale" title="コードが変わったため、この検証結果は今のコードのものではありません。再実行が必要です"><CircleX className="icon-sm" aria-hidden="true" />古い</span>
       ) : v ? (
         <span className={`cell c-verify verify ${v.ok ? 's-done' : 's-stopped'}`}>{v.ok ? <CircleCheck className="icon-sm" aria-hidden="true" /> : <CircleX className="icon-sm" aria-hidden="true" />}{v.ok ? '合格' : '失敗'}</span>
       ) : (

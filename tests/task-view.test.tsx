@@ -511,10 +511,10 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
   test('Discard', async () => {
     const reqs: Req[] = [];
     const { api } = fakeApi(() => new Response('{}'));
-    await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', files: 3 });
+    await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', branch: 'task/ab12cd34', files: 3 });
     expect(reqs).toHaveLength(1);
     expect(reqs[0]).toMatchObject({ title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true });
-    expect(reqs[0].m).toBe('Workspace ws-1 と、まだ Merge していない変更（3 ファイル）を削除します。元に戻せません。');
+    expect(reqs[0].m).toBe('Workspace（ブランチ task/ab12cd34）と、まだ Merge していない変更（3 ファイル）を削除します。元に戻せません。');
   });
   test('Merge（検証が未実行）', async () => {
     const reqs = await run({ verifyCommand: 'npm test', changes: { files: 3, added: 1, deleted: 0 } });

@@ -5,6 +5,20 @@ import { FOCUSABLE, modalKey } from '../modalState';
 const stack: object[] = [];
 
 /**
+ * 最後に押した（フォーカスした）ボタン。押した直後に処理中で disabled になるボタン（Discard など）は
+ * ダイアログが開く前にフォーカスを失うので、ダイアログを閉じたときの戻り先をここから補う
+ */
+let lastTrigger: HTMLElement | null = null;
+if (typeof document !== 'undefined') {
+  const remember = (e: Event) => {
+    const t = (e.target as HTMLElement | null)?.closest?.('button, a[href], [role="menuitem"]') as HTMLElement | null;
+    if (t && !t.closest('[aria-modal="true"]')) lastTrigger = t;
+  };
+  document.addEventListener('click', remember, true);
+  document.addEventListener('focusin', remember, true);
+}
+
+/**
  * 全ダイアログ共通のモーダル。見出し・aria-modal・フォーカスの閉じ込めと戻し・Esc・外側クリックを受け持つ。
  * 閉じる操作（Esc・外側クリック）はすべて onClose に流れる。
  */
@@ -23,7 +37,8 @@ export function Modal({ title, onClose, role = 'dialog', className, footer, chil
   close.current = onClose;
 
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const active = document.activeElement as HTMLElement | null;
+    const before = active && active !== document.body ? active : lastTrigger;
     const el = box.current;
     const items = () => Array.from(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     // data-initial-focus があればそこへ、無ければ入力欄、それも無ければ最初の操作部品へ
@@ -45,7 +60,16 @@ export function Modal({ title, onClose, role = 'dialog', className, footer, chil
     return () => {
       removeEventListener('keydown', onKey, true);
       stack.splice(stack.indexOf(me), 1);
-      before?.focus?.();
+      // 押したボタンは処理中だけ disabled になる（Discard など）ので、有効に戻るまで少し待って戻す
+      let tries = 0;
+      const back = () => {
+        if (!before || !before.isConnected) return;
+        before.focus?.();
+        // 別の場所へフォーカスが移っていたら（次のダイアログなど）奪わない
+        const a = document.activeElement;
+        if (a !== before && (!a || a === document.body) && tries++ < 20) setTimeout(back, 50);
+      };
+      back();
     };
   }, []);
 

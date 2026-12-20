@@ -316,3 +316,13 @@ describe('T2: 調査の検証は対象外・ラベルは重ならない', () => 
     }
   });
 });
+
+describe('第5版Q4 T2: 点の無い図', () => {
+  test('データ点が無い図は軸を描かず、注記だけを出す', () => {
+    const none = [row({ avgCost: null, passRate: null }), row({ agentKind: 'codex', model: 'gpt-5-codex', avgCost: null, passRate: null })];
+    const h = html(none);
+    expect(h).not.toContain('class="scatter"');
+    expect(h).not.toContain('class="axis"');
+    expect(h).toContain('図に出せる点がありません');
+  });
+});

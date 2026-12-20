@@ -13,8 +13,8 @@ import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
-import { GitPanel } from './GitPanel';
-import { completeTask, mergeGate } from '../taskViewState';
+import { GitPanel, MODES } from './GitPanel';
+import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
 import { confirmAndRun, draftMessage, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
@@ -52,7 +52,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
   /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
-  task?: { id: string; title: string; state?: string } | null;
+  task?: { id: string; title: string; state?: string; changes?: { files: number } } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -631,16 +631,24 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onMergeMode={setMergeMode}
           hideMerge={workspace.isMain}
           verifyState={verifyState}
-          mergeDisabledReason={task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : undefined}
+          mergeModeInDialog={!!task}
+          mergeDisabledReason={task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
           onMerge={() =>
             void act(async () => {
               if (task) {
                 // タスクの Workspace はタスク画面と同じ確認ダイアログ・同じ Merge（mergeTask）
                 const full = await api.task(task.id);
-                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o }), full, (ack) => {
+                // 方式は Merge の確認ダイアログの中で選ぶ（欄には切り替えを出さない）。確認が出ない（検証合格済み）ときは、方式だけの確認を先に出す
+                let mode: MergeMode = mergeMode;
+                const modeOpts = { choices: MODES.map(([value, label, help]) => ({ value, label, help })), choice: mode as string, onChoice: (v: string) => { mode = v as MergeMode; setMergeMode(mode); } };
+                if (!mergeAsksConfirm(full)) {
+                  const go = await confirmMessage('変更を Commit して取り込みます。', { title: 'Merge しますか', confirmLabel: 'Merge する', ...modeOpts });
+                  if (!go) return;
+                }
+                const r = await completeTask(api, task.id, (m, o) => confirmMessage(m, { ...o, ...modeOpts }), full, (ack) => {
                   // Merge 中に届く files-changed で、消える Workspace の changes を取りに行かない
                   merged.current = true;
-                  return api.merge(id, mergeMode, ack).catch((e: unknown) => { merged.current = false; throw e; });
+                  return api.merge(id, mode, ack).catch((e: unknown) => { merged.current = false; throw e; });
                 });
                 if (r.ok) {
                   merged.current = true;

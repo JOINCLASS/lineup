@@ -6,6 +6,10 @@ export interface ConfirmRequest {
   danger?: boolean;
   /** 第 3 の選択肢（例: 検証を実行）。押すと 'extra' で解決する */
   extraLabel?: string;
+  /** 方式の選択（Merge の早送り／マージコミットなど）。承認したときの値を onChoice へ渡す */
+  choices?: Array<{ value: string; label: string; help?: string }>;
+  choice?: string;
+  onChoice?: (value: string) => void;
   resolve: (ok: boolean | 'extra') => void;
 }
 export type ConfirmOptions = Omit<ConfirmRequest, 'resolve'>;

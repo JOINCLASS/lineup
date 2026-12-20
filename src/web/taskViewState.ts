@@ -69,6 +69,9 @@ export function completeTask(api: Api, id: string, confirm: Confirm, task?: Veri
   return confirmed(confirm, mergeSteps(task, reason), () => call(reason ? true : undefined));
 }
 
+/** completeTask が確認ダイアログを出すか（合格済みで検証コマンドがあるときは出さない） */
+export const mergeAsksConfirm = (task?: VerifyTask): boolean => mergeSteps(task, unverifiedReason(task)).length > 0;
+
 /** Merge の確認（設計 7.15 の表）。1回だけ出す。合格済みは確認なし */
 function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[] {
   const files = task?.changes?.files;
@@ -79,13 +82,16 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
   const v = task ? verifyOf(task) : undefined;
   if (!v) return [[`検証コマンド ${cmd} はまだ実行していません。${into}`, { title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
   if (task?.verifyFreshness === 'stale') return [[`検証コマンド ${cmd} の結果は、コードが変わる前のもので古い状態です（再実行が必要）。${into}`, { title: '検証が古いまま Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];
-  return [[`${cmd} が ${relativeTime(v.at, Date.now())}に失敗しました。Merge すると、失敗したままの変更が main に入ります。`, { title: '検証が失敗したまま Merge しますか', confirmLabel: '失敗のまま Merge する', extraLabel: '検証を実行', danger: true }]];
+  const ago = relativeTime(v.at, Date.now());
+  const when = ago === 'たった今' ? 'たった今失敗しました' : `${ago}に失敗しました`;
+  return [[`${cmd} が ${when}。Merge すると、失敗したままの変更が main に入ります。`, { title: '検証が失敗したまま Merge しますか', confirmLabel: '失敗のまま Merge する', extraLabel: '検証を実行', danger: true }]];
 }
 
 /** 確認の後にエージェントを止め、作業場とブランチを破棄する。未コミットの変更があれば失われる旨を示して了承を得る */
-export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean; name?: string; files?: number } = {}) {
-  const target = opts.name ? `Workspace ${opts.name}` : 'Workspace';
-  const message = `${target} と、まだ Merge していない変更（${opts.files ?? 0} ファイル）を削除します。元に戻せません。`;
+export function abortTask(api: Api, id: string, confirm: Confirm, opts: { dirty?: boolean; name?: string; branch?: string; files?: number } = {}) {
+  // 16 進の Workspace ID は利用者に意味が無い。ブランチ名を出す（取れなければ名前を付けない）
+  const target = opts.branch ? `Workspace（ブランチ ${opts.branch}）` : 'Workspace';
+  const message = `${target}と、まだ Merge していない変更（${opts.files ?? 0} ファイル）を削除します。元に戻せません。`;
   const ask: Step = [message, { title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true }];
   return confirmed(confirm, [ask], () => api.taskAbort(id, opts.dirty ? true : undefined));
 }
