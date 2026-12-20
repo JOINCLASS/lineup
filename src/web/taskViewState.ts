@@ -52,7 +52,7 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
   }
 }
 
-type VerifyTask = Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number } };
+type VerifyTask = { status?: Task['status'] } & Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number } };
 
 /** 検証が要るのに不合格・未実行のときの Merge 確認の理由（要らない・合格なら null） */
 export function unverifiedReason(task?: VerifyTask): string | null {
@@ -78,6 +78,7 @@ function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[]
   if (files === 0) return [['Workspace に変更がありません。完了にすると Workspace を削除します。', { title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]];
   const cmd = task?.verifyCommand;
   const into = `Merge すると、${files ?? 0} ファイルの変更が main に入ります。`;
+  if (!reason && task?.status === 'conflict') return [['Base branch との競合は解消済みです。解消した内容を含めて Commit し、Merge します。', { title: 'もう一度 Merge しますか', confirmLabel: 'Merge する' }]];
   if (!reason) return cmd ? [] : [['変更を Commit して Merge します。', { title: 'Merge しますか', confirmLabel: 'Merge する' }]];
   const v = task ? verifyOf(task) : undefined;
   if (!v) return [[`検証コマンド ${cmd} はまだ実行していません。${into}`, { title: '検証を実行せずに Merge しますか', confirmLabel: 'Merge する', extraLabel: '検証を実行' }]];

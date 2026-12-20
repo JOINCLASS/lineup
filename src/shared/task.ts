@@ -142,6 +142,8 @@ export interface Task {
   finalDiff?: DiffSummary;
   /** 競合しているファイル名（conflict の帯に出す）。Merge 失敗時と Base 取り込み試行時に更新 */
   conflictFiles?: string[];
+  /** 競合マーカーが作業場のファイルに残っている（API が付ける。残る間は再 Merge 不可） */
+  conflictMarkers?: boolean;
   /** 競合の修復を始めた（Base を Workspace へ取り込み済み）。解消後に競合表示を消す判定に使う */
   conflictFixing?: boolean;
   /** 変更 0 件で Merge・完了した印 */

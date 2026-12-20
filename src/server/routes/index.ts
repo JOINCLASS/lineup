@@ -8,6 +8,7 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
+import { conflictMarkerFiles } from '../conflictMarkers';
 import { demoAgentDetections } from '../lineupDemo';
 import { detectAgents,refreshPathFromLoginShell, searchedPlaces } from '../agentDetect';
 import { homedir } from 'node:os';
@@ -697,7 +698,9 @@ export function defineRoutes(): Route[] {
       if (unmerged.length) return unmerged;
       // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み
       const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-      return merging ? undefined : [];
+      if (merging) return undefined;
+      // Commit 済みでも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
+      return conflictMarkerFiles(cwd, t.conflictFiles ?? []);
     } catch {
       return undefined;
     }
@@ -723,6 +726,8 @@ export function defineRoutes(): Route[] {
       return {
         ...view(svc, t),
         ...(conflictFiles ? { conflictFiles } : {}),
+        // マーカーが残っている間は「もう一度 Merge」を押せない
+        ...(conflictFiles?.length && ws?.path && conflictMarkerFiles(ws.path, conflictFiles).length ? { conflictMarkers: true } : {}),
         ...(await resolvedField(svc, t, ws?.path)),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す

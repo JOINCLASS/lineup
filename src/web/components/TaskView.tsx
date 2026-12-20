@@ -236,7 +236,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn" onClick={onVerify} disabled={busy}><ListChecks className="icon-sm" aria-hidden="true" />検証を実行</button>
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
-                ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
+                ? <button type="button" className="btn" onClick={onComplete} disabled={busy || !!task.conflictMarkers} title={task.conflictMarkers ? '競合マーカー（<<<<<<< ======= >>>>>>>）がファイルに残っています。消して Commit してください' : undefined}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
                 : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed || noChanges} title={noChanges ? '変更がないので Merge するものがありません' : gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
@@ -266,7 +266,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         </div>
       </header>
       {!closed && !conflict && gate.reason && <p className="merge-reason" role="note">{gate.reason}</p>}
-      {key === 'attention' || key === 'waiting' ? (
+      {(key === 'attention' || key === 'waiting') && !(conflict && task.conflictResolved) ? (
         <div className={`band ${key}`} role="status">
           <TaskStatusIcon state={key} />
           <div className="bt"><span className="main-line">{task.attentionReason ?? (key === 'attention' ? 'Agent があなたの対応を待っています' : 'Agent が入力を待っています')}</span></div>
