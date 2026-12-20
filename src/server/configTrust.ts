@@ -36,6 +36,8 @@ export function normalizeSetupCommands(v: unknown): string {
     .join('\n');
 }
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 export const setupHash = (commands: string) => createHash('sha256').update(`setup\n${commands}`).digest('hex');
 
 export class ConfigTrust {
@@ -93,6 +95,31 @@ export class ConfigTrust {
     const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
     return { required, approved, hash, content, agents, setupCommands, previousContent: approved ? null : this.previous(hash) };
+  }
+
+  /**
+   * 実際に使う設定。承認済みなら今の設定、承認待ちで前回承認があれば「前回承認の設定＋変更のない項目のみ」、それ以外は組み込みのみ。
+   * 配列項目（agents・models・verifyCommands）は前回と同じ要素だけ残し、変わった・増えた要素は使わない。その他の項目は前回承認の値のまま。
+   */
+  effective(): { trusted: boolean; raw?: string } {
+    const s = this.status();
+    if (s.approved) return { trusted: true };
+    if (!s.previousContent || s.content === null) return { trusted: false };
+    try {
+      const prev = JSON.parse(s.previousContent);
+      const cur = JSON.parse(s.content);
+      if (!isObj(prev) || !isObj(cur)) return { trusted: false };
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      const out: Record<string, unknown> = { ...prev };
+      for (const k of ['agents', 'models', 'verifyCommands'] as const) {
+        if (!Array.isArray(prev[k])) continue;
+        const now: unknown[] = Array.isArray(cur[k]) ? cur[k] : [];
+        out[k] = (prev[k] as unknown[]).filter((p) => now.some((c) => same(p, c)));
+      }
+      return { trusted: true, raw: JSON.stringify(out) };
+    } catch {
+      return { trusted: false };
+    }
   }
 
   /** 現在の設定のハッシュが expected と一致するときだけ承認を記録する。不一致なら false */

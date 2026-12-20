@@ -255,6 +255,13 @@ describe('承認ダイアログの3つの入口', () => {
     expect(renderToStaticMarkup(createElement(ApprovalBanner, { onReview() {} }))).toContain('内容を見て承認');
   });
 
+  test('帯の文言は動作に合わせる（変わったものだけ止まり、ほかは前回承認のまま）', () => {
+    const html = renderToStaticMarkup(createElement(ApprovalBanner, {}));
+    expect(html).toContain('変わった Agent・モデル・検証コマンドだけ使えません');
+    expect(html).toContain('前回承認した設定のまま');
+    expect(html).not.toContain('増えた');
+  });
+
   test('左の欄の「設定の承認待ち」から開く', () => {
     const onReviewApproval = vi.fn();
     const props = { pendingApproval: true, onReviewApproval };

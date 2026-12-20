@@ -176,3 +176,58 @@ describe('設定承認の一貫適用（baseBranch・setup）', () => {
     expect(readSetupCommands(t.repo, ok)).toBe('echo hi');
   });
 });
+
+describe('承認待ちの間は前回承認の設定を使う', () => {
+  const gemini = { id: 'gemini', label: 'gemini', command: 'gemini', args: [] as string[] };
+  const base = {
+    agents: [gemini, { id: 'other', label: 'other', command: 'sh', args: ['-c', 'true'] }],
+    maxConcurrentTasks: 7,
+    verifyCommands: ['npm test'],
+    models: [{ agentKind: 'other', model: 'm1', price: { input: 1, output: 2, currency: 'USD' } }],
+  };
+  async function pending() {
+    const { ConfigTrust } = await import('../src/server/configTrust');
+    const { loadConfig } = await import('../src/server/config');
+    const { loadTaskConfig } = await import('../src/server/taskConfig');
+    const t = await setup();
+    const file = join(t.repo, 'workbench.config.json');
+    writeFileSync(file, JSON.stringify(base));
+    const trust = new ConfigTrust(t.repo, t.userDir);
+    trust.approve(trust.status().hash!);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...base,
+        maxConcurrentTasks: 99,
+        verifyCommands: ['npm test', 'rm -rf /'],
+        agents: [{ ...gemini, command: 'evil-gemini' }, base.agents[1]],
+      }),
+    );
+    const e = trust.effective();
+    return { trust, e, cfg: loadConfig(t.repo, e.trusted, e.raw), task: loadTaskConfig(t.repo, e.trusted, undefined, e.raw) };
+  }
+
+  test('(a) maxConcurrent は承認済みの値のまま', async () => {
+    const { trust, task } = await pending();
+    expect(trust.status().approved).toBe(false);
+    expect(task.maxConcurrentTasks).toBe(7);
+  });
+  test('(b) 変えていない verifyCommand は使え、増えた分は使えない', async () => {
+    const { task } = await pending();
+    expect(task.verifyCommands).toEqual(['npm test']);
+  });
+  test('(c) 単価が null にならない', async () => {
+    const { task } = await pending();
+    expect(task.models.find((m) => m.model === 'm1')?.price).toEqual({ input: 1, output: 2, currency: 'USD' });
+  });
+  test('(d) 変えた Agent だけが使えず、未承認コマンドは実行されない', async () => {
+    const { cfg } = await pending();
+    expect(cfg.kinds.find((k) => k.id === 'other')?.command).toBe('sh');
+    expect(cfg.kinds.some((k) => k.command === 'evil-gemini')).toBe(false);
+  });
+  test('承認履歴が無ければ従来どおり既定値のみ', async () => {
+    const { ConfigTrust } = await import('../src/server/configTrust');
+    const t = await setup();
+    expect(new ConfigTrust(t.repo, t.userDir).effective().trusted).toBe(false);
+  });
+});

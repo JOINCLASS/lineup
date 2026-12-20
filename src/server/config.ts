@@ -78,15 +78,17 @@ export function readSetupCommands(repo: string, trusted = true): string {
 }
 
 /** trusted=false のときはリポジトリ設定のエージェント定義を無視し、組み込み種別だけにする */
-export function loadConfig(repo: string, trusted = true): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
+export function loadConfig(repo: string, trusted = true, rawOverride?: string): { kinds: AgentKind[]; idleSeconds: number; warnings: string[] } {
   const warnings: string[] = [];
   let defs = DEFAULTS;
   let idleSeconds = 5;
-  let raw: string | undefined;
-  try {
-    raw = readFileSync(join(repo, 'workbench.config.json'), 'utf8');
-  } catch {
-    /* 無ければ既定値 */
+  let raw: string | undefined = rawOverride;
+  if (raw === undefined) {
+    try {
+      raw = readFileSync(join(repo, 'workbench.config.json'), 'utf8');
+    } catch {
+      /* 無ければ既定値 */
+    }
   }
   if (raw !== undefined) {
     try {
