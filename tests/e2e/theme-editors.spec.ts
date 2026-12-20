@@ -69,6 +69,8 @@ describe.skipIf(!browser)('e2e: Monaco・Diff・xterm のテーマ', () => {
     await page.locator('td.ws-name a').first().click();
     await page.locator('.ws-bar').waitFor({ state: 'visible' });
     await page.locator('.tree-item').first().click();
+    // .md が最初に開くと既定はプレビューなので、ソースへ切り替える
+    await page.locator('.md-bar').getByRole('button', { name: 'ソース' }).click({ timeout: 3000 }).catch(() => undefined);
     await page.locator('.monaco-editor .monaco-editor-background').first().waitFor();
     await page.locator('.xterm-scrollable-element').first().waitFor();
     await page.waitForTimeout(500);

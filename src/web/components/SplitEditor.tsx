@@ -4,6 +4,7 @@ import { ConflictDialog, type ConflictEditor } from './ConflictDialog';
 import { EditorTabs } from './EditorTabs';
 import { KeyCaps } from './KeyCaps';
 import { KEY_DEFS } from '../keyDefs';
+import { isMarkdownPath } from '../markdown';
 
 /** 空のエディタに出すキーの案内（キーの単一定義から） */
 const EMPTY_KEYS = [KEY_DEFS.quickOpen, KEY_DEFS.search, KEY_DEFS.terminal, KEY_DEFS.help];
@@ -22,7 +23,24 @@ export type CodeEditorComponent = ComponentType<{
   line?: { path: string; n: number; seq: number };
 }>;
 
+/** Markdown のソース／プレビュー切替を持つエディタ（Markdown のファイルだけで使う） */
+export type MarkdownEditorComponent = ComponentType<{
+  path: string;
+  value: string;
+  onChange: (v: string) => void;
+  onSave: () => void;
+  modelKey?: string;
+  line?: { path: string; n: number; seq: number };
+  Editor: CodeEditorComponent;
+  focused: boolean;
+  onOpenFile?: (path: string) => void;
+  readFile?: (path: string) => Promise<string>;
+}>;
+
 interface Props {
+  Markdown?: MarkdownEditorComponent;
+  onOpenFile?: (path: string) => void;
+  readFile?: (path: string) => Promise<string>;
   split: boolean;
   left: PaneData;
   right: PaneData;
@@ -63,14 +81,29 @@ export function SplitEditor(p: Props) {
                   </Suspense>
                 ) : cur && !cur.unsupported ? (
                   <Suspense fallback={<p className="empty">読み込み中…</p>}>
-                    <p.Editor
-                      path={cur.path}
-                      modelKey={p.split ? `${s}:${cur.path}` : undefined}
-                      value={cur.content}
-                      onChange={(v) => p.onChange(s, cur.path, v)}
-                      onSave={() => p.onSave(s)}
-                      line={p.focus === s ? p.line : undefined}
-                    />
+                    {p.Markdown && isMarkdownPath(cur.path) ? (
+                      <p.Markdown
+                        path={cur.path}
+                        modelKey={p.split ? `${s}:${cur.path}` : undefined}
+                        value={cur.content}
+                        Editor={p.Editor}
+                        focused={p.focus === s}
+                        onChange={(v) => p.onChange(s, cur.path, v)}
+                        onSave={() => p.onSave(s)}
+                        line={p.focus === s ? p.line : undefined}
+                        onOpenFile={p.onOpenFile}
+                        readFile={p.readFile}
+                      />
+                    ) : (
+                      <p.Editor
+                        path={cur.path}
+                        modelKey={p.split ? `${s}:${cur.path}` : undefined}
+                        value={cur.content}
+                        onChange={(v) => p.onChange(s, cur.path, v)}
+                        onSave={() => p.onSave(s)}
+                        line={p.focus === s ? p.line : undefined}
+                      />
+                    )}
                   </Suspense>
                 ) : (
                   !cur && (

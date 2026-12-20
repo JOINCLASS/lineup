@@ -74,6 +74,8 @@ describe.skipIf(!browser)('e2e: r4-#1 Workspace 画面', () => {
     const tree = page.locator('.workspace-view button.tree-item[data-path]:not([aria-expanded])').first();
     await tree.waitFor({ state: 'visible' });
     await tree.click();
+    // .md が最初に開くと既定はプレビューなので、ソースへ切り替える
+    await page.locator('.md-bar').getByRole('button', { name: 'ソース' }).click({ timeout: 3000 }).catch(() => undefined);
     await page.locator('.monaco-editor').first().waitFor({ state: 'visible' });
     // タスク画面と同じ設定: minimap なし
     const widths = await page.locator('.monaco-editor .minimap').evaluateAll((els) => els.map((e) => (e as HTMLElement).getBoundingClientRect().width));

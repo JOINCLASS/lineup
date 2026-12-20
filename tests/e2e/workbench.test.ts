@@ -166,6 +166,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await openWorkspace();
     await page.locator('.workspace-view').waitFor();
     await page.locator('.tree-item', { hasText: 'README.md' }).click();
+    // .md は既定がプレビューなので、編集のためにソースへ切り替える
+    await page.locator('.md-bar').getByRole('button', { name: 'ソース' }).click();
     const lines = page.locator('.monaco-editor .view-lines').first();
     await lines.waitFor({ timeout: 40_000 });
     // 外枠ではなく本文をクリックし、入力欄にフォーカスが入ってから打つ（すぐ打つと入力が捨てられる）

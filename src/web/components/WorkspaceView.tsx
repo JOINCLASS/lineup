@@ -35,6 +35,7 @@ const treeMarks = (changes: Change[]): Record<string, 'm' | 'a' | 'x'> =>
   Object.fromEntries(changes.filter((c) => !c.status.startsWith('D')).map((c) => [c.path, c.status.startsWith('U') ? 'x' : c.status.startsWith('?') || c.status.startsWith('A') ? 'a' : 'm']));
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
+const MarkdownView = lazy(() => import('./MarkdownView').then((m) => ({ default: m.MarkdownView })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 
 type Api = ReturnType<typeof createApi>;
@@ -572,6 +573,9 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           right={{ tabs: rightTabs, active: rightActive }}
           focus={focus}
           Editor={CodeEditor}
+          Markdown={MarkdownView}
+          onOpenFile={(p) => void open(p).catch(() => {})}
+          readFile={(p) => api.file(id, p).then((f) => f.content)}
           DiffEditor={MonacoDiff}
           line={revealLine}
           onFocus={setFocus}

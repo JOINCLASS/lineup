@@ -1,7 +1,7 @@
 // Electron のメイン処理。アプリの中で src/server を 127.0.0.1 の空き番号で起動し、起動ごとのランダムなトークンを必須にして、そのページをウィンドウで開く。
 // テストする部品は ports / shellPath / lastRepo に分けてある。
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
 import { startServer, type Started } from '../server/start';
 import { withToken } from '../shared/ws-url';
 import { loadLastRepo, loadRecentRepos, saveLastRepo, settingsFile } from './lastRepo';
@@ -97,7 +97,11 @@ async function openRepo(repo: string): Promise<boolean> {
       void shutdown();
     });
     // 外部へのナビゲーションはアプリ内で開かない
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // 外部 URL（Markdown のリンクなど）は既定ブラウザで開く
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+      return { action: 'deny' };
+    });
     win.webContents.on('will-navigate', (e, url) => {
       if (!url.startsWith(current?.url ?? '\0')) e.preventDefault();
     });
