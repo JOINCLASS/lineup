@@ -65,14 +65,14 @@ export interface OverallCost extends StatsSummary {
 }
 
 /** 全体の費用合計・合格率・合格1件あたり費用・期間（集計は shared/stats の summarizeStats） */
-export function aggregateOverall(tasks: Task[]): OverallCost {
+export function aggregateOverall(tasks: Task[], billingOf?: (t: Task) => Billing): OverallCost {
   const items = tasks.filter((t) => t.metrics);
   const valid = (x: string) => Number.isFinite(Date.parse(x));
   const starts = items.map((t) => t.createdAt).filter(valid);
   const ends = items.map((t) => t.finishedAt ?? t.createdAt).filter(valid);
   const pick = (xs: string[], dir: 1 | -1) => xs.reduce((a, b) => (dir * (Date.parse(b) - Date.parse(a)) > 0 ? b : a));
   const period = starts.length && ends.length ? { from: pick(starts, -1), to: pick(ends, 1) } : null;
-  return { ...summarizeStats(items), period };
+  return { ...summarizeStats(items, billingOf && ((t) => billingOf(t) === 'api')), period };
 }
 
 export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: Task) => Billing): StatsRow[] {

@@ -659,7 +659,7 @@ export function defineRoutes(): Route[] {
     const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
     const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
-    const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
+    const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks, billingOf);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
   });
   get('/api/stats/export', '終わったタスクの実績を本文なしの NDJSON（1 件 1 行）で返す。from・to（finishedAt の期間。ISO 8601）で絞れる', { from: 'query: 開始日時（任意）', to: 'query: 終了日時（任意）' }, async ({ svc, query }) => {

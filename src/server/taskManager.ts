@@ -527,6 +527,7 @@ export class TaskManager {
       | undefined;
     const usage = await computeTokenUsage({
       agentKind: task.agentKind,
+      model: task.model,
       workdir: wsPath,
       startMs,
       endMs,

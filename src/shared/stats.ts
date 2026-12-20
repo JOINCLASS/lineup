@@ -39,7 +39,10 @@ export function costPerPassOf(total: Money | null, passCount: number): Money | n
 }
 
 /** metrics を持つタスクの集計 */
-export function summarizeStats(tasks: Task[]): StatsSummary {
+/** isApi を渡すと costPerPass の分母を API 課金の合格のみにする（費用合計は全件。FR-3）。
+ *  subscription のタスクは実データでは cost が null（API 換算は別欄）なので、subscription のみの全体は費用合計・costPerPass とも null が正しい。
+ *  isApi 省略時は従来どおり全合格が分母。 */
+export function summarizeStats(tasks: Task[], isApi?: (t: Task) => boolean): StatsSummary {
   const items = tasks.filter((t) => t.metrics);
   const verifiedCount = items.filter(isVerified).length;
   const passedItems = items.filter(isPassed);
@@ -53,7 +56,7 @@ export function summarizeStats(tasks: Task[]): StatsSummary {
     passCount,
     passRate: verifiedCount > 0 ? passCount / verifiedCount : null,
     totalCost: same ? { amount: roundMoney(sum), currency } : null,
-    costPerPass: same ? costPerPassOf({ amount: sum, currency }, passCount) : null,
+    costPerPass: same ? costPerPassOf({ amount: sum, currency }, isApi ? passedItems.filter(isApi).length : passCount) : null,
     avgCost: same ? { amount: roundMoney(sum / costs.length), currency } : null,
     costedPassCount: passedItems.filter((t) => t.metrics!.cost).length,
   };
