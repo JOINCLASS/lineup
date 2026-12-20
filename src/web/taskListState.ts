@@ -12,6 +12,9 @@ export interface TaskRow extends Task {
   changes?: { files: number; added: number; deleted: number };
   /** API の費用。作業中は途中値、終了後は確定値 */
   cost?: { amount: number; currency: string } | null;
+  /** 課金形態。定額（subscription）のタスクは cost が null で、値は apiEquivalentCost（API 換算の参考値）に入る */
+  billing?: 'subscription' | 'api';
+  apiEquivalentCost?: { amount: number; currency: string } | null;
   /** 待ち（要対応・入力待ち）の合計 ms。サーバー計算 */
   waitMs?: number | null;
   /** 変更ファイル一覧（確定済みは保存した差分、作業中は merge-base 差分） */
@@ -26,7 +29,10 @@ const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '�
 /** discarded は「止まった」と別の表示にする */
 export const stateLabel = (s: TaskState, status?: Task['status']) => (status === 'discarded' ? 'Discard 済み' : LABELS[s]);
 
-export const taskHref = (id: string) => `/tasks/${encodeURIComponent(id)}`;
+/** 定額のタスクの API 換算の値に付ける title */
+export const EQ_TITLE = 'API 換算（定額のため実際の支払いなし）';
+
+export const taskHref =(id: string) => `/tasks/${encodeURIComponent(id)}`;
 
 /** 要対応 → 入力待ち → 作業中 → 止まった → 完了、同順位は更新が新しい順 */
 export const sortTasks = (tasks: TaskRow[]): TaskRow[] => [...tasks].sort(compareTasks);

@@ -610,6 +610,14 @@ export function defineRoutes(): Route[] {
     }
     return { tokens, cost };
   };
+  /** 一覧の費用の欄。定額（subscription）の値は費用（cost、実際の支払い）ではなく apiEquivalentCost（API 換算の参考値）に分ける */
+  const costFields = async (svc: Services, t: Task, cwd: string | undefined, now: number) => {
+    const { cost } = await taskUsage(svc, t, cwd, now);
+    const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: unknown; billing?: 'subscription' | 'api' } | undefined;
+    const billing = resolveBilling(entry ?? {});
+    const eq = billing === 'subscription' ? t.metrics?.apiEquivalentCost : null;
+    return { billing, cost, ...(eq ? { apiEquivalentCost: eq } : {}) };
+  };
   /** 検証の鮮度。作業中・競合は今のコードと比べ、完了は Merge 時に古かった検証だけ stale（Workspace が無いので記録から） */
   const freshnessField = async (svc: Services, t: Task): Promise<{ verifyFreshness?: VerifyFreshness }> => {
     if (!verifyOf(t)) return {};
@@ -624,7 +632,7 @@ export function defineRoutes(): Route[] {
       ...(await taskChanges(t, paths.get(t.workspaceId))),
       ...(await freshnessField(svc, t)),
       ...(await resolvedField(svc, t, paths.get(t.workspaceId))),
-      cost: (await taskUsage(svc, t, paths.get(t.workspaceId), now)).cost,
+      ...(await costFields(svc, t, paths.get(t.workspaceId), now)),
       workMs: t.workMs ?? taskWorkMs(t, now),
       waitMs: taskWaitMs(t, now),
     })));

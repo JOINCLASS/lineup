@@ -159,6 +159,7 @@ button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline
 .side-task span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .side-foot { border-top: 1px solid var(--border-subtle); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .capacity { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-sm); color: var(--text-secondary); }
+.side-foot .cap-eq { font-size: var(--text-sm); text-align: right; margin-top: var(--space-1); }
 .capacity-bar { display: grid; grid-template-columns: repeat(var(--slots), 1fr); gap: 3px; margin-top: var(--space-1); }
 .capacity-bar i { height: 4px; border-radius: 2px; background: var(--border); display: block; }
 .capacity-bar i.on { background: var(--status-working); }
@@ -472,6 +473,10 @@ button.combo.on { background: var(--bg-active); }
 /* ---------- Stats ---------- */
 .stats-wrap { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 1240px; }
 .summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.summary.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary.six .metric:nth-child(n+4) { border-top: 1px solid var(--border-subtle); }
+.summary.six .metric:nth-child(3n+1) { border-left: 0; }
+.x-switch { margin: 0 0 var(--space-2); }
 .metric { padding: var(--space-3) var(--space-4); border-left: 1px solid var(--border-subtle); min-width: 0; }
 .metric:first-child { border-left: 0; }
 .metric .k { font-size: var(--text-sm); color: var(--text-tertiary); white-space: nowrap; }
@@ -851,7 +856,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .app:not(.side-open) .side-task .side-tag { display: none; }
   .app:not(.side-open) .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
   .app:not(.side-open) .side-foot .capacity { justify-content: center; }
-  .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
+  .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .cap-eq,.app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
   .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
   .app:not(.side-open) .side-foot-row { justify-content: center; }
   .app:not(.side-open) .side-foot-row .brand, .app:not(.side-open) .side-foot-row .kbds { display: none; }

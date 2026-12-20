@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { KEY_DEFS, footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
-import { filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { EQ_TITLE, filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
@@ -16,6 +16,12 @@ export const money = (t: TaskRow): string | null => {
   return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
 };
 
+/** 定額（subscription）のタスクの API 換算の参考値。費用ではないので「≈」を付ける */
+export const equivalent = (t: TaskRow): string | null => {
+  const c = t.billing === 'subscription' ? (t.apiEquivalentCost ?? t.metrics?.apiEquivalentCost) : null;
+  return c ? `≈${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
+};
+
 /** 完了グループで先に出す直近の件数。残りは「もっと見る」で開く */
 const RECENT_DONE = 5;
 
@@ -23,6 +29,15 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
   const key = statusKeyOf(t);
   const v = verifyOf(t) ?? t.verifyResult;
   const cost = money(t);
+  const approx = cost ? null : equivalent(t);
+  // 費用は実際の支払い。定額のタスクは「≈」付きの API 換算を控えめに出す
+  const costCell = cost ? (
+    <span className="cell r num">{cost}</span>
+  ) : approx ? (
+    <span className="cell r num muted" title={EQ_TITLE}>{approx}</span>
+  ) : (
+    <span className="cell r num muted" title="費用が取れていません">—</span>
+  );
   const cls = ['row', isNew && 'new', selected && 'selected'].filter(Boolean).join(' ');
   const reasonColor = key === 'conflict' || key === 'stopped' ? { ['--reason-color' as string]: `var(--status-${key})` } : undefined;
   return (
@@ -44,7 +59,7 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
         <span className="cell c-verify muted">—</span>
       )}
       <span className="cell r num">{elapsedText(taskElapsedMs(t, now))}</span>
-      {cost ? <span className="cell r num">{cost}</span> : <span className="cell r num muted" title="費用が取れていません">—</span>}
+      {costCell}
     </a>
   );
 }
