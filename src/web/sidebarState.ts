@@ -43,6 +43,18 @@ export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => {
   return s !== null && s !== 'conflict' && !(t.status === 'conflict' && t.state === 'stopped');
 }).length;
 
+/** 今日作った定額タスクの API 換算の合計（参考。費用には含めない）。無ければ null */
+export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | null {
+  const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const xs = tasks.flatMap((t) => {
+    const paid = (t.cost ?? t.metrics?.cost)?.amount;
+    const amount = t.billing === 'subscription' && typeof paid !== 'number' ? (t.apiEquivalentCost ?? t.metrics?.apiEquivalentCost)?.amount : undefined;
+    const created = new Date(t.createdAt);
+    return typeof amount === 'number' && !Number.isNaN(created.getTime()) && day(created) === day(now) ? [amount] : [];
+  });
+  return xs.length ? xs.reduce((a, b) => a + b, 0) : null;
+}
+
 /** 今日作ったタスクの費用の合計。費用が取れるタスクが 1 件も無ければ null */
 export function todayCost(tasks: TaskRow[], now = new Date()): number | null {
   const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;

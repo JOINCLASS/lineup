@@ -130,7 +130,8 @@ describe.skipIf(!browser)('e2e: 全画面の素の HTML 検査と統合確認', 
     await open('/stats');
     for (const k of ['不具合修正', '機能追加', 'リファクタ']) await page.locator('.kind-cell', { hasText: k }).first().waitFor();
     expect(await page.locator('svg.scatter').count()).toBeGreaterThan(0);
-    expect(await page.locator('body').innerText()).toContain('費用と合格率');
+    // 見本の設定は全行が定額なので、図の見出しは「トークンと合格率」になる
+    expect(await page.locator('body').innerText()).toMatch(/(費用|トークン)と合格率/);
   }, STEP);
 
   it('ホームの完了 n ＋ Discard ＝ Stats の件数', async () => {

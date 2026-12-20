@@ -281,7 +281,9 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     const allRows = rows as unknown as Array<{ billing?: string; totalCost?: { amount: number } | null }>;
     const hasSub = allRows.some((r) => r.billing === 'subscription');
     const apiCost = allRows.filter((r) => r.billing !== 'subscription').reduce((n, r) => n + (r.totalCost?.amount ?? 0), 0);
-    expect(num(await val('費用の合計'))).toBeCloseTo(hasSub ? apiCost : overall.totalCost!.amount, 1);
+    const allSub = allRows.length > 0 && allRows.every((r) => r.billing === 'subscription');
+    if (allSub) expect(await page.locator('.metric .k', { hasText: /^費用の合計$/ }).count()).toBe(0); // 全定額は「API 換算の合計（参考）」に分ける
+    else expect(num(await val('費用の合計'))).toBeCloseTo(hasSub ? apiCost : overall.totalCost!.amount, 1);
     expect(num(await val('検証合格率'))).toBe(Math.round(overall.passRate! * 100));
     if (!hasSub) expect(num(await val('合格1件あたりの費用'))).toBeCloseTo(overall.costPerPass!.amount, 2);
   }, STEP);

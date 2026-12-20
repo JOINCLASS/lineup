@@ -78,12 +78,12 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const rate = (v: unknown): v is number => num(v) && v <= 1;
 const strList = (v: unknown): string[] | null => (Array.isArray(v) && v.every(isStr) ? v.map((s: string) => s.trim()) : null);
 
-export function loadTaskConfig(repo: string, trusted = true, detected?: DetectedModels): TaskConfig {
-  const c = loadRaw(repo, trusted);
+export function loadTaskConfig(repo: string, trusted = true, detected?: DetectedModels, rawOverride?: string): TaskConfig {
+  const c = loadRaw(repo, trusted, rawOverride);
   return c.models.length > 0 ? c : { ...c, ...defaultModels(detected) };
 }
 
-function loadRaw(repo: string, trusted: boolean): TaskConfig {
+function loadRaw(repo: string, trusted: boolean, rawOverride?: string): TaskConfig {
   const out: TaskConfig = {
     models: [],
     taskKinds: [...DEFAULT_TASK_KINDS],
@@ -96,7 +96,7 @@ function loadRaw(repo: string, trusted: boolean): TaskConfig {
   if (!trusted) return out;
   let j: Record<string, unknown>;
   try {
-    const p = JSON.parse(readFileSync(join(repo, 'workbench.config.json'), 'utf8'));
+    const p = JSON.parse(rawOverride ?? readFileSync(join(repo, 'workbench.config.json'), 'utf8'));
     if (!p || typeof p !== 'object' || Array.isArray(p)) return out;
     j = p;
   } catch {

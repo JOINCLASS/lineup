@@ -76,6 +76,54 @@ describe.skipIf(!browser)('e2e: 画面ごとのキー表', () => {
     for (const k of ['⌘S', '⌘P', '⌘⇧F']) expect(t).toContain(k);
   });
 
+  const openHelp = async (path: string) => {
+    await page.goto(`${server.url}${path}`);
+    await page.locator('.sidebar').first().waitFor();
+    await page.locator('body').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('?');
+    await page.locator('.shortcut-help').waitFor();
+  };
+  const groups = () => page.locator('.shortcut-help [data-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-group') ?? ''));
+
+  it('task 画面の ? は ⌘J があり J・K・/ が無い（この画面／どこでも の 2 段）', async () => {
+    const id = demo.tasks.find((t) => t.status === 'active')!.id;
+    await openHelp(`tasks/${id}`);
+    expect(await groups()).toEqual(['この画面', 'どこでも']);
+    const here = (await page.locator('.shortcut-help [data-group="この画面"] td').allInnerTexts()).map((s) => s.replace(/\s+/g, '')).join('|');
+    expect(here).toContain('⌘J');
+    const all = await keyTexts();
+    for (const k of ['J', 'K', '/', 'JK']) expect(all).not.toContain(k);
+  });
+
+  it('stats 画面の ? は「この画面」と「どこでも」の 2 段', async () => {
+    await openHelp('stats');
+    expect(await groups()).toEqual(['この画面', 'どこでも']);
+    expect(await keyTexts()).toContain('?');
+  });
+
+  it('キー表の印は Kbd のみ', async () => {
+    await openHelp('stats');
+    const m = await page.locator('.shortcut-help').evaluate((root) => {
+      const cells = Array.from(root.querySelectorAll('td:first-child'));
+      return { n: cells.length, plain: cells.filter((c) => !c.querySelector('kbd.kbd')).length, stray: cells.some((c) => Array.from(c.childNodes).some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '')) };
+    });
+    expect(m.n).toBeGreaterThan(0);
+    expect(m.plain).toBe(0);
+    expect(m.stray).toBe(false);
+  });
+
+  it('キー表のキーを実際に押して効く（C → 入力欄、⌘, → Settings）', async () => {
+    await openHelp('stats');
+    await page.keyboard.press('Escape');
+    await page.locator('.shortcut-help').waitFor({ state: 'detached' });
+    await page.keyboard.press('c');
+    await page.getByRole('dialog', { name: '新しいタスク' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', { name: '新しいタスク' }).waitFor({ state: 'detached' });
+    await page.keyboard.press('Meta+,');
+    await page.waitForURL(/\/settings\//);
+  });
+
   it('Agent 絞り込みメニューは Esc で閉じる', async () => {
     await home();
     await agentBtn().click();

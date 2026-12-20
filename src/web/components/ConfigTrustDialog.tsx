@@ -26,7 +26,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         </>
       }
     >
-      <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span className="mono">workbench.config.json</span> が定義しています。承認するまで既定の Agent のみ使えます。</p>
+      <p>承認すると、下のコマンドを Lineup がこの Mac で実行できるようになります。リポジトリの <span className="mono">workbench.config.json</span> が定義しています。承認するまで、変わった Agent・モデル・検証コマンドは使えません（初めての承認では既定の Agent のみ）。</p>
       {status.previousContent && <p className="muted">前回の承認から変わった箇所: {changedCount} 件（「変更」の印）。印のない行は前回と同じです。</p>}
       <div className="change-list" aria-label="変更の一覧">
         {groups.map((g) => (

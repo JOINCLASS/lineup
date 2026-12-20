@@ -4,6 +4,7 @@ import { errorMessage } from '../errors';
 import { agentDisplayName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
 import { costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
+import { EQ_TITLE } from '../taskListState';
 import { Select } from './Select';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
@@ -26,7 +27,8 @@ export const SUB_HEADS = {
   limits: '上限停止',
   limitsTitle: '利用上限（rate limit）で停止した回数',
   note: 'トークン/合格 = 合格1件あたりの重み付きトークン（cache_read は 0.1 倍）。作業時間/合格 = 合格1件あたりの Agent の作業時間。上限停止 = 利用上限で停止した回数。',
-  noteEq: 'API 換算は参考値で、費用の合計には含めません。',
+  weightedNote: '重み付き · cache_read は 0.1 倍',
+  noteEq:'API 換算は参考値で、費用の合計には含めません。',
 } as const;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
@@ -135,16 +137,21 @@ export function mergeByModel(rows: StatsRow[]): StatsRow[] {
 }
 
 type Cand =[number, number, 'start' | 'end'];
+/** 図の横軸: 費用（API）か 1件あたりの重み付きトークン（定額） */
+type XMode = 'cost' | 'tokens';
 const CANDS: Cand[] = [[10, 4, 'start'], [10, -8, 'start'], [-10, 16, 'end'], [10, 16, 'start'], [-10, -8, 'end']];
 
 /** 費用（横）と合格率（縦）の散布図。点に「Agent · モデル n件」、推奨は色で区別 */
-function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best?: RecommendResult['recommendation']; minCount: number; minPassRate: number }) {
-  const pts = rows.filter((r) => r.avgCost && r.passRate != null);
-  const skipped = rows.filter((r) => !r.avgCost || r.passRate == null);
+function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: StatsRow[]; best?: RecommendResult['recommendation']; minCount: number; minPassRate: number; xMode?: XMode }) {
+  // 横軸の値: 費用（API）か 1件あたりの重み付きトークン（定額）
+  const xOf = (r: StatsRow): number | null => (xMode === 'tokens' ? r.weightedTokensPerPass ?? null : r.avgCost?.amount ?? null);
+  const pts = rows.filter((r) => xOf(r) != null && r.passRate != null);
+  const skipped = rows.filter((r) => xOf(r) == null || r.passRate == null);
   const W = 560, H = 276, L = 52, R = 24, T = 28, B = 44;
-  const axis = niceAxis(Math.max(0, ...pts.map((r) => r.avgCost!.amount)));
+  const axis = niceAxis(Math.max(0, ...pts.map((r) => xOf(r)!)));
   const xMax = axis.top;
   const dec = Math.max(2, Math.ceil(-Math.log10(axis.step) - 1e-9));
+  const xTick = (v: number) => (xMode === 'tokens' ? Math.round(v).toLocaleString('en-US') : `$${v.toFixed(dec)}`);
   const yMin = pts.some((r) => r.passRate! < 0.5) ? 0 : 0.5;
   const sx = (v: number) => L + (v / xMax) * (W - L - R);
   const sy = (v: number) => T + (1 - (v - yMin) / (Y_MAX - yMin)) * (H - T - B);
@@ -158,37 +165,49 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
   // 円（半径 5）が重なる近さの点も 1 つにまとめる
   const groups: StatsRow[][] = [];
   for (const r of pts) {
-    const x = sx(r.avgCost!.amount), y = sy(r.passRate!);
-    const hit = groups.find((g) => Math.hypot(sx(g[0].avgCost!.amount) - x, sy(g[0].passRate!) - y) < 12);
+    const x = sx(xOf(r)!), y = sy(r.passRate!);
+    const hit = groups.find((g) => Math.hypot(sx(xOf(g[0])!) - x, sy(g[0].passRate!) - y) < 12);
     if (hit) hit.push(r); else groups.push([r]);
   }
   const merged = groups.map((g) => {
-    const byAgent = new Map<string, string[]>();
-    for (const r of g) byAgent.set(r.agentKind, [...(byAgent.get(r.agentKind) ?? []), modelName(r.model)]);
-    const name = [...byAgent].map(([a, ms]) => `${agentName(a)} · ${ms.join(', ')}`).join(' / ');
-    return { r: g[0], name, count: sum(g, (x) => x.count), insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
+    // 1 点なら「Agent · モデル」＋件数。同座標のまとめ名は「モデル n件 · モデル n件」（同じモデルは件数を足す）
+    if (g.length === 1) return { r: g[0], name: `${agentName(g[0].agentKind)} · ${modelName(g[0].model)}`, tail: `${g[0].count}件`, insufficient: !!g[0].insufficient, b: isBest(g[0], best) };
+    const byModel = new Map<string, number>();
+    for (const r of g) byModel.set(modelName(r.model), (byModel.get(modelName(r.model)) ?? 0) + r.count);
+    const name = [...byModel].map(([m, n]) => `${m} ${n}件`).join(' · ');
+    return { r: g[0], name, tail: '', insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
   });
-  const labelled = merged.map(({ r, name, count, insufficient, b }) => {
+  // 全ての点の位置。他の点の円に名前の枠がかぶらないようにする
+  const dots = merged.map(({ r }) => ({ x: sx(xOf(r)!), y: sy(r.passRate!) }));
+  const labelled = merged.map(({ r, name, tail, insufficient, b }, i) => {
     // 全角文字は半角の約2倍の幅で数える（名前の矩形が重ならないように）
-    const w = [...`${name} ${count}件${b ? ' · 推奨' : ''}`].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
-    const px = sx(r.avgCost!.amount), py = sy(r.passRate!);
+    const w = 6 + [...`${name}${tail ? ` ${tail}` : ''}${b ? ' · 推奨' : ''}`].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
+    const px = dots[i].x, py = dots[i].y;
+    const hitBox = (q: { x0: number; x1: number; y0: number; y1: number }) =>
+      q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B
+      || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1)
+      || dots.some((d, j) => j !== i && q.x0 < d.x + 7 && d.x - 7 < q.x1 && q.y0 < d.y + 7 && d.y - 7 < q.y1);
     const box = ([dx, dy, a]: Cand) => {
       const x0 = a === 'start' ? px + dx : px + dx - w;
       return { x0, x1: x0 + w, y0: py + dy - 11, y1: py + dy + 3 };
     };
-    const hit = (c: Cand) => {
-      const q = box(c);
-      return q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
-    };
-    // 固定の候補が全部ふさがったら、14px ずつ縦にずらして空きを探す（重なったまま置かない）
-    let pick = CANDS.find((c) => !hit(c));
-    for (let k = 1; !pick && k <= 40; k++) {
-      const shifted: Cand[] = [[10, 4 + 14 * k, 'start'], [10, 4 - 14 * k, 'start'], [-10, 4 + 14 * k, 'end'], [-10, 4 - 14 * k, 'end']];
-      pick = shifted.find((c) => !hit(c));
+    // 点の右か左に置く。ふさがっていたら最も近い空きへ出して引き出し線でつなぐ
+    let pick = CANDS.find((c) => !hitBox(box(c)));
+    let leader: { x: number; y: number } | null = null;
+    if (!pick) {
+      let bestD = Infinity;
+      for (let y = T + 11; y <= H - B - 3; y += 14) {
+        for (let x0 = L; x0 + w <= W; x0 += 12) {
+          const q = { x0, x1: x0 + w, y0: y - 11, y1: y + 3 };
+          if (hitBox(q)) continue;
+          const d = Math.hypot(Math.max(q.x0 - px, 0, px - q.x1), Math.max(q.y0 - py, 0, py - q.y1));
+          if (d < bestD) { bestD = d; pick = [x0 - px, y - py, 'start']; leader = { x: x0 > px ? x0 - 3 : x0 + w + 3, y: y - 4 }; }
+        }
+      }
     }
     pick ??= CANDS[0];
     placed.push(box(pick));
-    return { r, name, count, insufficient, b, px, py, pick };
+    return { r, name, tail, insufficient, b, px, py, pick, leader };
   });
   const cur = pts[0]?.avgCost?.currency ?? 'USD';
   return (
@@ -198,18 +217,19 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} style={{ stroke: 'var(--bg-active)' }} /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
         {xTicks.map((v) => (
-          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">${v.toFixed(dec)}</text></g>
+          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 22} textAnchor="middle">{xTick(v)}</text></g>
         ))}
-        <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">1件あたりの平均費用（{cur}）</text>
+        <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">{xMode === 'tokens' ? '1件あたりの重み付きトークン' : `1件あたりの平均費用（${cur}）`}</text>
         <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
         {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} style={{ stroke: 'var(--border-strong)' }} strokeDasharray="4 4" />}
-        {labelled.map(({ r, name, count, insufficient, b, px, py, pick }) => {
+        {labelled.map(({ r, name, tail, insufficient, b, px, py, pick, leader }) => {
           const col = b ? 'var(--accent-text)' : 'var(--text-secondary)';
           return (
             <g key={`${r.kind}|${r.agentKind}|${r.model}`}>
+              {leader && <line className="leader" x1={px} y1={py} x2={leader.x} y2={leader.y} style={{ stroke: 'var(--border-strong)' }} strokeWidth={1} />}
               <circle cx={px} cy={py} r={5} style={{ fill: insufficient ? 'var(--bg-canvas)' : col, stroke: col }} strokeWidth={1.5} />
               <text x={px + pick[0]} y={py + pick[1]} textAnchor={pick[2]} className={b ? 'lbl-rec' : ''}>
-                {`${name} `}<tspan className="axis">{count}件{b ? ' · 推奨' : ''}</tspan>
+                {tail ? <>{`${name} `}<tspan className="axis">{tail}{b ? ' · 推奨' : ''}</tspan></> : <>{name}{b && <tspan className="axis"> · 推奨</tspan>}</>}
               </text>
             </g>
           );
@@ -219,9 +239,9 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
         <span><i className="rec" />推奨</span><span><i className="fill" />{minCount} 件以上</span><span><i />{minCount} 件未満（実績不足）</span><span><i className="dash" />基準の合格率 {Math.round(minPassRate * 100)}%</span>
       </div>
       {([
-        ['費用が取れないため', skipped.filter((r) => !r.avgCost)],
-        ['検証が未実行のため', skipped.filter((r) => r.avgCost && r.passRate == null && !isVerifyExempt(r))],
-        ['検証が対象外のため', skipped.filter((r) => r.avgCost && isVerifyExempt(r))],
+        [xMode === 'tokens' ? 'トークンが取れないため' : '費用が取れないため', skipped.filter((r) => xOf(r) == null)],
+        ['検証が未実行のため', skipped.filter((r) => xOf(r) != null && r.passRate == null && !isVerifyExempt(r))],
+        ['検証が対象外のため', skipped.filter((r) => xOf(r) != null && isVerifyExempt(r))],
       ] as const).map(([why, xs]) => xs.length > 0 && (
         <div className="chart-legend" key={why}>
           <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
@@ -232,6 +252,7 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
 }
 
 export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
+  const [xChoice, setXChoice] = useState<XMode>('cost');
   const empty = rows.length === 0;
   const picked = filterRows(rows, kind);
   const s0 = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
@@ -246,7 +267,24 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
   // 「すべて」は同じ Agent · モデルを 1 行にまとめる
   const mine = kind ? picked : mergeByModel(picked);
   // undefined: 取得中 / null: 取得失敗 / それ以外: API の推奨そのもの
-  const recOf = (k: string): RecommendResult | null | undefined => recommends.find((x) => x.kind === k)?.result;
+  // 図の横軸と「種類ごとの推奨」の値: 定額のみ＝トークン、API のみ＝費用、混在＝切り替え（初期値は費用）
+  const mineSub = mine.filter((r) => r.billing === 'subscription');
+  const allSub = mine.length > 0 && mineSub.length === mine.length;
+  const mixedBilling = mineSub.length > 0 && !allSub;
+  const xMode: XMode = allSub ? 'tokens' : mixedBilling ? xChoice : 'cost';
+  const recHead = xMode === 'tokens' ? 'トークン' : '平均費用';
+  const recHeadTitle = xMode === 'tokens' ? SUB_HEADS.tokensTitle : undefined;
+  const recSource = xMode === 'tokens' ? subscriptionRecommends : recommends;
+  const recOf = (k: string): RecommendResult | null | undefined => recSource.find((x) => x.kind === k)?.result;
+  // 定額の合計（参考）: API 換算の合計と、合格 1 件あたりの重み付きトークン。費用の合計には入れない
+  const eqTotal = sumMoney(picked.filter((r) => r.billing === 'subscription').map((r) => r.apiEquivalentCost ?? null))?.amount ?? null;
+  const tokRows = picked.filter((r) => r.billing === 'subscription' && r.weightedTokensPerPass != null && (r.passCount ?? 0) > 0);
+  const tokPass = sum(tokRows, (r) => r.passCount ?? 0);
+  const tokensPerPass = tokPass > 0 ? sum(tokRows, (r) => r.weightedTokensPerPass! * (r.passCount ?? 0)) / tokPass : null;
+  // 単価が無く API 換算が出せないときは、この欄を出さない
+  const eqMetric = eqTotal == null ? null : (
+    <div className="metric" title={EQ_TITLE}><div className="k">API 換算の合計（参考）</div><div className="v">{eqTotal == null ? '—' : `≈${usd(eqTotal)}`}</div><div className="sub">定額の利用分 · 費用に含めない</div></div>
+  );
   const best = kind ? recOf(kind)?.recommendation ?? undefined : undefined;
   const kindN = (k: string) => sum(filterRows(rows, k), (r) => r.count);
   const sorted = [...mine].sort((a, b) => Number(isBest(b, best)) - Number(isBest(a, best)) || b.count - a.count);
@@ -300,27 +338,43 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
             </div>
           ) : (
           <>
-          <div className="summary" aria-label={`${title}の数字`}>
+          <div className={`summary${!allSub && eqMetric ? ' six' : ''}`} style={allSub && !eqMetric ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } : undefined} aria-label={`${title}の数字`}>
             <div className="metric"><div className="k">タスク</div><div className="v">{s.n}<small>件</small></div><div className="sub">全体 {s.allN} 件</div></div>
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
             <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
-            <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-            <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
+            {allSub ? (
+              <>
+                {eqMetric}
+                <div className="metric"><div className="k">合格1件あたりのトークン</div><div className="v">{num0(tokensPerPass)}</div><div className="sub">{SUB_HEADS.weightedNote}</div></div>
+              </>
+            ) : (
+              <>
+                <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
+                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
+                {eqMetric}
+              </>
+            )}
           </div>
               <div className="split">
                 <section>
-                  <h2 className="sec-h">費用と合格率<span className="sub">{title} · Agent · モデルごと</span></h2>
+                  <h2 className="sec-h">{xMode === 'tokens' ? 'トークンと合格率' : '費用と合格率'}<span className="sub">{title} · Agent · モデルごと</span></h2>
+                  {mixedBilling && (
+                    <div className="segmented x-switch" role="radiogroup" aria-label="横軸">
+                      <button type="button" className="chip" aria-pressed={xMode === 'cost'} onClick={() => setXChoice('cost')}>費用</button>
+                      <button type="button" className="chip" aria-pressed={xMode === 'tokens'} onClick={() => setXChoice('tokens')}>トークン</button>
+                    </div>
+                  )}
                   {mine.length === 1 ? (
                     <p className="chart-one">{`${agentName(mine[0].agentKind)} · ${modelName(mine[0].model)} だけの実績です（${mine[0].count}件）。比べる組み合わせがないので図は出しません。`}</p>
                   ) : (
-                    <Scatter rows={mine} best={best} minCount={minCount} minPassRate={minPassRate} />
+                    <Scatter rows={mine} best={best} minCount={minCount} minPassRate={minPassRate} xMode={xMode} />
                   )}
                 </section>
                 <section>
                   <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
                   <div className="tbl-wrap">
                     <table className="table rec-table">
-                      <thead><tr><th>種類</th><th>推奨</th><th className="r">平均費用</th></tr></thead>
+                      <thead><tr><th>種類</th><th>推奨</th><th className="r" title={recHeadTitle}>{recHead}</th></tr></thead>
                       <tbody>
                         {kinds.map((k) => {
                           const res = recOf(k);
@@ -334,7 +388,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                             <tr key={k} className={on}>
                               <td className="kind-cell" title={k}>{k}</td>
                               <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
-                              <td className="r">{usd(b.avgCost?.amount ?? null)}</td>
+                              <td className="r">{xMode === 'tokens' ? num0(rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model)?.weightedTokensPerPass) : usd(b.avgCost?.amount ?? null)}</td>
                             </tr>
                           );
                         })}

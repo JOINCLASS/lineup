@@ -1,7 +1,8 @@
 import { RepoSwitch } from './RepoSwitch';
 import { ChartColumn, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
-import { runningCount, sideGroups, todayCost } from '../sidebarState';
+import { EQ_TITLE } from '../taskListState';
+import { runningCount, sideGroups, todayCost, todayEquivalent } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
 import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
@@ -38,6 +39,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const running = runningCount(tasks);
   const cost = todayCost(tasks);
+  const eq = todayEquivalent(tasks);
   const slots = Math.max(1, limit);
   const nav = [
     { href: '/', label: 'Tasks', Icon: ListTodo, count: countsLoading ? undefined : tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },
@@ -80,10 +82,12 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
       </div>
       <div className="side-foot">
         <div>
-          <div className="capacity" title={`Agent ${running} / ${limit} 実行中${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}`}>
+          <div className="capacity" title={`Agent ${running} / ${limit} 実行中${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}${eq !== null ? ` · ${cost !== null ? '定額' : '今日'} ≈$${eq.toFixed(2)}（API 換算）` : ''}`}>
             <span className="cap-l">Agent <span className="num">{running} / {limit}</span> 実行中</span>
             {cost !== null && <span className="num muted cap-today">今日 ${cost.toFixed(2)}</span>}
+            {cost === null && eq !== null && <span className="num muted cap-today" title={EQ_TITLE}>今日 ≈${eq.toFixed(2)}</span>}
           </div>
+          {cost !== null && eq !== null && <div className="cap-eq num muted" title={EQ_TITLE}>定額 ≈${eq.toFixed(2)}</div>}
           <div className="capacity-bar" style={{ ['--slots' as string]: slots }}>
             {Array.from({ length: slots }, (_, i) => <i key={i} className={i < running ? 'on' : undefined} />)}
           </div>

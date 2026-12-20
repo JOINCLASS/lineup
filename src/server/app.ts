@@ -61,7 +61,8 @@ declare module 'fastify' {
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
   const trusted = () => (trust ? trust.status().approved : true);
-  const config = loadConfig(opts.repo, trusted());
+  const effective = () => trust?.effective() ?? { trusted: true, raw: undefined };
+  const config = loadConfig(opts.repo, effective().trusted, effective().raw);
   const ptys = opts.ptys ?? new PtyGroup();
   void ripgrepAvailable(); // 起動時に一度だけ ripgrep の有無を検出してキャッシュする
   const workspaces = new Workspaces(opts.repo, trusted);
@@ -73,7 +74,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const agents = new Agents(config.idleSeconds * 1000, logRoot, ptys);
   const store = new TaskStore(opts.repo, opts.taskStoreDir ?? opts.userConfigDir);
   const taskConfig = () => {
-    const c = loadTaskConfig(opts.repo, trusted(), { ollama: ollamaModelsCached() });
+    const e = effective();
+    const c = loadTaskConfig(opts.repo, e.trusted, { ollama: ollamaModelsCached() }, e.raw);
     const m = readMaxConcurrentTasks(opts.userConfigDir);
     // 画面から足したモデル（FR-12）。一覧の末尾に足し、同じ種別・名前は重ねない
     const extra = readExtraModels(opts.userConfigDir).filter((x) => !c.models.some((y) => y.agentKind === x.agentKind && y.model === x.model));
@@ -99,7 +101,8 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     refreshKinds: () => {
       // 設定ファイルの変更を反映する（承認はハッシュ一致のときだけ）。配列は共有しているので中身を入れ替える
       if (!trust) return;
-      svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, trust.status().approved).kinds);
+      const e = effective();
+      svc.kinds.splice(0, svc.kinds.length, ...loadConfig(opts.repo, e.trusted, e.raw).kinds);
     },
   };
   svc.tasks = new TaskManager({

@@ -159,6 +159,7 @@ button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline
 .side-task span.t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1; }
 .side-foot { border-top: 1px solid var(--border-subtle); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .capacity { display: flex; align-items: center; justify-content: space-between; font-size: var(--text-sm); color: var(--text-secondary); }
+.side-foot .cap-eq { font-size: var(--text-sm); text-align: right; margin-top: var(--space-1); }
 .capacity-bar { display: grid; grid-template-columns: repeat(var(--slots), 1fr); gap: 3px; margin-top: var(--space-1); }
 .capacity-bar i { height: 4px; border-radius: 2px; background: var(--border); display: block; }
 .capacity-bar i.on { background: var(--status-working); }
@@ -472,6 +473,10 @@ button.combo.on { background: var(--bg-active); }
 /* ---------- Stats ---------- */
 .stats-wrap { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-6); max-width: 1240px; }
 .summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.summary.six { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.summary.six .metric:nth-child(n+4) { border-top: 1px solid var(--border-subtle); }
+.summary.six .metric:nth-child(3n+1) { border-left: 0; }
+.x-switch { margin: 0 0 var(--space-2); }
 .metric { padding: var(--space-3) var(--space-4); border-left: 1px solid var(--border-subtle); min-width: 0; }
 .metric:first-child { border-left: 0; }
 .metric .k { font-size: var(--text-sm); color: var(--text-tertiary); white-space: nowrap; }
@@ -851,7 +856,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .app:not(.side-open) .side-task .side-tag { display: none; }
   .app:not(.side-open) .side-foot { padding: var(--space-3) var(--space-2); align-items: center; }
   .app:not(.side-open) .side-foot .capacity { justify-content: center; }
-  .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
+  .app:not(.side-open) .side-foot .cap-l, .app:not(.side-open) .side-foot .cap-today, .app:not(.side-open) .side-foot .cap-eq,.app:not(.side-open) .side-foot .kbd-help, .app:not(.side-open) .side-foot .conn-line .nl { display: none; }
   .app:not(.side-open) .side-foot .capacity-bar { width: 44px; }
   .app:not(.side-open) .side-foot-row { justify-content: center; }
   .app:not(.side-open) .side-foot-row .brand, .app:not(.side-open) .side-foot-row .kbds { display: none; }
@@ -1091,6 +1096,8 @@ main:has(.workspace-view) { overflow: hidden; }
 .modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { max-width: 560px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
 .shortcut-help td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
+.shortcut-help .help-group { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.shortcut-help .help-empty { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); }
 .shortcut-help kbd { background: var(--line); border-radius: 4px; padding: 0 var(--space-2); }
 .workspace-view > .ws-bar { grid-row: 1; grid-column: 1 / 4; }
 .workspace-view > .file-tree { grid-row: 2; grid-column: 1; }
@@ -1294,9 +1301,12 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt:has(b) { flex: none; overflow: visible; }  /* Agent・モデルのチップは切らない。縮むのは他のチップ */
+.quick-compose .composer-bar .opt:has(.mono) { flex: none; overflow: visible; }  /* Base branch・検証コマンドのチップは文字を切らない。縮むのは実行数の表示 */
+.quick-compose .composer-bar .opt .mono { flex: none; white-space: nowrap; }
+.quick-compose .composer-bar .composer-meta.agents-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt .muted { display: none; }
 .quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
-.quick-compose .composer-bar .composer-meta { flex: none; }
+.quick-compose .composer-bar .composer-meta:not(.agents-count) { flex: none; }
 .quick-compose .quick-head .repo { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-secondary); }
 .quick-foot { white-space: nowrap; overflow: hidden; }
 .quick-compose .composer-bar .opt { gap: var(--space-2); }

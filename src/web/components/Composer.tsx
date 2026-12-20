@@ -155,6 +155,7 @@ export function Composer(p: ComposerProps) {
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>
       </div>
+      {atLimit && <div className="limit-notice" role="status"><Clock className="icon-sm" aria-hidden="true" /><span>同時に動かせる上限（{p.limit} 件）に達しています。どれかが終わるか止めると始められます</span></div>}
       {notice && <LimitNotice resetsAt={notice.resetsAt} />}
       {p.openMenu && <CloseOnOutsideDown onClose={() => p.onMenu(null)} />}
       {p.openMenu === 'kind' && (
