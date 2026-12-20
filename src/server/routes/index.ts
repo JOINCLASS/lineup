@@ -741,7 +741,7 @@ export function defineRoutes(): Route[] {
         workMs: t.workMs ?? taskWorkMs(t, now),
         waitMs: taskWaitMs(t, now),
         tokens,
-        cost,
+        ...(await costFields(svc, t, ws?.path, now)),
         // 終了済みは Workspace が無く、コードも動かないので測らない
         ...(await freshnessField(svc, t)),
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,
