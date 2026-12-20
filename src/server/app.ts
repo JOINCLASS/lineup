@@ -61,7 +61,7 @@ declare module 'fastify' {
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const trust = opts.userConfigDir ? new ConfigTrust(opts.repo, opts.userConfigDir) : undefined;
   const trusted = () => (trust ? trust.status().approved : true);
-  const effective = () => trust?.effective() ?? { trusted: true, raw: undefined };
+  const effective = () => trust?.effective() ?? { trusted: true, raw: undefined, unapproved: {} as Record<string, string> };
   const config = loadConfig(opts.repo, effective().trusted, effective().raw);
   const ptys = opts.ptys ?? new PtyGroup();
   void ripgrepAvailable(); // 起動時に一度だけ ripgrep の有無を検出してキャッシュする
@@ -96,6 +96,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     settingsDir: opts.userConfigDir,
     taskConfig,
     trusted,
+    unapprovedAgent: (id) => effective().unapproved[id],
     taskStore: store,
     tasks: undefined as unknown as TaskManager, // 直下で設定（svc.kinds を参照するため）
     refreshKinds: () => {
@@ -115,6 +116,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       return svc.kinds;
     },
     config: () => taskConfig(),
+    unapprovedAgent: (id) => effective().unapproved[id],
     killWorkspace: (id) => ptys.killWorkspace(id),
   });
   svc.agents.onState = (id, state) => {

@@ -59,6 +59,8 @@ export interface TaskManagerDeps {
   agents: Agents;
   store: TaskStore;
   kinds: () => AgentKind[];
+  /** 未承認の Agent 定義なら拒否の理由 */
+  unapprovedAgent?: (id: string) => string | undefined;
   config: () => TaskConfig;
   /** Workspaceの PTY（エージェント・端末）を止めて終了を待つ。未指定ならエージェントだけを止める */
   killWorkspace?: (workspaceId: string) => Promise<void>;
@@ -103,6 +105,8 @@ export class TaskManager {
 
   /** 種別が導入済みか（未導入・不明は理由つきで返す） */
   installStatus(agentKind: string): { installed: boolean; reason?: string } {
+    const un = this.d.unapprovedAgent?.(agentKind);
+    if (un) return { installed: false, reason: un };
     const k = this.d.kinds().find((x) => x.id === agentKind);
     if (!k) return { installed: false, reason: `不明なエージェント種別: ${agentKind}` };
     if (!k.installed) return { installed: false, reason: `${k.command} コマンドが見つかりません` };

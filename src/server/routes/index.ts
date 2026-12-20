@@ -76,6 +76,8 @@ export interface Services {
   refreshKinds: () => void;
   /** リポジトリ設定（baseBranch・setup）を使ってよいか。未承認なら false */
   trusted: () => boolean;
+  /** 未承認の Agent 定義なら拒否の理由 */
+  unapprovedAgent?: (id: string) => string | undefined;
 }
 
 export interface Ctx {
@@ -472,6 +474,8 @@ export function defineRoutes(): Route[] {
     async ({ svc, params, body }) => {
       const ws = await svc.workspaces.get(params.id);
       svc.refreshKinds();
+      const un = svc.unapprovedAgent?.(String(body.kindId));
+      if (un) throw new HttpError(un, 403);
       const kind = svc.kinds.find((k) => k.id === body.kindId);
       if (!kind && svc.trust && svc.trust.status().agents.some((a) => a.id === body.kindId) && !svc.trust.status().approved) {
         throw new HttpError('workbench.config.json が未承認のため、この種別は使えない', 403);
