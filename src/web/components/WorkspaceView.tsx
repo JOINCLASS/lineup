@@ -64,6 +64,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const [rightTabs, setRightTabs] = useState<Tab[]>([]);
   const [rightActive, setRightActive] = useState<string | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  // 最初の変更一覧が届くまでは「変更はありません」を出さない（骨組みを出し Merge を無効にする）
+  const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
   const [hunkError, setHunkError] = useState('');
@@ -164,7 +166,12 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setTermTab(initialAgent ?? null);
     setAgents([]);
     loadDir('');
-    loadChanges();
+    setChangesLoaded(false);
+    let live = true;
+    void loadChanges().then(() => live && setChangesLoaded(true));
+    return () => {
+      live = false;
+    };
   }, [id, loadDir, loadChanges]);
 
   // 未保存の公開（Electron の終了確認・ブラウザの beforeunload 用）
@@ -593,7 +600,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             error={hunkError}
             onStage={(f, h) => void hunkAct(f, h, 'stage')}
             onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
-            onRevert={(f, h) => void hunkAct(f, h, 'discard')}
+            onRevert={(f, h) =>
+              void confirmMessage(`${f.path} のこの塊を取り消します。作業ツリーの変更は元に戻せません。`, { title: '塊を取り消しますか？', confirmLabel: '取り消す', danger: true }).then((ok) => {
+                if (ok) return hunkAct(f, h, 'discard');
+              })}
           />
         </Suspense>
       </div>
@@ -602,6 +612,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           selected={selected}
           onSelect={select}
           changes={changes}
+          loading={!changesLoaded}
           branchCount={branchCount}
           baseName={baseName}
           baseChanges={baseChanges ?? undefined}

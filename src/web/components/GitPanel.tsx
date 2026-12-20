@@ -7,6 +7,8 @@ import { Kbd } from './Kbd';
 
 interface Props {
   changes: Change[];
+  /** 最初の変更一覧が届くまで true。空の文の代わりに骨組みを出し、Merge を無効にする */
+  loading?: boolean;
   /** 元ブランチとの差の変更件数（タスク画面と同じ数え方）。無ければ出さない */
   branchCount?: number | null;
   /** Merge 先のブランチ名（無ければ「Merge」とだけ書く） */
@@ -124,7 +126,12 @@ export function GitPanel(p: Props) {
         {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false } })}
         {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true } })}
         {group('Base との差', base, { fromBase: true, testId: 'base-changes' })}
-        {p.changes.length === 0 && base.length === 0 && <p className="chg-empty">変更はありません。ファイルを編集するとここに表示されます</p>}
+        {p.loading && (
+          <div className="chg-skeleton" aria-busy="true" aria-label="変更を読み込み中">
+            {[0, 1, 2].map((i) => <span key={i} className="skeleton" style={{ height: 24, display: 'block', margin: '6px 0' }} />)}
+          </div>
+        )}
+        {!p.loading && p.changes.length === 0 && base.length === 0 && <p className="chg-empty">変更はありません。ファイルを編集するとここに表示されます</p>}
       </div>
       {p.changes.length > 0 && (
         <div className="commit-box">
@@ -160,7 +167,7 @@ export function GitPanel(p: Props) {
             ))}
           </div>
         )}
-        <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}>
+        <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={p.loading || !!p.mergeDisabledReason} title={p.mergeDisabledReason}>
           <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
         </button>
         {p.mergeDisabledReason && <p className="help" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
