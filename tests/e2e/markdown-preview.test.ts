@@ -31,6 +31,12 @@ const DOC = [
   'const a: number = 1;',
   '```',
   '',
+  '```sh',
+  'echo one',
+  'echo two',
+  'echo three',
+  '```',
+  '',
   '[他の文書](other.md)',
   '',
 ].join('\n');
@@ -135,6 +141,37 @@ describe.skipIf(!browser)('e2e: Markdown プレビュー', () => {
     await page.locator('.monaco-editor').first().waitFor();
     expect(await bar('ソース').getAttribute('aria-pressed')).toBe('true');
     await bar('プレビュー').click();
+  });
+
+  it('表示切替後も code ブロックの改行が保たれる', async () => {
+    await open('README.md');
+    await page.locator('.md-preview').waitFor();
+    await bar('ソース').click();
+    await page.locator('.monaco-editor').first().waitFor();
+    await bar('プレビュー').click();
+    const code = page.locator('.md-preview pre code[data-lang="sh"]');
+    await code.waitFor();
+    await code.locator('span[class*="mtk"]').first().waitFor();
+    expect(await code.evaluate((el) => el.textContent)).toBe('echo one\necho two\necho three');
+    expect(await code.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThan(40);
+  });
+
+  it('外部画像は読み込まれず「外部画像（読み込まない）」の印が出る', async () => {
+    const reqs: string[] = [];
+    page.on('request', (r) => reqs.push(r.url()));
+    await open('README.md');
+    const pv = page.locator('.md-preview');
+    await pv.waitFor();
+    expect(await pv.getByText('外部画像（読み込まない）').count()).toBe(1);
+    expect(await pv.locator('img[src*="evil.example"]').count()).toBe(0);
+    expect(reqs.some((u) => u.includes('evil.example'))).toBe(false);
+  });
+
+  it('相対パス画像がリポジトリから読み込まれる', async () => {
+    await open('README.md');
+    await page.locator('.md-preview img').waitFor();
+    await page.waitForFunction(() => (document.querySelector('.md-preview img') as HTMLImageElement | null)?.src.startsWith('data:image/svg'));
+    await page.waitForFunction(() => (document.querySelector('.md-preview img') as HTMLImageElement | null)?.naturalWidth === 10);
   });
 
   it('md 以外のファイルでは切替の帯が出ない', async () => {

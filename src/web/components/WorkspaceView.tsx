@@ -15,7 +15,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
-import { confirmAndRun, draftMessage, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -103,7 +103,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
   useEffect(() => {
     setConflicts([]);
-    setCommitMsg('');
+    setCommitMsg(loadCommitDraft(id));
     api.capabilities(id).then(setCaps, () => setCaps(null));
   }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
@@ -622,13 +622,13 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           caps={caps}
           onToggle={(c) => void act(() => toggleStage(api, id, c))}
           onStageAll={(paths, stage) => void act(() => (stage ? api.stage(id, paths) : api.unstage(id, paths)))}
-          onMessage={setCommitMsg}
+          onMessage={(m) => { setCommitMsg(m); saveCommitDraft(id, m); }}
           onDraft={
             task
               ? () =>
                   void act(async () => {
                     const full = await api.task(task.id);
-                    setCommitMsg(draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''));
+                    { const d = draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''); setCommitMsg(d); saveCommitDraft(id, d); }
                   })
               : undefined
           }
@@ -636,6 +636,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             void act(async () => {
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
               setCommitMsg('');
+              saveCommitDraft(id, '');
               notify.success(SUCCESS.commit);
             })
           }

@@ -54,7 +54,21 @@ export async function confirmAndRun<T>(confirm: (message: string) => boolean | P
 
 /** 件名（1 行目）の推奨上限。超えても Commit は止めない */
 export const SUBJECT_LIMIT = 72;
-export const subjectLength = (message: string): number => Array.from(message.split('\n')[0]).length;
+/** 表示幅で数える（全角・日本語は 2、半角は 1） */
+export const charWidth = (ch: string): number => {
+  const c = ch.codePointAt(0) ?? 0;
+  return (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe6f) || (c >= 0xff00 && c <= 0xff60) || (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd) ? 2 : 1;
+};
+export const subjectLength = (message: string): number => Array.from(message.split('\n')[0]).reduce((n, ch) => n + charWidth(ch), 0);
+
+/** Commit の書きかけを Workspace ごとにブラウザへ保存する */
+const draftKey = (id: string) => `wb.commit.draft:${id}`;
+export function loadCommitDraft(id: string): string {
+  try { return localStorage.getItem(draftKey(id)) ?? ''; } catch { return ''; }
+}
+export function saveCommitDraft(id: string, msg: string): void {
+  try { if (msg) localStorage.setItem(draftKey(id), msg); else localStorage.removeItem(draftKey(id)); } catch { /* 保存できなくても入力は続けられる */ }
+}
 
 /** 「下書き」: 題名＝件名、本文＝Stage 済みファイル一覧（`M src/a.ts` 形式）＋元の指示の先頭 200 文字。手元の情報だけで作る */
 export function draftMessage(title: string, staged: { path: string; status: string }[], prompt: string): string {
