@@ -1,7 +1,7 @@
-import type { KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ArrowUp, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react';
 import type { Capabilities, Change } from '../types';
-import { canCommit, showRemoteActions, type MergeMode, type VerifyState } from '../gitPanelState';
+import { canCommit, COMMIT_PLACEHOLDER, showRemoteActions, SUBJECT_LIMIT, subjectLength, type MergeMode, type VerifyState } from '../gitPanelState';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 
@@ -24,6 +24,8 @@ interface Props {
   onStageAll?: (paths: string[], stage: boolean) => void;
   onMessage: (m: string) => void;
   onCommit: () => void;
+  /** タスクの Workspace でだけ渡す。空のとき「下書き」ボタンを出す */
+  onDraft?: () => void;
   onMergeMode: (m: MergeMode) => void;
   onMerge: () => void;
   /** 押せない理由（タスクが作業中など）。あれば Merge を無効にして理由を出す */
@@ -60,6 +62,15 @@ export function GitPanel(p: Props) {
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
   const base = (p.baseChanges ?? []).filter((b) => !p.changes.some((c) => c.path === b.path));
   const commitOk = canCommit(p.message, staged.length);
+  const subjectLen = subjectLength(p.message);
+  // 2 行から最大 10 行まで自動伸長（超えたぶんは欄内でスクロール）
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = taRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
+  }, [p.message, p.changes.length]);
 
   const group = (label: string, list: Change[], opts: { fromBase?: boolean; all?: { text: string; stage: boolean }; testId?: string } = {}) =>
     list.length > 0 && (
@@ -115,15 +126,24 @@ export function GitPanel(p: Props) {
       </div>
       {p.changes.length > 0 && (
         <div className="commit-box">
-          <input
-            type="text" className="input commit-msg" aria-label="Commit メッセージ" placeholder="Commit メッセージ" value={p.message}
-            onChange={(e) => p.onMessage(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !commitOk) return;
-              e.preventDefault();
-              p.onCommit();
-            }}
-          />
+          <div className="commit-field">
+            <textarea
+              ref={taRef} rows={2} className="input commit-msg" aria-label="Commit メッセージ" placeholder={COMMIT_PLACEHOLDER} value={p.message}
+              onChange={(e) => p.onMessage(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter は改行。⌘↵ / Ctrl+↵ で Commit
+                if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !commitOk) return;
+                e.preventDefault();
+                p.onCommit();
+              }}
+            />
+            {subjectLen > SUBJECT_LIMIT && (
+              <span className="subject-count" data-testid="subject-count" title={`件名は ${SUBJECT_LIMIT} 文字までが目安です（Commit は止めません）`}>{subjectLen}/{SUBJECT_LIMIT}</span>
+            )}
+          </div>
+          {p.onDraft && !p.message.trim() && (
+            <button type="button" className="btn md" onClick={p.onDraft} title="題名と Stage 済みファイルから下書きを作ります（手元の情報のみ）">下書き</button>
+          )}
           <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, staged.length)} onClick={p.onCommit}>
             <GitCommitHorizontal className="icon-sm" aria-hidden="true" />Commit<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
           </button>

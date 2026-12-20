@@ -15,7 +15,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { completeTask, mergeGate } from '../taskViewState';
-import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -608,6 +608,15 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onToggle={(c) => void act(() => toggleStage(api, id, c))}
           onStageAll={(paths, stage) => void act(() => (stage ? api.stage(id, paths) : api.unstage(id, paths)))}
           onMessage={setCommitMsg}
+          onDraft={
+            task
+              ? () =>
+                  void act(async () => {
+                    const full = await api.task(task.id);
+                    setCommitMsg(draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''));
+                  })
+              : undefined
+          }
           onCommit={() =>
             void act(async () => {
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);

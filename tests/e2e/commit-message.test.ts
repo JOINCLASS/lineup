@@ -1,0 +1,173 @@
+// 第5版Q Q0b: Workspace の Commit メッセージ欄が複数行 textarea（⌘↵ で Commit・件名 72 文字超の警告・下書き）
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type BrowserContext, type Page } from 'playwright-core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startServer, type Started } from '../../src/server/start';
+import { buildWeb } from './buildWeb';
+
+const TOKEN = 'e2e-commit-message-token-0123456789';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, timeout: 30_000 }).catch(() => null);
+
+describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
+  let tmp: string;
+  let repo: string;
+  let server: Started;
+  let ctx: BrowserContext;
+  let page: Page;
+  let seq = 0;
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+  const api = async (method: string, path: string, body?: unknown) => {
+    const r = await fetch(`${server.url}${path.slice(1)}`, { method, headers: { 'x-workbench': '1', authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    return (await r.json()) as any;
+  };
+  /** タスクの Workspace を作り、ファイルを 1 つ書いて Stage する */
+  const makeTask = async (prompt: string) => {
+    const n = ++seq;
+    const t = await api('POST', '/api/tasks', { title: `件名のタスク${n}`, prompt, kind: '調査', agentKind: 'gemini', model: 'm', baseBranch: 'main' });
+    if (!t.workspaceId) throw new Error(JSON.stringify(t));
+    const ws = (await api('GET', '/api/workspaces')) as Array<{ id: string; path: string }>;
+    const path = ws.find((w) => w.id === t.workspaceId)!.path;
+    mkdirSync(join(path, 'src'), { recursive: true });
+    writeFileSync(join(path, 'src', `f${n}.ts`), 'x\n');
+    await api('POST', `/api/workspaces/${t.workspaceId}/stage`, { files: [`src/f${n}.ts`] });
+    return { ...(t as { id: string; workspaceId: string; title: string }), path, file: `src/f${n}.ts` };
+  };
+  // 同時に動かせるタスクは 4 件までなので、Commit しないテストは 1 つの Workspace を共有する
+  let shared: Awaited<ReturnType<typeof makeTask>> | undefined;
+  const sharedTask = async () => (shared ??= await makeTask('指示'));
+  const open = async (wsId: string) => {
+    await page.goto(`${server.url}workspaces/${encodeURIComponent(wsId)}?token=${TOKEN}`);
+    await page.locator('.commit-box').waitFor();
+  };
+  const field = () => page.getByLabel('Commit メッセージ');
+  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-commit-msg-')));
+    repo = join(tmp, 'repo');
+    mkdirSync(repo);
+    const g = (...a: string[]) => execFileSync('git', a, { cwd: repo, stdio: 'ignore' });
+    g('init', '-b', 'main');
+    g('config', 'user.email', 't@example.com');
+    g('config', 'user.name', 't');
+    g('config', 'commit.gpgsign', 'false');
+    writeFileSync(join(repo, 'README.md'), 'hi\n');
+    writeFileSync(
+      join(repo, 'workbench.config.json'),
+      JSON.stringify({ agents: [{ id: 'gemini', label: 'Fake', command: 'sh', args: ['-c', 'cat'], promptMode: 'immediate' }], allowCustomModel: true }),
+    );
+    g('add', '.');
+    g('commit', '-m', 'init');
+    process.env.WORKBENCH_CONFIG_DIR = join(tmp, 'user');
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo, port: 0, token: TOKEN, webRoot });
+    const st = await api('GET', '/api/config-trust');
+    if (st.required && !st.approved) await api('POST', '/api/config-trust', { hash: st.hash });
+    ctx = await browser!.newContext({ viewport: { width: 1440, height: 900 } });
+    page = await ctx.newPage();
+    page.setDefaultTimeout(20_000);
+  }, 300_000);
+
+  afterAll(async () => {
+    await ctx?.close().catch(() => undefined);
+    await server?.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (tmp) rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, 60_000);
+
+  it('欄は textarea で、3 行入力＋⌘↵ で 3 行が git log に残る', async () => {
+    const t = await makeTask('指示');
+    await open(t.workspaceId);
+    expect(await field().evaluate((el) => el.tagName)).toBe('TEXTAREA');
+    await field().click();
+    await page.keyboard.type('一行目');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('二行目');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('三行目');
+    await page.keyboard.press('Meta+Enter');
+    await page.waitForFunction(() => !document.querySelector('.commit-box textarea') || (document.querySelector('.commit-box textarea') as HTMLTextAreaElement).value === '');
+    expect(git(t.path, 'log', '-1', '--format=%B').trimEnd()).toBe('一行目\n二行目\n三行目');
+  });
+
+  it('Enter 単独では Commit されず改行になる', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    const before = git(t.path, 'rev-list', '--count', 'HEAD').trim();
+    await field().click();
+    await page.keyboard.type('a');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('b');
+    await page.waitForTimeout(400);
+    expect(git(t.path, 'rev-list', '--count', 'HEAD').trim()).toBe(before);
+    expect(await field().inputValue()).toBe('a\nb');
+  });
+
+  it('73 文字の件名で文字数が橙色で出る（72 文字では出ない）', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    await field().fill('x'.repeat(72));
+    expect(await page.getByTestId('subject-count').count()).toBe(0);
+    await field().fill('x'.repeat(73) + '\n\n本文');
+    const c = page.getByTestId('subject-count');
+    await c.waitFor();
+    expect(await c.textContent()).toContain('73');
+    const [color, attn] = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--status-attention)';
+      document.body.append(probe);
+      const want = getComputedStyle(probe).color;
+      probe.remove();
+      return [getComputedStyle(document.querySelector('[data-testid="subject-count"]')!).color, want];
+    });
+    expect(color).toBe(attn);
+  });
+
+  it('「下書き」で題名と Stage 済みファイル名と指示が入る', async () => {
+    const t = await makeTask('元の指示です');
+    await open(t.workspaceId);
+    await page.getByRole('button', { name: '下書き' }).click();
+    await page.waitForFunction(() => (document.querySelector('.commit-box textarea') as HTMLTextAreaElement | null)?.value.length);
+    const v = await field().inputValue();
+    expect(v.split('\n')[0]).toBe(t.title);
+    expect(v).toContain(`A ${t.file}`);
+    expect(v).toContain('元の指示です');
+    // 入力済みなら下書きボタンは出ない
+    expect(await page.getByRole('button', { name: '下書き' }).count()).toBe(0);
+  });
+
+  for (const width of [1024, 1440]) {
+    for (const theme of ['light', 'dark'] as const) {
+      it(`${width} ${theme}: 欄が切れず横スクロールも無い`, async () => {
+        const t = await sharedTask();
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((th) => localStorage.setItem('lineup.theme', th), theme);
+        await open(t.workspaceId);
+        await field().fill(Array.from({ length: 14 }, (_, i) => `行${i}`).join('\n'));
+        const m = await page.evaluate(() => {
+          const ta = document.querySelector('.commit-box textarea') as HTMLTextAreaElement;
+          const box = document.querySelector('.commit-box')!.getBoundingClientRect();
+          const r = ta.getBoundingClientRect();
+          return {
+            h: r.height,
+            inside: r.left >= box.left - 1 && r.right <= box.right + 1,
+            visible: r.bottom <= window.innerHeight && r.top >= 0,
+            scrollX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+            scrolls: ta.scrollHeight > ta.clientHeight,
+          };
+        });
+        expect(m.inside).toBe(true);
+        expect(m.visible).toBe(true);
+        expect(m.scrollX).toBe(false);
+        expect(m.scrolls).toBe(true); // 10 行を超えたぶんはスクロール
+        expect(m.h).toBeLessThan(260);
+      });
+    }
+  }
+});
