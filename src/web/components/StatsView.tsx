@@ -170,32 +170,44 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
     if (hit) hit.push(r); else groups.push([r]);
   }
   const merged = groups.map((g) => {
-    const byAgent = new Map<string, string[]>();
-    for (const r of g) byAgent.set(r.agentKind, [...(byAgent.get(r.agentKind) ?? []), modelName(r.model)]);
-    const name = [...byAgent].map(([a, ms]) => `${agentName(a)} · ${ms.join(', ')}`).join(' / ');
-    return { r: g[0], name, count: sum(g, (x) => x.count), insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
+    // 1 点なら「Agent · モデル」＋件数。同座標のまとめ名は「モデル n件 · モデル n件」（同じモデルは件数を足す）
+    if (g.length === 1) return { r: g[0], name: `${agentName(g[0].agentKind)} · ${modelName(g[0].model)}`, tail: `${g[0].count}件`, insufficient: !!g[0].insufficient, b: isBest(g[0], best) };
+    const byModel = new Map<string, number>();
+    for (const r of g) byModel.set(modelName(r.model), (byModel.get(modelName(r.model)) ?? 0) + r.count);
+    const name = [...byModel].map(([m, n]) => `${m} ${n}件`).join(' · ');
+    return { r: g[0], name, tail: '', insufficient: g.every((x) => x.insufficient), b: g.some((x) => isBest(x, best)) };
   });
-  const labelled = merged.map(({ r, name, count, insufficient, b }) => {
+  // 全ての点の位置。他の点の円に名前の枠がかぶらないようにする
+  const dots = merged.map(({ r }) => ({ x: sx(xOf(r)!), y: sy(r.passRate!) }));
+  const labelled = merged.map(({ r, name, tail, insufficient, b }, i) => {
     // 全角文字は半角の約2倍の幅で数える（名前の矩形が重ならないように）
-    const w = [...`${name} ${count}件${b ? ' · 推奨' : ''}`].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
-    const px = sx(xOf(r)!), py = sy(r.passRate!);
+    const w = 6 + [...`${name}${tail ? ` ${tail}` : ''}${b ? ' · 推奨' : ''}`].reduce((n, c) => n + (c.charCodeAt(0) > 0x2e80 ? 13 : 7), 0);
+    const px = dots[i].x, py = dots[i].y;
+    const hitBox = (q: { x0: number; x1: number; y0: number; y1: number }) =>
+      q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B
+      || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1)
+      || dots.some((d, j) => j !== i && q.x0 < d.x + 7 && d.x - 7 < q.x1 && q.y0 < d.y + 7 && d.y - 7 < q.y1);
     const box = ([dx, dy, a]: Cand) => {
       const x0 = a === 'start' ? px + dx : px + dx - w;
       return { x0, x1: x0 + w, y0: py + dy - 11, y1: py + dy + 3 };
     };
-    const hit = (c: Cand) => {
-      const q = box(c);
-      return q.x0 < L || q.x1 > W || q.y0 < T || q.y1 > H - B || placed.some((p) => q.x0 < p.x1 && p.x0 < q.x1 && q.y0 < p.y1 && p.y0 < q.y1);
-    };
-    // 固定の候補が全部ふさがったら、14px ずつ縦にずらして空きを探す（重なったまま置かない）
-    let pick = CANDS.find((c) => !hit(c));
-    for (let k = 1; !pick && k <= 40; k++) {
-      const shifted: Cand[] = [[10, 4 + 14 * k, 'start'], [10, 4 - 14 * k, 'start'], [-10, 4 + 14 * k, 'end'], [-10, 4 - 14 * k, 'end']];
-      pick = shifted.find((c) => !hit(c));
+    // 点の右か左に置く。ふさがっていたら最も近い空きへ出して引き出し線でつなぐ
+    let pick = CANDS.find((c) => !hitBox(box(c)));
+    let leader: { x: number; y: number } | null = null;
+    if (!pick) {
+      let bestD = Infinity;
+      for (let y = T + 11; y <= H - B - 3; y += 14) {
+        for (let x0 = L; x0 + w <= W; x0 += 12) {
+          const q = { x0, x1: x0 + w, y0: y - 11, y1: y + 3 };
+          if (hitBox(q)) continue;
+          const d = Math.hypot(Math.max(q.x0 - px, 0, px - q.x1), Math.max(q.y0 - py, 0, py - q.y1));
+          if (d < bestD) { bestD = d; pick = [x0 - px, y - py, 'start']; leader = { x: x0 > px ? x0 - 3 : x0 + w + 3, y: y - 4 }; }
+        }
+      }
     }
     pick ??= CANDS[0];
     placed.push(box(pick));
-    return { r, name, count, insufficient, b, px, py, pick };
+    return { r, name, tail, insufficient, b, px, py, pick, leader };
   });
   const cur = pts[0]?.avgCost?.currency ?? 'USD';
   return (
@@ -205,18 +217,19 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} style={{ stroke: 'var(--bg-active)' }} /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
         {xTicks.map((v) => (
-          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 18} textAnchor="middle">{xTick(v)}</text></g>
+          <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 22} textAnchor="middle">{xTick(v)}</text></g>
         ))}
         <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">{xMode === 'tokens' ? '1件あたりの重み付きトークン' : `1件あたりの平均費用（${cur}）`}</text>
         <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
         {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} style={{ stroke: 'var(--border-strong)' }} strokeDasharray="4 4" />}
-        {labelled.map(({ r, name, count, insufficient, b, px, py, pick }) => {
+        {labelled.map(({ r, name, tail, insufficient, b, px, py, pick, leader }) => {
           const col = b ? 'var(--accent-text)' : 'var(--text-secondary)';
           return (
             <g key={`${r.kind}|${r.agentKind}|${r.model}`}>
+              {leader && <line className="leader" x1={px} y1={py} x2={leader.x} y2={leader.y} style={{ stroke: 'var(--border-strong)' }} strokeWidth={1} />}
               <circle cx={px} cy={py} r={5} style={{ fill: insufficient ? 'var(--bg-canvas)' : col, stroke: col }} strokeWidth={1.5} />
               <text x={px + pick[0]} y={py + pick[1]} textAnchor={pick[2]} className={b ? 'lbl-rec' : ''}>
-                {`${name} `}<tspan className="axis">{count}件{b ? ' · 推奨' : ''}</tspan>
+                {tail ? <>{`${name} `}<tspan className="axis">{tail}{b ? ' · 推奨' : ''}</tspan></> : <>{name}{b && <tspan className="axis"> · 推奨</tspan>}</>}
               </text>
             </g>
           );
