@@ -39,6 +39,9 @@ export function verifyOf(t: Pick<Task, 'id' | 'workspaceId' | 'verifyResult'>): 
   return v && v.taskId === t.id && v.workspaceId === t.workspaceId ? v : undefined;
 }
 
+/** 最後の出力の 1 行。CR で上書きされる進捗は最後の部分だけを残す */
+export const lastOutputLine = (line: string): string => line.split('\r').filter((p) => p.trim() !== '').pop()?.trimEnd() ?? '';
+
 /** 作業時間（ms）。完了・Discard 済みは終了時刻で止める */
 export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt'>, now: number): number {
   const start = Date.parse(t.createdAt);
@@ -65,7 +68,7 @@ export interface DiffSummary {
 }
 
 /** 作業時間（ms）= 履歴のうち「working」だった区間の和。履歴が無い旧データは null。最後が working なら now まで（終了済みは終了時刻まで） */
-export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt'>, now: number): number | null {
+export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt' | 'createdAt'>, now: number): number | null {
   const h = t.stateHistory;
   if (!h || h.length === 0) return null;
   let sum = 0;
@@ -75,7 +78,8 @@ export function taskWorkMs(t: Pick<Task, 'stateHistory' | 'status' | 'finishedAt
     const next = i + 1 < h.length ? Date.parse(h[i + 1].at) : t.status !== 'active' && t.status !== 'conflict' && t.finishedAt ? Date.parse(t.finishedAt) : now;
     if (Number.isFinite(start) && Number.isFinite(next)) sum += Math.max(0, next - start);
   }
-  return sum;
+  // 作業時間は経過時間を超えない
+  return Math.min(sum, taskElapsedMs(t, now));
 }
 
 /** 待ち時間（ms）= 履歴のうち「attention」「waiting」だった区間の和。履歴が無い旧データは null */
@@ -155,6 +159,8 @@ export interface Task {
   /** LINEUP_DEMO 専用: 停止タスクの終了コードと最後の出力 */
   /** 本物の Agent が終了したときの終了コードと最後の出力（行ごと） */
   exitCode?: number;
+  /** 利用者が「Agent を停止」で止めたとき 'user'。無い既存データは従来どおり終了コードで表示する */
+  stoppedBy?: 'user';
   lastOutput?: string[];
   demoExitCode?: number;
   demoLastOutput?: string[];

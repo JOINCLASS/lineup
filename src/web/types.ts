@@ -27,6 +27,7 @@ export interface AgentSession {
   /** needs-attention のときの固定の理由文 */
   attentionReason?: string;
   exitCode: number | null;
+  stoppedBy?: 'user';
   startedAt: number;
   lastOutput: string;
 }

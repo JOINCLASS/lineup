@@ -1641,3 +1641,6 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .md-body table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
 .md-body th, .md-body td { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); }
 .md-body tr:nth-child(2n) { background: var(--bg-elevated); }
+
+/* 停止帯の最後の出力: 折り返して窓の外へ伸ばさない */
+.last-output { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; margin: 0; }

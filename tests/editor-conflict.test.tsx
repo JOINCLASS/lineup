@@ -187,7 +187,7 @@ describe('競合中の経過時間は進行する', () => {
     expect(taskElapsedMs(t, Date.parse('2026-01-01T01:00:00Z'))).toBe(600000);
   });
   test('作業時間も conflict 中は進む', () => {
-    const t = { status: 'conflict' as const, finishedAt: '2026-01-01T00:10:00Z', stateHistory: [{ state: 'working', at: '2026-01-01T00:00:00Z' }] };
+    const t = { status: 'conflict' as const, createdAt: '2026-01-01T00:00:00Z', finishedAt: '2026-01-01T00:10:00Z', stateHistory: [{ state: 'working', at: '2026-01-01T00:00:00Z' }] };
     expect(taskWorkMs(t, Date.parse('2026-01-01T01:00:00Z'))).toBe(3600000);
   });
 });

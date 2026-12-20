@@ -612,3 +612,25 @@ describe('幅 1024 の切れ（r11-5）', () => {
     expect(readFileSync('src/web/components/TaskView.tsx', 'utf8')).toContain('うち待ち ${elapsedText(wait)}');
   });
 });
+
+describe('T1: 利用者停止の表示と最後の出力の 1 行化', () => {
+  const stopped = (o: Record<string, unknown> = {}) => task({ state: 'stopped', exitCode: 143, lastOutput: ['error: boom'], ...o } as never);
+  test('stoppedBy:user は「停止しました（あなたが止めた）」で終了コードを出さない', () => {
+    const h = view(stopped({ stoppedBy: 'user' }));
+    expect(h).toContain('停止しました（あなたが止めた）');
+    expect(h).not.toContain('終了コード');
+  });
+  test('stoppedBy が無い既存データは従来どおり終了コードを出す', () => {
+    const h = view(stopped());
+    expect(h).toContain('Agent が停止しています');
+    expect(h).toContain('終了コード 143');
+    expect(h).not.toContain('あなたが止めた');
+  });
+  test('CR を含む出力は最後の部分だけが 1 行で表示される', () => {
+    const h = view(stopped({ lastOutput: ['progress 10%\rprogress 50%\rprogress 100%', 'done'] }));
+    expect(h).toContain('progress 100%');
+    expect(h).not.toContain('progress 10%');
+    expect(h).not.toContain('progress 50%');
+    expect(h).not.toContain('\r');
+  });
+});

@@ -252,3 +252,12 @@ describe('待ち時間と作業時間の分離（第5版E3 T2）', () => {
     expect(taskWaitMs({ status: 'active' } as never, t0)).toBeNull();
   });
 });
+
+describe('T1: 作業時間は経過時間を超えない', () => {
+  const t0 = Date.parse('2026-01-01T00:00:00Z');
+  const iso = (min: number) => new Date(t0 + min * 60_000).toISOString();
+  test('履歴が作成より前から始まっても min(作業, 経過) に収まる', () => {
+    const t = { status: 'completed', createdAt: iso(10), finishedAt: iso(20), stateHistory: [{ state: 'working', at: iso(0) }, { state: 'done', at: iso(20) }] } as never;
+    expect(taskWorkMs(t, t0 + 999 * 60_000)).toBe(10 * 60_000);
+  });
+});

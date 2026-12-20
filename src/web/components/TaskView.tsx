@@ -12,7 +12,7 @@ import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
-import { taskElapsedMs, verifyOf } from '../../shared/task';
+import { lastOutputLine, taskElapsedMs, verifyOf } from '../../shared/task';
 import { money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
@@ -182,7 +182,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const showDiffPane = !closed || (!discarded && !!task.savedDiff);
   const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v && task.verifyFreshness !== 'stale' ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
-  const work = typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait);
+  const work = Math.min(typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait), taskElapsedMs(task, now));
+  const lastLines = (task.lastOutput ?? task.demoLastOutput ?? []).map(lastOutputLine).filter(Boolean);
   const conflict = task.status === 'conflict';
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
@@ -282,8 +283,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band stopped" role="status">
           <TaskStatusIcon state="stopped" />
           <div className="bt">
-            <span className="main-line">Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</span>
-            {(task.lastOutput ?? task.demoLastOutput ?? []).length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{(task.lastOutput ?? task.demoLastOutput ?? []).join('\n')}</pre>}
+            <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
+            {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines.join('\n')}</pre>}
           </div>
         </div>
       )}
@@ -539,7 +540,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         if (!b) { notify.error('ブランチ名を取得できませんでした'); return; }
         return copyText(b).then((ok) => (ok ? notify.success(`ブランチ名をコピーしました: ${b}`) : notify.error('コピーできませんでした')));
       }, () => notify.error('ブランチ名を取得できませんでした'))}
-      onStop={task.agentId ? () => void act(async () => { try { await api.stopAgent(task.agentId!); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } }) : undefined}
+      onStop={task.agentId ? () => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { await api.stopAgent(task.agentId!); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } }) : undefined}
     />
   );
 }
