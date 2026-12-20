@@ -166,6 +166,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await openWorkspace();
     await page.locator('.workspace-view').waitFor();
     await page.locator('.tree-item', { hasText: 'README.md' }).click();
+    // .md は既定がプレビューなので、編集のためにソースへ切り替える
+    await page.locator('.md-bar').getByRole('button', { name: 'ソース' }).click();
     const lines = page.locator('.monaco-editor .view-lines').first();
     await lines.waitFor({ timeout: 40_000 });
     // 外枠ではなく本文をクリックし、入力欄にフォーカスが入ってから打つ（すぐ打つと入力が捨てられる）
@@ -260,7 +262,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await expect.poll(() => box.isChecked(), { timeout: 20_000 }).toBe(true);
     // 件数表示も stage 済みを示すまで待つ（コミットボタンはこの件数で有効になる）
     await page.locator('.git-panel .chg-group', { hasText: 'Stage 済み' }).waitFor();
-    await page.getByPlaceholder('Commit メッセージ').fill('e2e commit');
+    await page.getByLabel('Commit メッセージ').fill('e2e commit');
     await page.getByRole('button', { name: 'Commit', exact: true }).click();
     const wt = await workspacePath('feature-e2e');
     await expect.poll(() => git(wt, 'log', '--format=%s', '-1'), { timeout: 20_000 }).toBe('e2e commit');

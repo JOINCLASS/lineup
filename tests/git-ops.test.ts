@@ -42,6 +42,18 @@ describe('stage / unstage / commit', () => {
     await commit(repo, 'add x');
     expect(count()).toBe(2);
   });
+  test('複数行メッセージの改行（空行・本文）が保たれる', async () => {
+    writeFileSync(join(repo, 'x.txt'), 'x');
+    await stage(repo, ['x.txt']);
+    await commit(repo, '件名\n\n本文 1 行目\n本文 2 行目');
+    expect(g(repo, 'log', '-1', '--format=%B').trimEnd()).toBe('件名\n\n本文 1 行目\n本文 2 行目');
+  });
+  test('# で始まる行も落とさない', async () => {
+    writeFileSync(join(repo, 'x.txt'), 'x');
+    await stage(repo, ['x.txt']);
+    await commit(repo, 'subj\n\n# heading');
+    expect(g(repo, 'log', '-1', '--format=%B').trimEnd()).toBe('subj\n\n# heading');
+  });
   test('リポジトリ外や .git 配下は拒否', async () => {
     await expect(stage(repo, ['../out.txt'])).rejects.toThrow();
     await expect(stage(repo, ['/etc/passwd'])).rejects.toThrow();

@@ -258,7 +258,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で答える<span className="kbds"><Kbd>⌘</Kbd><Kbd>J</Kbd></span></button></div>
         </div>
       ) : null}
-      {conflict && task.conflictFiles?.length !== 0 && (
+      {conflict && task.conflictResolved && (
+        <div className="band done" role="status">
+          <TaskStatusIcon state="done" />
+          <div className="bt"><span className="main-line">解消済み · もう一度 Merge できます</span></div>
+        </div>
+      )}
+      {conflict && !task.conflictResolved && task.conflictFiles?.length !== 0 && (
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
@@ -452,10 +458,12 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   const baseBranch = task?.baseBranch;
   const isDemo = !!task?.demoDiff;
   const closedDiscard =!!task && task.status !== 'active' && task.status !== 'conflict';
+  // 競合しているファイルは、左 = Base branch の最新・右 = タスクのブランチ（サーバーの左右決定関数。準備の前後で変わらない）
+  const conflictDiff = task?.status === 'conflict' && changes.find((c) => c.path === current)?.status === 'U';
   useEffect(() => {
     if (!workspaceId || !current || closedDiscard || isDemo) { setDiff(null); return; }
-    api.diff(workspaceId, current, baseBranch).then(setDiff, (e: unknown) => setError(errorMessage(e)));
-  }, [api, workspaceId, current, changes, closedDiscard, isDemo, baseBranch]);
+    api.diff(workspaceId, current, baseBranch, conflictDiff).then(setDiff, (e: unknown) => setError(errorMessage(e)));
+  }, [api, workspaceId, current, changes, closedDiscard, isDemo, baseBranch, conflictDiff]);
 
   if (!task) return error ? <p className="error">{error}</p> : <TaskLoading title={titleHint} />;
 
@@ -491,9 +499,11 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   // 競合しているファイルは、どちらの側かを帯で言う（左: Base の側 / 右: タスクの変更）
   // 印（<<<<<<< など）は追加の行として出さず、左右の中身に分ける。帯の文言は DiffViewer / 上の帯が列の並びに合わせて出す
   const conflictBase = task.status === 'conflict' && curStatus === 'U' ? task.baseBranch : undefined;
-  const sides = (s: { original: string; modified: string }) => (conflictBase ? splitConflict(s.original, s.modified) : s);
+  // 実 Workspace の Diff は左右がサーバーで決まる（印を含まない）。見本の差分だけ印を左右に分ける
+  const sides = (s: { original: string; modified: string }) => s;
+  const demoSidesOf = (s: { original: string; modified: string }) => (conflictBase ? splitConflict(s.original, s.modified) : s);
   const savedNote = task.status === 'discarded' ? 'Discard 前に保存した差分' : task.status !== 'active' && task.status !== 'conflict' ? 'Merge 前に保存した差分' : undefined;
-  const demoView = demoSides ? sides(demoSides) : null;
+  const demoView = demoSides ? demoSidesOf(demoSides) : null;
   const liveView = diff ? sides({ original: diff.head, modified: diff.working }) : null;
   const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
     : current && demoView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={demoView.original} modified={demoView.modified} />

@@ -34,6 +34,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
           submit();
         }}
       >
+        <div className="launch-head">Agent</div>
         <div className="launch-kinds" role="radiogroup" aria-label="Agent">
           {orderKinds(kinds).map((k) => (
             <button
@@ -51,9 +52,10 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
             </button>
           ))}
         </div>
+        <label className="launch-head" htmlFor={`${formId}-prompt`}>最初の指示（任意）</label>
         <textarea
+          id={`${formId}-prompt`}
           className="launch-prompt"
-          aria-label="最初の指示（任意）"
           placeholder="何をさせるか（空でも起動できます）"
           value={prompt}
           rows={3}

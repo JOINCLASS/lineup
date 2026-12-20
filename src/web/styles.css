@@ -194,8 +194,10 @@ button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline
 .btn.ghost[disabled] { background: transparent; border-color: transparent; color: var(--text-disabled); }
 .btn.block { width: 100%; justify-content: flex-start; }
 .btn .kbd { margin-left: auto; }
-.btn.primary .kbd { background: rgb(255 255 255 / .16); border-color: transparent; color: var(--on-accent); }
-[data-theme="light"] .btn.primary .kbd { background: rgb(0 0 0 / .14); }
+.btn.primary .kbd { background: rgb(255 255 255 / .03); border-color: rgb(255 255 255 / .35); color: var(--on-accent); }
+/* primary 内の Kbd 群: 外枠の既定（キャンバス色の地・淡い文字）を外し、白の半透明地と白文字にする（ライト・ダーク共通） */
+.btn.primary .kbds { background: rgb(255 255 255 / .03); border-color: rgb(255 255 255 / .35); color: var(--on-accent); }
+.btn.primary .kbds .kbd { background: none; color: var(--on-accent); }
 
 /* キーボードのヒント */
 .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
@@ -1038,6 +1040,7 @@ main:has(.workspace-view) { overflow: hidden; }
 .changes li:hover, .changes li.active { background: var(--bg-select); }
 .changes .status { color: var(--state-idle); display: inline-block; width: 1.2em; }
 .launch-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.launch-head { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .launch-kinds { display: flex; flex-direction: column; gap: var(--space-1); }
 .launch-kind { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-primary); font-size: var(--text-base); text-align: left; cursor: pointer; }
 .launch-kind:hover:not(:disabled) { background: var(--bg-hover); }
@@ -1552,7 +1555,9 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .change-name:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm); }
 .chg-row .fstat { margin-left: auto; }
 .chg-empty { margin: 0; padding: var(--space-4) var(--space-3); color: var(--text-tertiary); font-size: var(--text-sm); line-height: 18px; }
-.commit-msg { width: 100%; }
+.commit-field { position: relative; }
+.commit-msg { width: 100%; display: block; height: auto; padding: var(--space-2) var(--space-3); line-height: 20px; resize: none; box-sizing: border-box; min-height: 58px; max-height: 218px; overflow-y: auto; font-family: inherit; }
+.commit-field .subject-count { position: absolute; right: 8px; bottom: 6px; font-size: var(--text-xs, 11px); line-height: 14px; color: var(--status-attention); background: var(--bg-elevated); padding: 0 4px; border-radius: var(--radius-sm); pointer-events: none; }
 .commit-btn, .merge-btn { width: 100%; }
 .commit-btn { justify-content: flex-start; }
 .commit-btn .kbds { margin-left: auto; background: var(--accent-hover); border-color: transparent; color: var(--on-accent); }
@@ -1595,3 +1600,34 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* xterm.css の既定（.xterm .xterm-viewport の黒）を外し、地を xterm の配色（--bg-inset）と外枠にそろえる */
 .xterm-host .xterm .xterm-viewport { background-color: var(--bg-inset); }
 .term-empty { margin: 0; padding: var(--space-4); color: var(--text-tertiary); }
+
+/* Markdown のソース／プレビュー（GitHub README 風。配色は CSS 変数だけでライト・ダークに追従） */
+.editor-pane > .editor-body > .md-view { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.md-bar { flex: none; display: flex; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border-subtle); background: var(--bg-canvas); }
+.md-bar .btn { gap: var(--space-1); color: var(--text-secondary); }
+.md-bar .btn.on { background: var(--bg-active); color: var(--text-primary); }
+.md-panes { flex: 1 1 0; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.md-view.mode-split .md-source { border-right: 1px solid var(--border-subtle); }
+.md-source { min-width: 0; min-height: 0; position: relative; }
+.md-source > * { height: 100%; }
+.md-preview { min-width: 0; min-height: 0; overflow: auto; background: var(--bg-canvas); color: var(--text-primary); }
+.md-body { max-width: 760px; margin: 0 auto; padding: var(--space-4) var(--space-4) var(--space-6, 32px); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.md-body > :first-child { margin-top: 0; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4, .md-body h5, .md-body h6 { margin: 24px 0 12px; font-weight: 600; line-height: 1.25; }
+.md-body h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+.md-body h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--border-subtle); }
+.md-body h3 { font-size: 1.25em; }
+.md-body p, .md-body ul, .md-body ol, .md-body blockquote, .md-body table, .md-body pre { margin: 0 0 12px; }
+.md-body ul, .md-body ol { padding-left: 2em; }
+.md-body li input[type="checkbox"] { margin: 0 .4em 0 -1.4em; vertical-align: middle; }
+.md-body a { color: var(--accent-text); text-decoration: none; }
+.md-body a:hover { text-decoration: underline; }
+.md-body blockquote { padding: 0 1em; color: var(--text-secondary); border-left: 4px solid var(--border-strong); }
+.md-body hr { border: 0; border-top: 1px solid var(--border); margin: 24px 0; }
+.md-body img { max-width: 100%; height: auto; }
+.md-body code { font-family: var(--font-mono); font-size: 85%; padding: .2em .4em; background: var(--bg-active); border-radius: 4px; }
+.md-body pre { padding: 12px 16px; overflow: auto; background: var(--bg-inset); border: 1px solid var(--border-subtle); border-radius: 6px; line-height: 1.45; }
+.md-body pre code { padding: 0; background: none; font-size: 85%; white-space: pre; }
+.md-body table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
+.md-body th, .md-body td { padding: var(--space-2) var(--space-3); border: 1px solid var(--border); }
+.md-body tr:nth-child(2n) { background: var(--bg-elevated); }

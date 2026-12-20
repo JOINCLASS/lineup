@@ -4,9 +4,7 @@ export const SIDE_BY_SIDE_MIN_WIDTH = 880;
 
 export const sideBySideFor = (width: number) => width >= SIDE_BY_SIDE_MIN_WIDTH;
 
-/** 競合の帯の文言。左右のときだけ「左・右」、1列のときは「上・下」（Monaco の1列は変更前が上） */
-export const conflictNote = (base: string, sideBySide: boolean) =>
-  sideBySide ? `競合 · 左 ${base} 側 · 右 タスク側` : `競合 · 上 ${base} 側 · 下 タスク側`;
+export { conflictNote } from '../shared/conflictSides';
 
 /**
  * 競合の印（<<<<<<< ======= >>>>>>>）を含む本文を、Base 側（original）とタスク側（modified）に分ける。

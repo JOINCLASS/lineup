@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, realpathSync, rmdirSync } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
+import { conflictSides } from '../shared/conflictSides';
 import { readBaseBranch } from './config';
 import { readFile } from './files';
 import { git } from './git';
@@ -269,8 +270,14 @@ export class Workspaces {
   }
 
   /** base 指定時は merge-base 時点の内容と作業ツリーを比べる（commit 済みの変更も差分に出る） */
-  async diff(id: string, path: string, base?: string) {
+  async diff(id: string, path: string, base?: string, conflict = false) {
     const ws = await this.get(id);
+    if (conflict && base && !base.startsWith('-')) {
+      // 競合の Diff: 左 = Base branch の最新、右 = タスクのブランチ（マージの前後で変わらない）
+      const sides = conflictSides(base);
+      const show = (ref: string) => git(ws.path, ['show', `${ref}:${path}`]).catch(() => '');
+      return { path, head: await show(sides.left.ref), working: await show(sides.right.ref) };
+    }
     let ref = 'HEAD';
     if (base && !base.startsWith('-')) ref = (await git(ws.path, ['merge-base', '--end-of-options', base, 'HEAD']).catch(() => 'HEAD')).trim();
     const head = await git(ws.path, ['show', `${ref}:${path}`]).catch(() => '');

@@ -28,7 +28,7 @@ function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now:
   return (
     <a className={cls} href={taskHref(t.id)} role="listitem" aria-selected={selected || undefined} data-id={t.id} style={reasonColor}>
       <TaskStatusIcon state={key} />
-      <span className="title"><span className="t" title={t.title}>{t.title}</span>{t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
+      <span className="title"><span className="t" title={t.title}>{t.title}</span>{t.conflictResolved ? <span className="reason">解消済み · もう一度 Merge</span> : t.attentionReason && <span className="reason">{t.attentionReason}</span>}</span>
       <span className="cell c-kind"><span className="badge" title={t.kind}>{t.kind}</span></span>
       <span className="cell agent"><b>{agentLabel(t.agentKind)}</b><span>{t.model ? `· ${t.model}` : '· CLI の既定'}</span></span>
       {t.changes && t.changes.files > 0 ? (

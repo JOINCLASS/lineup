@@ -179,6 +179,13 @@ describe('状態履歴の記録（第5版E3 T2）', () => {
     expect(() => tm.recordAgentState('w1', 'idle')).not.toThrow();
     expect(store.get('x1')!.stateHistory!.map((x) => x.state)).toEqual(['waiting']);
   });
+  test('第5版Q Q1: 競合中（Agent に直させる間）の working・waiting も記録し、作業時間に入る', () => {
+    const { tm, store } = setup();
+    seed(store, { status: 'conflict', stateHistory: [{ state: 'conflict', at: '2026-01-01T00:00:00.000Z' }] });
+    tm.recordAgentState('w1', 'running');
+    tm.recordAgentState('w1', 'idle');
+    expect(store.get('x1')!.stateHistory!.map((x) => x.state)).toEqual(['conflict', 'working', 'waiting']);
+  });
   test('終了済みタスクと無関係な Workspace は記録しない', () => {
     const { tm, store } = setup();
     seed(store, { status: 'completed' });

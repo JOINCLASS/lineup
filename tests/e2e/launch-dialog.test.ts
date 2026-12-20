@@ -62,6 +62,8 @@ describe.skipIf(!browser)('e2e: Agent を起動ダイアログ', () => {
     await page.locator('.ws-bar').waitFor({ state: 'visible' });
     await page.getByRole('button', { name: /Agent を起動/ }).click();
     await page.locator('[role="dialog"]').waitFor();
+    await page.mouse.move(2, 2); // 押した位置にダイアログのボタンが来ても hover 色にならないよう外す
+    await page.waitForTimeout(250);
   };
 
   for (const width of [1024, 1440]) {
@@ -117,6 +119,78 @@ describe.skipIf(!browser)('e2e: Agent を起動ダイアログ', () => {
       });
     }
   }
+
+  for (const theme of ['light', 'dark'] as const) {
+    it(`${theme}: primary 内の Kbd の文字と地のコントラスト比が 4.5 以上`, async () => {
+      await openDialog(1440, theme);
+      const ratio = await page.evaluate(() => {
+        const primary = Array.from(document.querySelectorAll<HTMLElement>('.dialog-foot button')).find((b) => /起動/.test(b.textContent ?? ''))!;
+        const parse = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number);
+        const over = (top: number[], bot: number[]) => {
+          const a = top[3] ?? 1;
+          return [0, 1, 2].map((i) => top[i] * a + bot[i] * (1 - a));
+        };
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.map((v) => {
+            const x = v / 255;
+            return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const kbds = Array.from(primary.querySelectorAll<HTMLElement>('.kbd'));
+        let worst = 21;
+        for (const k of kbds) {
+          // 地: ボタン → 外側の .kbds → .kbd の順に重ねる
+          let bg = parse(getComputedStyle(primary).backgroundColor).slice(0, 3);
+          const chain: HTMLElement[] = [];
+          for (let e: HTMLElement | null = k; e && e !== primary; e = e.parentElement) chain.unshift(e);
+          for (const e of chain) {
+            const c = parse(getComputedStyle(e).backgroundColor);
+            if (c.length >= 3 && (c[3] ?? 1) > 0) bg = over(c, bg);
+          }
+          const fg = over(parse(getComputedStyle(k).color), bg);
+          const [l1, l2] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+          worst = Math.min(worst, (l1 + 0.05) / (l2 + 0.05));
+        }
+        return kbds.length ? worst : 0;
+      });
+      expect(ratio).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Escape');
+    });
+  }
+
+  it('未導入の Agent は disabled で「未導入」があり、導入済みが上', async () => {
+    // 実機の PATH に Aider・Ollama があっても未導入として扱う
+    await page.route('**/api/agent-kinds', async (route) => {
+      const res = await route.fetch();
+      const kinds = (await res.json()) as Array<{ id: string; installed: boolean }>;
+      const body = kinds.map((k) => (/aider|ollama/.test(k.id) ? { ...k, installed: false } : k.id === 'claude' ? { ...k, installed: true } : k));
+      await route.fulfill({ response: res, json: body });
+    });
+    await openDialog(1440, 'light');
+    const rows = await page.evaluate(() =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] .launch-kind')).map((b) => ({ text: b.textContent ?? '', disabled: b.disabled })),
+    );
+    const off = rows.filter((r) => /Aider|Ollama/.test(r.text));
+    expect(off).toHaveLength(2);
+    for (const r of off) {
+      expect(r.disabled).toBe(true);
+      expect(r.text).toContain('未導入');
+    }
+    const firstOff = rows.findIndex((r) => r.disabled);
+    const lastOn = rows.map((r) => r.disabled).lastIndexOf(false);
+    expect(lastOn).toBeGreaterThanOrEqual(0);
+    expect(lastOn).toBeLessThan(firstOff);
+    await page.keyboard.press('Escape');
+    await page.unroute('**/api/agent-kinds');
+  });
+
+  it('小見出し「Agent」「最初の指示（任意）」が 2 つある', async () => {
+    await openDialog(1440, 'light');
+    const heads = await page.locator('[role="dialog"] .launch-head').allTextContents();
+    expect(heads.map((t) => t.trim())).toEqual(['Agent', '最初の指示（任意）']);
+    await page.keyboard.press('Escape');
+  });
 
   it('⌘↵ で起動 API が呼ばれ console error が無い', async () => {
     errors.length = 0;

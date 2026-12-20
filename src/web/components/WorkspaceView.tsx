@@ -15,7 +15,7 @@ import { LaunchDialog } from './LaunchDialog';
 import { XTerm } from './XTerm';
 import { GitPanel } from './GitPanel';
 import { completeTask, mergeGate } from '../taskViewState';
-import { confirmAndRun, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -35,6 +35,7 @@ const treeMarks = (changes: Change[]): Record<string, 'm' | 'a' | 'x'> =>
   Object.fromEntries(changes.filter((c) => !c.status.startsWith('D')).map((c) => [c.path, c.status.startsWith('U') ? 'x' : c.status.startsWith('?') || c.status.startsWith('A') ? 'a' : 'm']));
 
 const CodeEditor = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.CodeEditor })));
+const MarkdownView = lazy(() => import('./MarkdownView').then((m) => ({ default: m.MarkdownView })));
 const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.MonacoDiff })));
 
 type Api = ReturnType<typeof createApi>;
@@ -572,6 +573,9 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           right={{ tabs: rightTabs, active: rightActive }}
           focus={focus}
           Editor={CodeEditor}
+          Markdown={MarkdownView}
+          onOpenFile={(p) => void open(p).catch(() => {})}
+          readFile={(p) => api.file(id, p).then((f) => f.content)}
           DiffEditor={MonacoDiff}
           line={revealLine}
           onFocus={setFocus}
@@ -608,6 +612,15 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onToggle={(c) => void act(() => toggleStage(api, id, c))}
           onStageAll={(paths, stage) => void act(() => (stage ? api.stage(id, paths) : api.unstage(id, paths)))}
           onMessage={setCommitMsg}
+          onDraft={
+            task
+              ? () =>
+                  void act(async () => {
+                    const full = await api.task(task.id);
+                    setCommitMsg(draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''));
+                  })
+              : undefined
+          }
           onCommit={() =>
             void act(async () => {
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
