@@ -48,6 +48,9 @@
     "mcp": "tsx src/mcp/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --exclude 'tests/e2e/**' --exclude '**/node_modules/**'",
+    "test:e2e:1": "vitest run tests/e2e --shard=1/2",
+    "test:e2e:2": "vitest run tests/e2e --shard=2/2",
     "screenshots:light": "LINEUP_SHOTS=1 vitest run tests/e2e/theme-integration.spec.ts"
   },
   "dependencies": {
