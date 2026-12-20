@@ -54,7 +54,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       return call<StatsRow[]>(`/api/stats/models${q ? `?${q}` : ''}`);
     },
     statsRecommend: (kind: string, billing?: 'subscription') => call<RecommendResult>(`/api/stats/recommend?kind=${encodeURIComponent(kind)}${billing ? `&billing=${billing}` : ''}`),
-    agentsStatus: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/status'),
+    agentsStatus: () => call<{ agents: AgentDetection[]; searched?: string[]; recentLimits?: Record<string, { hitAt: string; resetsAt: string }> }>('/api/agents/status'),
     agentsRescan: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),

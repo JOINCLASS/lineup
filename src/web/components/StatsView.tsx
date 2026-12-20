@@ -15,6 +15,19 @@ const agentName = agentDisplayName;
 const modelName = shortModel;
 /** 期間の選択肢（日数。null は全期間） */
 export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7, label: '7日' }, { days: 30, label: '30日' }, { days: 90, label: '90日' }, { days: null, label: 'すべて' }];
+/** 定額の表の見出し（短く。説明は title と表の下の注記に置く）。e2e も参照する */
+export const SUB_HEADS = {
+  section: '定額の推奨',
+  lead: '重み付きトークンと合格率で比べます',
+  tokens: 'トークン/合格',
+  tokensTitle: '合格1件あたりの重み付きトークン。cache_read は 0.1 倍で数えます',
+  work: '作業時間/合格',
+  workTitle: '合格1件あたりの作業時間（Agent が動いていた時間）',
+  limits: '上限停止',
+  limitsTitle: '利用上限（rate limit）で停止した回数',
+  note: 'トークン/合格 = 合格1件あたりの重み付きトークン（cache_read は 0.1 倍）。作業時間/合格 = 合格1件あたりの Agent の作業時間。上限停止 = 利用上限で停止した回数。',
+  noteEq: 'API 換算は参考値で、費用の合計には含めません。',
+} as const;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
@@ -221,7 +234,14 @@ function Scatter({ rows, best, minCount, minPassRate }: { rows: StatsRow[]; best
 export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
   const empty = rows.length === 0;
   const picked = filterRows(rows, kind);
-  const s = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
+  const s0 = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
+  // 定額の Agent があるとき、費用の合計は API の Agent の費用だけ（定額・API 換算は混ぜない）
+  const apiOnly = (xs: StatsRow[]) => xs.filter((r) => r.billing !== 'subscription');
+  const apiCostOf = (xs: StatsRow[]) => sumMoney(apiOnly(xs).map((r) => r.totalCost ?? null))?.amount ?? 0;
+  const apiPass = sum(apiOnly(picked), (r) => r.passCount ?? 0);
+  const s = rows.some((r) => r.billing === 'subscription')
+    ? { ...s0, cost: apiCostOf(picked), allCost: apiCostOf(rows), perPass: apiPass > 0 ? apiCostOf(picked) / apiPass : null }
+    : s0;
   const periodLabel = period == null ? '' : `過去 ${period} 日の`;
   // 「すべて」は同じ Agent · モデルを 1 行にまとめる
   const mine = kind ? picked : mergeByModel(picked);
@@ -321,19 +341,22 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                       </tbody>
                     </table>
                   </div>
-                  {hasSub && (
-                    <>
-                      <h2 className="sec-h sub-rec-h">定額の推奨<span className="sub">重み付きトークンと合格率で比べます</span></h2>
+                </section>
+              </div>
+              {hasSub && (
+                    <section className="sub-rec-sec">
+                      <h2 className="sec-h sub-rec-h">{SUB_HEADS.section}</h2>
+                      <p className="sec-lead">{SUB_HEADS.lead}</p>
                       <div className="tbl-wrap">
                         <table className="table rec-table sub-rec-table">
-                          <thead><tr><th>種類</th><th>推奨</th><th className="r" title="合格1件あたりの重み付きトークン">重み付きトークン<span className="secondary"> / 合格1件</span></th></tr></thead>
+                          <thead><tr><th>種類</th><th>推奨</th><th className="r" title={SUB_HEADS.tokensTitle}>{SUB_HEADS.tokens}</th><th className="r" title={SUB_HEADS.workTitle}>{SUB_HEADS.work}</th><th className="r" title={SUB_HEADS.limitsTitle}>{SUB_HEADS.limits}</th></tr></thead>
                           <tbody>
                             {kinds.map((k) => {
                               const res = subscriptionRecommends.find((x) => x.kind === k)?.result;
                               const b = res?.recommendation;
                               if (!b) {
                                 const why = res === undefined ? '読み込み中…' : res === null ? '推奨を取得できませんでした' : `推奨なし · ${res.reason}`;
-                                return <tr key={k} className={k === kind ? 'rec' : undefined}><td className="kind-cell" title={k}>{k}</td><td colSpan={2} className="why">{why}</td></tr>;
+                                return <tr key={k} className={k === kind ? 'rec' : undefined}><td className="kind-cell" title={k}>{k}</td><td colSpan={4} className="why">{why}</td></tr>;
                               }
                               const hit = rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model);
                               return (
@@ -341,25 +364,26 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                                   <td className="kind-cell" title={k}>{k}</td>
                                   <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
                                   <td className="r">{num0(hit?.weightedTokensPerPass)}</td>
+                                  <td className="r">{hit?.workMsPerPass == null ? '—' : elapsedText(hit.workMsPerPass)}</td>
+                                  <td className="r">{`${hit?.limitHits ?? 0}回`}</td>
                                 </tr>
                               );
                             })}
                           </tbody>
                         </table>
                       </div>
-                    </>
-                  )}
-                </section>
-              </div>
+                      <p className="sec-note">{SUB_HEADS.note}{hasEq ? SUB_HEADS.noteEq : ''}</p>
+                    </section>
+              )}
               <section>
                 <h2 className="sec-h">{title}の組み合わせ<span className="sub">完了または Discard したタスクを数えます。時間は Agent が動いていた時間</span></h2>
                 <div className="tbl-wrap">
-                  <table className="table">
+                  <table className={hasSub ? 'table table-compact' : 'table'}>
                     <thead><tr>
                       <th>Agent · モデル</th><th className="r">件数</th><th className="r">完了率</th><th className="r">検証合格率</th><th className="r">平均時間</th><th className="r">追加の指示</th>
-                      {hasSub && <><th className="r" title="合格1件あたり。キャッシュ読み取りは 0.1 倍で数えたトークン">重み付きトークン<span className="secondary"> /合格1件</span></th><th className="r" title="合格1件あたりの作業時間">時間<span className="secondary"> /合格1件</span></th><th className="r">上限で停止</th></>}
+                      {hasSub && <><th className="r" title={SUB_HEADS.tokensTitle}>{SUB_HEADS.tokens}</th><th className="r" title={SUB_HEADS.workTitle}>{SUB_HEADS.work}</th><th className="r" title={SUB_HEADS.limitsTitle}>{SUB_HEADS.limits}</th></>}
                       <th className="r">{hasSub ? '費用' : '平均費用'}</th><th className="r">合格1件あたり</th>
-                      {hasEq && <th className="r api-eq-h" title="定額の利用分を API の単価に換算した参考値。費用の合計には含めません">API 換算<span className="secondary">（参考）</span></th>}
+                      {hasEq && <th className="r api-eq-h" title="定額の利用分を API の単価に換算した参考値。費用の合計には含めません">API 換算</th>}
                     </tr></thead>
                     <tbody>
                       {sorted.map((r) => {

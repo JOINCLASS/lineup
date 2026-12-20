@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
 import { agentDisplayName } from '../../shared/agentNames';
-import { agentChoices, inferKind, pickAgent, startTask, type Draft } from '../composeState';
+import { agentChoices, inferKind, pickAgent, startTask, type Draft, type RecentLimits } from '../composeState';
 import { errorMessage } from '../errors';
 import { appKey, isTyping } from '../appKeys';
 import { filterTasks, groupTasks, homeKey, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
@@ -43,6 +43,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   const [options, setOptions] = useState<TaskOptions | null>(() => cachedComposeBase()?.options ?? null);
   const [detections, setDetections] = useState<AgentDetection[] | null>(() => cachedComposeBase()?.detections ?? null);
   const [searched, setSearched] = useState<string[] | undefined>(() => cachedComposeBase()?.searched);
+  const [recentLimits, setRecentLimits] = useState<RecentLimits | undefined>(() => cachedComposeBase()?.recentLimits);
   const [branches, setBranches] = useState<{ list: string[]; current?: string }>(() => cachedComposeBase()?.branches ?? { list: [] });
   const [fetched, setFetched] = useState<(KindRecommendation & { kind: string }) | null>(null);
   const [prompt, setPrompt] = useState(() => { try { return localStorage.getItem(draftKey(repoName)) ?? ''; } catch { return ''; } });
@@ -63,7 +64,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
 
   useEffect(() => {
     loadComposeBase(api)
-      .then((b) => { setOptions(b.options); setDetections(b.detections); setSearched(b.searched); setBranches(b.branches); })
+      .then((b) => { setOptions(b.options); setDetections(b.detections); setSearched(b.searched); setRecentLimits(b.recentLimits); setBranches(b.branches); })
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
@@ -175,6 +176,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
             kinds={options?.taskKinds ?? []}
             branches={branches.list}
             verifyCommands={options?.verifyCommands ?? []}
+            recentLimits={recentLimits}
             loading={!choices || !options || !recFor}
             busy={busy}
             running={running}

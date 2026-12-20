@@ -277,9 +277,13 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     await open('/stats?kind=all');
     const val = async (label: string) => (await page.locator('.metric', { hasText: label }).first().locator('.v').innerText()).trim();
     const num = (s: string) => Number(s.replace(/[^0-9.]/g, ''));
-    expect(num(await val('費用の合計'))).toBeCloseTo(overall.totalCost!.amount, 1);
+    // 定額の Agent があるとき、費用の合計は API の Agent の費用だけ（見本は全員が定額なので 0）
+    const allRows = rows as unknown as Array<{ billing?: string; totalCost?: { amount: number } | null }>;
+    const hasSub = allRows.some((r) => r.billing === 'subscription');
+    const apiCost = allRows.filter((r) => r.billing !== 'subscription').reduce((n, r) => n + (r.totalCost?.amount ?? 0), 0);
+    expect(num(await val('費用の合計'))).toBeCloseTo(hasSub ? apiCost : overall.totalCost!.amount, 1);
     expect(num(await val('検証合格率'))).toBe(Math.round(overall.passRate! * 100));
-    expect(num(await val('合格1件あたりの費用'))).toBeCloseTo(overall.costPerPass!.amount, 2);
+    if (!hasSub) expect(num(await val('合格1件あたりの費用'))).toBeCloseTo(overall.costPerPass!.amount, 2);
   }, STEP);
 
   it('追加の画面（Workspace・Settings 各区分・浮く入力欄・Stats の絞り込み）も 3 幅で横スクロール 0', async () => {

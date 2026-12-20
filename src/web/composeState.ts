@@ -1,5 +1,6 @@
 // 入力欄1つ（設計書 8 章）の純関数。題名の自動生成・種類の推定・Agent · モデルの一覧・開始。
 import type { createApi } from './api';
+import { resolveBilling } from '../shared/task';
 import { errorMessage } from './errors';
 import { taskHref } from './taskListState';
 import { modelsFor, type TaskOptions } from './taskNewState';
@@ -91,7 +92,21 @@ export interface AgentChoice {
   recommended: boolean;
   /** 料金表の入力単価（100万トークンあたり）。無ければ null */
   inputPrice?: number | null;
+  /** 課金形態（price が無ければ定額） */
+  billing?: 'subscription' | 'api';
 }
+
+/** GET /api/agents/status の recentLimits（種別ごとの直近 5 時間の最新上限ヒット） */
+export type RecentLimits = Record<string, { hitAt: string; resetsAt: string }>;
+
+/** 選んだ定額の Agent が直近 5 時間に上限へ当たり、resetsAt がまだ先なら resetsAt を返す。それ以外は null（送信は止めない） */
+export function limitNoticeFor(c: Pick<AgentChoice, 'agentKind' | 'billing'> | null | undefined, limits: RecentLimits | undefined, nowMs: number): { resetsAt: string } | null {
+  if (!c || c.billing !== 'subscription') return null;
+  const hit = limits?.[c.agentKind];
+  const reset = hit ? Date.parse(hit.resetsAt) : NaN;
+  return hit && Number.isFinite(reset) && reset > nowMs ? { resetsAt: hit.resetsAt } : null;
+}
+
 export interface UnusableAgent { id: string; label: string; reason: string; href: string }
 
 /** 使える Agent のモデル（実績つき）と、「設定が要る」群（Agents へ行ける） */
@@ -119,6 +134,7 @@ export function agentChoices(i: {
         count: s?.count ?? null, passRate: s?.passRate ?? null, avgCost: s?.avgCost ?? null, insufficient: !!s?.insufficient,
         recommended: i.recommended?.agentKind === k.id && i.recommended.model === m.model,
         inputPrice: m.price?.input ?? null,
+        billing: resolveBilling(m),
       });
     }
   }
