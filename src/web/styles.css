@@ -335,6 +335,9 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .composer-input { display: block; width: 100%; min-height: 44px; max-height: 220px; resize: none; border: 0; outline: none; background: transparent; padding: var(--space-3) var(--space-4) var(--space-1); font-size: var(--text-md); line-height: var(--leading-md); color: var(--text-primary); }
 .composer-input::placeholder { color: var(--text-tertiary); }
 .composer-bar { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-2) var(--space-2) var(--space-2); min-width: 0; }
+.limit-notice { display: flex; align-items: center; gap: 6px; padding: 0 var(--space-3) var(--space-2); font-size: var(--text-sm); color: var(--status-waiting); white-space: nowrap; overflow: hidden; min-width: 0; }
+.limit-notice span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.limit-notice .icon-sm { flex: none; }
 .composer-bar .spacer { flex: 1; min-width: var(--space-2); }
 .composer-meta { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); color: var(--text-tertiary); white-space: nowrap; }
 .composer-send { flex: none; }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { createApi } from '../api';
-import { agentChoices, inferKind, pickAgent, startTask, type ComposeInitial, type Draft } from '../composeState';
+import { agentChoices, inferKind, pickAgent, startTask, type ComposeInitial, type Draft, type RecentLimits } from '../composeState';
 import type { TaskOptions } from '../taskNewState';
 import { notify } from '../toastState';
 import type { AgentDetection } from '../types';
@@ -52,6 +52,7 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
   useRestoreFocus();
   const [options, setOptions] = useState<TaskOptions | null>(() => cachedComposeBase()?.options ?? null);
   const [detections, setDetections] = useState<AgentDetection[] | null>(() => cachedComposeBase()?.detections ?? null);
+  const [recentLimits, setRecentLimits] = useState<RecentLimits | undefined>(() => cachedComposeBase()?.recentLimits);
   const [branches, setBranches] = useState<{ list: string[]; current?: string }>(() => cachedComposeBase()?.branches ?? { list: [] });
   const [prompt, setPrompt] = useState(initial.prompt);
   const [pinnedKind, setPinnedKind] = useState<string | null>(initial.kind ?? null);
@@ -66,7 +67,7 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
 
   useEffect(() => {
     loadComposeBase(api)
-      .then((b) => { setOptions(b.options); setDetections(b.detections); setBranches(b.branches); })
+      .then((b) => { setOptions(b.options); setDetections(b.detections); setRecentLimits(b.recentLimits); setBranches(b.branches); })
       .catch((e: unknown) => notify.error(e));
   }, [api, approvalVersion]);
 
@@ -127,7 +128,7 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
 
   const props: ComposerProps | null = noAgent ? null : {
     draft, kindInferred: pinnedKind === null, choices: choices ?? NO_CHOICES, kinds: options?.taskKinds ?? [], branches: branches.list, verifyCommands: options?.verifyCommands ?? [],
-    busy, running, limit, openMenu, error, textareaRef: textarea, loading: !loaded,
+    busy, running, limit, recentLimits, openMenu, error, textareaRef: textarea, loading: !loaded,
     onChange: (p, by) => {
       if (p.prompt !== undefined) setPrompt(p.prompt);
       if (p.kind !== undefined && by) setPinnedKind(p.kind);

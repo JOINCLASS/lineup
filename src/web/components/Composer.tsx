@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { placeBubble } from '../bubbleState';
-import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, GitBranch, ListChecks, Tag } from 'lucide-react';
-import { composeKey, orderedChoices, type AgentChoice, type Draft, type UnusableAgent } from '../composeState';
+import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Clock, GitBranch, ListChecks, Tag } from 'lucide-react';
+import { composeKey, limitNoticeFor, orderedChoices, type AgentChoice, type Draft, type RecentLimits, type UnusableAgent } from '../composeState';
 import { pct } from '../statsViewState';
 import { Kbd } from './Kbd';
 
@@ -19,6 +19,8 @@ export interface ComposerProps {
   /** 動いている Agent 数と同時実行の上限 */
   running: number;
   limit: number;
+  /** 種別ごとの直近 5 時間の上限ヒット。選んだ定額の Agent が当たっていれば入力欄の下に知らせる */
+  recentLimits?: RecentLimits;
   openMenu: ComposeMenu | null;
   error?: string;
   /** 設定が承認待ち。検証の選択に「承認待ち」を出す */
@@ -78,10 +80,18 @@ function CloseOnOutsideDown({ onClose }: { onClose: () => void }) {
   return null;
 }
 
+/** 入力欄の下の上限の知らせ 1 行（ホームと浮く入力欄で共通。送信は止めない） */
+export function LimitNotice({ resetsAt }: { resetsAt: string }) {
+  const d = new Date(resetsAt);
+  const hhmm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return <div className="limit-notice" role="status"><Clock className="icon-sm" aria-hidden="true" /><span>この Agent は {hhmm} まで上限で止まっていました</span></div>;
+}
+
 /** 入力欄1つ（設計書 8 章・見本 home.html の .composer）。題名の欄は無い */
 export function Composer(p: ComposerProps) {
   const { draft, choices } = p;
   const cur = choices.usable.find((c) => c.agentKind === draft.agentKind && c.model === draft.model);
+  const notice = p.loading ? null : limitNoticeFor(cur, p.recentLimits, Date.now());
   const atLimit = p.running >= p.limit;
   const canStart = !p.loading && !!draft.prompt.trim() && !p.busy && !atLimit;
   const toggle = (m: ComposeMenu) => p.onMenu(p.openMenu === m ? null : m);
@@ -145,6 +155,7 @@ export function Composer(p: ComposerProps) {
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>
       </div>
+      {notice && <LimitNotice resetsAt={notice.resetsAt} />}
       {p.openMenu && <CloseOnOutsideDown onClose={() => p.onMenu(null)} />}
       {p.openMenu === 'kind' && (
         <Bubble label="種類" width={240}>
