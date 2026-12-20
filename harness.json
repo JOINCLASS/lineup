@@ -30,7 +30,8 @@
   "budget": {
     "maxCostUsd": 15,
     "maxPlanCostUsd": 80,
-    "maxWallClockMs": 3600000
+    "maxWallClockMs": 3600000,
+    "maxVerifyMs": 600000
   },
   "sandbox": false
 }
