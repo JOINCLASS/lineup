@@ -1096,6 +1096,8 @@ main:has(.workspace-view) { overflow: hidden; }
 .modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { max-width: 560px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
 .shortcut-help td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
+.shortcut-help .help-group { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.shortcut-help .help-empty { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); }
 .shortcut-help kbd { background: var(--line); border-radius: 4px; padding: 0 var(--space-2); }
 .workspace-view > .ws-bar { grid-row: 1; grid-column: 1 / 4; }
 .workspace-view > .file-tree { grid-row: 2; grid-column: 1; }
@@ -1299,9 +1301,12 @@ h2.sec-h .sub { white-space: normal; min-width: 0; }
 .quick-compose .composer-bar { flex-wrap: nowrap; gap: var(--space-2); }
 .quick-compose .composer-bar .opt { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt:has(b) { flex: none; overflow: visible; }  /* Agent・モデルのチップは切らない。縮むのは他のチップ */
+.quick-compose .composer-bar .opt:has(.mono) { flex: none; overflow: visible; }  /* Base branch・検証コマンドのチップは文字を切らない。縮むのは実行数の表示 */
+.quick-compose .composer-bar .opt .mono { flex: none; white-space: nowrap; }
+.quick-compose .composer-bar .composer-meta.agents-count { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .quick-compose .composer-bar .opt .muted { display: none; }
 .quick-compose .composer-bar .opt.kind { flex: none; overflow: visible; }
-.quick-compose .composer-bar .composer-meta { flex: none; }
+.quick-compose .composer-bar .composer-meta:not(.agents-count) { flex: none; }
 .quick-compose .quick-head .repo { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); color: var(--text-secondary); }
 .quick-foot { white-space: nowrap; overflow: hidden; }
 .quick-compose .composer-bar .opt { gap: var(--space-2); }

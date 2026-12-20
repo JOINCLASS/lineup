@@ -85,6 +85,9 @@ describe.skipIf(!browser)('e2e: 定額は API 換算として費用と分離す�
     await page.waitForFunction(() => !document.body.innerText.includes('読み込み中'));
     await page.locator('.kind-chips .chip', { hasText: 'すべて' }).click();
     await settle(page);
+    // 負荷が高いときに合計と図の描画が遅れても読み取りが空振りしないよう、出揃うまで待つ
+    await page.locator('.summary .metric .v').first().waitFor();
+    await page.locator('svg.scatter text.axis-title').first().waitFor();
     return page;
   };
   const metric = (page: Page, k: string) => page.locator('.summary .metric').filter({ has: page.locator('.k', { hasText: new RegExp(`^${k}$`) }) });
