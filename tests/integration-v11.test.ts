@@ -129,6 +129,8 @@ describe.skipIf(!browser)('integration v11: 骨格 → キー表 → 既定値 �
     await page.locator('[data-testid="merge-verify"]').filter({ hasText: '実行中' }).waitFor();
     await page.locator('[data-testid="merge-verify"]').filter({ hasText: '成功' }).waitFor();
     await page.locator('.merge-btn').click();
+    // 検証が合格済みでも、方式を選ぶ Merge の確認が出る（方式は欄でなくダイアログ内で選ぶ）
+    await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Merge する' }).click();
     await page.waitForURL(new RegExp(`/tasks/${ok.id}`));
     await page.waitForTimeout(800);
     page.removeAllListeners('response');

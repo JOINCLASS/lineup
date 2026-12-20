@@ -210,6 +210,24 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
     return { r, name, tail, insufficient, b, px, py, pick, leader };
   });
   const cur = pts[0]?.avgCost?.currency ?? 'USD';
+  const skippedNotes = ([
+    [xMode === 'tokens' ? 'トークンが取れないため' : '費用が取れないため', skipped.filter((r) => xOf(r) == null)],
+    ['検証が未実行のため', skipped.filter((r) => xOf(r) != null && r.passRate == null && !isVerifyExempt(r))],
+    ['検証が対象外のため', skipped.filter((r) => xOf(r) != null && isVerifyExempt(r))],
+  ] as const).map(([why, xs]) => xs.length > 0 && (
+    <div className="chart-legend" key={why}>
+      <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
+    </div>
+  ));
+  // 点が 1 つも無いときは軸も凡例も描かない（目盛りだけの空の枠になる）。注記だけを出す
+  if (pts.length === 0) {
+    return (
+      <div className="chart">
+        <p className="chart-one">図に出せる点がありません。費用と検証の結果がそろった Agent · モデルが出てくると、ここに表示します。</p>
+        {skippedNotes}
+      </div>
+    );
+  }
   return (
     <div className="chart">
       <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
@@ -238,15 +256,7 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
       <div className="chart-legend">
         <span><i className="rec" />推奨</span><span><i className="fill" />{minCount} 件以上</span><span><i />{minCount} 件未満（実績不足）</span><span><i className="dash" />基準の合格率 {Math.round(minPassRate * 100)}%</span>
       </div>
-      {([
-        [xMode === 'tokens' ? 'トークンが取れないため' : '費用が取れないため', skipped.filter((r) => xOf(r) == null)],
-        ['検証が未実行のため', skipped.filter((r) => xOf(r) != null && r.passRate == null && !isVerifyExempt(r))],
-        ['検証が対象外のため', skipped.filter((r) => xOf(r) != null && isVerifyExempt(r))],
-      ] as const).map(([why, xs]) => xs.length > 0 && (
-        <div className="chart-legend" key={why}>
-          <span>{why}図に出せない: {xs.map((r) => `${agentName(r.agentKind)} · ${modelName(r.model)}（${r.count} 件）`).join('、')}</span>
-        </div>
-      ))}
+      {skippedNotes}
     </div>
   );
 }

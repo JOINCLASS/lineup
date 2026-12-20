@@ -176,12 +176,12 @@ function General({ api }: { api: Api }) {
   );
 }
 
-function Tasks({ api }: { api: Api }) {
+export function TasksSection({ api }: { api: Api }) {
   const [opts, setOpts] = useState<TaskOptions | null>(null);
   useEffect(() => { api.taskOptions().then(setOpts, () => {}); }, [api]);
   return (
     <Section id="t1" title="タスクの種類と検証">
-      <Row title="タスクの種類" desc="指示の言葉から種類を推定します。`workbench.config.json` に taskKinds があるときはそちらで決まります。">
+      <Row title="タスクの種類" desc="指示の言葉から種類を推定します。workbench.config.json に taskKinds があるときはそちらで決まります。">
         <a href="/settings/config-files">設定ファイル →</a>
       </Row>
       <Row title="同時に動かす Agent の上限" desc="一般で変えられます。">
@@ -251,7 +251,7 @@ export function SettingsScreen({ api, section, tasks, workspaces, token, go, pen
           {nav}
           <div className="settings-body">
             {section === 'general' && <General api={api} />}
-            {section === 'tasks' && <Tasks api={api} />}
+            {section === 'tasks' && <TasksSection api={api} />}
             {section === 'config-files' && <ConfigFiles pendingApproval={pendingApproval} onReview={onReviewApproval} />}
             {section === 'keys' && <Keys />}
           </div>

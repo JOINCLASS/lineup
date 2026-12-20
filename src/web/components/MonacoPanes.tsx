@@ -64,6 +64,20 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
   );
 }
 
+/** 新規ファイルの Diff: 左（変更前）が空なので差分表示にせず、全行を「追加」の色にした読み取り専用表示にする（空の「−」行が出ない） */
+export function MonacoAdded({ path, value }: { path: string; value: string }) {
+  return (
+    <MonacoFileView
+      path={`added:${path}`}
+      value={value}
+      onMount={(ed) => {
+        const last = value.endsWith('\n') ? value.split('\n').length - 1 : value.split('\n').length;
+        ed.createDecorationsCollection([{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: Math.max(1, last), endColumn: 1 }, options: { isWholeLine: true, className: 'line-added', linesDecorationsClassName: 'line-added-gutter' } }]);
+      }}
+    />
+  );
+}
+
 /** 読み取り専用のファイル表示（タスク画面の File 切替） */
 export function MonacoFile({ path, value }: { path: string; value: string }) {
   return <MonacoFileView path={`view:${path}`} value={value} />;

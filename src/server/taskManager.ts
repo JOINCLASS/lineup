@@ -5,7 +5,7 @@ import { checkTaskModel, effectiveModels } from '../shared/models';
 import { createHash, randomUUID } from 'node:crypto';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
-import { CONFLICT_RESOLUTION, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { computeTaskLimitHits, computeTokenUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -187,7 +187,7 @@ export class TaskManager {
   }
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
-  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string }): void {
+  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string; stoppedBy?: 'user' }): void {
     // 競合中も Workspace と Agent が残る（「Agent に直させる」の作業を作業時間に入れる）
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict'));
     if (!task) return;
@@ -196,9 +196,9 @@ export class TaskManager {
     const at = new Date().toISOString();
     // 終了のたびに前回の exit 情報を置き換え、終了以外の状態では消す（古い停止理由を残さない）
     const withExit = (t: Task): Task => {
-      const { exitCode: _c, lastOutput: _o, ...rest } = t;
+      const { exitCode: _c, lastOutput: _o, stoppedBy: _s, ...rest } = t;
       if (state !== 'exited' || !exit) return rest;
-      return { ...rest, ...(typeof exit.exitCode === 'number' ? { exitCode: exit.exitCode } : {}), lastOutput: exit.lastOutput.split('\n').map((l) => l.trimEnd()).filter(Boolean).slice(-10) };
+      return { ...rest, ...(typeof exit.exitCode === 'number' ? { exitCode: exit.exitCode } : {}), ...(exit.stoppedBy ? { stoppedBy: exit.stoppedBy } : {}), lastOutput: exit.lastOutput.split('\n').map(lastOutputLine).filter(Boolean).slice(-10) };
     };
     if (hist.length > 0 && hist[hist.length - 1].state === name) {
       if (name === 'stopped' && exit) this.d.store.update(task.id, withExit);

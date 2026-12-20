@@ -511,10 +511,10 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
   test('Discard', async () => {
     const reqs: Req[] = [];
     const { api } = fakeApi(() => new Response('{}'));
-    await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', files: 3 });
+    await abortTask(api, 't1', ((m: string, o?: object) => (reqs.push({ m, ...o }), false)) as never, { dirty: true, name: 'ws-1', branch: 'task/ab12cd34', files: 3 });
     expect(reqs).toHaveLength(1);
     expect(reqs[0]).toMatchObject({ title: 'このタスクを Discard しますか', confirmLabel: 'Discard する', danger: true });
-    expect(reqs[0].m).toBe('Workspace ws-1 と、まだ Merge していない変更（3 ファイル）を削除します。元に戻せません。');
+    expect(reqs[0].m).toBe('Workspace（ブランチ task/ab12cd34）と、まだ Merge していない変更（3 ファイル）を削除します。元に戻せません。');
   });
   test('Merge（検証が未実行）', async () => {
     const reqs = await run({ verifyCommand: 'npm test', changes: { files: 3, added: 1, deleted: 0 } });
@@ -610,5 +610,27 @@ describe('幅 1024 の切れ（r11-5）', () => {
   test('情報欄の「作業」「待ち」は切らずに 2 行に分ける', () => {
     expect(css).toMatch(/\.figure \.s\.one-line > span \{ display: block/);
     expect(readFileSync('src/web/components/TaskView.tsx', 'utf8')).toContain('うち待ち ${elapsedText(wait)}');
+  });
+});
+
+describe('T1: 利用者停止の表示と最後の出力の 1 行化', () => {
+  const stopped = (o: Record<string, unknown> = {}) => task({ state: 'stopped', exitCode: 143, lastOutput: ['error: boom'], ...o } as never);
+  test('stoppedBy:user は「停止しました（あなたが止めた）」で終了コードを出さない', () => {
+    const h = view(stopped({ stoppedBy: 'user' }));
+    expect(h).toContain('停止しました（あなたが止めた）');
+    expect(h).not.toContain('終了コード');
+  });
+  test('stoppedBy が無い既存データは従来どおり終了コードを出す', () => {
+    const h = view(stopped());
+    expect(h).toContain('Agent が停止しています');
+    expect(h).toContain('終了コード 143');
+    expect(h).not.toContain('あなたが止めた');
+  });
+  test('CR を含む出力は最後の部分だけが 1 行で表示される', () => {
+    const h = view(stopped({ lastOutput: ['progress 10%\rprogress 50%\rprogress 100%', 'done'] }));
+    expect(h).toContain('progress 100%');
+    expect(h).not.toContain('progress 10%');
+    expect(h).not.toContain('progress 50%');
+    expect(h).not.toContain('\r');
   });
 });

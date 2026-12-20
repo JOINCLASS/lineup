@@ -218,7 +218,9 @@ describe('古い検証の表示（3 箇所）', () => {
     expect(detail(task({ verifyFreshness: 'stale' }))).toContain('古い（再実行が必要）');
     expect(detail(task({ verifyFreshness: 'stale', status: 'completed', state: 'done' }))).toContain('古い（再実行が必要）');
     const row = list(task({ verifyFreshness: 'stale', status: 'completed', state: 'done' }));
-    expect(row).toContain('古い（再実行が必要）');
+    // 一覧の列は「古い」だけ。詳しい文は title に置く（第5版Q4 T2）
+    expect(row).toContain('>古い</span>');
+    expect(row).toContain('再実行が必要です');
     expect(row).not.toContain('>合格<');
     expect(detail(task({ verifyFreshness: 'fresh' }))).not.toContain('古い（再実行が必要）');
     expect(detail(task({ verifyFreshness: 'fresh' }))).toContain('合格');

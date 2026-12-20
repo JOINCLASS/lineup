@@ -32,13 +32,15 @@ interface Props {
   mergeDisabledReason?: string;
   /** main の Workspace では Merge の導線そのものを出さない */
   hideMerge?: boolean;
+  /** タスクの Workspace: 方式は Merge の確認ダイアログの中で選ぶので、欄には切り替えを出さない */
+  mergeModeInDialog?: boolean;
   /** Merge 前の「検証を実行」の状態（実行中・結果）。無ければ出さない */
   verifyState?: VerifyState;
   onPush: () => void;
   onPr: () => void;
 }
 
-const MODES: readonly (readonly [MergeMode, string, string])[] = [
+export const MODES: readonly (readonly [MergeMode, string, string])[] = [
   ['ff', '早送り', '履歴を一直線にする（早送りできないときは中止）'],
   ['merge', 'マージコミット', 'マージコミットを作って取り込む'],
 ];
@@ -151,11 +153,13 @@ export function GitPanel(p: Props) {
         </div>
       )}
       {!p.hideMerge && <div className="merge-box">
-        <div className="seg-control" role="radiogroup" aria-label="Merge の方式" onKeyDown={onModeKey}>
-          {MODES.map(([m, label, help]) => (
-            <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} tabIndex={p.mergeMode === m ? 0 : -1} data-value={m} className="seg" title={help} onClick={() => p.onMergeMode(m)}>{label}</button>
-          ))}
-        </div>
+        {!p.mergeModeInDialog && (
+          <div className="seg-control" role="radiogroup" aria-label="Merge の方式" onKeyDown={onModeKey}>
+            {MODES.map(([m, label, help]) => (
+              <button key={m} type="button" role="radio" aria-checked={p.mergeMode === m} tabIndex={p.mergeMode === m ? 0 : -1} data-value={m} className="seg" title={help} onClick={() => p.onMergeMode(m)}>{label}</button>
+            ))}
+          </div>
+        )}
         <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={!!p.mergeDisabledReason} title={p.mergeDisabledReason}>
           <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
         </button>

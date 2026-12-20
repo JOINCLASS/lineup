@@ -89,8 +89,9 @@ describe.skipIf(!browser)('e2e: Workspace の Merge と検証', () => {
     await page.locator('[data-testid="merge-verify"]').filter({ hasText: '実行中' }).waitFor();
     expect(verifyCalls.length).toBe(1);
     await page.locator('[data-testid="merge-verify"]').filter({ hasText: '成功' }).waitFor();
-    // 合格済みなので確認なしで Merge できる
+    // 合格済みなので検証の確認は出ない。方式を選ぶ Merge の確認だけが出る
     await page.locator('.merge-btn').click();
+    await dialog.getByRole('button', { name: 'Merge する' }).click();
     await page.waitForURL(new RegExp(`/tasks/${t.id}`));
     await page.waitForTimeout(800);
     expect(bad.filter((u) => u.includes('/changes'))).toEqual([]);
@@ -129,6 +130,7 @@ describe.skipIf(!browser)('e2e: Workspace の Merge と検証', () => {
     await dialog.getByRole('button', { name: '検証を実行' }).click();
     await page.locator('[data-testid="merge-verify"]').filter({ hasText: '成功' }).waitFor();
     await page.locator('.merge-btn').click();
+    await dialog.getByRole('button', { name: 'Merge する' }).click();
     await page.waitForURL(new RegExp(`/tasks/${t.id}`));
     const n = changesCalls.length;
     await page.waitForTimeout(1500);

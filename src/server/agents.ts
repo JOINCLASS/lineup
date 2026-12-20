@@ -30,6 +30,8 @@ export interface AgentSession {
   /** needs-attention のときだけ設定する固定の日本語文言 */
   attentionReason?: string;
   exitCode: number | null;
+  /** 利用者が停止 API で止めたとき 'user' */
+  stoppedBy?: 'user';
   startedAt: number;
   /** 終了時刻（exited のとき） */
   endedAt?: number;
@@ -287,7 +289,10 @@ export class Agents {
   }
   stop(id: string) {
     const s = this.get(id);
-    if (s.info.status !== 'exited') s.proc.kill();
+    if (s.info.status !== 'exited') {
+      s.info.stoppedBy = 'user';
+      s.proc.kill();
+    }
   }
   output(id: string, tail = 4000, plain = false): string {
     const buf = this.get(id).buffer;

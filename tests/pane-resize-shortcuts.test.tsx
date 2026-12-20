@@ -98,7 +98,7 @@ describe('1 文字ショートカットの抑止（フォーカス位置）', ()
     // ⌘K は Modal を使い、Modal が戻す。浮く入力欄は Modal を使わないので hook で戻す
     expect(readFileSync('src/web/components/QuickCompose.tsx', 'utf8')).toMatch(/useRestoreFocus\(\)/);
     expect(readFileSync('src/web/components/CommandPalette.tsx', 'utf8')).toContain('<Modal');
-    expect(readFileSync('src/web/components/Modal.tsx', 'utf8')).toContain('before?.focus');
+    expect(readFileSync('src/web/components/Modal.tsx', 'utf8')).toContain('before.focus');
   });
   test('WorkspaceView は isTyping で判定する', () => {
     const src = readFileSync('src/web/components/WorkspaceView.tsx', 'utf8');

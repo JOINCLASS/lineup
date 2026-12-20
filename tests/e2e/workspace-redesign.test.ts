@@ -151,7 +151,8 @@ describe.skipIf(!browser)('e2e: Workspace 画面の作り直し', () => {
             return { inside: r.left >= box.left - 0.5 && r.right <= box.right + 0.5, cut: (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 };
           });
         });
-        expect(radios.length).toBe(2);
+        // タスクの Workspace には方式の切り替えを出さない（方式は Merge のダイアログ内で選ぶ）
+        expect(radios.length).toBe(0);
         for (const r of radios) expect(r).toEqual({ inside: true, cut: false });
         // Commit の入力と Commit・Merge のボタンが欄の幅いっぱい（左右 12px の余白）
         const fill = await page.evaluate(() => {
@@ -197,15 +198,9 @@ describe.skipIf(!browser)('e2e: Workspace 画面の作り直し', () => {
     }, 90_000);
   }
 
-  it('Merge の方式は ←→ で動き、変更の行は 30px（設計 9.9）で Stage の切り替えができる', async () => {
+  it('タスクの Workspace に Merge の方式の切り替えは無く、変更の行は 30px（設計 9.9）で Stage の切り替えができる', async () => {
     await open(1440, 'dark');
-    const ff = page.locator('.changes-col [role="radio"][data-value="ff"]');
-    await ff.click();
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => page.locator('.changes-col [role="radio"][data-value="merge"]').getAttribute('aria-checked')).toBe('true');
-    expect(await page.evaluate(() => document.activeElement?.getAttribute('data-value'))).toBe('merge');
-    await page.keyboard.press('ArrowLeft');
-    await expect.poll(() => ff.getAttribute('aria-checked')).toBe('true');
+    expect(await page.locator('.changes-col [role="radio"]').count()).toBe(0);
     const rowH = await page.locator('.changes-col .chg-row').first().evaluate((e) => e.getBoundingClientRect().height);
     expect(rowH).toBe(30);
     // 未 Stage の README.md を Stage する

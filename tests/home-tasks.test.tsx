@@ -47,7 +47,7 @@ describe('ホーム', () => {
     const h = home();
     expect(h).toContain('class="list-head"');
     for (const c of ['題名', '種類', 'Agent · モデル', 'Diff', '検証', '経過', '費用']) expect(h).toContain(`>${c}<`);
-    expect(h).toContain('<span class="cell agent"><b>Gemini CLI</b><span>· gemini-2.5-flash</span></span>');
+    expect(h).toMatch(/<span class="cell agent"[^>]*>[\s\S]*?<b>Gemini CLI<\/b><span class="agent-model"><span class="agent-sep">· <\/span>gemini-2.5-flash<\/span><\/span>/);
     expect(h).toContain('コマンドの許可待ち');
     expect(h).toContain('+42');
     expect(h).toContain('合格');
@@ -218,5 +218,15 @@ describe('T7: ⌘K の並び・印・見出し、既定モデル、/ の Esc', (
   test('r10-#10: 1024 幅でも検証の列を畳まない', () => {
     const css = readFileSync('src/web/styles.css', 'utf8');
     expect(css).not.toMatch(/\.row \.c-verify, \.list-head \.c-verify \{ display: none/);
+  });
+});
+
+describe('第5版Q4 T2: 検証の列', () => {
+  test('古い検証は列に「古い」だけを出し、詳しい文は title に置く', () => {
+    const h = home({ tasks: [row({ id: 's', state: 'done', status: 'completed', verifyFreshness: 'stale', verifyResult: { ok: true, output: '', at: '' } })] });
+    const cell = h.match(/<span[^>]*data-testid="verify-stale"[^>]*>[\s\S]*?<\/span>/)?.[0] ?? '';
+    expect(cell).toMatch(/title="[^"]*コードが変わった[^"]*"/);
+    expect(cell.replace(/<[^>]*>/g, '')).toBe('古い');
+    expect(h).not.toContain('古い（再実行が必要）');
   });
 });
