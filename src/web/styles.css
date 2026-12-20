@@ -194,8 +194,10 @@ button.repo-switch:focus-visible { outline: 2px solid var(--focus-ring); outline
 .btn.ghost[disabled] { background: transparent; border-color: transparent; color: var(--text-disabled); }
 .btn.block { width: 100%; justify-content: flex-start; }
 .btn .kbd { margin-left: auto; }
-.btn.primary .kbd { background: rgb(255 255 255 / .16); border-color: transparent; color: var(--on-accent); }
-[data-theme="light"] .btn.primary .kbd { background: rgb(0 0 0 / .14); }
+.btn.primary .kbd { background: rgb(255 255 255 / .03); border-color: rgb(255 255 255 / .35); color: var(--on-accent); }
+/* primary 内の Kbd 群: 外枠の既定（キャンバス色の地・淡い文字）を外し、白の半透明地と白文字にする（ライト・ダーク共通） */
+.btn.primary .kbds { background: rgb(255 255 255 / .03); border-color: rgb(255 255 255 / .35); color: var(--on-accent); }
+.btn.primary .kbds .kbd { background: none; color: var(--on-accent); }
 
 /* キーボードのヒント */
 .kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--bg-canvas); color: var(--text-tertiary); font: var(--weight-medium) var(--text-xs)/1 var(--font-sans); }
@@ -1038,6 +1040,7 @@ main:has(.workspace-view) { overflow: hidden; }
 .changes li:hover, .changes li.active { background: var(--bg-select); }
 .changes .status { color: var(--state-idle); display: inline-block; width: 1.2em; }
 .launch-dialog { display: flex; flex-direction: column; gap: var(--space-3); }
+.launch-head { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .launch-kinds { display: flex; flex-direction: column; gap: var(--space-1); }
 .launch-kind { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h); padding: 0 var(--space-3); border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--bg-elevated); color: var(--text-primary); font-size: var(--text-base); text-align: left; cursor: pointer; }
 .launch-kind:hover:not(:disabled) { background: var(--bg-hover); }
