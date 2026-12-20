@@ -3,6 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { createHash, randomUUID } from 'node:crypto';
+import { atConcurrencyLimit, countConcurrent } from '../shared/concurrency';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
@@ -119,11 +120,10 @@ export class TaskManager {
 
   /** 上限に数えるタスク数: 完了・やめる・止まった（エージェント終了／不在）以外 */
   activeCount(): number {
-    return this.d.store.list().filter((t) => {
-      if (t.status !== 'active') return false;
+    return countConcurrent(this.d.store.list().map((t) => {
       const s = latestSession(this.d.agents, t.workspaceId);
-      return !!s && s.status !== 'exited';
-    }).length;
+      return { status: t.status, running: !!s && s.status !== 'exited' };
+    }));
   }
 
   async create(input: CreateTaskInput): Promise<Task> {
@@ -156,7 +156,7 @@ export class TaskManager {
 
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const active = this.activeCount();
-      if (active >= cfg.maxConcurrentTasks)
+      if (atConcurrencyLimit(active, cfg.maxConcurrentTasks))
         throw new TaskError(`同時に動かせるタスクの上限（${cfg.maxConcurrentTasks}）に達しています（現在 ${active} 件）`, 409);
       const id = randomUUID();
       const now = new Date().toISOString(); // 作成時刻はエージェント起動前に確定する（起動直後の使用量を集計に入れるため）
