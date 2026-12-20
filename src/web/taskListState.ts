@@ -5,6 +5,8 @@ import { TASK_STATUS_ORDER, type TaskStatusKey } from './taskStatus';
 /** GET /api/tasks の 1 行 */
 export interface TaskRow extends Task {
   state: TaskState;
+  /** 競合を解消して Commit 済み（もう一度 Merge できる）。state は Agent の状態になる */
+  conflictResolved?: boolean;
   agentId?: string;
   attentionReason?: string;
   changes?: { files: number; added: number; deleted: number };
@@ -33,9 +35,9 @@ export const sortTasks = (tasks: TaskRow[]): TaskRow[] => [...tasks].sort(compar
 export const liveTasks = (tasks: TaskRow[]): TaskRow[] => sortTasks(tasks.filter((t) => t.status === 'active' || t.status === 'conflict'));
 
 /** 一覧の行の状態（7種）。discarded・競合は記録の status から、残りは state から */
-export function statusKeyOf(t: Pick<TaskRow, 'status' | 'state'>): TaskStatusKey {
+export function statusKeyOf(t: Pick<TaskRow, 'status' | 'state'> & { conflictResolved?: boolean }): TaskStatusKey {
   if (t.status === 'discarded') return 'discarded';
-  if (t.status === 'conflict') return 'conflict';
+  if (t.status === 'conflict' && !t.conflictResolved) return 'conflict';
   return t.state;
 }
 

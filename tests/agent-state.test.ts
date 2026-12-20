@@ -386,6 +386,19 @@ describe('T3 状態遷移（needs-attention・静穏判定）', () => {
   });
 });
 
+describe('競合 Diff の左右決定（第5版Q Q1）', () => {
+  test('帯の文言は左右決定関数と同じ所から生成される', async () => {
+    const { conflictSides, conflictNote } = await import('../src/shared/conflictSides');
+    const s = conflictSides('main', 'task/x');
+    expect(s.left).toEqual({ ref: 'main', label: 'main' });
+    expect(s.right).toEqual({ ref: 'HEAD', label: 'task/x' });
+    expect(conflictNote('main', true)).toBe(`競合 · 左 ${s.left.label} 側 · 右 タスク側`);
+    expect(conflictNote('main', false)).toBe(`競合 · 上 ${s.left.label} 側 · 下 タスク側`);
+    const diffLayout = await import('../src/web/diffLayout');
+    expect(diffLayout.conflictNote('dev', true)).toBe(conflictNote('dev', true));
+  });
+});
+
 describe('deriveTaskState の conflict・discarded（第5版E3 T2）', () => {
   test('競合は conflict、Discard 済みは discarded', async () => {
     const { deriveTaskState } = await import('../src/shared/task');

@@ -31,7 +31,7 @@ import { computeRecentLimits, computeTokenUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
 import { recommend, recommendSubscription } from '../statsRecommend';
-import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type VerifyFreshness } from '../../shared/task';
+import { compareTasks, deriveTaskState, taskElapsedMs, taskWaitMs, taskWorkMs, verifyOf, type ModelPrice, type Task, type TaskState, type VerifyFreshness } from '../../shared/task';
 import { s as d, toJsonSchema, validate, type Def, type JsonSchema } from '../schema';
 
 export class HttpError extends Error {
@@ -294,10 +294,10 @@ export function defineRoutes(): Route[] {
   get(
     '/api/workspaces/:id/diff',
     'path 指定: 1ファイルの HEAD と作業ツリーの内容。path 省略: 未コミットを含む unified diff（base 指定でその merge-base からの差分。大きい場合は省略を明示）',
-    { id: 'path: Workspace ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
+    { id: 'path: Workspace ID', path: 'query: 相対パス（任意）', base: 'query: 比較元ブランチ（任意）', conflict: 'query: 1 なら競合の Diff（path と base 指定時。左 = base の最新、右 = タスクのブランチ）', scope: 'query: staged | unstaged（任意。index 基準の差分）' },
     async ({ svc, params, query }) =>
       query.path !== undefined
-        ? svc.workspaces.diff(params.id, str(query.path, 'path'), query.base)
+        ? svc.workspaces.diff(params.id, str(query.path, 'path'), query.base, query.conflict === '1')
         : gitDiff((await svc.workspaces.get(params.id)).path, {
             base: query.base,
             scope: query.scope === 'staged' || query.scope === 'unstaged' ? query.scope : undefined,
@@ -623,6 +623,7 @@ export function defineRoutes(): Route[] {
       ...view(svc, t),
       ...(await taskChanges(t, paths.get(t.workspaceId))),
       ...(await freshnessField(svc, t)),
+      ...(await resolvedField(svc, t, paths.get(t.workspaceId))),
       cost: (await taskUsage(svc, t, paths.get(t.workspaceId), now)).cost,
       workMs: t.workMs ?? taskWorkMs(t, now),
       waitMs: taskWaitMs(t, now),
@@ -690,6 +691,13 @@ export function defineRoutes(): Route[] {
     }
   };
 
+  /** 競合を解消して Commit した後（status は conflict のまま「もう一度 Merge」待ち）。表示は競合ではなく Agent の状態にし、解消済みの印を付ける */
+  const resolvedField = async (svc: Services, t: Task, cwd?: string): Promise<{ conflictResolved?: true; state?: TaskState }> => {
+    if ((await unresolvedConflicts(t, cwd))?.length !== 0 || t.status !== 'conflict') return {};
+    const l = svc.agents.list(t.workspaceId);
+    return { conflictResolved: true, state: deriveTaskState(l[l.length - 1]?.status, { status: 'active', demoState: t.demoState }) };
+  };
+
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(async () => {
       const t = svc.taskStore.get(params.id);
@@ -703,6 +711,7 @@ export function defineRoutes(): Route[] {
       return {
         ...view(svc, t),
         ...(conflictFiles ? { conflictFiles } : {}),
+        ...(await resolvedField(svc, t, ws?.path)),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す
         ...(t.status !== 'active' && t.status !== 'conflict' && (t.finalDiff ?? t.lastDiff)?.text !== undefined ? { savedDiff: (t.finalDiff ?? t.lastDiff)!.text } : {}),

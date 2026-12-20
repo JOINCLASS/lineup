@@ -5,7 +5,9 @@ import type { TaskRow } from './taskListState';
 export type SideStatus = Extract<TaskStatusKey, 'attention' | 'conflict' | 'waiting' | 'working'>;
 
 /** タスクの記録と一覧の状態から、左の欄用の状態を決める。出さないものは null */
-export function sideStatusOf(t: Pick<TaskRow, 'status' | 'state'>): SideStatus | null {
+export function sideStatusOf(t: Pick<TaskRow, 'status' | 'state'> & { conflictResolved?: boolean }): SideStatus | null {
+  // 競合を解消して Commit 済み: 「競合」ではなく Agent の状態（止まっていれば、もう一度 Merge を待つ入力待ち）で出す
+  if (t.status === 'conflict' && t.conflictResolved) return t.state === 'attention' || t.state === 'working' ? t.state : 'waiting';
   if (t.status === 'conflict') return 'conflict';
   if (t.status !== 'active') return null;
   return t.state === 'attention' || t.state === 'waiting' || t.state === 'working' ? t.state : null;
@@ -38,7 +40,7 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
 /** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
 export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => {
   const s = sideStatusOf(t);
-  return s !== null && s !== 'conflict';
+  return s !== null && s !== 'conflict' && !(t.status === 'conflict' && t.state === 'stopped');
 }).length;
 
 /** 今日作ったタスクの費用の合計。費用が取れるタスクが 1 件も無ければ null */

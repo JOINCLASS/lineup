@@ -188,7 +188,8 @@ export class TaskManager {
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
   recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string }): void {
-    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && t.status === 'active');
+    // 競合中も Workspace と Agent が残る（「Agent に直させる」の作業を作業時間に入れる）
+    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict'));
     if (!task) return;
     const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
     const hist = task.stateHistory ?? [];
