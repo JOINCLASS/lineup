@@ -6,7 +6,6 @@ import { confirmMessage } from '../confirmState';
 import { baseDiffRequest, DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
-import { ConfigTrustDialog } from './ConfigTrustDialog';
 import type { AgentKind, AgentSession, Capabilities, Change, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
@@ -576,7 +575,6 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onClose={() => setPalette(null)}
         />
       )}
-      <ConfigTrustDialog api={api} />
       <WorkspaceBar
         workspace={workspace}
         task={task}

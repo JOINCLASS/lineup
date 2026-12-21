@@ -35,7 +35,7 @@ import { initToken } from './token';
 import { runningCount } from './sidebarState';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, statsHref, workspaceHref } from './route';
-import type { AgentKind, AgentSession, RepoInfo, Workspace } from './types';
+import type { AgentKind, AgentSession, RepoInfo, TrustStatus, Workspace } from './types';
 
 const token = initToken(location, sessionStorage, history);
 const api = createApi(undefined, token);
@@ -52,6 +52,10 @@ function App() {
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
   const [unreadable, setUnreadable] = useState<string | null>(null);
+  const [trust, setTrust] = useState<TrustStatus | null>(null);
+  const loadTrust = useCallback(() => {
+    api.configTrust().then((s) => { setTrust(s); setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
+  }, []);
   const [limit, setLimit] = useState(4);
   // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
   const [disconnected, setDisconnected] = useState(false);
@@ -77,7 +81,7 @@ function App() {
   useEvents((e) => {
     // 設定ファイルが変わったら承認状態を取り直し、帯を出す（FR-7）。入力欄の上限・選択肢も次の読み込みで更新する
     if (e.type === 'config-changed') {
-      api.configTrust().then((s) => { setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
+      loadTrust();
       void reloadLimit(api, setLimit);
       setApprovalVersion((v) => v + 1);
       return;
@@ -89,7 +93,7 @@ function App() {
     api.repo().then(setRepo).catch((e: unknown) => { setRepoFailed(true); notify.error(e); });
     api.agentKinds().then(setKinds).catch(() => {});
     api.taskOptions().then((o) => setLimit(o.maxConcurrentTasks)).catch(() => {});
-    api.configTrust().then((s) => { setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
+    loadTrust();
     refresh();
     const t = setInterval(refresh, 3000);
     const pop = () => setRoute(parseRoute(location.pathname, location.search));
@@ -227,7 +231,7 @@ function App() {
         {/* 初回の取得が失敗したままのときだけ、原因と再読み込みの案内を出す（以後の切断は左の欄の下の表示のみ） */}
         {!loaded && disconnected && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
         {unreadable && <ConfigUnreadableBanner message={unreadable} onReview={() => setReviewOpen(true)} />}
-        {showApprovalBand(route, pendingApproval) && <ApprovalBanner onReview={() => setReviewOpen(true)} />}
+        {showApprovalBand(route, pendingApproval) && <ApprovalBanner hasPrevious={!!trust?.previousContent} onReview={() => setReviewOpen(true)} />}
         {route.page === 'dashboard' && (
           <HomeScreen
             api={api}
@@ -238,6 +242,9 @@ function App() {
             running={runningCount(tasks)}
             limit={limit}
             pendingApproval={pendingApproval}
+            hasPrevious={!!trust?.previousContent}
+            unapprovedAgents={pendingApproval ? trust?.unapprovedAgents : undefined}
+            verifyPending={pendingApproval && trust?.verifyCommandsChanged !== false}
             approvalVersion={approvalVersion}
             focusSignal={composeSignal}
             onReviewApproval={() => setReviewOpen(true)}
@@ -247,7 +254,7 @@ function App() {
         )}
         {route.page === 'stats' && <Stats api={api} approvalVersion={approvalVersion} kind={route.kind} days={route.days} onChange={(n) => { const h = statsHref(n); const [p, q] = h.split('?'); void go(p, q ? `?${q}` : ''); }} />}
         {route.page === 'settings' && (
-          <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} />
+          <SettingsScreen api={api} section={route.section} tasks={tasks} workspaces={workspaces} token={token} go={go} pendingApproval={pendingApproval} hasPrevious={!!trust?.previousContent} onReviewApproval={() => setReviewOpen(true)} />
         )}
         {route.page === 'task' && (
           <TaskView

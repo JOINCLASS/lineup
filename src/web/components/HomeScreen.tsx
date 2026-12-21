@@ -22,7 +22,7 @@ const draftKey = (repo: string) => `lineup.draft.${repo}`;
 /** ホーム: 常設の入力欄1つと状態別の一覧。始めても画面は移らない（⌘⇧↵ のときだけ移る） */
 const EMPTY_STATS: StatsRow[] = [];
 
-export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, limit, pendingApproval, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
+export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, limit, pendingApproval, hasPrevious, unapprovedAgents, verifyPending, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
   api: Api;
   tasks: TaskRow[];
   now: number;
@@ -30,6 +30,11 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   running: number;
   limit: number;
   pendingApproval: boolean;
+  hasPrevious?: boolean;
+  /** 承認待ちで開始を断られる Agent の id（モデルの一覧に印を付ける） */
+  unapprovedAgents?: string[];
+  /** 検証コマンドが承認待ち（変わっていなければ、承認済みの検証が動く） */
+  verifyPending?: boolean;
   /** 承認が済んだら増える。選択肢を取り直す */
   approvalVersion?: number;
   /** 増えたら入力欄へフォーカスする（C・/tasks/new・左の欄の New task） */
@@ -156,6 +161,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
       now={now}
       agentLabel={agentLabel}
       pendingApproval={pendingApproval}
+      hasPrevious={hasPrevious}
       onReviewApproval={onReviewApproval}
       filter={filter}
       onFilter={(f) => { setFilter(f); if (f.text === undefined) setShowSearch(false); else setShowSearch(true); }}
@@ -189,7 +195,8 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
               if (row) row.focus(); else textarea.current?.blur();
             }}
             error={error}
-            approvalPending={pendingApproval}
+            approvalPending={verifyPending ?? pendingApproval}
+            unapprovedAgents={unapprovedAgents}
             onReviewApproval={onReviewApproval}
             textareaRef={textarea}
             onChange={onChange}

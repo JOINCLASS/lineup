@@ -127,6 +127,8 @@ export interface HomeViewProps {
   /** 使える Agent が0のときの案内 */
   firstRun?: ReactNode;
   pendingApproval?: boolean;
+  /** 前回承認した設定があるか（無ければ帯に「前回承認した設定のまま」と書かない） */
+  hasPrevious?: boolean;
   onReviewApproval?: () => void;
   filter?: HomeFilter;
   onFilter?: (f: HomeFilter) => void;
@@ -181,7 +183,7 @@ export function HomeView(p: HomeViewProps) {
         <div className="page-body">{p.firstRun}</div>
       ) : (
         <>
-          {p.pendingApproval && <ApprovalBanner onReview={p.onReviewApproval} />}
+          {p.pendingApproval && <ApprovalBanner hasPrevious={p.hasPrevious} onReview={p.onReviewApproval} />}
           <section className="home-compose" aria-label="New task">{p.composer}</section>
           <div className="page-body" role="list" aria-label="タスク">
             {!empty && (
