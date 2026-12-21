@@ -37,6 +37,7 @@ export const KEY_DEFS = {
   save: { key: 's', mod: true, label: '保存', keys: ['⌘S'], help: WORKSPACE },
   quickOpen: { key: 'p', mod: true, label: 'ファイル名で開く', keys: ['⌘P'], help: WORKSPACE },
   search: { key: 'f', mod: true, label: '全体検索', keys: ['⌘⇧F'], help: WORKSPACE },
+  mdToggle: { key: 'v', mod: true, label: 'Markdown のソース／プレビュー切替', keys: ['⌘⇧V'], help: WORKSPACE },
   terminal: { key: 'j', mod: true, label: 'Terminal にフォーカス', keys: ['⌘J'], footer: true, help: WORKSPACE_TASK },
   help: { key: '?', label: 'ショートカット一覧', keys: ['?'], help: ALL, global: true },
   close: { label: '閉じる', keys: ['Esc'], help: ALL, global: true },

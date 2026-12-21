@@ -149,4 +149,16 @@ describe.skipIf(!browser)('e2e: 帯・完了導線・承認まわり', () => {
     expect(text).toContain('workbench.config.json');
     expect(text).not.toContain('前回承認した設定のまま');
   });
+
+  it('⌘K で「完了」と入力すると先頭が「完了にする」である', async () => {
+    const t = await api<{ id: string }>(server, 'POST', '/api/tasks', { title: '完了の検索', prompt: 'wait', kind: '調査', baseBranch: 'main', verifyCommand: '', agentKind: 'claude', model: 'm1' });
+    await page.goto(`${server.url}tasks/${t.id}?token=${TOKEN}`);
+    await settle(page);
+    await page.locator('.band.no-changes').waitFor();
+    await page.keyboard.press('Meta+k');
+    await page.getByRole('combobox', { name: '操作・タスクを検索' }).fill('完了');
+    const first = page.locator('#cmdk-list [role="option"]').first();
+    await first.waitFor();
+    expect(await first.innerText()).toContain('完了にする');
+  });
 });

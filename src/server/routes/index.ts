@@ -12,7 +12,7 @@ import { conflictMarkerFiles } from '../conflictMarkers';
 import { demoAgentDetections } from '../lineupDemo';
 import { detectAgents,refreshPathFromLoginShell, searchedPlaces } from '../agentDetect';
 import { homedir } from 'node:os';
-import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, writeFile } from '../files';
+import { createFile, deleteFile, deleteFolder, folderSummary, listTree, PathError, renameFile, readFileVersioned, readImageDataUrl, writeFile } from '../files';
 import { applyReplace, previewReplace, type ReplaceTarget } from '../replace';
 import { listFiles, search as searchWorkspace } from '../search';
 import { changes, resolveBaseBranch, type Workspaces } from '../workspaces';
@@ -236,10 +236,12 @@ export function defineRoutes(): Route[] {
   get('/api/workspaces/:id/tree', 'ディレクトリ直下の一覧', { id: 'path: Workspace ID', path: 'query: 相対パス（既定はルート）' }, async ({ svc, params, query }) =>
     withIgnored((await svc.workspaces.get(params.id)).path, await listTree((await svc.workspaces.get(params.id)).path, query.path ?? '')),
   );
-  get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: Workspace ID', path: 'query: 相対パス' }, async ({ svc, params, query }) => ({
-    path: str(query.path, 'path'),
-    ...(await readFileVersioned((await svc.workspaces.get(params.id)).path, str(query.path, 'path'))),
-  }));
+  get('/api/workspaces/:id/file', 'ファイルを読む', { id: 'path: Workspace ID', path: 'query: 相対パス', encoding: 'query: dataurl なら画像（png・jpg・gif・webp）を data URL の content で返す' }, async ({ svc, params, query }) => {
+    const root = (await svc.workspaces.get(params.id)).path;
+    const path = str(query.path, 'path');
+    if (query.encoding === 'dataurl') return { path, content: await readImageDataUrl(root, path) };
+    return { path, ...(await readFileVersioned(root, path)) };
+  });
   put('/api/workspaces/:id/file', 'ファイルを書く', { id: 'path: Workspace ID', path: 'body: 相対パス', content: 'body: 内容', baseVersion: 'body: 読んだときの版（違えば 409 で保存しない。省略時は検査しない）' }, async ({ svc, params, body }) => {
     const baseVersion = typeof body.baseVersion === 'string' ? body.baseVersion : undefined;
     const version = await writeFile((await svc.workspaces.get(params.id)).path, str(body.path, 'path'), String(body.content ?? ''), baseVersion);
@@ -797,7 +799,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },
   'POST /api/workspaces': { body: d.object({ branch: d.string() }) },
   'POST /api/workspaces/:id/setup/approve': { body: d.object({ hash: d.string() }) },
-  'GET /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },
+  'GET /api/workspaces/:id/file': { query: d.object({ path: d.string(), encoding: d.optional(d.text()) }) },
   'PUT /api/workspaces/:id/file': { body: d.object({ path: d.string(), content: d.optional(d.text()), baseVersion: d.optional(d.text()) }) },
   'POST /api/workspaces/:id/file/create': { body: d.object({ path: d.string(), content: d.optional(d.text()) }) },
   'DELETE /api/workspaces/:id/file': { query: d.object({ path: d.string() }) },

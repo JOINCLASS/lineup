@@ -57,6 +57,15 @@ describe('renderMarkdown の無害化', () => {
   });
 });
 
+describe('renderMarkdown の details', () => {
+  it('details・summary は残し、script・on* は通さない', () => {
+    const h = renderMarkdown('<details><summary>要約</summary>\n\n本文\n\n</details>\n\n<details><summary onclick="x()">悪</summary><script>alert(1)</script></details>');
+    expect(h).toContain('<details>');
+    expect(h).toContain('<summary>要約</summary>');
+    expect(h).not.toMatch(/<script|onclick|alert\(1\)/i);
+  });
+});
+
 describe('isMarkdownPath', () => {
   it('.md/.markdown/.mdx だけ true', () => {
     expect(['a.md', 'A.MARKDOWN', 'x/y.mdx'].map(isMarkdownPath)).toEqual([true, true, true]);

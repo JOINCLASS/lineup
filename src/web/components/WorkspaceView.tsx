@@ -600,7 +600,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           Editor={CodeEditor}
           Markdown={MarkdownView}
           onOpenFile={(p) => void open(p).catch(() => {})}
-          readFile={(p) => api.file(id, p).then((f) => f.content)}
+          readFile={(p) => (/\.svg$/i.test(p) ? api.file(id, p) : api.imageDataUrl(id, p)).then((f) => f.content)}
           DiffEditor={MonacoDiff}
           line={revealLine}
           onFocus={setFocus}

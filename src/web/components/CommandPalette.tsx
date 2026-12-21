@@ -35,7 +35,10 @@ export function paletteItems(tasks: TaskRow[], query: string, pendingApproval = 
     .filter((t) => hit(t.title))
     .sort((a, b) => TASK_STATUS_ORDER.indexOf(statusKeyOf(a)) - TASK_STATUS_ORDER.indexOf(statusKeyOf(b)) || b.updatedAt.localeCompare(a.updatedAt))
     .map((t): PaletteItem => ({ key: t.id, group: 'タスク', label: t.title, href: taskHref(t.id), hint: stateLabel(t.state, t.status), state: statusKeyOf(t) }));
-  return [...start, ...actions.filter((a) => hit(a.label)), ...taskItems];
+  // 入力が操作名に当たるもの（例「完了」→「完了にする」）は「で開始」より先に出す
+  const matched = actions.filter((a) => hit(a.label));
+  const first = q ? matched.filter((a) => a.key === 'complete') : [];
+  return [...first, ...start, ...matched.filter((a) => !first.includes(a)), ...taskItems];
 }
 
 const ICON = { new: Plus, stats: BarChart3, workspaces: FolderGit2, settings: Settings, agents: Bot, rescan: RefreshCw, keys: Keyboard, approve: ShieldCheck, complete: CircleCheck, start: Plus } as const;
