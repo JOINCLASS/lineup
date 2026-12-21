@@ -16,8 +16,9 @@ function ensureHelperExecutable() {
       const helper = join(dir, d, 'spawn-helper');
       if (existsSync(helper)) chmodSync(helper, 0o755);
     }
-  } catch {
-    /* 権限を直せなくても spawn 側のエラーに任せる */
+  } catch (e) {
+    // 起動は spawn 側のエラーに任せるが、原因を追えるよう理由は残す
+    console.warn('Lineup: node-pty の spawn-helper に実行権限を付けられない', e);
   }
 }
 
