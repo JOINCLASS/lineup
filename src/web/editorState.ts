@@ -37,8 +37,10 @@ export const hasUnsaved = (tabs: Tab[]) => tabs.some(isDirty);
 export const UNSAVED_TAB_MESSAGE = '未保存の変更があります。破棄して閉じますか？';
 
 /** 閉じてよいか。未保存なら confirm で確認する */
-export const confirmCloseTab = (t: Tab, confirmFn: (m: string) => boolean | Promise<boolean> = (m) => confirmMessage(m)) =>
-  !isDirty(t) || confirmFn(UNSAVED_TAB_MESSAGE);
+export const confirmCloseTab = (
+  t: Tab,
+  confirmFn: (m: string) => boolean | Promise<boolean> = (m) => confirmMessage(m, { title: `${t.path} を保存せずに閉じますか`, confirmLabel: '保存せずに閉じる', danger: true }),
+) => !isDirty(t) || confirmFn(`${t.path} の変更は保存されていません。`);
 
 export const isSaveKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean }) =>
   (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';

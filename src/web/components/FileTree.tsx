@@ -106,6 +106,11 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
         {onCreate && <span className="right"><IconButton className="btn icon-only sm tree-new" label="新規ファイル" icon={FilePlus} onClick={() => onCreate('')} /></span>}
       </div>
       {menu && <FileTreeMenu {...menu} onCreate={onCreate} onRename={onRename} onDelete={onDelete} onClose={() => setMenu(null)} />}
+      {!entries[''] && (
+        <div className="tree-skeleton" aria-busy="true" aria-label="ファイルを読み込み中">
+          {[0, 1, 2, 3].map((i) => <span key={i} className="skeleton" style={{ height: 20, display: 'block', margin: '6px 8px' }} />)}
+        </div>
+      )}
       {expanded.has('') && <ul className="tree tree-root">{list('', 0)}</ul>}
     </div>
   );
