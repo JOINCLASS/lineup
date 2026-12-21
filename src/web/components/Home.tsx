@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { KEY_DEFS, footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
-import { EQ_TITLE, filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { EQ_TITLE, paidCost, filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
@@ -12,7 +12,7 @@ import { elapsedText } from '../../shared/format';
 export { ApprovalBanner as ApprovalBand };
 
 export const money = (t: TaskRow): string | null => {
-  const c = t.cost ?? t.metrics?.cost;
+  const c = paidCost(t);
   return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
 };
 

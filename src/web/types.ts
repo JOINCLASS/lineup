@@ -51,6 +51,8 @@ export interface TrustStatus {
   setupCommands?: string | null;
   /** 前回承認した設定の本文。2回目以降の承認で変更箇所を示す */
   previousContent?: string | null;
+  /** 設定ファイルが JSON として読めない */
+  unreadable?: boolean;
 }
 export interface Capabilities {
   remote: boolean;

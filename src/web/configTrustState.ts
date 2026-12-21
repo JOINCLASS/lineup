@@ -1,4 +1,5 @@
 import type { createApi } from './api';
+import { CONFIG_UNREADABLE_BLOCKED, CONFIG_UNREADABLE_FALLBACK } from '../shared/configUnreadable';
 import type { TrustStatus } from './types';
 
 type Api = ReturnType<typeof createApi>;
@@ -6,6 +7,12 @@ type Api = ReturnType<typeof createApi>;
 /** 設定が承認を要し、まだ承認されていないときだけダイアログを出す */
 export function needsApproval(s: TrustStatus | null): s is TrustStatus {
   return !!s && s.required && !s.approved && !!s.hash;
+}
+
+/** 設定が読めないときの帯・承認画面の文言。読めるとき（または不明）は null */
+export function unreadableMessage(s: TrustStatus | null): string | null {
+  if (!s?.unreadable) return null;
+  return s.previousContent ? CONFIG_UNREADABLE_FALLBACK : CONFIG_UNREADABLE_BLOCKED;
 }
 
 /** GET で見たハッシュを承認する（設定が変わっていれば API が 409 を返す） */

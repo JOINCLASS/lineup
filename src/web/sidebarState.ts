@@ -1,6 +1,6 @@
-import { countConcurrent } from '../shared/concurrency';
+import { runningCount } from '../shared/concurrency';
 import type { TaskStatusKey } from './taskStatus';
-import type { TaskRow } from './taskListState';
+import { paidCost, type TaskRow } from './taskListState';
 
 /** 左の欄に出す状態（設計書 2.2）。停止・完了・Discard 済みは出さない */
 export type SideStatus = Extract<TaskStatusKey, 'attention' | 'conflict' | 'waiting' | 'working'>;
@@ -41,16 +41,13 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
 }
 
 /** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
-export const runningCount = (tasks: TaskRow[]): number => countConcurrent(tasks.map((t) => {
-  const s = sideStatusOf(t);
-  return { status: t.status, running: s !== null && s !== 'conflict' && t.state !== 'stopped' };
-}));
+export { runningCount };
 
 /** 今日作った定額タスクの API 換算の合計（参考。費用には含めない）。無ければ null */
 export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | null {
   const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const xs = tasks.flatMap((t) => {
-    const paid = (t.cost ?? t.metrics?.cost)?.amount;
+    const paid = paidCost(t)?.amount;
     const amount = t.billing === 'subscription' && typeof paid !== 'number' ? (t.apiEquivalentCost ?? t.metrics?.apiEquivalentCost)?.amount : undefined;
     const created = new Date(t.createdAt);
     return typeof amount === 'number' && !Number.isNaN(created.getTime()) && day(created) === day(now) ? [amount] : [];
@@ -62,7 +59,7 @@ export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | nu
 export function todayCost(tasks: TaskRow[], now = new Date()): number | null {
   const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const costs = tasks.flatMap((t) => {
-    const amount = (t.cost ?? t.metrics?.cost)?.amount;
+    const amount = paidCost(t)?.amount;
     const created = new Date(t.createdAt);
     return typeof amount === 'number' && !Number.isNaN(created.getTime()) && day(created) === day(now) ? [amount] : [];
   });

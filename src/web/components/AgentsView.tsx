@@ -94,7 +94,7 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
     <details className="agent-item" role="listitem" id={a.id} open={steps.length > 0}>
       <summary className="agent-row" aria-controls={detailId}>
         <ChevronRight className="icon-sm chev" aria-hidden="true" />
-        <span className="nm"><b>{a.label}</b><span className="mono">{a.command}{billing && <span data-billing={billing}> · {billing}{plan && <span data-plan={plan}> · {plan}</span>}</span>}</span></span>
+        <span className="nm"><b>{a.label}</b><span className="mono">{a.command}{billing && <span data-billing={billing}> · {billing.split(',').map((b) => (b === 'subscription' ? '定額' : 'API')).join('・')}{plan && <span data-plan={plan}> · {plan}</span>}</span>}</span></span>
         {a.status === 'unknown' ? (
           <span className="st"><span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub">版を確かめられない</span></span>
         ) : (

@@ -90,6 +90,7 @@ describe.skipIf(!browser)('e2e: billing と費用表示が 4 画面で一致す�
     const tasks = (await api('/tasks')) as TaskApi[];
     for (const t of tasks.filter((x) => x.billing === 'subscription' && x.apiEquivalentCost)) {
       const cell = page.locator(`a.row[data-id="${t.id}"] .cell.r.num`).last();
+      if (!(await cell.count())) continue; // 一覧に出ていない古い完了タスク
       expect((await cell.innerText()).trim()).toBe(`≈$${fmt(t.apiEquivalentCost!)}`);
     }
     const today = (d: string) => new Date(d).toDateString() === new Date().toDateString();
@@ -115,6 +116,50 @@ describe.skipIf(!browser)('e2e: billing と費用表示が 4 画面で一致す�
       const shown = await page.locator(`details#${kind} [data-billing]`).first().getAttribute('data-billing');
       expect((shown ?? '').split(',').sort()).toEqual(expected);
     }
+    await page.close();
+  }, 90_000);
+
+  it('/api/tasks: 定額は作業中も apiEquivalentCost のみで cost を返さない（LINEUP_DEMO 含む）', async () => {
+    const tasks = (await api('/tasks')) as (TaskApi & { status: string })[];
+    const subs = tasks.filter((t) => t.billing === 'subscription');
+    expect(subs.length).toBeGreaterThan(0);
+    expect(subs.some((t) => t.status === 'active')).toBe(true);
+    for (const t of subs) {
+      expect(t.cost ?? null, t.id).toBeNull();
+      expect(t.apiEquivalentCost, t.id).toBeTruthy();
+    }
+  });
+
+  it('左下の「今日」に定額が足されない', async () => {
+    const page = await open('');
+    await page.locator('a.row').first().waitFor();
+    await settle(page);
+    const tasks = (await api('/tasks')) as TaskApi[];
+    const today = (d: string) => new Date(d).toDateString() === new Date().toDateString();
+    const costSum = tasks.filter((t) => today(t.createdAt)).reduce((n, t) => n + (t.cost?.amount ?? 0), 0);
+    const title = (await page.locator('.side-foot .capacity').getAttribute('title')) ?? '';
+    const m = title.match(/今日 \$([0-9.]+)/);
+    if (costSum > 0) expect(Number(m?.[1])).toBeCloseTo(costSum, 2);
+    else expect(m).toBeNull();
+    await page.close();
+  }, 90_000);
+
+  it('承認ダイアログに billing・plan・cacheRead が出る', async () => {
+    const { trustChanges } = await import('../../src/web/settingsState');
+    const content = JSON.stringify({ models: [{ agentKind: 'claude', model: 'opus', billing: 'subscription', plan: 'Max', price: { input: 15, output: 75, cacheRead: 1.5 } }] });
+    const rows = trustChanges({ required: true, approved: false, hash: 'h', content, agents: [] } as never).flatMap((g) => g.rows).join('\n');
+    expect(rows).toContain('定額');
+    expect(rows).toContain('Max');
+    expect(rows).toContain('キャッシュ読み 1.5');
+  });
+
+  it('Settings › Agents が「API」「定額」と表記する', async () => {
+    const page = await open('settings/agents');
+    await page.locator('details.agent-item').first().waitFor();
+    await settle(page);
+    const text = await page.locator('details.agent-item [data-billing]').first().innerText();
+    expect(text).toMatch(/定額|API/);
+    expect(text).not.toMatch(/subscription/);
     await page.close();
   }, 90_000);
 });

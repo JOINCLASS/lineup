@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ModelPrice, TokenCounts } from '../shared/task';
-import { computeCodexUsage, computeGeminiUsage } from './tokenUsageAdapters';
+import { computeCodexUsage, computeGeminiUsage, modelMatches } from './tokenUsageAdapters';
 
 export interface TokenUsageResult {
   tokens: TokenCounts | null;
@@ -37,13 +37,7 @@ function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
 }
 
-/** 行のモデル名がタスクのモデルと合うか。どちらかが無ければ合うとみなす */
-export function modelMatches(rowModel: unknown, taskModel?: string): boolean {
-  if (!taskModel || typeof rowModel !== 'string' || !rowModel) return true;
-  const a = rowModel.toLowerCase();
-  const b = taskModel.toLowerCase();
-  return a.includes(b) || b.includes(a);
-}
+export { modelMatches };
 
 async function sumFile(file: string, startMs: number, endMs: number, acc: Required<TokenCounts>, model?: string): Promise<void> {
   const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
@@ -218,7 +212,7 @@ export async function computeTaskLimitHits(opts: { agentKind: string; workdir: s
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
   if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
-    const a = { workdir: opts.workdir, startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}) };
+    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}) };
     try {
       const u = await (opts.agentKind === 'codex' ? computeCodexUsage(a) : computeGeminiUsage(a));
       if (u.kind !== 'usage') return NONE;

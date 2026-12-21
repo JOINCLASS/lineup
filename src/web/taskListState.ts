@@ -30,6 +30,10 @@ const LABELS: Record<TaskState, string> = { attention: '要対応', waiting: '�
 export const stateLabel = (s: TaskState, status?: Task['status']) => (status === 'discarded' ? 'Discard 済み' : LABELS[s]);
 
 /** 定額のタスクの API 換算の値に付ける title */
+/** 実際の支払い。定額（subscription）のタスクは費用を持たない（API 換算は apiEquivalentCost） */
+export const paidCost = (t: Pick<TaskRow, 'billing' | 'cost' | 'metrics'>): { amount: number; currency: string } | null =>
+  t.billing === 'subscription' ? null : (t.cost ?? t.metrics?.cost ?? null);
+
 export const EQ_TITLE = 'API 換算（定額のため実際の支払いなし）';
 
 export const taskHref =(id: string) => `/tasks/${encodeURIComponent(id)}`;

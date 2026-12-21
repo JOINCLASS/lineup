@@ -108,8 +108,10 @@ function currentChanges(status: Pick<TrustStatus, 'agents' | 'setupCommands' | '
         const o = (m && typeof m === 'object' ? m : {}) as Record<string, unknown>;
         const name = [str(o.agentKind), str(o.model)].filter(Boolean).join(' · ') || 'モデル';
         const p = (o.price && typeof o.price === 'object' ? o.price : null) as Record<string, unknown> | null;
-        const price = p ? [typeof p.input === 'number' ? `入力 ${p.input}` : '', typeof p.output === 'number' ? `出力 ${p.output}` : ''].filter(Boolean).join(' / ') : '';
-        return price ? `${name} · 単価 ${price}` : name;
+        const price = p ? [typeof p.input === 'number' ? `入力 ${p.input}` : '', typeof p.output === 'number' ? `出力 ${p.output}` : '', typeof p.cacheRead === 'number' ? `キャッシュ読み ${p.cacheRead}` : ''].filter(Boolean).join(' / ') : '';
+        const bill = o.billing === 'subscription' ? '定額' : o.billing === 'api' ? 'API' : '';
+        const plan = typeof o.plan === 'string' && o.plan ? `プラン ${o.plan}` : '';
+        return [name, bill, plan, price ? `単価 ${price}` : ''].filter(Boolean).join(' · ');
       }),
     });
   }

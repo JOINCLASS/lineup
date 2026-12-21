@@ -400,6 +400,11 @@ export function defineRoutes(): Route[] {
   );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
     svc.refreshKinds();
+    // 見本（LINEUP_DEMO_AGENTS）では /api/agents/status と同じ検出結果に揃える
+    if (process.env.LINEUP_DEMO_AGENTS === '1') {
+      const det = demoAgentDetections(svc.kinds);
+      return svc.kinds.map((k) => ({ ...k, installed: det.find((x) => x.id === k.id)?.status !== 'not-installed' }));
+    }
     return svc.kinds;
   });
   // LINEUP_DEMO の開発モードだけ、検出結果を見本（3種が使える）にする。実データの経路は変えない
@@ -613,7 +618,7 @@ export function defineRoutes(): Route[] {
     if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
-        const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
+        const u = await computeTokenUsage({ agentKind: t.agentKind, model: t.model, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
         cost = u.cost;
       } catch { /* 使用ログが読めなければ費用なし */ }
@@ -625,8 +630,10 @@ export function defineRoutes(): Route[] {
     const { cost } = await taskUsage(svc, t, cwd, now);
     const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: unknown; billing?: 'subscription' | 'api' } | undefined;
     const billing = resolveBilling(entry ?? {});
-    const eq = billing === 'subscription' ? t.metrics?.apiEquivalentCost : null;
-    return { billing, cost, ...(eq ? { apiEquivalentCost: eq } : {}) };
+    if (billing !== 'subscription') return { billing, cost };
+    // 定額は作業中・見本・確定前の旧記録も cost ではなく API 換算に入れる
+    const eq = t.metrics ? (t.metrics.apiEquivalentCost ?? t.metrics.cost) : cost;
+    return { billing, cost: null, ...(eq ? { apiEquivalentCost: eq } : {}) };
   };
   /** 検証の鮮度。作業中・競合は今のコードと比べ、完了は Merge 時に古かった検証だけ stale（Workspace が無いので記録から） */
   const freshnessField = async (svc: Services, t: Task): Promise<{ verifyFreshness?: VerifyFreshness }> => {
@@ -703,9 +710,10 @@ export function defineRoutes(): Route[] {
       if (unmerged.length) return unmerged;
       // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み
       const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-      if (merging) return undefined;
-      // Commit 済みでも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
-      return conflictMarkerFiles(cwd, t.conflictFiles ?? []);
+      // Commit 済みでも merge の途中（Stage 済み・未 Commit）でも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
+      const marked = conflictMarkerFiles(cwd, t.conflictFiles ?? []);
+      if (merging) return marked.length ? marked : undefined;
+      return marked;
     } catch {
       return undefined;
     }

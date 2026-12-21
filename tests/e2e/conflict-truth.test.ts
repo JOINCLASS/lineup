@@ -24,7 +24,17 @@ describe.skipIf(!browser)('e2e: 競合の Diff と状態', () => {
     const r = await fetch(`${server.url}${path.slice(1)}`, { method, headers: { 'x-workbench': '1', authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     return (await r.json()) as any;
   };
-  const git = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8' });
+  // サーバが同じリポジトリの状態を読む間は index.lock が一瞬残ることがある。そのときだけ少し待ってやり直す
+  const git = (cwd: string, ...a: string[]): string => {
+    for (let i = 0; ; i++) {
+      try {
+        return execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+      } catch (e) {
+        if (i >= 20 || !String((e as { stderr?: string }).stderr ?? e).includes('index.lock')) throw e;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+      }
+    }
+  };
   /** Diff の左右の本文（Monaco の描画行） */
   const sides = async () => {
     await page.locator('.monaco-diff-editor .editor.original .view-line').first().waitFor();

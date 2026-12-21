@@ -72,3 +72,37 @@ describe('承認待ちの Agent 定義', () => {
     expect(t.trust.effective().unapproved).toEqual({});
   });
 });
+
+describe('設定が読めないとき（途中で切れた JSON）', () => {
+  const broken = '{"agents":[{"id":"gemini","label":"g","command":"my-gem';
+
+  test('承認済みの設定を壊しても effective() は前回承認の設定を返す', () => {
+    const approved = { ...gemini, command: 'my-gemini', args: ['--ok'] };
+    const t = setup([approved]);
+    writeFileSync(join(t.repo, 'workbench.config.json'), broken);
+    const e = t.trust.effective();
+    expect(e.trusted).toBe(true);
+    expect(e.unreadable).toBe(true);
+    expect(e.blocked).toBeUndefined();
+    expect(JSON.parse(e.raw!).agents).toEqual([approved]);
+    expect(loadConfig(t.repo, e.trusted, e.raw).kinds.find((k) => k.id === 'gemini')?.command).toBe('my-gemini');
+  });
+
+  test('前回承認が無く設定も読めないとき effective() は開始不可を示す', () => {
+    const t = setup([]);
+    writeFileSync(join(t.repo, 'workbench.config.json'), broken);
+    const e = t.trust.effective();
+    expect(e.trusted).toBe(false);
+    expect(e.unreadable).toBe(true);
+    expect(e.blocked).toContain('承認済みの設定がないためタスクを開始できません');
+  });
+
+  test('status() は読めないことを示し、承認は求めない', () => {
+    const t = setup([gemini]);
+    writeFileSync(join(t.repo, 'workbench.config.json'), broken);
+    const s = t.trust.status();
+    expect(s.unreadable).toBe(true);
+    expect(s.required).toBe(false);
+    expect(t.trust.approve(s.hash!)).toBe(false);
+  });
+});

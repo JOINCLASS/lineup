@@ -262,7 +262,7 @@ export class TaskManager {
         }
       }
       const files = await unmerged();
-      this.d.store.update(id, (t) => ({ ...t, conflictFiles: files, conflictFixing: true, updatedAt: new Date().toISOString() }));
+      this.d.store.update(id, (t) => ({ ...t, conflictFiles: t.conflictFiles?.length ? t.conflictFiles : files, conflictFixing: true, updatedAt: new Date().toISOString() }));
       const lines = [
         `Base branch「${task.baseBranch}」の最新を取り込んだところ、競合しました。`,
         files.length ? `競合しているファイル: ${files.join(', ')}` : '競合は残っていません。',
@@ -393,7 +393,7 @@ export class TaskManager {
         if (res.conflicts.length === 0) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
         // 競合: Workspace・ブランチ・エージェントは何も消さず、状態だけを conflict にする
         const at = new Date().toISOString();
-        const saved = this.d.store.update(id, (t) => ({ ...t, status: 'conflict', conflictFiles: res.conflicts, updatedAt: at, stateHistory: [...(t.stateHistory ?? []), { state: 'conflict', at }] }));
+        const saved = this.d.store.update(id, (t) => ({ ...t, status: 'conflict', conflictFiles: res.conflicts, conflictFixing: false, updatedAt: at, stateHistory: [...(t.stateHistory ?? []), { state: 'conflict', at }] }));
         throw new TaskError(`取り込みに失敗: ${res.reason}`, 409, {
           status: 'conflict',
           conflicts: res.conflicts,

@@ -17,6 +17,16 @@ export interface AdapterOptions {
   startMs: number;
   endMs: number;
   homeDir?: string;
+  /** タスクのモデル。記録に別モデルと書かれた行は数えない（無ければ数える） */
+  model?: string;
+}
+
+/** 行のモデル名がタスクのモデルと合うか。どちらかが無ければ合うとみなす */
+export function modelMatches(rowModel: unknown, taskModel?: string): boolean {
+  if (!taskModel || typeof rowModel !== 'string' || !rowModel) return true;
+  const a = rowModel.toLowerCase();
+  const b = taskModel.toLowerCase();
+  return a.includes(b) || b.includes(a);
 }
 
 const unknown = (reason: string): AdapterUsage => ({ kind: 'unknown', reason });
@@ -64,7 +74,7 @@ export async function computeGeminiUsage(o: AdapterOptions): Promise<AdapterUsag
         for (const m of isObj(doc) && Array.isArray(doc.messages) ? doc.messages : []) {
           if (!isObj(m) || !isObj(m.tokens)) continue;
           sawTokensField = true;
-          if (!inRange(m.timestamp, o)) continue;
+          if (!inRange(m.timestamp, o) || !modelMatches(m.model, o.model)) continue;
           const cached = num(m.tokens.cached);
           acc.input += Math.max(0, num(m.tokens.input) - cached); // Gemini の input はキャッシュ分を含む
           acc.cacheRead += cached;
@@ -110,6 +120,7 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
     const file = await safeFile(root, path);
     if (!file) continue;
     let cwd: string | null = null;
+    let rowModel: unknown;
     const local = { input: 0, output: 0, cacheRead: 0 };
     let localSaw = false;
     const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
@@ -120,11 +131,12 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
         const p = row?.payload;
         if (!isObj(p)) continue;
         if ((row.type === 'session_meta' || row.type === 'turn_context') && typeof p.cwd === 'string') cwd ??= p.cwd;
+        if (row.type === 'turn_context' && typeof p.model === 'string') rowModel = p.model;
         if (row.type !== 'event_msg' || p.type !== 'token_count') continue;
         const u = isObj(p.info) ? p.info.last_token_usage : undefined;
         if (!isObj(u)) continue;
         localSaw = true;
-        if (!inRange(row.timestamp, o)) continue;
+        if (!inRange(row.timestamp, o) || !modelMatches(rowModel, o.model)) continue;
         const cached = num(u.cached_input_tokens);
         local.input += Math.max(0, num(u.input_tokens) - cached); // Codex の input はキャッシュ分を含む
         local.cacheRead += cached;
