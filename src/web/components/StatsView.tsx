@@ -30,6 +30,7 @@ export const SUB_HEADS = {
   weightedNote: '重み付き · cache_read は 0.1 倍',
   noteEq:'API 換算は参考値で、費用の合計には含めません。',
 } as const;
+const DEFAULT_DAYS = 30;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
@@ -393,7 +394,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
               </>
             )}
           </div>
-              <div className="split">
+              <div className={hasSub ? 'split wide-rec' : 'split'}>
                 <section>
                   <h2 className="sec-h">{xMode === 'tokens' ? 'トークンと合格率' : '費用と合格率'}<span className="sub">{title} · Agent · モデルごと</span></h2>
                   {mixedBilling && (
@@ -411,8 +412,12 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                 <section>
                   <h2 className="sec-h">種類ごとの推奨<span className="sub">New task の初期値と同じ決め方</span></h2>
                   <div className="tbl-wrap">
-                    <table className="table rec-table">
-                      <thead><tr><th>種類</th><th>推奨</th><th className="r" title={recHeadTitle}>{recHead}</th></tr></thead>
+                    <table className={hasSub ? 'table rec-table sub-rec-table' : 'table rec-table'}>
+                      <thead><tr>
+                        <th>種類</th><th>推奨</th>
+                        {!allSub && <th className="r">{recHead}</th>}
+                        {hasSub && <><th className="r" title={SUB_HEADS.tokensTitle}>{SUB_HEADS.tokens}</th><th className="r" title={SUB_HEADS.workTitle}>{SUB_HEADS.work}</th><th className="r" title={SUB_HEADS.limitsTitle}>{SUB_HEADS.limits}</th></>}
+                      </tr></thead>
                       <tbody>
                         {kinds.map((k) => {
                           const res = recOf(k);
@@ -420,13 +425,15 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                           const on = k === kind ? 'rec' : undefined;
                           if (!b) {
                             const why = res === undefined ? '読み込み中…' : res === null ? '推奨を取得できませんでした' : `推奨なし · ${res.reason}`;
-                            return <tr key={k} className={on}><td className="kind-cell" title={k}>{k}</td><td colSpan={2} className="why">{why}</td></tr>;
+                            return <tr key={k} className={on}><td className="kind-cell" title={k}>{k}</td><td colSpan={1 + (allSub ? 0 : 1) + (hasSub ? 3 : 0)} className="why">{why}</td></tr>;
                           }
+                          const hit = rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model);
                           return (
                             <tr key={k} className={on}>
                               <td className="kind-cell" title={k}>{k}</td>
                               <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
-                              <td className="r">{xMode === 'tokens' ? num0(rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model)?.weightedTokensPerPass) : usd(b.avgCost?.amount ?? null)}</td>
+                              {!allSub && <td className="r">{usd(b.avgCost?.amount ?? null)}</td>}
+                              {hasSub && <><td className="r">{num0(hit?.weightedTokensPerPass)}</td><td className="r">{hit?.workMsPerPass == null ? '—' : elapsedText(hit.workMsPerPass)}</td><td className="r">{`${hit?.limitHits ?? 0}回`}</td></>}
                             </tr>
                           );
                         })}
@@ -436,36 +443,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                 </section>
               </div>
               {hasSub && (
-                    <section className="sub-rec-sec">
-                      <h2 className="sec-h sub-rec-h">{SUB_HEADS.section}</h2>
-                      <p className="sec-lead">{SUB_HEADS.lead}</p>
-                      <div className="tbl-wrap">
-                        <table className="table rec-table sub-rec-table">
-                          <thead><tr><th>種類</th><th>推奨</th><th className="r" title={SUB_HEADS.tokensTitle}>{SUB_HEADS.tokens}</th><th className="r" title={SUB_HEADS.workTitle}>{SUB_HEADS.work}</th><th className="r" title={SUB_HEADS.limitsTitle}>{SUB_HEADS.limits}</th></tr></thead>
-                          <tbody>
-                            {kinds.map((k) => {
-                              const res = subscriptionRecommends.find((x) => x.kind === k)?.result;
-                              const b = res?.recommendation;
-                              if (!b) {
-                                const why = res === undefined ? '読み込み中…' : res === null ? '推奨を取得できませんでした' : `推奨なし · ${res.reason}`;
-                                return <tr key={k} className={k === kind ? 'rec' : undefined}><td className="kind-cell" title={k}>{k}</td><td colSpan={4} className="why">{why}</td></tr>;
-                              }
-                              const hit = rows.find((r) => r.kind === k && r.agentKind === b.agentKind && r.model === b.model);
-                              return (
-                                <tr key={k} className={k === kind ? 'rec' : undefined}>
-                                  <td className="kind-cell" title={k}>{k}</td>
-                                  <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
-                                  <td className="r">{num0(hit?.weightedTokensPerPass)}</td>
-                                  <td className="r">{hit?.workMsPerPass == null ? '—' : elapsedText(hit.workMsPerPass)}</td>
-                                  <td className="r">{`${hit?.limitHits ?? 0}回`}</td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                      <p className="sec-note">{SUB_HEADS.note}{hasEq ? SUB_HEADS.noteEq : ''}</p>
-                    </section>
+                    <p className="sec-note">{SUB_HEADS.note}{hasEq ? SUB_HEADS.noteEq : ''}</p>
               )}
               <section>
                 <h2 className="sec-h">{title}の組み合わせ<span className="sub">完了または Discard したタスクを数えます。時間は Agent が動いていた時間</span></h2>
@@ -569,7 +547,8 @@ export function resetStatsCache() {
 export function Stats({ api, approvalVersion = 0, kind: urlKind, days, onChange }: { api: Api; approvalVersion?: number; kind?: string; days?: number | null; onChange?: (next: { kind?: string; days?: number | null }) => void }) {
   // 種類・期間はアドレス（?kind=&range=）が持つ。再読込・戻るで復元される
   const picked = urlKind ?? null;
-  const period = days ?? null;
+  // 期間の初期値は過去 30 日（アドレスに range が無いとき）。null は「すべて」
+  const period = days === undefined ? DEFAULT_DAYS : days;
   const [data, setData] = useState<StatsData | undefined>(() => statsCache.get(periodKey(period)));
   const [error, setError] = useState('');
   // 期間・承認の版が変わったら集計し直す。前回の値があればそれを出したまま、そろってから差し替える

@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, type Started } from '../../src/server/start';
+import { loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
+import { startServer,type Started } from '../../src/server/start';
 import { buildWeb } from './buildWeb';
 import { settle } from './settle';
 
@@ -78,7 +79,6 @@ describe.skipIf(!browser)('e2e: 帯・完了導線・承認まわり', () => {
 
   afterAll(async () => {
     await ctx?.close().catch(() => undefined);
-    await browser?.close().catch(() => undefined);
     for (const s of servers) await s.close().catch(() => undefined);
     if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
     else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
@@ -160,5 +160,114 @@ describe.skipIf(!browser)('e2e: 帯・完了導線・承認まわり', () => {
     const first = page.locator('#cmdk-list [role="option"]').first();
     await first.waitFor();
     expect(await first.innerText()).toContain('完了にする');
+  });
+});
+
+// S8-c: Stats の補足・期間の初期値・推奨表の統合・ライトテーマのコントラスト
+describe.skipIf(!browser)('e2e: Stats・コントラスト', () => {
+  let tmp: string;
+  let demo: LineupDemo;
+  let server: Started;
+  const ctxs: BrowserContext[] = [];
+  const prevCfg = process.env.WORKBENCH_CONFIG_DIR;
+
+  beforeAll(async () => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), 'wb-e2e-small-r14c-')));
+    demo = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: tmp })!;
+    process.env.WORKBENCH_CONFIG_DIR = demo.configDir;
+    const webRoot = join(tmp, 'web');
+    await buildWeb(webRoot);
+    server = await startServer({ repo: demo.repo, port: 0, token: TOKEN, webRoot });
+  }, 300_000);
+
+  afterAll(async () => {
+    for (const c of ctxs) await c.close().catch(() => undefined);
+    await browser?.close().catch(() => undefined); // このファイルの最後の describe
+    await server?.close().catch(() => undefined);
+    if (prevCfg === undefined) delete process.env.WORKBENCH_CONFIG_DIR;
+    else process.env.WORKBENCH_CONFIG_DIR = prevCfg;
+    if (tmp) await rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, 60_000);
+
+  const open = async (path: string, width: number, scheme: 'light' | 'dark') => {
+    const c = await browser!.newContext({ viewport: { width, height: 900 }, colorScheme: scheme });
+    ctxs.push(c);
+    await c.addInitScript((v) => { try { localStorage.setItem('lineup.theme', v); } catch { /* */ } }, scheme);
+    const p = await c.newPage();
+    p.setDefaultTimeout(20_000);
+    await p.goto(`${server.url}${path}${path.includes('?') ? '&' : '?'}token=${TOKEN}`);
+    return p;
+  };
+  /** 要素の文字色と、透過を重ねた背景色の比（WCAG） */
+  const contrastOf = (p: Page, selector: string) =>
+    p.locator(selector).first().evaluate((el) => {
+      const parse = (s: string): number[] => (s.match(/[\d.]+/g) ?? []).map(Number);
+      const over = (top: number[], bottom: number[]) => {
+        const a = top[3] ?? 1;
+        return [0, 1, 2].map((i) => top[i] * a + bottom[i] * (1 - a)).concat(1);
+      };
+      let bg = [255, 255, 255, 1];
+      const chain: Element[] = [];
+      for (let e: Element | null = el; e; e = e.parentElement) chain.unshift(e);
+      for (const e of chain) {
+        const c = parse(getComputedStyle(e).backgroundColor);
+        if (c.length >= 3 && (c[3] ?? 1) > 0) bg = over(c, bg);
+      }
+      const fg = over(parse(getComputedStyle(el).color), bg);
+      const lum = (c: number[]) => {
+        const f = c.slice(0, 3).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
+        return 0.2126 * f[0] + 0.7152 * f[1] + 0.0722 * f[2];
+      };
+      const [a, b] = [lum(fg), lum(bg)];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    });
+
+  it('Stats: 幅 1024 で上の数字の補足が切れない', async () => {
+    const p = await open('stats', 1024, 'light');
+    await p.locator('.summary .metric').first().waitFor();
+    await settle(p);
+    const clipped = await p.locator('.summary .metric .sub, .summary .metric .k, .summary .metric .v').evaluateAll((els) =>
+      els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent));
+    expect(clipped).toEqual([]);
+  });
+
+  it('Stats: 期間の初期値は過去 30 日', async () => {
+    const p = await open('stats', 1400, 'light');
+    await p.locator('.period-select').waitFor();
+    await settle(p);
+    // 選択の箱の値が 30日（過去 30 日）で、アドレスに range が無い
+    expect(await p.locator('.period-select .select-trigger').innerText()).toContain('30日');
+    expect(p.url()).not.toContain('range=');
+    await p.locator('.period-select .select-trigger').click();
+    expect(await p.locator('.select-list li[aria-selected="true"]').innerText()).toBe('30日');
+    await p.goto(`${server.url}stats?range=all&token=${TOKEN}`);
+    await p.locator('.period-select').waitFor();
+    expect(await p.locator('.period-select').innerText()).toContain('すべて');
+  });
+
+  it('Stats: 推奨の表が 1 つで、列は両者の和集合', async () => {
+    const p = await open('stats', 1440, 'light');
+    await p.locator('.rec-table').first().waitFor();
+    await settle(p);
+    expect(await p.locator('.rec-table').count()).toBe(1);
+    const heads = (await p.locator('.rec-table th').allInnerTexts()).join('|');
+    for (const h of ['種類', '推奨', 'トークン/合格', '作業時間/合格', '上限停止']) expect(heads).toContain(h);
+  });
+
+  it('Stats・コントラスト: ライトテーマの「M 変更」の札が 4.5 以上', async () => {
+    const t = demo.tasks.find((x) => x.status === 'active' && demo.workspaces[x.id])!;
+    // main にもあるファイルを変更して「M 変更」を作る
+    writeFileSync(join(demo.workspaces[t.id].path, 'README.md'), '# Lineup 見本 — 変更\n');
+    const p = await open(`workspaces/${demo.workspaces[t.id].id}`, 1440, 'light');
+    await p.locator('.fstat.m').first().waitFor();
+    const ratio = await contrastOf(p, '.fstat.m');
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('Stats・コントラスト: ライトテーマの Settings › Agents の数の札が 4.5 以上', async () => {
+    const p = await open('settings/agents', 1440, 'light');
+    await p.locator('.count-pill.attn').first().waitFor();
+    const ratio = await contrastOf(p, '.count-pill.attn');
+    expect(ratio).toBeGreaterThanOrEqual(4.5);
   });
 });
