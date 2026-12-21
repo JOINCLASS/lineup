@@ -1,6 +1,7 @@
 // サーバーの起動本体。CLI（main.ts）と Electron アプリ（src/electron）の両方から使う。
 import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createServer as createNetServer } from 'node:net';
 import { extname, join, resolve } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from './app';
@@ -66,7 +67,9 @@ export async function startServer(opts: StartOptions): Promise<Started> {
   let viteServer: import('vite').ViteDevServer | undefined;
   if (dev) {
     const { createServer } = await import('vite');
-    const vite = (viteServer = await createServer({ server: { middlewareMode: true, host: '127.0.0.1' }, appType: 'spa' }));
+    // HMR の WebSocket は空いているポートを使う（既定の 24678 を別の開発サーバと取り合うと、画面に失敗の通知が出る）
+    const hmrPort = await freePort();
+    const vite = (viteServer = await createServer({ server: { middlewareMode: true, host: '127.0.0.1', hmr: { port: hmrPort, host: '127.0.0.1' } }, appType: 'spa' }));
     fallback = (req, res) => {
       // アプリ自身のソース・Vite の配信物はトークン（クエリ・Bearer・Cookie）が無ければ返さない。
       // トークン付きで開いた画面には Cookie を渡し、以降のモジュール読み込みで使う
@@ -137,4 +140,16 @@ export async function startServer(opts: StartOptions): Promise<Started> {
       await viteServer?.close();
     },
   };
+}
+
+/** 127.0.0.1 で空いている TCP ポートを 1 つ返す */
+function freePort(): Promise<number> {
+  return new Promise((ok, ng) => {
+    const srv = createNetServer();
+    srv.once('error', ng);
+    srv.listen(0, '127.0.0.1', () => {
+      const addr = srv.address();
+      srv.close(() => (typeof addr === 'object' && addr ? ok(addr.port) : ng(new Error('ポートを取れない'))));
+    });
+  });
 }
