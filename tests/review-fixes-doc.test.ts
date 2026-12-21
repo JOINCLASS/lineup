@@ -42,3 +42,40 @@ describe('指摘の対応表', () => {
     }
   });
 });
+
+// r14・r8 の対応表（網羅・参照テストの実在・内部情報の不在・コミットの短縮ハッシュ）
+describe('r14・r8 の対応表', () => {
+  const r14 = 'docs/eval/review-r14-fixes.md';
+  const r8 = 'docs/design/review-r8-fixes.md';
+  const tableRows = (path: string) =>
+    readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('|') && !/^\|[-| ]+\|$/.test(l) && !l.includes('番号'))
+      .map((l) => l.split('|').map((s) => s.trim()));
+
+  test('r14 は上位 1〜10 を全て含む', () => {
+    const ids = tableRows(r14).map((c) => c[1]);
+    for (let i = 1; i <= 10; i++) expect(ids).toContain(`上位 ${i}`);
+  });
+  test('r8 は対象の N 番号を全て含む', () => {
+    const text = tableRows(r8)
+      .map((c) => c[1])
+      .join(' ');
+    const ns = [119, 120, 121, 130, 76, 46, 88, 103, 125, 122, 106, 109, 53, 113, 60, 105, 80, 116];
+    for (const n of ns) expect(text).toMatch(new RegExp(`N${n}(?!\\d)`));
+  });
+  test.each([r14, r8])('%s: 各行にコミットの短縮ハッシュとテストファイルがあり、実在する', (d) => {
+    const rs = tableRows(d);
+    expect(rs.length).toBeGreaterThan(0);
+    for (const c of rs) {
+      expect(c[3]).toMatch(/\b[0-9a-f]{7}\b/);
+      const files = [...(c[4] ?? '').matchAll(/`(tests\/[^`]+)`/g)].map((m) => m[1]);
+      expect(files.length).toBeGreaterThan(0);
+      for (const f of files) expect(existsSync(f), f).toBe(true);
+    }
+  });
+  test.each([r14, r8])('%s: 内部パス・ユーザー名・非公開リポジトリ名を含まない', (d) => {
+    const t = readFileSync(d, 'utf8');
+    expect(t).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|JOINCLASS|ai-workbench|@gmail/);
+  });
+});
