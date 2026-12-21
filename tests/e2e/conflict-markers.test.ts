@@ -131,5 +131,63 @@ describe.skipIf(!browser)('e2e: 競合マーカーと表示', () => {
     const d = page.getByRole('alertdialog');
     await d.waitFor();
     expect(await d.innerText()).toContain('競合');
+    await d.getByRole('button', { name: 'キャンセル' }).click();
+  });
+
+  it('Workspace で直すを押しただけ（Base が素直に取り込める）では解消済みにならず、印が残る間は押せない', async () => {
+    writeFileSync(join(wsPath, 'f.txt'), 'one\n<<<<<<< HEAD\nD\n=======\nA\n>>>>>>> main\nthree\n');
+    git(wsPath, 'add', '-A');
+    git(wsPath, 'commit', '-m', 'markers again');
+    await api('POST', `/api/tasks/${task.id}/conflict/prepare`);
+    const t = await api('GET', `/api/tasks/${task.id}`);
+    expect(t.conflictResolved).toBeUndefined();
+    expect(t.conflictFiles).toEqual(['f.txt']);
+    expect(t.conflictMarkers).toBe(true);
+    await openTask();
+    const merge = page.getByRole('button', { name: 'もう一度 Merge' });
+    await merge.waitFor();
+    expect(await merge.isDisabled()).toBe(true);
+    const body = await page.locator('body').innerText();
+    expect(body.includes('解消済み') && body.includes('競合しています')).toBe(false);
+  });
+
+  it('もう一度 Merge で再競合したら状態が競合に戻り、帯が出て解消済みと同時に出ない', async () => {
+    writeFileSync(join(wsPath, 'f.txt'), 'one\nresolved2\nthree\n');
+    git(wsPath, 'add', '-A');
+    git(wsPath, 'commit', '-m', 'resolve2');
+    expect((await api('GET', `/api/tasks/${task.id}`)).conflictResolved).toBe(true);
+    writeFileSync(join(repo, 'f.txt'), 'one\nB-line\nthree\n');
+    git(repo, 'commit', '-am', 'B');
+    const r = await fetch(`${server.url}api/tasks/${task.id}/complete`, { method: 'POST', headers, body: JSON.stringify({ acknowledgeUnverified: true }) });
+    const rt = await r.text();
+    expect(r.status, rt).toBe(409);
+    const t = await api('GET', `/api/tasks/${task.id}`);
+    expect(t.status).toBe('conflict');
+    expect(t.conflictResolved, rt + JSON.stringify(t)).toBeUndefined();
+    expect(t.conflictFiles).toEqual(['f.txt']);
+    await openTask();
+    await page.locator('.band.conflict').waitFor();
+    const body = await page.locator('body').innerText();
+    expect(body).toContain('競合しています');
+    expect(body).not.toContain('解消済み · もう一度 Merge できます');
+    expect(await page.getByRole('button', { name: 'もう一度 Merge' }).isDisabled()).toBe(true);
+  });
+
+  it('印を残したまま Commit しようとすると止まり、理由が確認に出る（API も 409）', async () => {
+    const prep = await api('POST', `/api/tasks/${task.id}/conflict/prepare`);
+    expect(prep.files, JSON.stringify(prep)).toEqual(['f.txt']);
+    writeFileSync(join(wsPath, 'f.txt'), 'one\n<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> main\nthree\n');
+    git(wsPath, 'add', '-A');
+    const cur = await api('GET', `/api/tasks/${task.id}`);
+    expect(cur.conflictMarkers, JSON.stringify({ s: cur.status, f: cur.conflictFiles, r: cur.conflictResolved, g: git(wsPath, 'status', '--short') })).toBe(true);
+    await page.goto(`${server.url}workspaces/${encodeURIComponent(task.workspaceId)}?token=${TOKEN}`);
+    await page.getByRole('button', { name: /^Commit/ }).first().waitFor();
+    const msg = page.getByLabel('Commit メッセージ');
+    await msg.fill('try-commit');
+    await page.getByRole('button', { name: /^Commit/ }).first().click();
+    const d = page.getByRole('alertdialog');
+    await d.waitFor();
+    expect(await d.innerText()).toContain('競合マーカー');
+    expect(git(wsPath, 'log', '-1', '--format=%s').trim()).not.toBe('try-commit');
   });
 });

@@ -703,9 +703,10 @@ export function defineRoutes(): Route[] {
       if (unmerged.length) return unmerged;
       // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み
       const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-      if (merging) return undefined;
-      // Commit 済みでも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
-      return conflictMarkerFiles(cwd, t.conflictFiles ?? []);
+      // Commit 済みでも merge の途中（Stage 済み・未 Commit）でも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
+      const marked = conflictMarkerFiles(cwd, t.conflictFiles ?? []);
+      if (merging) return marked.length ? marked : undefined;
+      return marked;
     } catch {
       return undefined;
     }
