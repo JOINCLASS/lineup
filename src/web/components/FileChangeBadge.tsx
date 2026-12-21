@@ -1,10 +1,10 @@
-/** ファイルの変更の札（設計 7.7）。git の記号ではなく「変更・新規・削除・改名・競合」を出す */
+/** ファイルの変更の札（設計 7.7）。タスク画面と Workspace で同じ「印 + 名前」（U 競合・M 変更・A 新規・D 削除・R 改名）を出す */
 const KINDS = {
-  m: '変更',
-  a: '新規',
-  d: '削除',
-  r: '改名',
-  c: '競合',
+  m: ['M', '変更'],
+  a: ['A', '新規'],
+  d: ['D', '削除'],
+  r: ['R', '改名'],
+  c: ['U', '競合'],
 } as const;
 
 export function changeKind(status: string): keyof typeof KINDS {
@@ -18,5 +18,6 @@ export function changeKind(status: string): keyof typeof KINDS {
 
 export function FileChangeBadge({ status }: { status: string }) {
   const k = changeKind(status);
-  return <span className={`fstat ${k}`}>{KINDS[k]}</span>;
+  const [mark, label] = KINDS[k];
+  return <span className={`fstat ${k}`} data-file-state={`${mark} ${label}`}><b>{mark}</b> {label}</span>;
 }

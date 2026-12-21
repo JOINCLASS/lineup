@@ -98,7 +98,7 @@ export function MarkdownView({ path, value, Editor, modelKey, focused, onChange,
       if (!lang) continue;
       const text = code.textContent ?? '';
       void monaco.editor.colorize(text, lang, { tabSize: 2 }).then((h) => {
-        if (!dead && code.isConnected && code.textContent === text) code.innerHTML = h;
+        if (!dead && code.isConnected && code.textContent === text) code.innerHTML = h.replace(/<br\s*\/?>/gi, '\n').replace(/\n$/, '').replace(/&nbsp;|&#160;| /g, ' ');
       }).catch(() => undefined);
     }
     return () => {

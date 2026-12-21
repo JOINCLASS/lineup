@@ -8,6 +8,7 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
+import { conflictMarkerFiles } from '../conflictMarkers';
 import { demoAgentDetections } from '../lineupDemo';
 import { detectAgents,refreshPathFromLoginShell, searchedPlaces } from '../agentDetect';
 import { homedir } from 'node:os';
@@ -76,6 +77,8 @@ export interface Services {
   refreshKinds: () => void;
   /** リポジトリ設定（baseBranch・setup）を使ってよいか。未承認なら false */
   trusted: () => boolean;
+  /** 未承認の Agent 定義なら拒否の理由 */
+  unapprovedAgent?: (id: string) => string | undefined;
 }
 
 export interface Ctx {
@@ -468,15 +471,22 @@ export function defineRoutes(): Route[] {
   post(
     '/api/workspaces/:id/agents',
     'エージェントを起動する（未導入は 4xx）',
-    { id: 'path: Workspace ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）' },
+    { id: 'path: Workspace ID', kindId: 'body: 種別 ID', prompt: 'body: 最初の指示（任意）', model: 'body: モデル（任意）' },
     async ({ svc, params, body }) => {
-      const ws = await svc.workspaces.get(params.id);
+      const ws =await svc.workspaces.get(params.id);
       svc.refreshKinds();
+      const un = svc.unapprovedAgent?.(String(body.kindId));
+      if (un) throw new HttpError(un, 403);
       const kind = svc.kinds.find((k) => k.id === body.kindId);
       if (!kind && svc.trust && svc.trust.status().agents.some((a) => a.id === body.kindId) && !svc.trust.status().approved) {
         throw new HttpError('workbench.config.json が未承認のため、この種別は使えない', 403);
       }
-      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch);
+      const model = typeof body.model === 'string' && body.model !== '' ? body.model : undefined;
+      if (model !== undefined) {
+        const chk = checkTaskModel(String(body.kindId), model);
+        if (!chk.ok) throw new HttpError(chk.reason, 400);
+      }
+      return svc.agents.start(kind, ws.id, ws.path, typeof body.prompt === 'string' ? body.prompt : undefined, ws.branch, model);
     },
   );
   get('/api/agents', '全エージェントの一覧', {}, ({ svc }) => svc.agents.list());
@@ -655,7 +665,7 @@ export function defineRoutes(): Route[] {
     const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
     const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
-    const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks);
+    const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks, billingOf);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
   });
   get('/api/stats/export', '終わったタスクの実績を本文なしの NDJSON（1 件 1 行）で返す。from・to（finishedAt の期間。ISO 8601）で絞れる', { from: 'query: 開始日時（任意）', to: 'query: 終了日時（任意）' }, async ({ svc, query }) => {
@@ -693,7 +703,9 @@ export function defineRoutes(): Route[] {
       if (unmerged.length) return unmerged;
       // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み
       const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-      return merging ? undefined : [];
+      if (merging) return undefined;
+      // Commit 済みでも、ファイルに競合マーカーが残っていれば解消済みとは見なさない
+      return conflictMarkerFiles(cwd, t.conflictFiles ?? []);
     } catch {
       return undefined;
     }
@@ -719,6 +731,8 @@ export function defineRoutes(): Route[] {
       return {
         ...view(svc, t),
         ...(conflictFiles ? { conflictFiles } : {}),
+        // マーカーが残っている間は「もう一度 Merge」を押せない
+        ...(conflictFiles?.length && ws?.path && conflictMarkerFiles(ws.path, conflictFiles).length ? { conflictMarkers: true } : {}),
         ...(await resolvedField(svc, t, ws?.path)),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す
@@ -727,7 +741,7 @@ export function defineRoutes(): Route[] {
         workMs: t.workMs ?? taskWorkMs(t, now),
         waitMs: taskWaitMs(t, now),
         tokens,
-        cost,
+        ...(await costFields(svc, t, ws?.path, now)),
         // 終了済みは Workspace が無く、コードも動かないので測らない
         ...(await freshnessField(svc, t)),
         verification: v ? { ok: v.ok, output: v.output, at: v.at, atLocal: new Date(v.at).toLocaleString() } : null,

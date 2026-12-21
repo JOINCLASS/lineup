@@ -5,7 +5,7 @@ import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
-import { statusKeyOf, type TaskRow } from '../taskListState';
+import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
 import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
@@ -13,7 +13,7 @@ import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
 import { lastOutputLine, taskElapsedMs, verifyOf } from '../../shared/task';
-import { money } from './Home';
+import { equivalent, money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
@@ -115,7 +115,6 @@ function TaskLoading({ title }: { title?: string }) {
 }
 
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
-const changeMark = (status: string) => (status.startsWith('?') ? 'U' : status.slice(0, 1));
 
 export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
@@ -148,6 +147,17 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   changesLoaded?: boolean;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // 変更 0 の進行中タスクだけ「完了にする」を出す（上部の帯・⋯メニュー・⌘K）。⌘K は画面の外にあるので窓口を登録する
+  const canCompleteEmpty = task.changes?.files === 0 && task.status === 'active';
+  const completeRef = useRef(onComplete);
+  completeRef.current = onComplete;
+  useEffect(() => {
+    if (!canCompleteEmpty) return;
+    const w = window as unknown as { __wbCompleteEmpty?: () => void };
+    const h = () => completeRef.current();
+    w.__wbCompleteEmpty = h;
+    return () => { if (w.__wbCompleteEmpty === h) delete w.__wbCompleteEmpty; };
+  }, [canCompleteEmpty]);
   const menuRef = useRef<HTMLDivElement>(null);
   const items = () => Array.from(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? []);
   const closeMenu = (restore: boolean) => { setMenuOpen(false); if (restore) document.querySelector<HTMLElement>('.more-menu > button')?.focus(); };
@@ -190,6 +200,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
   const cost = money(task);
+  const approx = cost ? null : equivalent(task);
   const tokens = task.metrics?.tokens;
   const limitHits = task.metrics?.limitHits ?? 0;
   const limitText = `上限で停止 ${limitHits} 回・待ち ${Math.round((task.metrics?.limitWaitMs ?? 0) / 60000)} 分`;
@@ -225,13 +236,14 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn" onClick={onVerify} disabled={busy}><ListChecks className="icon-sm" aria-hidden="true" />検証を実行</button>
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
-                ? <button type="button" className="btn" onClick={onComplete} disabled={busy}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
+                ? <button type="button" className="btn" onClick={onComplete} disabled={busy || !!task.conflictMarkers} title={task.conflictMarkers ? '競合マーカー（<<<<<<< ======= >>>>>>>）がファイルに残っています。消して Commit してください' : undefined}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
                 : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed || noChanges} title={noChanges ? '変更がないので Merge するものがありません' : gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
           <div className="more-menu">
             <button type="button" className="btn ghost icon-only" aria-label="その他" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Ellipsis className="icon" aria-hidden="true" /></button>
             <div className="menu-pop" role="menu" aria-label="その他" hidden={!menuOpen} ref={menuRef} onKeyDown={onMenuKey}>
+              {canCompleteEmpty && <button type="button" role="menuitem" tabIndex={-1} data-menu-item="complete" className="menu-item" onClick={() => { setMenuOpen(false); onComplete(); }} disabled={busy}><CircleCheck className="icon-sm" aria-hidden="true" />完了にする</button>}
               {moreMenuItems(key).map((m) => {
                 const done = (fn?: () => void) => () => { setMenuOpen(false); fn?.(); };
                 switch (m) {
@@ -254,7 +266,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         </div>
       </header>
       {!closed && !conflict && gate.reason && <p className="merge-reason" role="note">{gate.reason}</p>}
-      {key === 'attention' || key === 'waiting' ? (
+      {(key === 'attention' || key === 'waiting') && !(conflict && task.conflictResolved) ? (
         <div className={`band ${key}`} role="status">
           <TaskStatusIcon state={key} />
           <div className="bt"><span className="main-line">{task.attentionReason ?? (key === 'attention' ? 'Agent があなたの対応を待っています' : 'Agent が入力を待っています')}</span></div>
@@ -290,6 +302,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </div>
         </div>
       )}
+      {canCompleteEmpty && (
+        <div className="band no-changes" role="status">
+          <CircleCheck className="icon" aria-hidden="true" />
+          <div className="bt"><span className="main-line">変更がありません</span><span className="sub-line">変更なしで完了にできます。不要なら Discard。</span></div>
+          <div className="acts"><button type="button" className="btn primary" onClick={onComplete} disabled={busy}>完了にする</button></div>
+        </div>
+      )}
       {discarded && (
         <div className="band discarded" role="status">
           <TaskStatusIcon state="discarded" />
@@ -307,7 +326,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <section className="sec">
             <div className="figures">
               <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}{limitHits > 0 && <span title={limitText}>{limitText}</span>}</div></div>
-              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? <span className="muted">—</span>}</div><div className="s">{cost ? costSub : tokens ? '単価が未設定' : ''}</div></div>
+              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? (approx ? <span title={EQ_TITLE}>{approx}</span> : <span className="muted">—</span>)}</div><div className="s">{cost ? costSub : approx ? ['（API 換算）', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' ') : tokens ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>
@@ -344,9 +363,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                   const [dir, base] = splitPath(c.path);
                   return (
                     <li key={c.path} className={c.path === selected ? 'on' : undefined} onClick={() => onSelect(c.path)}>
-                      <span className={`fs ${changeMark(c.status).toLowerCase()}`}>{changeMark(c.status)}</span>
                       <button type="button" className="path" onClick={() => onSelect(c.path)}><bdi><span>{dir}</span><b>{base}</b></bdi></button>
-                      {conflict && changeMark(c.status) === 'U' && <FileChangeBadge status="U" />}
+                      <FileChangeBadge status={c.status} />
                       {!closed && <a className="open" href={`${wsHref}?file=${encodeURIComponent(c.path)}`} title="Workspace の画面で開く" aria-label={`${c.path} を Workspace で開く`} onClick={(e) => e.stopPropagation()}><ArrowUpRight className="icon-sm" aria-hidden="true" /></a>}
                     </li>
                   );
@@ -545,7 +563,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         if (!b) { notify.error('ブランチ名を取得できませんでした'); return; }
         return copyText(b).then((ok) => (ok ? notify.success(`ブランチ名をコピーしました: ${b}`) : notify.error('コピーできませんでした')));
       }, () => notify.error('ブランチ名を取得できませんでした'))}
-      onStop={task.agentId ? () => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { await api.stopAgent(task.agentId!); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } }) : undefined}
+      onStop={() => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { const aid = task.agentId ?? (await api.agents()).find((a) => a.workspaceId === task.workspaceId && a.status !== 'exited')?.id; if (!aid) return { ok: false as const, error: '動いている Agent が見つかりません（すでに止まっています）' }; await api.stopAgent(aid); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
     />
   );
 }

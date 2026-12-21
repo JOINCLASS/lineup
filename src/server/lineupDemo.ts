@@ -150,7 +150,7 @@ function diffOf(files: string[]): DiffSummary {
   const bodies = demoDiffOf(files);
   const text = files.map((f) => `diff --git a/${f} b/${f}\n--- a/${f}\n+++ b/${f}\n${bodies[f]}\n`).join('');
   const count = (c: string) => files.reduce((n, f) => n + bodies[f].split('\n').filter((l) => l.startsWith(c)).length, 0);
-  return { filesChanged: files.length, linesAdded: count('+'), linesDeleted: count('-'), files, statuses: Object.fromEntries(files.map((f) => [f, 'M'])), text };
+  return { filesChanged: files.length, linesAdded: count('+'), linesDeleted: count('-'), files, statuses: Object.fromEntries(files.map((f) => [f, 'A'])), text }; // 見本の worktree では、どのファイルも main に無い新規
 }
 
 const demoIdOf = (i: number) => `demo-${String(i + 1).padStart(2, '0')}`;

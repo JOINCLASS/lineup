@@ -1,19 +1,53 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState, type KeyboardEvent } from 'react';
 import type { AgentKind } from '../types';
+import type { ModelOption } from '../taskNewState';
+import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL } from '../../shared/models';
 import { AgentBadge } from './AgentBadge';
 import { Button } from './Button';
 import { Kbd } from './Kbd';
 import { Modal } from './Modal';
+import { Select } from './Select';
 import { lastKind, orderKinds, saveKind } from '../launchState';
 
-export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]; onLaunch: (kindId: string, prompt: string) => void; onCancel: () => void }) {
+/** 起動先の表示用。Workspace 名（フォルダ名）とブランチ */
+export interface LaunchTarget { name: string; branch: string; isMain?: boolean }
+
+export function LaunchDialog({ kinds, models = [], target, onLaunch, onCancel }: {
+  kinds: AgentKind[];
+  models?: ModelOption[];
+  target?: LaunchTarget;
+  onLaunch: (kindId: string, prompt: string, model?: string) => void;
+  onCancel: () => void;
+}) {
   const [kindId, setKindId] = useState(() => lastKind(kinds));
   const [prompt, setPrompt] = useState('');
+  const [model, setModel] = useState('');
   const formId = useId();
+  const ordered = orderKinds(kinds);
+  const usable = ordered.filter((k) => k.installed);
+  const options: ModelOption[] = (() => {
+    const list = models.filter((m) => m.agentKind === kindId);
+    return allowsCliDefault(kindId) ? [...list, { agentKind: kindId, model: '', label: CLI_DEFAULT_MODEL_LABEL }] : list;
+  })();
+  // Agent を変えたら、そのモデルの先頭を選び直す（空は CLI の既定）
+  useEffect(() => {
+    setModel((cur) => (options.some((m) => m.model === cur) ? cur : options[0]?.model ?? ''));
+  }, [kindId, models]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = () => {
     if (!kindId) return;
     saveKind(kindId);
-    onLaunch(kindId, prompt);
+    onLaunch(kindId, prompt, model || undefined);
+  };
+  /** ↑↓←→ で導入済みの Agent を移る（radiogroup の決まり。端でも回る）。選んだ方へフォーカスも移す */
+  const onKindKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+    if (!step || usable.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const i = usable.findIndex((k) => k.id === kindId);
+    const next = usable[(i + step + usable.length) % usable.length].id;
+    setKindId(next);
+    e.currentTarget.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
   };
   return (
     <Modal
@@ -34,14 +68,21 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
           submit();
         }}
       >
+        {target && (
+          <p className="launch-target" data-testid="launch-target" style={{ margin: 0, fontSize: 'var(--text-sm)', color: target.isMain ? 'var(--status-attention)' : 'var(--text-secondary)' }}>
+            {target.name} · {target.branch} で起動します（タスクにはならず Stats に数えません）
+          </p>
+        )}
         <div className="launch-head">Agent</div>
-        <div className="launch-kinds" role="radiogroup" aria-label="Agent">
-          {orderKinds(kinds).map((k) => (
+        <div className="launch-kinds" role="radiogroup" aria-label="Agent" onKeyDown={onKindKey}>
+          {ordered.map((k) => (
             <button
               key={k.id}
               type="button"
               role="radio"
+              data-kind={k.id}
               aria-checked={k.id === kindId}
+              tabIndex={k.id === kindId ? 0 : -1}
               disabled={!k.installed}
               className={`launch-kind${k.id === kindId ? ' on' : ''}`}
               onClick={() => setKindId(k.id)}
@@ -52,6 +93,8 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
             </button>
           ))}
         </div>
+        <div className="launch-head">モデル</div>
+        <Select label="モデル" value={model} options={options.map((m) => ({ value: m.model, label: m.label }))} onChange={setModel} disabled={options.length === 0} />
         <label className="launch-head" htmlFor={`${formId}-prompt`}>最初の指示（任意）</label>
         <textarea
           id={`${formId}-prompt`}
@@ -59,6 +102,7 @@ export function LaunchDialog({ kinds, onLaunch, onCancel }: { kinds: AgentKind[]
           placeholder="何をさせるか（空でも起動できます）"
           value={prompt}
           rows={3}
+          style={{ resize: 'none' }}
           onChange={(e) => setPrompt(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {

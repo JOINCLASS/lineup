@@ -189,13 +189,14 @@ function App() {
     <div className={sideOpen ? 'app side-open' : 'app'}>
       <CompletionToasts />
       <ConfirmHost />
-      {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' ? route.page : 'home'}onClose={() => setHelpOpen(false)} />}
+      {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' || route.page === 'settings' || route.page === 'workspaces' ? route.page : 'home'} onClose={() => setHelpOpen(false)} />}
       {paletteOpen && (
         <CommandPalette
           tasks={tasks}
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
+          canComplete={typeof (window as unknown as { __wbCompleteEmpty?: unknown }).__wbCompleteEmpty === 'function'}
+          onPick={(it) => { setPaletteOpen(false); if (it.action === 'complete') (window as unknown as { __wbCompleteEmpty?: () => void }).__wbCompleteEmpty?.(); else if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />

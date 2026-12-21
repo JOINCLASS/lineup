@@ -12,10 +12,11 @@ import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
 import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../terminalState';
 import { LaunchDialog } from './LaunchDialog';
+import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
-import { confirmAndRun, draftMessage, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -52,7 +53,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
   initialFile?: string;
   /** この Workspace のタスク（上部にタスクへ戻るリンクを出す） */
-  task?: { id: string; title: string; state?: string; changes?: { files: number } } | null;
+  task?: { id: string; title: string; state?: string; status?: string; changes?: { files: number } } | null;
 }) {
   const id = workspace.id;
   const [entries, setEntries] = useState<Record<string, TreeEntry[]>>({});
@@ -64,6 +65,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const [rightTabs, setRightTabs] = useState<Tab[]>([]);
   const [rightActive, setRightActive] = useState<string | null>(null);
   const [changes, setChanges] = useState<Change[]>([]);
+  // 最初の変更一覧が届くまでは「変更はありません」を出さない（骨組みを出し Merge を無効にする）
+  const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
   const [hunkError, setHunkError] = useState('');
@@ -101,7 +104,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const act = (fn: () => Promise<unknown>) => fn().then(() => loadChanges(), fail);
   useEffect(() => {
     setConflicts([]);
-    setCommitMsg('');
+    setCommitMsg(loadCommitDraft(id));
     api.capabilities(id).then(setCaps, () => setCaps(null));
   }, [api, id]);
   const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
@@ -130,6 +133,16 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       live = false;
     };
   }, [api, id, changes]);
+  // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
+  const [conflictFiles, setConflictFiles] = useState<string[]>([]);
+  const conflictTaskId = task?.status === 'conflict' ? task.id : null;
+  useEffect(() => {
+    if (!conflictTaskId) { setConflictFiles([]); return; }
+    let live = true;
+    api.task(conflictTaskId).then((t) => live && setConflictFiles(t.conflictFiles ?? []), () => undefined);
+    return () => { live = false; };
+  }, [api, conflictTaskId]);
+  const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
     let live = true;
@@ -164,7 +177,12 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setTermTab(initialAgent ?? null);
     setAgents([]);
     loadDir('');
-    loadChanges();
+    setChangesLoaded(false);
+    let live = true;
+    void loadChanges().then(() => live && setChangesLoaded(true));
+    return () => {
+      live = false;
+    };
   }, [id, loadDir, loadChanges]);
 
   // 未保存の公開（Electron の終了確認・ブラウザの beforeunload 用）
@@ -219,9 +237,16 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     return () => clearInterval(t);
   }, [loadAgents]);
 
-  const launch = async (kindId: string, prompt: string) => {
+  const [launchModels, setLaunchModels] = useState<ModelOption[]>([]);
+  useEffect(() => {
+    if (!launching) return;
+    let live = true;
+    api.taskOptions().then((o) => { if (live) setLaunchModels(o.models); }, () => undefined);
+    return () => { live = false; };
+  }, [launching, api]);
+  const launch = async (kindId: string, prompt: string, model?: string) => {
     try {
-      const a = await api.startAgent(id, kindId, prompt || undefined);
+      const a = await api.startAgent(id, kindId, prompt || undefined, model);
       setLaunching(false);
       await loadAgents();
       setTermTab(a.id);
@@ -534,7 +559,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
     >
       {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
-      {launching && <LaunchDialog kinds={kinds} onLaunch={launch} onCancel={() => setLaunching(false)} />}
+      {launching && <LaunchDialog kinds={kinds} models={launchModels} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
       <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
@@ -593,7 +618,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             error={hunkError}
             onStage={(f, h) => void hunkAct(f, h, 'stage')}
             onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
-            onRevert={(f, h) => void hunkAct(f, h, 'discard')}
+            onRevert={(f, h) =>
+              void confirmMessage(`${f.path} のこの塊を取り消します。作業ツリーの変更は元に戻せません。`, { title: '塊を取り消しますか？', confirmLabel: '取り消す', danger: true }).then((ok) => {
+                if (ok) return hunkAct(f, h, 'discard');
+              })}
           />
         </Suspense>
       </div>
@@ -602,22 +630,23 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           selected={selected}
           onSelect={select}
           changes={changes}
+          loading={!changesLoaded}
           branchCount={branchCount}
           baseName={baseName}
-          baseChanges={baseChanges ?? undefined}
+          baseChanges={shownBaseChanges ?? undefined}
           message={commitMsg}
           mergeMode={mergeMode}
           conflicts={conflicts}
           caps={caps}
           onToggle={(c) => void act(() => toggleStage(api, id, c))}
           onStageAll={(paths, stage) => void act(() => (stage ? api.stage(id, paths) : api.unstage(id, paths)))}
-          onMessage={setCommitMsg}
+          onMessage={(m) => { setCommitMsg(m); saveCommitDraft(id, m); }}
           onDraft={
             task
               ? () =>
                   void act(async () => {
                     const full = await api.task(task.id);
-                    setCommitMsg(draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''));
+                    { const d = draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''); setCommitMsg(d); saveCommitDraft(id, d); }
                   })
               : undefined
           }
@@ -625,6 +654,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             void act(async () => {
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
               setCommitMsg('');
+              saveCommitDraft(id, '');
               notify.success(SUCCESS.commit);
             })
           }

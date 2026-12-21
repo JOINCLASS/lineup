@@ -68,7 +68,8 @@ describe('T5: 全体費用', () => {
     const m = (amount: number, verifyResult: 'passed' | 'failed') => metrics({ verifyResult, cost: { amount, currency: 'USD' } });
     const rows = await seeded([{ metrics: m(1, 'passed') }, { metrics: m(2, 'failed') }, { metrics: m(3, 'passed') }]);
     expect(rows[0].overall.totalCost).toEqual({ amount: 6, currency: 'USD' });
-    expect(rows[0].overall.costPerPass).toEqual({ amount: 3, currency: 'USD' });
+    // 既定のモデルは subscription。API 課金の合格が 0 件なので分母が無く null（分母の規則は stats-cost-per-pass.test.ts）
+    expect(rows[0].overall.costPerPass).toBeNull();
     expect(rows[0].overall.period.from).toBe('2026-02-01T00:00:00Z');
     expect(rows[0].overall.period.to).toBe('2026-02-03T00:00:00Z');
   });

@@ -1,7 +1,7 @@
 /** キーの単一定義。判定（appKeys）・Settings › キー・下の帯・? の一覧は、すべてここから出す */
 
 /** キー表を持つ画面。home はホーム・タスク・Settings など、workspace は Workspace 画面 */
-export type ScreenId = 'home' | 'workspace' | 'task' | 'stats';
+export type ScreenId = 'home' | 'workspace' | 'task' | 'stats' | 'settings' | 'workspaces';
 
 export interface KeyDef {
   /** 押すキー（小文字・記号。判定に使うものだけ） */
@@ -24,7 +24,7 @@ const BOTH = ['home', 'workspace'] as const;
 const HOME = ['home'] as const;
 const WORKSPACE = ['workspace'] as const;
 const WORKSPACE_TASK = ['workspace', 'task'] as const;
-const ALL = ['home', 'workspace', 'task', 'stats'] as const;
+const ALL = ['home', 'workspace', 'task', 'stats', 'settings', 'workspaces'] as const;
 
 export const KEY_DEFS = {
   move: { label: '移動', keys: ['J', 'K'], footer: true, help: BOTH },

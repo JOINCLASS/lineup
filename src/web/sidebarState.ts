@@ -1,3 +1,4 @@
+import { countConcurrent } from '../shared/concurrency';
 import type { TaskStatusKey } from './taskStatus';
 import type { TaskRow } from './taskListState';
 
@@ -20,9 +21,9 @@ export interface SideGroup {
   items: { task: TaskRow; state: SideStatus }[];
 }
 
-const ATTN_ORDER: SideStatus[] = ['attention', 'conflict', 'waiting'];
+const ATTN_ORDER: SideStatus[] = ['attention', 'conflict'];
 
-/** 「要対応」（要対応・競合・入力待ちの順）と「作業中」。0 件のグループは作らない */
+/** 「要対応」（要対応・競合の順。ホームの一覧の要対応と同じ定義）・「入力待ち」・「作業中」。0 件のグループは作らない */
 export function sideGroups(tasks: TaskRow[]): SideGroup[] {
   const live = tasks.flatMap((task) => {
     const state = sideStatusOf(task);
@@ -30,18 +31,20 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
   });
   const byUpdated = (a: { task: TaskRow }, b: { task: TaskRow }) => b.task.updatedAt.localeCompare(a.task.updatedAt);
   const attn = ATTN_ORDER.flatMap((s) => live.filter((x) => x.state === s).sort(byUpdated));
+  const waiting = live.filter((x) => x.state === 'waiting').sort(byUpdated);
   const working = live.filter((x) => x.state === 'working').sort(byUpdated);
   return [
     { title: '要対応', attn: true, items: attn },
+    { title: '入力待ち', attn: false, items: waiting },
     { title: '作業中', attn: false, items: working },
   ].filter((g) => g.items.length > 0);
 }
 
 /** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
-export const runningCount = (tasks: TaskRow[]): number => tasks.filter((t) => {
+export const runningCount = (tasks: TaskRow[]): number => countConcurrent(tasks.map((t) => {
   const s = sideStatusOf(t);
-  return s !== null && s !== 'conflict' && !(t.status === 'conflict' && t.state === 'stopped');
-}).length;
+  return { status: t.status, running: s !== null && s !== 'conflict' && t.state !== 'stopped' };
+}));
 
 /** 今日作った定額タスクの API 換算の合計（参考。費用には含めない）。無ければ null */
 export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | null {

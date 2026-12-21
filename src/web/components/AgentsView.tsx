@@ -87,7 +87,8 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
   const noModels = installed && !!hidden && !models?.length;
   const summary = models === undefined ? '' : models.length > 0 ? models.map((m) => m.model).join(' · ') : noModels ? 'モデルなし' : '—';
   const first = models?.[0];
-  const billing = first ? resolveBilling(first) : undefined;
+  // 最初のモデルだけでなく、その Agent の全モデルの billing を出す（混在なら両方）
+  const billing = models?.length ? [...new Set(models.map((m) => resolveBilling(m)))].sort().join(',') : undefined;
   const plan = first?.plan;
   return (
     <details className="agent-item" role="listitem" id={a.id} open={steps.length > 0}>

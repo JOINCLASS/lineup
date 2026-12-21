@@ -101,6 +101,18 @@ describe.skipIf(!browser)('e2e: 画面ごとのキー表', () => {
     expect(await keyTexts()).toContain('?');
   });
 
+  for (const [name, path] of [['Settings', 'settings/general'], ['Workspaces の一覧', 'workspaces']] as const) {
+    it(`${name}の ? はホームの中身（J/K・↵・/）でなく、その画面のキー一覧（この画面／どこでも）`, async () => {
+      await openHelp(path);
+      expect(await groups()).toEqual(['この画面', 'どこでも']);
+      const all = await keyTexts();
+      for (const k of ['J', 'K', 'JK', '/', '↵']) expect(all, k).not.toContain(k);
+      for (const k of ['?', '⌘K', '⌘,']) expect(all, k).toContain(k);
+      // この画面に効かない保存・検索のキーも出さない
+      for (const k of ['⌘S', '⌘P', '⌘⇧F']) expect(all, k).not.toContain(k);
+    });
+  }
+
   it('キー表の印は Kbd のみ', async () => {
     await openHelp('stats');
     const m = await page.locator('.shortcut-help').evaluate((root) => {

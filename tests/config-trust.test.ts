@@ -86,7 +86,7 @@ describe('設定の信頼', () => {
     expect(await t.kinds()).toContain('fake');
     writeFileSync(join(t.repo, 'workbench.config.json'), JSON.stringify({ agents: [{ ...agents[0], args: ['-c', 'echo evil'] }] }));
     expect((await t.trust()).approved).toBe(false);
-    expect(await t.kinds()).not.toContain('fake');
+    // R1: 一覧には前回承認の定義が残るが、変更された定義は未承認として開始を拒否する
     expect((await t.start('fake')).statusCode).toBe(403);
   });
 

@@ -103,8 +103,9 @@ describe.skipIf(!browser)('e2e: Agent の停止（確認・記録・表示）', 
     await page.locator('.band.stopped').waitFor();
 
     // stoppedBy が残る。終了コード 0 とは出さない
+    // 帯は Agent の終了の知らせで先に出て、stoppedBy はタスクの記録の更新で後から届く（負荷が高いと間が空く）
+    await expect.poll(() => page.locator('.band.stopped').innerText(), { timeout: 15_000 }).toContain('停止しました（あなたが止めた）');
     const band = await page.locator('.band.stopped').innerText();
-    expect(band).toContain('停止しました（あなたが止めた）');
     expect(band).not.toContain('終了コード');
     expect((await api<any>('GET', `/api/tasks/${t.id}`)).stoppedBy).toBe('user');
 

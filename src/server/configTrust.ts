@@ -99,27 +99,41 @@ export class ConfigTrust {
 
   /**
    * 実際に使う設定。承認済みなら今の設定、承認待ちで前回承認があれば「前回承認の設定＋変更のない項目のみ」、それ以外は組み込みのみ。
-   * 配列項目（agents・models・verifyCommands）は前回と同じ要素だけ残し、変わった・増えた要素は使わない。その他の項目は前回承認の値のまま。
+   * agents は前回承認の定義をそのまま使う（組み込みと同じ id でも承認済みの内容を優先）。models・verifyCommands は前回と同じ要素だけ残す。その他の項目は前回承認の値のまま。
+   * unapproved: 承認待ちの設定にある Agent のうち前回承認と同じ定義でないもの（id → 拒否の理由）。組み込みの既定へ落とさず、開始を拒否する。
    */
-  effective(): { trusted: boolean; raw?: string } {
+  effective(): { trusted: boolean; raw?: string; unapproved: Record<string, string> } {
     const s = this.status();
-    if (s.approved) return { trusted: true };
-    if (!s.previousContent || s.content === null) return { trusted: false };
-    try {
-      const prev = JSON.parse(s.previousContent);
-      const cur = JSON.parse(s.content);
-      if (!isObj(prev) || !isObj(cur)) return { trusted: false };
-      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-      const out: Record<string, unknown> = { ...prev };
-      for (const k of ['agents', 'models', 'verifyCommands'] as const) {
-        if (!Array.isArray(prev[k])) continue;
-        const now: unknown[] = Array.isArray(cur[k]) ? cur[k] : [];
-        out[k] = (prev[k] as unknown[]).filter((p) => now.some((c) => same(p, c)));
+    if (s.approved) return { trusted: true, unapproved: {} };
+    const parse = (c: string | null): unknown => {
+      try {
+        return c === null ? null : JSON.parse(c);
+      } catch {
+        return null;
       }
-      return { trusted: true, raw: JSON.stringify(out) };
-    } catch {
-      return { trusted: false };
+    };
+    const cur = parse(s.content);
+    const prev = parse(s.previousContent);
+    const agentsOf = (j: unknown): Array<Record<string, unknown>> => (isObj(j) && Array.isArray(j.agents) ? j.agents.filter(isObj) : []);
+    const prevAgents = agentsOf(prev);
+    const unapproved: Record<string, string> = {};
+    for (const a of agentsOf(cur)) {
+      if (typeof a.id !== 'string') continue;
+      const p = prevAgents.find((x) => x.id === a.id);
+      if (p && JSON.stringify(p) === JSON.stringify(a)) continue;
+      unapproved[a.id] = p
+        ? `Agent「${a.id}」の定義が承認済みの内容から変わっていて未承認のため開始できない。設定を承認してから使う`
+        : `Agent「${a.id}」は未承認の設定で定義されているため開始できない。設定を承認してから使う`;
     }
+    if (!isObj(prev) || !isObj(cur)) return { trusted: false, unapproved };
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    const out: Record<string, unknown> = { ...prev };
+    for (const k of ['models', 'verifyCommands'] as const) {
+      if (!Array.isArray(prev[k])) continue;
+      const now: unknown[] = Array.isArray(cur[k]) ? cur[k] : [];
+      out[k] = (prev[k] as unknown[]).filter((p) => now.some((c) => same(p, c)));
+    }
+    return { trusted: true, raw: JSON.stringify(out), unapproved };
   }
 
   /** 現在の設定のハッシュが expected と一致するときだけ承認を記録する。不一致なら false */

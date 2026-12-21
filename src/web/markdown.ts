@@ -39,7 +39,7 @@ export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
       },
       image({ href, title, text }: Tokens.Image) {
         const url = isRelative(href) ? (opts.resolveImage ? opts.resolveImage(href) : href) : null;
-        if (url === null) return esc(text);
+        if (url === null) return /^(https?:)?\/\//i.test(href.trim()) ? '<span class="md-ext-img">外部画像（読み込まない）</span>' : esc(text);
         return `<img src="${esc(url)}" alt="${esc(text)}"${title ? ` title="${esc(title)}"` : ''} data-src="${esc(href)}">`;
       },
       code({ text, lang }: Tokens.Code) {

@@ -129,6 +129,60 @@ describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
     expect(color).toBe(attn);
   });
 
+  it('字数表示は欄の外の下にあり、本文に重ならない', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    await field().fill('x'.repeat(80) + '\n\n本文');
+    await page.getByTestId('subject-count').waitFor();
+    const m = await page.evaluate(() => {
+      const ta = document.querySelector('.commit-box textarea')!.getBoundingClientRect();
+      const c = document.querySelector('[data-testid="subject-count"]')!.getBoundingClientRect();
+      return { below: c.top >= ta.bottom - 0.5, overlap: c.left < ta.right && c.right > ta.left && c.top < ta.bottom && c.bottom > ta.top };
+    });
+    expect(m.below).toBe(true);
+    expect(m.overlap).toBe(false);
+  });
+
+  it('日本語を幅 2 で数えて件名の警告が出る（36 文字は出ず 37 文字で出る）', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    await field().fill('あ'.repeat(36));
+    expect(await page.getByTestId('subject-count').count()).toBe(0);
+    await field().fill('あ'.repeat(37));
+    const c = page.getByTestId('subject-count');
+    await c.waitFor();
+    expect(await c.textContent()).toContain('74');
+  });
+
+  it('欄の幅が変更欄いっぱいになる', async () => {
+    const t = await sharedTask();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(t.workspaceId);
+    const m = await page.evaluate(() => {
+      const box = document.querySelector('.commit-box') as HTMLElement;
+      const cs = getComputedStyle(box);
+      const inner = box.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      return { inner, w: document.querySelector('.commit-box textarea')!.getBoundingClientRect().width };
+    });
+    expect(Math.abs(m.w - m.inner)).toBeLessThanOrEqual(1);
+  });
+
+  it('書きかけが Workspace ごとに保存され、再読み込み後も残る', async () => {
+    const a = await sharedTask();
+    const b = await makeTask('別の指示');
+    await open(a.workspaceId);
+    await field().fill('Aの書きかけ');
+    await open(b.workspaceId);
+    expect(await field().inputValue()).toBe('');
+    await field().fill('Bの書きかけ');
+    await page.reload();
+    await page.locator('.commit-box').waitFor();
+    expect(await field().inputValue()).toBe('Bの書きかけ');
+    await open(a.workspaceId);
+    expect(await field().inputValue()).toBe('Aの書きかけ');
+    await field().fill('');
+  });
+
   it('「下書き」で題名と Stage 済みファイル名と指示が入る', async () => {
     const t = await makeTask('元の指示です');
     await open(t.workspaceId);

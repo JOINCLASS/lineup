@@ -15,6 +15,8 @@ export interface TokenUsageResult {
 
 export interface TokenUsageOptions {
   agentKind: string;
+  /** タスクのモデル。指定時、記録に別モデルと書かれた行（同じ Workspace の別 Agent）は数えない */
+  model?: string;
   workdir: string;
   /** タスク作成時刻（ms）。この時刻以降の行を数える */
   startMs: number;
@@ -35,7 +37,15 @@ function num(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0;
 }
 
-async function sumFile(file: string, startMs: number, endMs: number, acc: Required<TokenCounts>): Promise<void> {
+/** 行のモデル名がタスクのモデルと合うか。どちらかが無ければ合うとみなす */
+export function modelMatches(rowModel: unknown, taskModel?: string): boolean {
+  if (!taskModel || typeof rowModel !== 'string' || !rowModel) return true;
+  const a = rowModel.toLowerCase();
+  const b = taskModel.toLowerCase();
+  return a.includes(b) || b.includes(a);
+}
+
+async function sumFile(file: string, startMs: number, endMs: number, acc: Required<TokenCounts>, model?: string): Promise<void> {
   const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
   for await (const text of rl) {
     if (!text.trim()) continue;
@@ -45,6 +55,7 @@ async function sumFile(file: string, startMs: number, endMs: number, acc: Requir
       if (!Number.isFinite(t) || t < startMs || t > endMs) continue;
       const u = row?.message?.usage;
       if (!u || typeof u !== 'object') continue;
+      if (!modelMatches(row?.message?.model, model)) continue;
       acc.input += num(u.input_tokens);
       acc.cacheRead += num(u.cache_read_input_tokens);
       acc.cacheWrite += num(u.cache_creation_input_tokens);
@@ -221,7 +232,7 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
     const files = await claudeJsonlFiles(opts.workdir, opts.homeDir);
     if (!files) return NONE;
     const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    for (const f of files) await sumFile(f, opts.startMs, opts.endMs, acc);
+    for (const f of files) await sumFile(f, opts.startMs, opts.endMs, acc, opts.model);
     const p = opts.price;
     const cost = p ? { amount: tokenCost(acc, p), currency: p.currency } : null;
     return { tokens: acc, cost };

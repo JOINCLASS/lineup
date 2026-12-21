@@ -84,8 +84,8 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<{ ok: boolean }>(`/api/workspaces/${id}/hunk`, { method: 'POST', body: JSON.stringify({ path, patch, op }) }),
     workspaceDiff:(id: string, base: string) =>
       call<{ text: string; truncated: boolean }>(`/api/workspaces/${id}/diff?base=${encodeURIComponent(base)}`),
-    startAgent: (wid: string, kindId: string, prompt?: string) =>
-      call<AgentSession>(`/api/workspaces/${wid}/agents`, { method: 'POST', body: JSON.stringify({ kindId, prompt }) }),
+    startAgent: (wid: string, kindId: string, prompt?: string, model?: string) =>
+      call<AgentSession>(`/api/workspaces/${wid}/agents`, { method: 'POST', body: JSON.stringify({ kindId, prompt, model }) }),
     agentInput: (aid: string, data: string) => call<{ ok: boolean }>(`/api/agents/${aid}/input`, { method: 'POST', body: JSON.stringify({ data }) }),
     stopAgent: (aid: string) => call<{ ok: boolean }>(`/api/agents/${aid}/stop`, { method: 'POST', body: '{}' }),
     deleteWorkspace: (id: string, force?: 'stop') => call<{ ok: boolean }>(`/api/workspaces/${id}${force ? `?force=${force}` : ''}`, { method: 'DELETE' }),

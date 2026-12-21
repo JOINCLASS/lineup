@@ -112,9 +112,53 @@ describe.skipIf(!browser)('e2e: Stats 図のラベルが重ならない', () => 
         const r = await overlaps(page);
         expect(r.out).toEqual([]);
         const merged = r.texts.find((s) => s.includes('gemini-2.5-pro'));
-        expect(merged?.replace(/\s+/g, ' ').trim()).toContain('gemini-2.5-pro 3件 · gpt-5 2件');
+        const flat = merged?.replace(/\s+/g, ' ').trim() ?? '';
+        // まとめたラベルにも Agent 名が残る（モデル名だけにしない）
+        expect(flat).toMatch(/Gemini CLI · gemini-2\.5-pro 3件/);
+        expect(flat).toMatch(/Codex CLI · gpt-5 2件/);
         for (const m of ['sonnet 4.5 4件', 'gpt-5-mini 4件', 'gemini-2.5-flash 4件']) expect(r.texts.join('\n')).toContain(m);
       }, 90_000);
+
+      for (const sample of ['demo', 'crowded'] as const) {
+        it(`${tag}・${sample}: ラベルは自分の点の近く・引き出し線はラベルに届き・80% の線がラベルを横切らない`, async () => {
+          const page = await openStats(width, scheme, sample);
+          const r = await page.evaluate(() => {
+            const svg = document.querySelector('svg.scatter')!;
+            const gap = (a: DOMRect, b: DOMRect) => Math.hypot(Math.max(a.left - b.right, 0, b.left - a.right), Math.max(a.top - b.bottom, 0, b.top - a.bottom));
+            const circles = [...svg.querySelectorAll('circle')].map((c) => c.getBoundingClientRect());
+            const base = svg.querySelector('line[stroke-dasharray]')?.getBoundingClientRect() ?? null;
+            const out: string[] = [];
+            let labels = 0;
+            for (const g of svg.querySelectorAll('g')) {
+              const text = g.querySelector(':scope > text');
+              const own = g.querySelector(':scope > circle');
+              if (!text || !own) continue;
+              labels++;
+              const name = (text.textContent ?? '').trim();
+              const t = text.getBoundingClientRect();
+              const o = own.getBoundingClientRect();
+              const dOwn = gap(t, o);
+              if (dOwn > 64) out.push(`遠い（${Math.round(dOwn)}px）: ${name}`);
+              const nearest = Math.min(...circles.map((c) => gap(t, c)));
+              if (dOwn > nearest + 0.5) out.push(`ほかの点の方が近い: ${name}`);
+              const leader = g.querySelector(':scope > line.leader');
+              if (leader) {
+                // 線の端（点と反対側 = x2,y2）の画面座標が文字の矩形に届く（4px 以内）
+                const pt = (svg as SVGSVGElement).createSVGPoint();
+                pt.x = Number(leader.getAttribute('x2'));
+                pt.y = Number(leader.getAttribute('y2'));
+                const s = pt.matrixTransform((leader as SVGGraphicsElement).getScreenCTM()!);
+                const near = Math.hypot(Math.max(t.left - s.x, 0, s.x - t.right), Math.max(t.top - s.y, 0, s.y - t.bottom));
+                if (near > 4) out.push(`引き出し線が届かない（${Math.round(near)}px）: ${name}`);
+              }
+              if (base && t.top < base.bottom && base.top < t.bottom && t.left < base.right && base.left < t.right) out.push(`80% の線を横切る: ${name}`);
+            }
+            return { out, labels };
+          });
+          expect(r.labels).toBeGreaterThan(1);
+          expect(r.out).toEqual([]);
+        }, 90_000);
+      }
     }
   }
 });
