@@ -142,7 +142,8 @@ describe('T3: 上の帯', () => {
     const [path, search] = href.split('?');
     expect(path).toBe('/stats');
     expect(parseRoute(path, `?${search}`)).toEqual({ page: 'stats', kind: '機能追加', days: 7 });
-    expect(statsHref({ days: null })).toBe('/stats');
+    // 期間の初期値は過去 30 日。「すべて」は range=all で残す
+    expect(statsHref({ days: null })).toBe('/stats?range=all');
     expect(statsHref({ kind: '' })).toBe('/stats?kind=all');
     expect(parseRoute('/stats', '?kind=all')).toEqual({ page: 'stats', kind: '' });
     expect(parseRoute('/stats', '')).toEqual({ page: 'stats' });

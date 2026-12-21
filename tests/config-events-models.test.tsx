@@ -39,7 +39,7 @@ describe('設定ファイル変更の配信', () => {
 
   test('画面側が config-changed を購読し、承認待ちの帯を出す', () => {
     expect(TYPES).toContain('config-changed');
-    const html = renderToStaticMarkup(createElement(ApprovalBanner, { onReview() {} }));
+    const html = renderToStaticMarkup(createElement(ApprovalBanner, { hasPrevious: true, onReview() {} }));
     expect(html).toContain('workbench.config.json');
     expect(html).toContain('が変わりました');
     expect(readFileSync('src/web/main.tsx', 'utf8')).toMatch(/config-changed[\s\S]*setPendingApproval/);

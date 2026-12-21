@@ -266,10 +266,10 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         </div>
       </header>
       {!closed && !conflict && gate.reason && <p className="merge-reason" role="note">{gate.reason}</p>}
-      {(key === 'attention' || key === 'waiting') && !(conflict && task.conflictResolved) ? (
+      {key === 'attention' && !(conflict && task.conflictResolved) ? (
         <div className={`band ${key}`} role="status">
           <TaskStatusIcon state={key} />
-          <div className="bt"><span className="main-line">{task.attentionReason ?? (key === 'attention' ? 'Agent があなたの対応を待っています' : 'Agent が入力を待っています')}</span></div>
+          <div className="bt"><span className="main-line">{task.attentionReason ?? 'Agent があなたの対応を待っています'}</span></div>
           <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で答える<span className="kbds"><Kbd>⌘</Kbd><Kbd>J</Kbd></span></button></div>
         </div>
       ) : null}

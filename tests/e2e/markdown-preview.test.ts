@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { deflateSync } from 'node:zlib';
 import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,7 +40,46 @@ const DOC = [
   '',
   '[他の文書](other.md)',
   '',
+  '![点](img/dot.png) ![外へ](../outside.png)',
+  '',
+  '<details><summary>詳細の見出し</summary>',
+  '',
+  '中身の本文',
+  '',
+  '</details>',
+  '',
+  '<details><summary>悪</summary><script>window.__pwned = 3</script></details>',
+  '',
 ].join('\n');
+
+/** 3x2 の灰色 PNG を作る */
+function makePng(): Buffer {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const td = Buffer.concat([Buffer.from(type), data]);
+    const c = Buffer.alloc(4);
+    c.writeUInt32BE(crc(td));
+    return Buffer.concat([len, td, c]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(3, 0);
+  ihdr.writeUInt32BE(2, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(9, 200)]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat([row, row]))), chunk('IEND', Buffer.alloc(0))]);
+}
 
 describe.skipIf(!browser)('e2e: Markdown プレビュー', () => {
   let tmp: string;
@@ -68,10 +108,12 @@ describe.skipIf(!browser)('e2e: Markdown プレビュー', () => {
     g('config', 'user.email', 't@example.com');
     g('config', 'user.name', 't');
     g('config', 'commit.gpgsign', 'false');
+    mkdirSync(join(repo, 'img'));
+    writeFileSync(join(repo, 'img', 'dot.png'), makePng());
+    writeFileSync(join(tmp, 'outside.png'), makePng());
     writeFileSync(join(repo, 'README.md'), DOC);
     writeFileSync(join(repo, 'other.md'), '# 他\n');
     writeFileSync(join(repo, 'code.ts'), 'export {};\n');
-    mkdirSync(join(repo, 'img'));
     writeFileSync(join(repo, 'img', 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
     writeFileSync(
       join(repo, 'workbench.config.json'),
@@ -114,7 +156,7 @@ describe.skipIf(!browser)('e2e: Markdown プレビュー', () => {
     expect(await pv.locator('img[src*="evil.example"]').count()).toBe(0);
     expect(await pv.locator('[onerror], [onclick], [onload]').count()).toBe(0);
     expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
-    expect(await pv.locator('img').count()).toBe(1); // 相対画像は残る
+    expect(await pv.locator('img').count()).toBe(2); // 相対画像（svg・png）は残る
     expect(await page.locator('.monaco-editor').count()).toBe(0);
   });
 
@@ -169,9 +211,35 @@ describe.skipIf(!browser)('e2e: Markdown プレビュー', () => {
 
   it('相対パス画像がリポジトリから読み込まれる', async () => {
     await open('README.md');
-    await page.locator('.md-preview img').waitFor();
-    await page.waitForFunction(() => (document.querySelector('.md-preview img') as HTMLImageElement | null)?.src.startsWith('data:image/svg'));
-    await page.waitForFunction(() => (document.querySelector('.md-preview img') as HTMLImageElement | null)?.naturalWidth === 10);
+    const svg = '.md-preview img[data-src="img/a.svg"]';
+    await page.locator(svg).waitFor();
+    await page.waitForFunction((s) => (document.querySelector(s) as HTMLImageElement | null)?.src.startsWith('data:image/svg'), svg);
+    await page.waitForFunction((s) => (document.querySelector(s) as HTMLImageElement | null)?.naturalWidth === 10, svg);
+  });
+
+  it('相対パスの PNG がリポジトリから読み込まれ naturalWidth > 0 になる', async () => {
+    await open('README.md');
+    await page.locator('.md-preview img[data-src="img/dot.png"]').waitFor();
+    await page.waitForFunction(() => {
+      const i = document.querySelector('.md-preview img[data-src="img/dot.png"]') as HTMLImageElement | null;
+      return !!i && i.src.startsWith('data:image/png') && i.naturalWidth > 0;
+    });
+  });
+
+  it('リポジトリ外へ出る相対パスの画像は読み込まれない', async () => {
+    await open('README.md');
+    await page.locator('.md-preview img[data-src="img/dot.png"]').waitFor();
+    expect(await page.locator('.md-preview img[data-src="../outside.png"]').count()).toBe(0);
+  });
+
+  it('<details> がプレビューに残り、script は通らない', async () => {
+    await open('README.md');
+    const pv = page.locator('.md-preview');
+    await pv.waitFor();
+    expect(await pv.locator('details > summary', { hasText: '詳細の見出し' }).count()).toBe(1);
+    expect(await pv.locator('details').count()).toBe(2);
+    expect(await pv.locator('script').count()).toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
   });
 
   it('md 以外のファイルでは切替の帯が出ない', async () => {

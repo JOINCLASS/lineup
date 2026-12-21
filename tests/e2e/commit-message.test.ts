@@ -190,10 +190,70 @@ describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
     await page.waitForFunction(() => (document.querySelector('.commit-box textarea') as HTMLTextAreaElement | null)?.value.length);
     const v = await field().inputValue();
     expect(v.split('\n')[0]).toBe(t.title);
-    expect(v).toContain(`A ${t.file}`);
+    expect(v).toContain(t.file);
     expect(v).toContain('元の指示です');
     // 入力済みなら下書きボタンは出ない
     expect(await page.getByRole('button', { name: '下書き' }).count()).toBe(0);
+  });
+
+  it('S7: 下書き本文にステータス行が無く、ファイル名の箇条書きになる', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    await field().fill('');
+    await page.getByRole('button', { name: '下書き' }).click();
+    await page.waitForFunction(() => (document.querySelector('.commit-box textarea') as HTMLTextAreaElement | null)?.value.length);
+    const lines = (await field().inputValue()).split('\n');
+    expect(lines.some((l) => /^[MADR?]\s+\S/.test(l))).toBe(false);
+    expect(lines).toContain(`- ${t.file}`);
+  });
+
+  it('S7: 同一ファイルが Stage 済み群と未 Stage 群の両方に出る', async () => {
+    const t = await sharedTask();
+    writeFileSync(join(t.path, t.file), 'x\ny\n'); // Stage 後に更に編集
+    await open(t.workspaceId);
+    const names = (testId: string) =>
+      page.locator(`[data-testid="${testId}"]`).locator('xpath=following-sibling::ul[1]').locator('.change-name').evaluateAll((els) => els.map((e) => (e as HTMLElement).title));
+    await page.locator('[data-testid="group-staged"]').waitFor();
+    expect(await names('group-staged')).toContain(t.file);
+    expect(await names('group-unstaged')).toContain(t.file);
+  });
+
+  it('S7: Commit 欄の幅が変更の欄の幅と一致する', async () => {
+    const t = await sharedTask();
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await open(t.workspaceId);
+    await field().fill('');
+    const m = await page.evaluate(() => {
+      const box = document.querySelector('.commit-box') as HTMLElement;
+      const cs = getComputedStyle(box);
+      return {
+        box: box.getBoundingClientRect().width,
+        col: document.querySelector('.git-panel .ws-scroll')!.getBoundingClientRect().width,
+        inner: box.getBoundingClientRect().width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+        kids: [...box.children].map((e) => e.getBoundingClientRect().width),
+      };
+    });
+    expect(Math.abs(m.box - m.col)).toBeLessThanOrEqual(1);
+    // 設計（review-r8 N103）: 変更の欄は 300px（境目のドラッグで変えた値は保存される）
+    expect(Math.abs(m.box - 300)).toBeLessThanOrEqual(2);
+    // 欄・下書き・Commit・手引きがすべて幅いっぱい
+    for (const w of m.kids) expect(Math.abs(w - m.inner)).toBeLessThanOrEqual(1);
+  });
+
+  it('S7: 手引きは「1 file」でなく日本語の件数で、複数でも同形式', async () => {
+    const t = await sharedTask();
+    await open(t.workspaceId);
+    await field().fill('件名');
+    const reason = () => page.getByTestId('commit-reason').textContent();
+    await page.waitForFunction(() => /件/.test(document.querySelector('[data-testid="commit-reason"]')?.textContent ?? ''));
+    expect(await reason()).toContain('1 件');
+    expect(await reason()).not.toMatch(/files?\b/);
+    writeFileSync(join(t.path, 'src', 'extra.ts'), 'z\n');
+    await api('POST', `/api/workspaces/${t.workspaceId}/stage`, { files: ['src/extra.ts'] });
+    await open(t.workspaceId);
+    await field().fill('件名');
+    await page.waitForFunction(() => /2 件/.test(document.querySelector('[data-testid="commit-reason"]')?.textContent ?? ''));
+    expect(await reason()).not.toMatch(/files?\b/);
   });
 
   for (const width of [1024, 1440]) {

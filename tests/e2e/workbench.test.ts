@@ -144,6 +144,8 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
     await page.getByRole('button', { name: '作成', exact: true }).click();
     // 作成後はその作業場へ移る
     await page.locator('.workspace-view').waitFor();
+    // 承認ダイアログは自動では開かない。帯の「内容を見て承認」から開く
+    await page.getByRole('button', { name: '内容を見て承認' }).click();
     const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
     await dlg.waitFor();
     await seesText(dlg, 'fake-a');
@@ -237,6 +239,7 @@ describe.skipIf(!browser)('e2e: 作業場の作成から commit まで', () => {
       await page.goto(server.url);
       await openWorkspace();
       await page.locator('.workspace-view').waitFor();
+      await page.getByRole('button', { name: '内容を見て承認' }).click();
       const dlg = page.getByRole('alertdialog', { name: '設定ファイルの変更を承認しますか' });
       await dlg.waitFor();
       await seesText(dlg, 'fake-c');

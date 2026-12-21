@@ -4,7 +4,7 @@ export type PaneKey = 'tree' | 'changes' | 'terminal';
 export type Panes = Record<PaneKey, number>;
 
 export const PANE_MIN: Panes = { tree: 140, changes: 160, terminal: 80 };
-export const DEFAULT_PANES: Panes = { tree: 240, changes: 260, terminal: 260 };
+export const DEFAULT_PANES: Panes = { tree: 240, changes: 300, terminal: 260 };
 const STORAGE_KEY = 'wb.panes';
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;

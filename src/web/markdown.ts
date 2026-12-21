@@ -25,12 +25,32 @@ export const isSafeLink = (u: string): boolean => {
   return s === null ? !u.startsWith('//') : s === 'http' || s === 'https' || s === 'mailto';
 };
 
+const KEEP_TAG = /^<(\/?)(details|summary)(\s+open)?\s*>$/i;
+function keepDetails(html: string): string {
+  let out = '';
+  let skip = '';
+  for (const part of html.match(/<[^>]*>|[^<]+|</g) ?? []) {
+    const name = /^<\/?\s*([a-z][a-z0-9]*)/i.exec(part)?.[1]?.toLowerCase() ?? '';
+    if (skip) {
+      if (part.startsWith('</') && name === skip) skip = '';
+      continue;
+    }
+    if (part.startsWith('<') && part.length > 1) {
+      if (!part.startsWith('</') && (name === 'script' || name === 'style')) skip = name;
+      const m = KEEP_TAG.exec(part);
+      if (m) out += `<${m[1]}${m[2].toLowerCase()}${m[3] ? ' open' : ''}>`;
+    } else out += esc(part);
+  }
+  return out;
+}
+
 /** マークダウンを無害化済みの HTML 文字列にする */
 export function renderMarkdown(src: string, opts: RenderOptions = {}): string {
   const md = new Marked({ gfm: true, breaks: false });
   md.use({
     renderer: {
-      html: () => '',
+      // 生の HTML は <details>・<summary>（属性なし）だけ残す。他のタグは捨て、script・style は中身ごと捨てる
+      html: ({ text }: { text: string }) => keepDetails(text),
       link(this: { parser: { parseInline: (t: Tokens.Generic[]) => string } }, { href, title, tokens }: Tokens.Link) {
         const inner = this.parser.parseInline(tokens);
         if (!isSafeLink(href)) return inner;

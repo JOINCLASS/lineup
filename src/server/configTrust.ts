@@ -28,6 +28,31 @@ export interface TrustStatus {
   previousContent: string | null;
   /** 設定ファイルはあるが JSON として読めない（途中で切れた等）。承認は求めず、前回承認の設定を使う */
   unreadable?: boolean;
+  /** 承認待ちで、前回承認から変わった（または新しい）Agent の id。開始を断られる */
+  unapprovedAgents?: string[];
+  /** 承認待ちで、検証コマンドの一覧が前回承認から変わった（変わっていなければ検証は承認済みのものが動く） */
+  verifyCommandsChanged?: boolean;
+}
+
+/** 承認待ちの設定を前回承認と比べ、断られる Agent と検証コマンドの変更の有無を返す（effective() と同じ基準） */
+function pendingDiff(content: string | null, previousContent: string | null): { unapprovedAgents: string[]; verifyCommandsChanged: boolean } {
+  const parse = (c: string | null): unknown => {
+    try {
+      return c === null ? null : JSON.parse(c);
+    } catch {
+      return null;
+    }
+  };
+  const cur = parse(content);
+  const prev = parse(previousContent);
+  const agentsOf = (j: unknown): Array<Record<string, unknown>> => (isObj(j) && Array.isArray(j.agents) ? j.agents.filter(isObj) : []);
+  const prevAgents = agentsOf(prev);
+  const unapprovedAgents = agentsOf(cur)
+    .filter((a) => typeof a.id === 'string' && JSON.stringify(prevAgents.find((x) => x.id === a.id)) !== JSON.stringify(a))
+    .map((a) => a.id as string);
+  // 前回承認が無い（または読めない）ときは、検証も承認されていない
+  const verifyCommandsChanged = !isObj(prev) || !isObj(cur) ? true : JSON.stringify(prev.verifyCommands ?? null) !== JSON.stringify(cur.verifyCommands ?? null);
+  return { unapprovedAgents, verifyCommandsChanged };
 }
 
 
@@ -104,7 +129,9 @@ export class ConfigTrust {
     }
     const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
-    return { required, approved, hash, content, agents, setupCommands, previousContent: approved ? null : this.previous(hash) };
+    const previousContent = approved ? null : this.previous(hash);
+    if (approved) return { required, approved, hash, content, agents, setupCommands, previousContent };
+    return { required, approved, hash, content, agents, setupCommands, previousContent, ...pendingDiff(content, previousContent) };
   }
 
   /**

@@ -73,7 +73,7 @@ describe.skipIf(!browser)('e2e: 画面ごとのキー表', () => {
     await page.keyboard.press('?');
     await page.locator('.shortcut-help').waitFor();
     const t = (await keyTexts()).join('|');
-    for (const k of ['⌘S', '⌘P', '⌘⇧F']) expect(t).toContain(k);
+    for (const k of ['⌘S', '⌘P', '⌘⇧F', '⌘⇧V']) expect(t).toContain(k);
   });
 
   const openHelp = async (path: string) => {

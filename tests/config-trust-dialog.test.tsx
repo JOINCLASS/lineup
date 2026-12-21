@@ -256,7 +256,7 @@ describe('承認ダイアログの3つの入口', () => {
   });
 
   test('帯の文言は動作に合わせる（変わったものだけ止まり、ほかは前回承認のまま）', () => {
-    const html = renderToStaticMarkup(createElement(ApprovalBanner, {}));
+    const html = renderToStaticMarkup(createElement(ApprovalBanner, { hasPrevious: true }));
     expect(html).toContain('変わった Agent・モデル・検証コマンドだけ使えません');
     expect(html).toContain('前回承認した設定のまま');
     expect(html).not.toContain('増えた');

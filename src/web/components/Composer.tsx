@@ -25,6 +25,8 @@ export interface ComposerProps {
   error?: string;
   /** 設定が承認待ち。検証の選択に「承認待ち」を出す */
   approvalPending?: boolean;
+  /** 承認待ちで開始を断られる Agent の id。モデルの一覧で「承認待ち」の印を付ける */
+  unapprovedAgents?: string[];
   onReviewApproval?: () => void;
   textareaRef?: Ref<HTMLTextAreaElement>;
   /** Agent の検出・設定の読み込み中。入力欄は先に出して書けるようにし、開始だけ止める */
@@ -185,13 +187,13 @@ export function Composer(p: ComposerProps) {
           ))}
         </Bubble>
       )}
-      {p.openMenu === 'agent' && <AgentMenu draft={draft} choices={choices} onPick={(c) => pick({ agentKind: c.agentKind, model: c.model })} />}
+      {p.openMenu === 'agent' && <AgentMenu draft={draft} choices={choices} unapproved={p.unapprovedAgents} onPick={(c) => pick({ agentKind: c.agentKind, model: c.model })} />}
     </form>
   );
 }
 
 /** Agent · モデルの listbox。推奨の行が先頭。↑↓ で動かし Enter で選ぶ（フォーカスは入力欄・ボタンに残し aria-activedescendant で示す） */
-function AgentMenu({ draft, choices, onPick }: { draft: Draft; choices: ComposerProps['choices']; onPick: (c: AgentChoice) => void }) {
+function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; choices: ComposerProps['choices']; unapproved?: string[]; onPick: (c: AgentChoice) => void }) {
   const listId = useId();
   const rows = orderedChoices(choices.usable);
   const [active, setActive] = useState(() => Math.max(0, rows.findIndex((c) => c.agentKind === draft.agentKind && c.model === draft.model)));
@@ -221,7 +223,7 @@ function AgentMenu({ draft, choices, onPick }: { draft: Draft; choices: Composer
             return (
               <button key={`${c.agentKind}/${c.model}`} id={optId(i)} type="button" tabIndex={-1} role="option" aria-selected={on} className={`combo${on ? ' on' : ''}${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => onPick(c)}>
                 {on ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}
-                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}</span>
+                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}{unapproved.includes(c.agentKind) && <span className="badge warn" title="設定が承認待ちのため、この Agent は開始を断られます">承認待ち</span>}</span>
                 {c.count === null ? (
                   <span className="span3 muted">実績なし</span>
                 ) : c.insufficient ? (

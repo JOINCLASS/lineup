@@ -12,7 +12,10 @@ let lastTrigger: HTMLElement | null = null;
 if (typeof document !== 'undefined') {
   const remember = (e: Event) => {
     const t = (e.target as HTMLElement | null)?.closest?.('button, a[href], [role="menuitem"]') as HTMLElement | null;
-    if (t && !t.closest('[aria-modal="true"]')) lastTrigger = t;
+    if (!t || t.closest('[aria-modal="true"]')) return;
+    // メニューの行は確認を開くと消える。戻り先はメニューを開いたボタン（…）にする
+    const menu = t.closest('[role="menu"]');
+    lastTrigger = (menu?.parentElement?.querySelector('[aria-haspopup="menu"]') as HTMLElement | null) ?? t;
   };
   document.addEventListener('click', remember, true);
   document.addEventListener('focusin', remember, true);
@@ -38,7 +41,7 @@ export function Modal({ title, onClose, role = 'dialog', className, footer, chil
 
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
-    const before = active && active !== document.body ? active : lastTrigger;
+    const before = active && active !== document.body && !active.closest('[role="menu"]') ? active : lastTrigger;
     const el = box.current;
     const items = () => Array.from(el?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     // data-initial-focus があればそこへ、無ければ入力欄、それも無ければ最初の操作部品へ

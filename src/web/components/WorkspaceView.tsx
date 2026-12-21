@@ -6,7 +6,6 @@ import { confirmMessage } from '../confirmState';
 import { baseDiffRequest, DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
-import { ConfigTrustDialog } from './ConfigTrustDialog';
 import type { AgentKind, AgentSession, Capabilities, Change, TerminalInfo, TreeEntry, Workspace } from '../types';
 import { AgentTabs } from './AgentTabs';
 import { TerminalTabs } from './TerminalTabs';
@@ -67,6 +66,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const [changes, setChanges] = useState<Change[]>([]);
   // 最初の変更一覧が届くまでは「変更はありません」を出さない（骨組みを出し Merge を無効にする）
   const [changesLoaded, setChangesLoaded] = useState(false);
+  const [treeLoaded, setTreeLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
   const [hunkError, setHunkError] = useState('');
@@ -176,9 +176,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     // 作業場を替えたら旧作業場のエージェントタブを引きずらない（端末タブへ戻す）
     setTermTab(initialAgent ?? null);
     setAgents([]);
-    loadDir('');
     setChangesLoaded(false);
+    setTreeLoaded(false);
     let live = true;
+    void loadDir('').then(() => live && setTreeLoaded(true));
     void loadChanges().then(() => live && setChangesLoaded(true));
     return () => {
       live = false;
@@ -574,7 +575,6 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onClose={() => setPalette(null)}
         />
       )}
-      <ConfigTrustDialog api={api} />
       <WorkspaceBar
         workspace={workspace}
         task={task}
@@ -600,7 +600,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           Editor={CodeEditor}
           Markdown={MarkdownView}
           onOpenFile={(p) => void open(p).catch(() => {})}
-          readFile={(p) => api.file(id, p).then((f) => f.content)}
+          readFile={(p) => (/\.svg$/i.test(p) ? api.file(id, p) : api.imageDataUrl(id, p)).then((f) => f.content)}
           DiffEditor={MonacoDiff}
           line={revealLine}
           onFocus={setFocus}
@@ -619,7 +619,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             onStage={(f, h) => void hunkAct(f, h, 'stage')}
             onUnstage={(f, h) => void hunkAct(f, h, 'unstage')}
             onRevert={(f, h) =>
-              void confirmMessage(`${f.path} のこの塊を取り消します。作業ツリーの変更は元に戻せません。`, { title: '塊を取り消しますか？', confirmLabel: '取り消す', danger: true }).then((ok) => {
+              void confirmMessage(`${f.path} のこの変更を、最後の Commit の状態に戻します。元に戻せません。`, { title: 'この変更を取り消しますか', confirmLabel: '取り消す', danger: true }).then((ok) => {
                 if (ok) return hunkAct(f, h, 'discard');
               })}
           />
@@ -630,7 +630,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           selected={selected}
           onSelect={select}
           changes={changes}
-          loading={!changesLoaded}
+          loading={!changesLoaded || !treeLoaded}
           branchCount={branchCount}
           baseName={baseName}
           baseChanges={shownBaseChanges ?? undefined}

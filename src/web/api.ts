@@ -58,6 +58,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     agentsRescan: () => call<{ agents: AgentDetection[]; searched?: string[] }>('/api/agents/rescan', { method: 'POST', body: '{}' }),
     agentKinds: () => call<AgentKind[]>('/api/agent-kinds'),
     tree: (id: string, path = '') => call<TreeEntry[]>(`/api/workspaces/${id}/tree?path=${encodeURIComponent(path)}`),
+    imageDataUrl: (id: string, path: string) => call<{ path: string; content: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}&encoding=dataurl`),
     file: (id: string, path: string) => call<{ path: string; content: string; version?: string }>(`/api/workspaces/${id}/file?path=${encodeURIComponent(path)}`),
     writeFile: (id: string, path: string, content: string, baseVersion?: string) =>
       call<{ ok: boolean; version?: string }>(`/api/workspaces/${id}/file`, {

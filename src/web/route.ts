@@ -46,11 +46,12 @@ export function parseRoute(pathname: string, search: string): Route {
   return { page: 'dashboard' };
 }
 
-/** /stats?kind=…&range=7d。期間「すべて」（days が null）は range を付けない */
+/** /stats?kind=…&range=7d。range が無いときの期間は Stats が過去 30 日にする。「すべて」は range=all */
 export function statsHref({ kind, days }: { kind?: string; days?: number | null }): string {
   const q = new URLSearchParams();
   if (kind != null) q.set('kind', kind || 'all');
-  if (days != null) q.set('range', `${days}d`);
+  if (days === null) q.set('range', 'all');
+  else if (days !== undefined) q.set('range', `${days}d`);
   return q.size ? `/stats?${q}` : '/stats';
 }
 

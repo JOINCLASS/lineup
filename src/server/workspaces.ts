@@ -67,7 +67,14 @@ export async function changes(path: string): Promise<Change[]> {
       result.push({ path: parts[i].slice(3), status: 'U', staged: false });
       continue;
     }
-    result.push({ path: parts[i].slice(3), status: xy.trim() || '?', staged: parts[i][0] !== ' ' && parts[i][0] !== '?' });
+    const [x, y] = [xy[0], xy[1]];
+    const file = parts[i].slice(3);
+    if (x !== ' ' && x !== '?' && y !== ' ' && y !== '?') {
+      // index と作業ツリーの両方に変更がある（MM・AM 等）: Stage 済みと未 Stage の両方に出す
+      result.push({ path: file, status: x, staged: true }, { path: file, status: y, staged: false });
+    } else {
+      result.push({ path: file, status: xy.trim() || '?', staged: x !== ' ' && x !== '?' });
+    }
     if (parts[i][0] === 'R' || parts[i][0] === 'C') i++;
   }
   return result;

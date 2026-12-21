@@ -78,9 +78,9 @@ export function MarkdownView({ path, value, Editor, modelKey, focused, onChange,
     const doc = new DOMParser().parseFromString(html, 'text/html');
     for (const img of Array.from(doc.querySelectorAll('img[data-src]'))) {
       const p = resolveRepoPath(path, img.getAttribute('data-src') ?? '');
-      if (!p || images[p] !== undefined || !/\.svg$/i.test(p)) continue;
+      if (!p || images[p] !== undefined || !/\.(svg|png|jpe?g|gif|webp)$/i.test(p)) continue;
       readFile(p)
-        .then((svg) => !dead && setImages((s) => ({ ...s, [p]: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` })))
+        .then((body) => !dead && setImages((s) => ({ ...s, [p]: /\.svg$/i.test(p) ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(body)}` : body })))
         .catch(() => undefined);
     }
     return () => {

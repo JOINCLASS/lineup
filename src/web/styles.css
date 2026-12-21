@@ -482,7 +482,7 @@ button.combo.on { background: var(--bg-active); }
 .metric .k { font-size: var(--text-sm); color: var(--text-tertiary); white-space: nowrap; }
 .metric .v { font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .metric .v small { font-size: var(--text-base); font-weight: var(--weight-regular); color: var(--text-secondary); margin-left: 2px; }
-.metric .sub { font-size: var(--text-sm); color: var(--text-tertiary); white-space: nowrap; }
+.metric .sub { font-size: var(--text-sm); color: var(--text-tertiary); white-space: normal; overflow-wrap: anywhere; }
 .split { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-6); align-items: start; }
 h2.sec-h { white-space: nowrap; margin: 0 0 var(--space-2); font-size: var(--text-md); font-weight: var(--weight-semibold); display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
 h2.sec-h .sub { font-size: var(--text-sm); color: var(--text-tertiary); font-weight: 400; }
@@ -1267,6 +1267,7 @@ button.primary:hover { background: var(--accent-hover); }
 .chart-one { margin: 0; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-4); color: var(--text-secondary); font-size: var(--text-base); text-wrap: pretty; }
 /* Stats: 狭い列で見出しが表に重ならない・1 文が枠に収まる */
 .split > section { min-width: 0; }
+.split.wide-rec { grid-template-columns: minmax(0, 1fr); }
 h2.sec-h { flex-wrap: wrap; white-space: normal; row-gap: 0; }
 h2.sec-h .sub { white-space: normal; min-width: 0; }
 .split .tbl-wrap { overflow-x: auto; }

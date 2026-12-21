@@ -191,10 +191,10 @@ export function TasksSection({ api }: { api: Api }) {
   );
 }
 
-function ConfigFiles({ pendingApproval, onReview }: { pendingApproval: boolean; onReview: () => void }) {
+function ConfigFiles({ pendingApproval, hasPrevious, onReview }: { pendingApproval: boolean; hasPrevious?: boolean; onReview: () => void }) {
   return (
     <>
-      {pendingApproval && <ApprovalBanner onReview={onReview} />}
+      {pendingApproval && <ApprovalBanner hasPrevious={hasPrevious} onReview={onReview} />}
       <Section id="c1" title="設定ファイル">
         <Row title="workbench.config.json" desc={pendingApproval ? '変更があり、承認待ちです。承認するまで既定の Agent だけ使えます。' : '承認済みです。変更があれば、ここと上の帯でお知らせします。'}>
           <span className="muted">{pendingApproval ? '承認待ち' : '承認済み'}</span>
@@ -215,7 +215,7 @@ function Keys() {
 }
 
 /** /settings/:section。左に区分、右に内容（ダイアログではなくページ） */
-export function SettingsScreen({ api, section, tasks, workspaces, token, go, pendingApproval, onReviewApproval }: {
+export function SettingsScreen({ api, section, tasks, workspaces, token, go, pendingApproval, hasPrevious, onReviewApproval }: {
   api: Api;
   section: SettingsSection;
   tasks: TaskRow[];
@@ -223,6 +223,7 @@ export function SettingsScreen({ api, section, tasks, workspaces, token, go, pen
   token?: string;
   go: (path: string) => void | Promise<void>;
   pendingApproval: boolean;
+  hasPrevious?: boolean;
   onReviewApproval: () => void;
 }) {
   // agentsStatus の取得はここ 1 か所。Agents 画面へは props で渡し、変更は onAgentsChange で戻す
@@ -252,7 +253,7 @@ export function SettingsScreen({ api, section, tasks, workspaces, token, go, pen
           <div className="settings-body">
             {section === 'general' && <General api={api} />}
             {section === 'tasks' && <TasksSection api={api} />}
-            {section === 'config-files' && <ConfigFiles pendingApproval={pendingApproval} onReview={onReviewApproval} />}
+            {section === 'config-files' && <ConfigFiles pendingApproval={pendingApproval} hasPrevious={hasPrevious} onReview={onReviewApproval} />}
             {section === 'keys' && <Keys />}
           </div>
         </div>

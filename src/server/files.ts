@@ -45,6 +45,18 @@ export interface VersionedFile {
   version: string;
 }
 
+const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
+
+/** Markdown の相対画像用。リポジトリ内（safePath）の PNG・JPEG・GIF・WebP だけ data URL にして返す */
+export async function readImageDataUrl(root: string, rel: string): Promise<string> {
+  const mime = IMAGE_MIME[(rel.split('.').pop() ?? '').toLowerCase()];
+  if (!mime) throw new PathError('画像ではない');
+  const p = await safePath(root, rel);
+  const st = await fs.stat(p);
+  if (st.size > MAX_BYTES) throw new PathError('ファイルが大きすぎる');
+  return `data:${mime};base64,${(await fs.readFile(p)).toString('base64')}`;
+}
+
 /** baseVersion が現在のディスクの版と違うときの衝突。現在の内容と版を持つ */
 export class VersionConflictError extends Error {
   constructor(
