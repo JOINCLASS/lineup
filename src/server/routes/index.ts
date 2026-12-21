@@ -400,6 +400,11 @@ export function defineRoutes(): Route[] {
   );
   get('/api/agent-kinds', 'エージェント種別の一覧（installed は PATH の有無。未承認の設定の種別は含まない）', {}, ({ svc }) => {
     svc.refreshKinds();
+    // 見本（LINEUP_DEMO_AGENTS）では /api/agents/status と同じ検出結果に揃える
+    if (process.env.LINEUP_DEMO_AGENTS === '1') {
+      const det = demoAgentDetections(svc.kinds);
+      return svc.kinds.map((k) => ({ ...k, installed: det.find((x) => x.id === k.id)?.status !== 'not-installed' }));
+    }
     return svc.kinds;
   });
   // LINEUP_DEMO の開発モードだけ、検出結果を見本（3種が使える）にする。実データの経路は変えない

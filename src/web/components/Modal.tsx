@@ -47,6 +47,8 @@ export function Modal({ title, onClose, role = 'dialog', className, footer, chil
     stack.push(me);
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== me) return; // 重なったときは最前面だけが受ける
+      // 開いている選択の箱があれば Esc はその箱に任せる（箱だけ閉じる）
+      if (e.key === 'Escape' && el?.querySelector('.select-trigger[aria-expanded="true"]')) return;
       const list = items();
       const r = modalKey(e, list.length, list.indexOf(document.activeElement as HTMLElement));
       if (!r) return;

@@ -192,6 +192,43 @@ describe.skipIf(!browser)('e2e: Agent を起動ダイアログ', () => {
     await page.keyboard.press('Escape');
   });
 
+  it('/api/agent-kinds の installed が /api/agents/status の導入状態と一致する', async () => {
+    const h = { Authorization: `Bearer ${TOKEN}` };
+    const kinds = (await (await fetch(`${server.url}api/agent-kinds`, { headers: h })).json()) as Array<{ id: string; installed: boolean }>;
+    const st = (await (await fetch(`${server.url}api/agents/status`, { headers: h })).json()) as { agents: Array<{ id: string; status: string }> };
+    expect(kinds.length).toBeGreaterThan(0);
+    let compared = 0;
+    for (const k of kinds) {
+      const d = st.agents.find((a) => a.id === k.id);
+      if (!d) continue;
+      compared++;
+      expect(k.installed).toBe(d.status !== 'not-installed');
+    }
+    expect(compared).toBeGreaterThan(0);
+  });
+
+  it('導入済み Agent は従来どおり選べる', async () => {
+    await openDialog(1440, 'light');
+    const claude = page.locator('[role="dialog"] .launch-kind[data-kind="claude"]');
+    expect(await claude.isDisabled()).toBe(false);
+    await claude.click();
+    expect(await claude.getAttribute('aria-checked')).toBe('true');
+    await page.keyboard.press('Escape');
+  });
+
+  it('モデル選択の箱で Esc を押すと箱だけ閉じ、ダイアログは残る', async () => {
+    await openDialog(1440, 'light');
+    const box = page.locator('[role="dialog"] [role="combobox"]');
+    await box.focus();
+    await page.keyboard.press('Enter');
+    expect(await box.getAttribute('aria-expanded')).toBe('true');
+    await page.keyboard.press('Escape');
+    expect(await box.getAttribute('aria-expanded')).toBe('false');
+    expect(await page.locator('[role="dialog"]').count()).toBe(1);
+    await page.keyboard.press('Escape');
+    await page.locator('[role="dialog"]').waitFor({ state: 'detached' });
+  });
+
   it('⌘↵ で起動 API が呼ばれ console error が無い', async () => {
     errors.length = 0;
     const calls: Array<{ kindId?: string; prompt?: string }> = [];
