@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { CONFIG_UNREADABLE_BLOCKED } from '../shared/configUnreadable';
 import { TASK_CONFIG_KEYS } from './taskConfig';
 
 const RECORD_FILE = 'config-trust.json';
@@ -25,7 +26,10 @@ export interface TrustStatus {
   setupCommands: string | null;
   /** 前回承認した設定の本文（未承認で、承認の履歴があるときだけ。無ければ null） */
   previousContent: string | null;
+  /** 設定ファイルはあるが JSON として読めない（途中で切れた等）。承認は求めず、前回承認の設定を使う */
+  unreadable?: boolean;
 }
+
 
 /** 準備コマンドの正規化（空行と前後の空白を除く）。設定値は文字列または文字列配列 */
 export function normalizeSetupCommands(v: unknown): string {
@@ -79,8 +83,10 @@ export class ConfigTrust {
     let agents: TrustStatus['agents'] = [];
     let setupCommands: string | null = null;
     let otherSettings = false;
+    let unreadable = false;
     try {
       const parsed = JSON.parse(content);
+      if (!isObj(parsed)) throw new Error('not an object');
       otherSettings = typeof parsed.baseBranch === 'string' || TASK_CONFIG_KEYS.some((k) => parsed[k] !== undefined);
       setupCommands = normalizeSetupCommands(parsed.setupCommands) || null;
       const a = parsed.agents;
@@ -90,7 +96,11 @@ export class ConfigTrust {
           .map((x) => ({ id: x.id, command: x.command, args: Array.isArray(x.args) ? x.args.map(String) : [] }));
       }
     } catch {
-      /* 不正な JSON はコマンドを定義しない */
+      /* 不正な JSON はコマンドを定義しない。読めないことは unreadable で示す */
+      unreadable = true;
+    }
+    if (unreadable) {
+      return { required: false, approved: false, hash, content, agents, setupCommands, previousContent: this.previous(hash), unreadable: true };
     }
     const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;
@@ -102,8 +112,19 @@ export class ConfigTrust {
    * agents は前回承認の定義をそのまま使う（組み込みと同じ id でも承認済みの内容を優先）。models・verifyCommands は前回と同じ要素だけ残す。その他の項目は前回承認の値のまま。
    * unapproved: 承認待ちの設定にある Agent のうち前回承認と同じ定義でないもの（id → 拒否の理由）。組み込みの既定へ落とさず、開始を拒否する。
    */
-  effective(): { trusted: boolean; raw?: string; unapproved: Record<string, string> } {
+  effective(): { trusted: boolean; raw?: string; unapproved: Record<string, string>; unreadable?: boolean; blocked?: string } {
     const s = this.status();
+    if (s.unreadable) {
+      // 今の設定が読めない: 前回承認した設定を使う。無ければタスクを始めない
+      let prev: unknown = null;
+      try {
+        prev = s.previousContent === null ? null : JSON.parse(s.previousContent);
+      } catch {
+        /* 前回の記録も読めない */
+      }
+      if (isObj(prev)) return { trusted: true, raw: s.previousContent!, unapproved: {}, unreadable: true };
+      return { trusted: false, unapproved: {}, unreadable: true, blocked: CONFIG_UNREADABLE_BLOCKED };
+    }
     if (s.approved) return { trusted: true, unapproved: {} };
     const parse = (c: string | null): unknown => {
       try {

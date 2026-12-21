@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { createApi } from '../api';
-import { approveTrust, needsApproval, rejectTrust, setTokenPersist } from '../configTrustState';
+import { approveTrust, needsApproval, rejectTrust, setTokenPersist, unreadableMessage } from '../configTrustState';
 import { trustChanges } from '../settingsState';
 import type { TrustStatus } from '../types';
 import { Modal } from './Modal';
@@ -10,6 +10,20 @@ type Api = ReturnType<typeof createApi>;
 
 /** 承認ダイアログ。設定の鍵名と JSON は出さず、「変更の一覧」を利用者の言葉で見せる */
 export function ConfigTrustView({ status, onApprove, onReject, error }: { status: TrustStatus; onApprove: () => void; onReject: () => void; error?: string }) {
+  const unreadable = unreadableMessage(status);
+  if (unreadable) {
+    return (
+      <Modal
+        title="設定ファイルを読めません"
+        role="alertdialog"
+        onClose={onReject}
+        footer={<button type="button" className="btn ghost" data-initial-focus onClick={onReject}>閉じる<span className="kbd">Esc</span></button>}
+      >
+        <p role="alert">{unreadable}</p>
+        <p className="muted"><span className="mono">workbench.config.json</span> を JSON として読めるように直すと、自動で読み直します。{status.previousContent ? '直るまでは前回承認した設定を使います。' : '直るまでタスクを始められません。'}</p>
+      </Modal>
+    );
+  }
   if (!needsApproval(status)) return null;
   const groups = trustChanges(status);
   const changedCount = groups.reduce((n, g) => n + (g.changed?.filter(Boolean).length ?? 0), 0);
@@ -96,7 +110,7 @@ export function ConfigTrustDialog({ api, onApproved, onClose }: { api: Api; onAp
   useEffect(() => {
     api.configTrust().then(setStatus, () => setStatus(null));
   }, [api]);
-  if (!needsApproval(status)) return null;
+  if (!status || !(status.unreadable || needsApproval(status))) return null;
   const close = () => {
     setStatus(null);
     onClose?.();

@@ -7,7 +7,7 @@ import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
 import { Stats } from './components/StatsView';
 import { SettingsScreen } from './components/SettingsScreen';
-import { ApprovalBanner } from './components/ApprovalBanner';
+import { ApprovalBanner, ConfigUnreadableBanner } from './components/ApprovalBanner';
 import { Dashboard } from './components/Dashboard';
 import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
@@ -28,7 +28,7 @@ import { NotFoundView } from './components/NotFoundView';
 import { WorkspaceSkeleton } from './components/WorkspaceSkeleton';
 import { errorMessage, installGlobalErrorHandlers } from './errors';
 import { notify } from './toastState';
-import { needsApproval, reloadLimit } from './configTrustState';
+import { needsApproval, reloadLimit, unreadableMessage } from './configTrustState';
 import { showApprovalBand } from './settingsState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
@@ -51,6 +51,7 @@ function App() {
   const [kinds, setKinds] = useState<AgentKind[]>([]);
   const [now, setNow] = useState(Date.now());
   const [pendingApproval, setPendingApproval] = useState(false);
+  const [unreadable, setUnreadable] = useState<string | null>(null);
   const [limit, setLimit] = useState(4);
   // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
   const [disconnected, setDisconnected] = useState(false);
@@ -76,7 +77,7 @@ function App() {
   useEvents((e) => {
     // 設定ファイルが変わったら承認状態を取り直し、帯を出す（FR-7）。入力欄の上限・選択肢も次の読み込みで更新する
     if (e.type === 'config-changed') {
-      api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
+      api.configTrust().then((s) => { setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
       void reloadLimit(api, setLimit);
       setApprovalVersion((v) => v + 1);
       return;
@@ -88,7 +89,7 @@ function App() {
     api.repo().then(setRepo).catch((e: unknown) => { setRepoFailed(true); notify.error(e); });
     api.agentKinds().then(setKinds).catch(() => {});
     api.taskOptions().then((o) => setLimit(o.maxConcurrentTasks)).catch(() => {});
-    api.configTrust().then((s) => setPendingApproval(needsApproval(s))).catch(() => {});
+    api.configTrust().then((s) => { setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
     refresh();
     const t = setInterval(refresh, 3000);
     const pop = () => setRoute(parseRoute(location.pathname, location.search));
@@ -225,6 +226,7 @@ function App() {
       <main className="main">
         {/* 初回の取得が失敗したままのときだけ、原因と再読み込みの案内を出す（以後の切断は左の欄の下の表示のみ） */}
         {!loaded && disconnected && <LoadErrorGuide message={loadError} onReload={() => location.reload()} />}
+        {unreadable && <ConfigUnreadableBanner message={unreadable} onReview={() => setReviewOpen(true)} />}
         {showApprovalBand(route, pendingApproval) && <ApprovalBanner onReview={() => setReviewOpen(true)} />}
         {route.page === 'dashboard' && (
           <HomeScreen

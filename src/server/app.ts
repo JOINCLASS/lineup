@@ -96,7 +96,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
     settingsDir: opts.userConfigDir,
     taskConfig,
     trusted,
-    unapprovedAgent: (id) => effective().unapproved[id],
+    unapprovedAgent: (id) => {
+      const e = effective();
+      return e.blocked ?? e.unapproved[id];
+    },
     taskStore: store,
     tasks: undefined as unknown as TaskManager, // 直下で設定（svc.kinds を参照するため）
     refreshKinds: () => {
@@ -116,7 +119,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
       return svc.kinds;
     },
     config: () => taskConfig(),
-    unapprovedAgent: (id) => effective().unapproved[id],
+    unapprovedAgent: (id) => svc.unapprovedAgent?.(id),
     killWorkspace: (id) => ptys.killWorkspace(id),
   });
   svc.agents.onState = (id, state) => {

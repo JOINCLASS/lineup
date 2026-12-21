@@ -10,3 +10,14 @@ export function ApprovalBanner({ onReview }: { onReview?: () => void }) {
     </div>
   );
 }
+
+/** 設定ファイルが読めないときの帯。承認待ちの帯と同じ形 */
+export function ConfigUnreadableBanner({ message, onReview }: { message: string; onReview?: () => void }) {
+  return (
+    <div className="band approval unreadable" role="alert">
+      <ShieldCheck className="icon-sm" aria-hidden="true" />
+      <div className="bt"><span className="main-line"><span className="mono">workbench.config.json</span>: {message}</span></div>
+      {onReview && <div className="acts"><button type="button" className="btn primary sm" onClick={onReview}>内容を見る</button></div>}
+    </div>
+  );
+}
