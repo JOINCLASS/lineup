@@ -56,7 +56,7 @@ const splitPath = (path: string) => {
 function commitHint(message: string, stagedCount: number): string {
   if (stagedCount === 0) return 'Stage したファイルがありません';
   if (!message.trim()) return 'メッセージを書くと Commit できます';
-  return `Stage 済みの ${stagedCount} ${stagedCount === 1 ? 'file' : 'files'} を Commit します`;
+  return `Stage 済みの ${stagedCount} 件のファイルを Commit します`;
 }
 
 /** 右の欄: 変更（Stage 済み・未 Stage・Base との差）・Commit・Merge・Push / PR（設計 9.9） */
@@ -123,8 +123,8 @@ export function GitPanel(p: Props) {
         {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
       </div>
       <div className="ws-scroll">
-        {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false } })}
-        {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true } })}
+        {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false }, testId: 'group-staged' })}
+        {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true }, testId: 'group-unstaged' })}
         {group('Base との差', base, { fromBase: true, testId: 'base-changes' })}
         {p.loading && (
           <div className="chg-skeleton" aria-busy="true" aria-label="変更を読み込み中">
