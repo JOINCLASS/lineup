@@ -100,7 +100,9 @@ describe('T5: タスク詳細 API の拡充', () => {
     expect(d.prompt).toBe('指示文です');
     expect(d.elapsedMs).toBe(120000);
     expect(d.tokens).toEqual({ input: 5, output: 6, cacheRead: 7, cacheWrite: 8 });
-    expect(d.cost).toEqual({ amount: 1.5, currency: 'USD' });
+    // 既定の billing は定額。費用は cost ではなく apiEquivalentCost に出る
+    expect(d.cost).toBeNull();
+    expect(d.apiEquivalentCost).toEqual({ amount: 1.5, currency: 'USD' });
     expect(d.changes).toEqual({ files: 2, added: 10, deleted: 3 });
     expect(d.changedFiles).toEqual(files);
     expect(d.verification.ok).toBe(true);

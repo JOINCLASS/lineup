@@ -613,7 +613,7 @@ export function defineRoutes(): Route[] {
     if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
-        const u = await computeTokenUsage({ agentKind: t.agentKind, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
+        const u = await computeTokenUsage({ agentKind: t.agentKind, model: t.model, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
         cost = u.cost;
       } catch { /* 使用ログが読めなければ費用なし */ }
@@ -625,8 +625,10 @@ export function defineRoutes(): Route[] {
     const { cost } = await taskUsage(svc, t, cwd, now);
     const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: unknown; billing?: 'subscription' | 'api' } | undefined;
     const billing = resolveBilling(entry ?? {});
-    const eq = billing === 'subscription' ? t.metrics?.apiEquivalentCost : null;
-    return { billing, cost, ...(eq ? { apiEquivalentCost: eq } : {}) };
+    if (billing !== 'subscription') return { billing, cost };
+    // 定額は作業中・見本・確定前の旧記録も cost ではなく API 換算に入れる
+    const eq = t.metrics ? (t.metrics.apiEquivalentCost ?? t.metrics.cost) : cost;
+    return { billing, cost: null, ...(eq ? { apiEquivalentCost: eq } : {}) };
   };
   /** 検証の鮮度。作業中・競合は今のコードと比べ、完了は Merge 時に古かった検証だけ stale（Workspace が無いので記録から） */
   const freshnessField = async (svc: Services, t: Task): Promise<{ verifyFreshness?: VerifyFreshness }> => {
