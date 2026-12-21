@@ -1,4 +1,4 @@
-import { countConcurrent } from '../shared/concurrency';
+import { runningCount } from '../shared/concurrency';
 import type { TaskStatusKey } from './taskStatus';
 import { paidCost, type TaskRow } from './taskListState';
 
@@ -41,10 +41,7 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
 }
 
 /** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
-export const runningCount = (tasks: TaskRow[]): number => countConcurrent(tasks.map((t) => {
-  const s = sideStatusOf(t);
-  return { status: t.status, running: s !== null && s !== 'conflict' && t.state !== 'stopped' };
-}));
+export { runningCount };
 
 /** 今日作った定額タスクの API 換算の合計（参考。費用には含めない）。無ければ null */
 export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | null {
