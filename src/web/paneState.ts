@@ -38,7 +38,7 @@ export function savePanes(p: Panes, store: Store | undefined = defaultStore()): 
   }
 }
 
-export type ShortcutAction = 'save' | 'palette' | 'search' | 'terminal' | 'help' | 'closeHelp';
+export type ShortcutAction = 'save' | 'palette' | 'search' | 'terminal' | 'help' | 'closeHelp' | 'rename' | 'split';
 export interface KeyLike {
   key: string;
   metaKey: boolean;
@@ -52,7 +52,9 @@ export const SHORTCUTS: { keys: string; label: string }[] = helpRows().filter((r
 export function shortcutAction(e: KeyLike, typing = false, helpOpen = false): ShortcutAction | null {
   if (helpOpen && e.key === 'Escape') return 'closeHelp';
   const k = e.key.toLowerCase();
+  if (e.key === 'F2' && !typing) return 'rename';
   if (e.metaKey || e.ctrlKey) {
+    if (e.key === '\\') return 'split';
     if (k === 's' && !e.shiftKey) return 'save';
     if (k === 'p' && !e.shiftKey) return 'palette';
     if (k === 'f' && e.shiftKey) return 'search';

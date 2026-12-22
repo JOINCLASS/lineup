@@ -28,7 +28,7 @@ describe('項番 20: Git の欄', () => {
   });
   test('作業場画面の空の状態に中央の案内が出る', () => {
     const h = renderToStaticMarkup(createElement(SplitEditor, { split: false, left: { tabs: [], active: null }, right: { tabs: [], active: null }, focus: 'left', Editor: () => null, DiffEditor: () => null, onFocus: noop, onSelect: noop, onClose: noop, onChange: noop, onSave: noop, onTakeDisk: noop, onOverwrite: noop } as never));
-    expect(h).toContain('⌘P');
+    expect(h.replace(/<[^>]+>/g, '')).toContain('⌘P'); // 1 キー 1 箱（⌘ と P）
     expect(h).toContain('Agent');
     expect(h).toContain('最近の変更');
   });

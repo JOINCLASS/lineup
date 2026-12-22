@@ -347,8 +347,7 @@ describe('r10-#10: ? はどの画面でも開き、Terminal のキー表記は�
     const { appKey } = await import('../src/web/appKeys');
     const f = footerHints().find((r) => r.label === KEY_DEFS.terminal.label);
     const s = settingsKeyRows().find((r) => r.label === KEY_DEFS.terminal.label);
-    expect(f).toBeDefined();
-    expect(f?.keys).toEqual(s?.keys);
+    expect(f).toBeUndefined(); // ホームの下の帯には出さない（Terminal はホームに無い）
     expect(s?.keys).toEqual(['⌘J']);
     expect(appKey({ key: 'j', metaKey: true, ctrlKey: false, shiftKey: false }, false)).toBe('terminal');
     expect(shortcutAction({ key: 'j', metaKey: true, ctrlKey: false, shiftKey: false })).toBe('terminal');

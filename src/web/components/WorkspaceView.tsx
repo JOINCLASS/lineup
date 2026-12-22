@@ -417,6 +417,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       setSearchOpen(true);
       setTimeout(() => document.getElementById('search-input')?.focus(), 0);
     }
+    else if (action === 'split') void toggleSplit();
+    else if (action === 'rename') { const cur = focus === 'right' ? rightActive : active; if (cur) void renameFile(cur); }
     else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
     else setHelpOpen(action === 'help');
   };

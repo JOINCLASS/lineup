@@ -8,7 +8,7 @@ export interface ConfirmRequest {
   extraLabel?: string;
   /** 知らせだけのダイアログ: ボタンは confirmLabel の 1 つ（キャンセルは出さない。Esc でも閉じる） */
   single?: boolean;
-  /** 方式の選択（Merge の早送り／マージコミットなど）。承認したときの値を onChoice へ渡す */
+  /** 方式の選択（Merge の早送り／マージコミット など）。承認したときの値を onChoice へ渡す */
   choices?: Array<{ value: string; label: string; help?: string }>;
   choice?: string;
   onChoice?: (value: string) => void;

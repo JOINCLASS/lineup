@@ -155,7 +155,7 @@ export function Composer(p: ComposerProps) {
         <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
           {atLimit ? <>上限 <span className="num">{p.running} / {p.limit}</span></> : <>Agent <span className="num">{p.running} / {p.limit}</span> 実行中</>}
         </span>
-        {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘↵</Kbd></span> 開始</span>}
+        {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span> 開始</span>}
         <button type="submit" className="btn primary icon-only composer-send" aria-label="開始" disabled={!canStart}>
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>

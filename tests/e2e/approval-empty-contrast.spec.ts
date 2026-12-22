@@ -160,7 +160,7 @@ describe.skipIf(!browser)('e2e: 承認待ちの帯・空と初回・コントラ
 
   it('N17: 下の帯の J と K は別の kbd、N21: 承認ダイアログの初めのフォーカスはキャンセル', async () => {
     await open('/');
-    const kbds = await page.locator('.list-foot .kbds').first().locator('kbd').allInnerTexts();
+    const kbds = await page.locator('.list-foot .keycaps').first().locator('kbd').allInnerTexts();
     expect(kbds).toEqual(['J', 'K']);
     await page.locator('.main .band.approval button').click();
     const dialog = page.getByRole('alertdialog');

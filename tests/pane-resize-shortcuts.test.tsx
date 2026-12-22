@@ -60,7 +60,9 @@ describe('ショートカット', () => {
     expect(shortcutAction(key({ key: '?' }), true)).toBeNull(); // 入力中は開かない
     expect(shortcutAction(key({ key: 'Escape' }), false, true)).toBe('closeHelp');
     const html = renderToStaticMarkup(createElement(ShortcutHelp, { onClose: vi.fn() }));
-    for (const s of SHORTCUTS) expect(html).toContain(s.keys);
+    // 1 キー 1 箱: 箱のタグを除いた文字（⌘K）で確かめる
+    const text = html.replace(/<[^>]+>/g, '');
+    for (const s of SHORTCUTS) expect(text).toContain(s.keys);
     expect(html).toContain('role="dialog"');
   });
 });

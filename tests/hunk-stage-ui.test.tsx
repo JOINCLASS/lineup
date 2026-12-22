@@ -46,7 +46,7 @@ describe('hunk ボタン', () => {
   });
   test('stage 済み hunk には Unstage が表示される', () => {
     const html = render('', modified('a.ts', H1));
-    expect(html.match(/>Unstage</g)).toHaveLength(1);
+    expect(html.match(/>Stage を外す</g)).toHaveLength(1);
     expect(html).not.toContain('>Stage<');
   });
   test('untracked とバイナリではボタンが無効になる', () => {
