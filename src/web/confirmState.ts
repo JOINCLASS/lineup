@@ -6,6 +6,8 @@ export interface ConfirmRequest {
   danger?: boolean;
   /** 第 3 の選択肢（例: 検証を実行）。押すと 'extra' で解決する */
   extraLabel?: string;
+  /** 知らせだけのダイアログ: ボタンは confirmLabel の 1 つ（キャンセルは出さない。Esc でも閉じる） */
+  single?: boolean;
   /** 方式の選択（Merge の早送り／マージコミットなど）。承認したときの値を onChoice へ渡す */
   choices?: Array<{ value: string; label: string; help?: string }>;
   choice?: string;

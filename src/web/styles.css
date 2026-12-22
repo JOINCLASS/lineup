@@ -1098,6 +1098,8 @@ main:has(.workspace-view) { overflow: hidden; }
 .radio { display: flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); font-size: var(--text-base); color: var(--text-primary); cursor: pointer; }
 .modal-backdrop { position: fixed; inset: 0; background: var(--overlay); display: flex; align-items: center; justify-content: center; z-index: 50; }
 .modal { max-width: 560px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: var(--space-4) var(--space-5); min-width: 320px; }
+.shortcut-help table { table-layout: fixed; width: 100%; border-collapse: collapse; }
+.shortcut-help td:first-child { width: 11.5em; white-space: nowrap; }
 .shortcut-help td { padding: var(--space-1) var(--space-3) var(--space-1) 0; }
 .shortcut-help .help-group { margin: var(--space-3) 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .shortcut-help .help-empty { margin: 0; font-size: var(--text-sm); color: var(--text-tertiary); }

@@ -13,6 +13,18 @@ export function defaultUserConfigDir(): string {
   return process.env.WORKBENCH_CONFIG_DIR || join(homedir(), '.config', 'ai-workbench');
 }
 
+/** JSON.parse の失敗から、読めない位置（1 始まりの行・文字）を取る。位置が無いエラーは undefined */
+export function jsonErrorAt(text: string, e: unknown): { line: number; column: number } | undefined {
+  const msg = e instanceof Error ? e.message : '';
+  const lc = /line (\d+) column (\d+)/.exec(msg);
+  if (lc) return { line: Number(lc[1]), column: Number(lc[2]) };
+  const p = /position (\d+)/.exec(msg);
+  if (!p) return undefined;
+  const before = text.slice(0, Number(p[1]));
+  const line = before.split('\n').length;
+  return { line, column: Number(p[1]) - (before.lastIndexOf('\n') + 1) + 1 };
+}
+
 export interface TrustStatus {
   /** 設定が既定外のエージェントを定義していて承認が要るか */
   required: boolean;
@@ -28,6 +40,8 @@ export interface TrustStatus {
   previousContent: string | null;
   /** 設定ファイルはあるが JSON として読めない（途中で切れた等）。承認は求めず、前回承認の設定を使う */
   unreadable?: boolean;
+  /** 読めない位置（1 始まりの行・文字）。JSON のエラーが位置を持つときだけ */
+  unreadableAt?: { line: number; column: number };
   /** 承認待ちで、前回承認から変わった（または新しい）Agent の id。開始を断られる */
   unapprovedAgents?: string[];
   /** 承認待ちで、検証コマンドの一覧が前回承認から変わった（変わっていなければ検証は承認済みのものが動く） */
@@ -109,6 +123,7 @@ export class ConfigTrust {
     let setupCommands: string | null = null;
     let otherSettings = false;
     let unreadable = false;
+    let unreadableAt: { line: number; column: number } | undefined;
     try {
       const parsed = JSON.parse(content);
       if (!isObj(parsed)) throw new Error('not an object');
@@ -120,12 +135,13 @@ export class ConfigTrust {
           .filter((x) => x && typeof x.id === 'string' && typeof x.command === 'string')
           .map((x) => ({ id: x.id, command: x.command, args: Array.isArray(x.args) ? x.args.map(String) : [] }));
       }
-    } catch {
+    } catch (e) {
       /* 不正な JSON はコマンドを定義しない。読めないことは unreadable で示す */
       unreadable = true;
+      unreadableAt = jsonErrorAt(content, e);
     }
     if (unreadable) {
-      return { required: false, approved: false, hash, content, agents, setupCommands, previousContent: this.previous(hash), unreadable: true };
+      return { required: false, approved: false, hash, content, agents, setupCommands, previousContent: this.previous(hash), unreadable: true, ...(unreadableAt ? { unreadableAt } : {}) };
     }
     const required = agents.length > 0 || setupCommands !== null || otherSettings;
     const approved = !required || this.records()[this.key(hash)]?.hash === hash;

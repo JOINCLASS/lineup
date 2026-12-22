@@ -53,6 +53,8 @@ export interface TrustStatus {
   previousContent?: string | null;
   /** 設定ファイルが JSON として読めない */
   unreadable?: boolean;
+  /** 読めない位置（1 始まり）。JSON のエラーから取れたときだけ */
+  unreadableAt?: { line: number; column: number };
   /** 承認待ちで、前回承認から変わった Agent の id（開始を断られる） */
   unapprovedAgents?: string[];
   /** 承認待ちで、検証コマンドの一覧が前回承認から変わった */

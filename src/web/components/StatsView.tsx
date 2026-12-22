@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
-import { agentDisplayName } from '../../shared/agentNames';
+import { AGENT_NAMES } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
 import { costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
 import { EQ_TITLE } from '../taskListState';
@@ -12,7 +12,9 @@ type Api = ReturnType<typeof createApi>;
 /** result が null は取得に失敗（entry が無いのは取得中） */
 export type KindRecommend = { kind: string; result: RecommendResult | null };
 
-const agentName = agentDisplayName;
+/** 未知の Agent 種別の表示名（設定の label）。既知の種別は対応表の名前を使う。描画のたびに StatsView が差し替える */
+let kindLabels: Record<string, string> = {};
+const agentName = (k: string): string => (Object.prototype.hasOwnProperty.call(AGENT_NAMES, k) ? AGENT_NAMES[k] : kindLabels[k] ?? k);
 const modelName = shortModel;
 /** 期間の選択肢（日数。null は全期間） */
 export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7, label: '7日' }, { days: 30, label: '30日' }, { days: 90, label: '90日' }, { days: null, label: 'すべて' }];
@@ -203,7 +205,8 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
       || (ly !== null && q.y0 - 1 < ly && ly < q.y1 + 1)
       || (nearestOwn && farFromOwn(q))
       || placed.some((p) => q.x0 < p.x1 + 3 && p.x0 < q.x1 + 3 && q.y0 < p.y1 + 4 && p.y0 < q.y1 + 4)
-      || dots.some((d, j) => j !== i && q.x0 < d.x + gap && d.x - gap < q.x1 && q.y0 < d.y + gap && d.y - gap < q.y1);
+      // 自分の点も含むすべての点の箱と交差させない（自分の点に触れると、名前が点に重なって見える）
+      || dots.some((d) => q.x0 < d.x + gap && d.x - gap < q.x1 && q.y0 < d.y + gap && d.y - gap < q.y1);
     const box = ([dx, dy, a]: Cand) => {
       const x0 = a === 'start' ? px + dx : px + dx - w;
       return { x0, x1: x0 + w, y0: py + dy - 11, y1: py + dy + 3 + extraH };
@@ -290,8 +293,9 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   );
 }
 
-export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
+export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false, agentLabels }: { agentLabels?: Record<string, string>; rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
   const [xChoice, setXChoice] = useState<XMode>('cost');
+  kindLabels = agentLabels ?? {};
   // 単価が無い（unknown）モデルは費用に入れない: 費用の値を外す（図・合計・表がそろって除く）
   const rows = rawRows.map((r) => (r.billing === 'unknown' ? { ...r, avgCost: null, totalCost: null, apiEquivalentCost: null } : r));
   const empty = rows.length === 0;
@@ -515,7 +519,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
   );
 }
 
-type StatsData = { rows: StatsRow[]; kinds: string[]; recs: KindRecommend[]; subRecs: KindRecommend[]; thresholds: { minCount?: number; minPassRate?: number }; overalls: Record<string, Overall> };
+type StatsData = { agentLabels: Record<string, string>; rows: StatsRow[]; kinds: string[]; recs: KindRecommend[]; subRecs: KindRecommend[]; thresholds: { minCount?: number; minPassRate?: number }; overalls: Record<string, Overall> };
 
 // 前回の集計を期間ごとに覚えておき、開き直したときは骨組みを出さずにすぐ描く（届いた新しい値で一度だけ差し替える）
 const statsCache = new Map<string, StatsData>();
@@ -537,7 +541,7 @@ async function loadStats(api: Api, period: number | null, picked: string | null)
   ]);
   const overalls: Record<string, Overall> = { '': overallOf(rows) };
   if (kind && kindRows) overalls[kind] = overallOf(kindRows);
-  return { rows, kinds, recs, subRecs, thresholds: opts.stats ?? {}, overalls };
+  return { agentLabels: Object.fromEntries((opts.kinds ?? []).map((k) => [k.id, k.label])), rows, kinds, recs, subRecs, thresholds: opts.stats ?? {}, overalls };
 }
 
 /** テスト用: 覚えた集計を消す */
@@ -588,7 +592,7 @@ export function Stats({ api, approvalVersion = 0, kind: urlKind, days, onChange 
   return (
     <>
       {error && <p className="error">{error}</p>}
-      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={data?.recs ?? []} subscriptionRecommends={data?.subRecs ?? []} overall={data?.overalls[kind]} allOverall={data?.overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!data && !error} {...(data?.thresholds ?? {})} />
+      <StatsView rows={rows} kinds={kinds} kind={kind} onKind={(k) => onChange?.({ kind: k, days: period })} recommends={data?.recs ?? []} subscriptionRecommends={data?.subRecs ?? []} overall={data?.overalls[kind]} allOverall={data?.overalls['']} period={period} onPeriod={(d) => onChange?.({ kind: picked ?? undefined, days: d })} loading={!data && !error} agentLabels={data?.agentLabels} {...(data?.thresholds ?? {})} />
     </>
   );
 }

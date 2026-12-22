@@ -666,7 +666,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (task?.status === 'conflict') {
                 const t = await api.task(task.id);
                 if (t.conflictMarkers) {
-                  await confirmMessage(`競合マーカー（<<<<<<< ======= >>>>>>>）が ${(t.conflictFiles ?? []).join(', ')} に残っています。消してから Commit してください。`, { title: 'Commit できません', confirmLabel: '戻る' });
+                  await confirmMessage(`競合マーカー（<<<<<<< ======= >>>>>>>）が ${(t.conflictFiles ?? []).join(', ')} に残っています。消してから Commit してください。`, { title: 'Commit できません', confirmLabel: '戻る', single: true });
                   return;
                 }
               }
