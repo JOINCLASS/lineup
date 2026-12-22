@@ -198,6 +198,9 @@ export function mergeGate({ state, verify }: MergeGateInput): MergeGate {
   return { allowed: true, needsConfirm: verify === 'none' || verify === 'failed', primary: verify === 'passed' };
 }
 
+/** Agent を止めるときの確認の本文。見出し（「Agent を停止しますか」）をなぞらず、何が止まり何が残るかを述べる */
+export const STOP_AGENT_MESSAGE = '実行中の作業は途中で止まります。Workspace とここまでの変更は残るので、あとで Agent を起動し直せます。';
+
 /** 「…」メニューの項目（状態ごと）。Workspace が残る状態だけ「Workspace を開く」、Agent が動く状態だけ「Agent を停止」を出す（設計 9.3.3） */
 export const MORE_MENU_TABLE = {
   attention: ['rename', 'branch', 'stats', 'duplicate', 'workspace', 'stop'],

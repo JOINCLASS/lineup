@@ -123,7 +123,7 @@ describe.skipIf(!browser)('e2e: billing と費用表示が 4 画面で一致す�
     const tasks = (await api('/tasks')) as (TaskApi & { status: string })[];
     const subs = tasks.filter((t) => t.billing === 'subscription');
     expect(subs.length).toBeGreaterThan(0);
-    expect(subs.some((t) => t.status === 'active')).toBe(true);
+    // 見本の作業中のタスクは見本の単価を持つ API のため、定額の作業中は実設定の別の試験（task-cost-billing）で見る
     for (const t of subs) {
       expect(t.cost ?? null, t.id).toBeNull();
       expect(t.apiEquivalentCost, t.id).toBeTruthy();

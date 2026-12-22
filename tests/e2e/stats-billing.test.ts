@@ -84,9 +84,11 @@ describe.skipIf(!browser)('e2e: Stats の定額表示', () => {
         await page.locator('.kind-chips .chip', { hasText: 'すべて' }).click();
         await settle(page);
         const rows = (await api('/stats/models')) as Row[];
-        // 見本の設定には単価が無く全行が定額: 「費用の合計」は出さず、API 換算の合計（参考）に定額の値を出す
-        expect(rows.every((r) => r.billing === 'subscription')).toBe(true);
-        expect(await page.locator('.metric .k', { hasText: /^費用の合計$/ }).count()).toBe(0);
+        // 見本の設定は定額（claude-max）と単価のある API が混ざる: 「費用の合計」は API の行だけ、API 換算の合計（参考）は定額の値
+        expect(rows.some((r) => r.billing === 'subscription') && rows.some((r) => r.billing === 'api')).toBe(true);
+        const apiTotal = rows.filter((r) => r.billing === 'api').reduce((n, r) => n + (r.totalCost?.amount ?? 0), 0);
+        const costShown = await page.locator('.metric', { has: page.locator('.k', { hasText: /^費用の合計$/ }) }).locator('.v').first().innerText();
+        expect(Number(costShown.replace(/[^0-9.]/g, ''))).toBeCloseTo(apiTotal, 2);
         const eqTotal = rows.reduce((n, r) => n + (r.apiEquivalentCost?.amount ?? 0), 0);
         const shown = await page.locator('.metric', { hasText: 'API 換算の合計（参考）' }).locator('.v').innerText();
         expect(shown.trim()).toBe(`≈$${eqTotal.toFixed(2)}`);

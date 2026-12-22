@@ -36,7 +36,7 @@ describe('integration v13: 記録の取り込み → 完了 → 定額の指標 
     writeFileSync(join(wsPath, `f-${title}.txt`), 'x\n');
     const usage = { timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1_000_000, output_tokens: 500_000, cache_read_input_tokens: 1_000_000 } } };
     const hit = { timestamp: new Date().toISOString(), rate_limit_info: { status: 'rejected', resetsAt: resetsAtSec } };
-    writeFileSync(join(claudeDir(wsPath), 's.jsonl'), line(usage) + (limit ? line(hit) : ''));
+    writeFileSync(join(claudeDir(wsPath), `${t.sessionId}.jsonl`), line(usage) + (limit ? line(hit) : ''));
     if (limit) writeFileSync(join(claudeDir(repo), 'repo.jsonl'), line(hit));
     for (let i = 0; i < 100; i++) {
       const s = (await api('GET', `/api/tasks/${t.id}`)).state;

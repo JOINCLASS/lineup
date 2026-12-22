@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
@@ -15,7 +15,7 @@ import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { conflictMergeReason } from '../../shared/mergeability';
-import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
+import { completeTask, mergeAsksConfirm, mergeGate, STOP_AGENT_MESSAGE } from '../taskViewState';
 import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
@@ -28,7 +28,7 @@ import type { SearchResponse } from '../searchState';
 import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { WorkspaceBar } from './WorkspaceBar';
-import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
+import { DEFAULT_PANES, dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
 /** 木の行の右端の丸（変更 黄・新規 緑・競合 紫。設計 7.7） */
@@ -41,13 +41,15 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile, task }: {
+export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], unapprovedAgents, token, initialAgent, initialFile, task }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
   /** 画面遷移（App の go）。未保存の確認を通す */
   onNavigate?: (path: string) => void | Promise<void>;
   kinds?: AgentKind[];
+  /** 承認待ちで開始を断られる Agent の id（起動ダイアログで無効にする） */
+  unapprovedAgents?: string[];
   token?: string;
   initialAgent?: string;
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
@@ -301,7 +303,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setTermId(tid);
     setTermTab(null);
   };
-  const stop = (aid: string) => api.stopAgent(aid).then(loadAgents).catch(fail);
+  const stop = (aid: string) =>
+    confirmMessage(STOP_AGENT_MESSAGE, { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }).then((ok) => (ok ? api.stopAgent(aid).then(loadAgents) : undefined)).catch(fail);
 
   const toggle = (path: string) => {
     const open = expanded.has(path);
@@ -565,10 +568,10 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   return (
     <div
       className="workspace-view"
-      style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
+      style={{ '--pane-tree': `${panes.tree}px`, '--pane-changes': `${panes.changes}px`, ...(panes.tree === DEFAULT_PANES.tree ? { '--pane-tree-cap': '160px' } : {}), ...(panes.changes === DEFAULT_PANES.changes ? { '--pane-changes-cap': '220px' } : {}), gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` } as CSSProperties}
     >
       {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
-      {launching && <LaunchDialog kinds={kinds} models={launchModels} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
+      {launching && <LaunchDialog kinds={kinds} models={launchModels} unapprovedAgents={unapprovedAgents} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
       <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
@@ -663,7 +666,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (task?.status === 'conflict') {
                 const t = await api.task(task.id);
                 if (t.conflictMarkers) {
-                  await confirmMessage(`競合マーカー（<<<<<<< ======= >>>>>>>）が ${(t.conflictFiles ?? []).join(', ')} に残っています。消してから Commit してください。`, { title: 'Commit できません', confirmLabel: '戻る' });
+                  await confirmMessage(`競合マーカー（<<<<<<< ======= >>>>>>>）が ${(t.conflictFiles ?? []).join(', ')} に残っています。消してから Commit してください。`, { title: 'Commit できません', confirmLabel: '戻る', single: true });
                   return;
                 }
               }

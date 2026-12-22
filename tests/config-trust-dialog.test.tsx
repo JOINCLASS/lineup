@@ -245,7 +245,7 @@ describe('Agents 画面', () => {
 describe('承認ダイアログの3つの入口', () => {
   test('ダイアログは見本どおり「承認する」「キャンセル」を持つ', () => {
     const html = renderToStaticMarkup(createElement(ConfigTrustView, { status: pending, onApprove() {}, onReject() {} }));
-    expect(html).toContain('設定ファイルの変更を承認しますか');
+    expect(html).toContain('設定を承認しますか');
     expect(html).toContain('承認する');
     expect(html).toContain('キャンセル');
     expect(html).toContain('dialog wide');

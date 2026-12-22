@@ -4,7 +4,7 @@
 //   Codex : ~/.codex/sessions/**/*.jsonl
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { readdir, readFile, realpath } from 'node:fs/promises';
+import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -19,14 +19,40 @@ export interface AdapterOptions {
   homeDir?: string;
   /** タスクのモデル。記録に別モデルと書かれた行は数えない（無ければ数える） */
   model?: string;
+  /** Agent の起動時刻（ms）。これより前に始まったセッションは数えない */
+  launchedAtMs?: number;
+  /** Agent の PID。セッション記録が別の PID と書いていれば数えない */
+  pid?: number;
 }
 
-/** 行のモデル名がタスクのモデルと合うか。どちらかが無ければ合うとみなす */
+/** 起動時刻の許容のずれ（ファイル時刻の丸め・時計の差） */
+const LAUNCH_SLACK_MS = 2000;
+const startedBefore = (startMs: number | undefined, o: AdapterOptions): boolean =>
+  o.launchedAtMs !== undefined && (startMs === undefined || !Number.isFinite(startMs) || startMs < o.launchedAtMs - LAUNCH_SLACK_MS);
+
+/** セッションの開始時刻。記録内の時刻を優先し、無ければファイルの作成時刻 */
+async function sessionStartMs(file: string, recorded: unknown): Promise<number | undefined> {
+  const t = typeof recorded === 'string' ? Date.parse(recorded) : NaN;
+  if (Number.isFinite(t)) return t;
+  try {
+    return (await stat(file)).birthtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
+/** 別名の対応表。Claude の完全なモデル名（claude-haiku-4-5 等）を別名（opus・sonnet・haiku）へ寄せる。ここに無い名前は完全一致だけ */
+const MODEL_ALIASES: Array<[RegExp, string]> = [[/^claude-(opus|sonnet|haiku)(-.*)?$/, '$1']];
+export function canonicalModel(name: string): string {
+  const n = name.toLowerCase();
+  for (const [re, to] of MODEL_ALIASES) if (re.test(n)) return n.replace(re, to);
+  return n;
+}
+
+/** 行のモデル名がタスクのモデルと合うか（完全一致か対応表）。どちらかが無ければ合うとみなす */
 export function modelMatches(rowModel: unknown, taskModel?: string): boolean {
   if (!taskModel || typeof rowModel !== 'string' || !rowModel) return true;
-  const a = rowModel.toLowerCase();
-  const b = taskModel.toLowerCase();
-  return a.includes(b) || b.includes(a);
+  return canonicalModel(rowModel) === canonicalModel(taskModel);
 }
 
 const unknown = (reason: string): AdapterUsage => ({ kind: 'unknown', reason });
@@ -71,6 +97,7 @@ export async function computeGeminiUsage(o: AdapterOptions): Promise<AdapterUsag
       if (!file) continue;
       try {
         const doc = JSON.parse(await readFile(file, 'utf8'));
+        if (o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, isObj(doc) ? doc.startTime : undefined), o)) continue;
         for (const m of isObj(doc) && Array.isArray(doc.messages) ? doc.messages : []) {
           if (!isObj(m) || !isObj(m.tokens)) continue;
           sawTokensField = true;
@@ -120,6 +147,8 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
     const file = await safeFile(root, path);
     if (!file) continue;
     let cwd: string | null = null;
+    let metaStart: unknown;
+    let metaPid: unknown;
     let rowModel: unknown;
     const local = { input: 0, output: 0, cacheRead: 0 };
     let localSaw = false;
@@ -130,6 +159,10 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
         const row = JSON.parse(text);
         const p = row?.payload;
         if (!isObj(p)) continue;
+        if (row.type === 'session_meta') {
+          metaStart ??= row.timestamp ?? p.timestamp;
+          metaPid ??= p.pid;
+        }
         if ((row.type === 'session_meta' || row.type === 'turn_context') && typeof p.cwd === 'string') cwd ??= p.cwd;
         if (row.type === 'turn_context' && typeof p.model === 'string') rowModel = p.model;
         if (row.type !== 'event_msg' || p.type !== 'token_count') continue;
@@ -146,6 +179,8 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
       }
     }
     if (cwd === null || !dirs.has(cwd)) continue;
+    if (o.pid !== undefined && typeof metaPid === 'number' && metaPid !== o.pid) continue;
+    if (o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, metaStart), o)) continue;
     if (localSaw) sawUsage = true;
     acc.input += local.input;
     acc.output += local.output;

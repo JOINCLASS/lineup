@@ -36,6 +36,8 @@ export interface AgentSession {
   /** 終了時刻（exited のとき） */
   endedAt?: number;
   lastOutput: string;
+  /** Agent プロセスの PID（使用量のセッション結び付けに使う） */
+  pid?: number;
 }
 
 // ANSI 制御列（CSI・OSC・DCS 等・その他の ESC 列）と制御文字を除く
@@ -79,8 +81,9 @@ export interface Launch {
  * - aider: `--message` は処理後に終了する非対話の形なので採用しない。対話継続の形が無いため arg は ready に落とす。
  * - その他（ollama 等）: 対話継続の引数が確認できないので arg は ready に落とす。
  */
-export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'promptMode'>, prompt?: string, model?: string): Launch {
+export function buildLaunch(kind: Pick<AgentKind, 'id' | 'command' | 'args' | 'promptMode'>, prompt?: string, model?: string, sessionId?: string): Launch {
   const base = model === undefined ? [...kind.args] : modelArgs(kind, model);
+  if (sessionId && kind.id === 'claude') base.push('--session-id', sessionId); // 使用量をこのセッションの jsonl だけから数える
   const mode = kind.promptMode;
   if (mode !== 'arg') return { command: kind.command, args: base, mode };
   if (!prompt) return { command: kind.command, args: base, mode };
@@ -133,10 +136,10 @@ export class Agents {
     readonly ptys: PtyGroup = new PtyGroup(),
   ) {}
 
-  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId, model?: string): AgentSession {
+  start(kind: AgentKind | undefined, workspaceId: string, cwd: string, prompt?: string, logName = workspaceId, model?: string, sessionId?: string): AgentSession {
     if (!kind) throw new AgentError('不明なエージェント種別');
     if (!kind.installed) throw new AgentError(`未導入: ${kind.command}`);
-    const launch = buildLaunch(kind, prompt, model);
+    const launch = buildLaunch(kind, prompt, model, sessionId);
     const judge = !!(kind.busyPattern || kind.attentionPatterns?.length);
     const proc = this.ptys.spawn(launch.command, launch.args, cwd, 100, 30, { workspaceId, kind: 'agent' });
     const s: Internal = {
@@ -155,6 +158,7 @@ export class Agents {
         exitCode: null,
         startedAt: Date.now(),
         lastOutput: '',
+        ...(proc.pid ? { pid: proc.pid } : {}),
       },
     };
     // FR-13: 出力を <logRoot>/<Workspace>/<種別>-<日時>.log に追記する（環境変数の値は書かない）

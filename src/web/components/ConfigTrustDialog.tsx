@@ -20,6 +20,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
         footer={<button type="button" className="btn ghost" data-initial-focus onClick={onReject}>閉じる<span className="kbd">Esc</span></button>}
       >
         <p role="alert">{unreadable}</p>
+        {status.unreadableAt && <p>読めない位置: <span className="mono">{status.unreadableAt.line} 行目 {status.unreadableAt.column} 文字目</span></p>}
         <p className="muted"><span className="mono">workbench.config.json</span> を JSON として読めるように直すと、自動で読み直します。{status.previousContent ? '直るまでは前回承認した設定を使います。' : '直るまでタスクを始められません。'}</p>
       </Modal>
     );
@@ -29,7 +30,7 @@ export function ConfigTrustView({ status, onApprove, onReject, error }: { status
   const changedCount = groups.reduce((n, g) => n + (g.changed?.filter(Boolean).length ?? 0), 0);
   return (
     <Modal
-      title="設定ファイルの変更を承認しますか"
+      title={status.previousContent ? '設定ファイルの変更を承認しますか' : '設定を承認しますか'}
       role="alertdialog"
       className="wide"
       onClose={onReject}

@@ -74,7 +74,8 @@ export function GitPanel(p: Props) {
   const unstaged = rest.filter((c) => !c.staged);
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
   const base = (p.baseChanges ?? []).filter((b) => !conflictSet.has(b.path) && !p.changes.some((c) => c.path === b.path));
-  const changeCount = rest.length + conflicts.length;
+  // 同じファイルが Stage 済みと未 Stage の両方にあっても 1 件と数える
+  const changeCount = new Set([...rest.map((c) => c.path), ...conflicts.map((c) => c.path)]).size;
   const stagedAll = p.changes.filter((c) => c.staged);
   const commitOk = canCommit(p.message, stagedAll.length);
   const subjectLen = subjectLength(p.message);

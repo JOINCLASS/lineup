@@ -97,7 +97,7 @@ export function buildMonacoTheme(read: VarReader, resolved: Resolved = 'dark') {
       'editor.background': hx('--bg-canvas'),
       'editorGutter.background': hx('--bg-canvas'),
       'editor.foreground': hx('--text-primary'),
-      'editorLineNumber.foreground': hx('--text-disabled'),
+      'editorLineNumber.foreground': hx('--text-tertiary'),
       'editorLineNumber.activeForeground': hx('--text-secondary'),
       'editor.lineHighlightBackground': hx('--bg-hover'),
       'editor.lineHighlightBorder': TRANSPARENT,

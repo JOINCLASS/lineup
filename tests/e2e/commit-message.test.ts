@@ -234,8 +234,8 @@ describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
       };
     });
     expect(Math.abs(m.box - m.col)).toBeLessThanOrEqual(1);
-    // 設計（review-r8 N103）: 変更の欄は 300px（境目のドラッグで変えた値は保存される）
-    expect(Math.abs(m.box - 300)).toBeLessThanOrEqual(2);
+    // 設計（review-r8 N103）: 変更の欄は 300px。ただし幅 1024 では Editor 560px のため 220px に詰める（review-r9 N136。ドラッグで変えた値は保存され、そのまま使う）
+    expect(Math.abs(m.box - 220)).toBeLessThanOrEqual(2);
     // 欄・下書き・Commit・手引きがすべて幅いっぱい
     for (const w of m.kids) expect(Math.abs(w - m.inner)).toBeLessThanOrEqual(1);
   });

@@ -64,6 +64,9 @@ export interface OverallCost extends StatsSummary {
   period: { from: string; to: string } | null;
 }
 
+/** 単価が無い（unknown）タスクは費用に入れない: 集計に渡す前に metrics の費用を外す */
+const withoutCost = (t: Task): Task => (t.metrics ? { ...t, metrics: { ...t.metrics, cost: null } } : t);
+
 /** 全体の費用合計・合格率・合格1件あたり費用・期間（集計は shared/stats の summarizeStats） */
 export function aggregateOverall(tasks: Task[], billingOf?: (t: Task) => Billing): OverallCost {
   const items = tasks.filter((t) => t.metrics);
@@ -72,7 +75,7 @@ export function aggregateOverall(tasks: Task[], billingOf?: (t: Task) => Billing
   const ends = items.map((t) => t.finishedAt ?? t.createdAt).filter(valid);
   const pick = (xs: string[], dir: 1 | -1) => xs.reduce((a, b) => (dir * (Date.parse(b) - Date.parse(a)) > 0 ? b : a));
   const period = starts.length && ends.length ? { from: pick(starts, -1), to: pick(ends, 1) } : null;
-  return { ...summarizeStats(items, billingOf && ((t) => billingOf(t) === 'api')), period };
+  return { ...summarizeStats(billingOf ? items.map((t) => (billingOf(t) === 'unknown' ? withoutCost(t) : t)) : items, billingOf && ((t) => billingOf(t) === 'api')), period };
 }
 
 export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: Task) => Billing): StatsRow[] {
@@ -91,12 +94,12 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
     const ms = g.items.map((i) => i.m);
     // 変更なし完了は完了に数える（合格率の分母・分子からは summarizeStats が除く）
     const done = g.items.filter((i) => i.m.outcome === 'done').length;
-    const sm = summarizeStats(g.items.map((i) => i.t));
+    const billing = billingOf?.(g.items[0].t);
+    const sm = summarizeStats(g.items.map((i) => (billing === 'unknown' ? withoutCost(i.t) : i.t)));
     const toks = ms.flatMap((m) => (m.tokens ? [m.tokens] : []));
     const workOf = (t: Task, m: NonNullable<Task['metrics']>) => t.workMs ?? taskWorkMs(t, Date.parse(t.finishedAt ?? t.createdAt)) ?? m.durationMs;
     const works = g.items.flatMap((i) => { const d = workOf(i.t, i.m); return d == null ? [] : [d]; });
     const wts = toks.map(weightedTokens);
-    const billing = billingOf?.(g.items[0].t);
     rows.push({
       ...(billing ? { billing } : {}),
       weightedTokensPerPass: sm.passCount > 0 && wts.length ? wts.reduce((a, b) => a + b, 0) / sm.passCount : null,

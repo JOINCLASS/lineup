@@ -40,7 +40,7 @@ describe('integration v12: 作成 → 完了 → 書き出し → Settings › A
     // Claude Code のトークン記録（HOME 配下）を置く。時刻は作成後〜完了前
     const dir = join(tmp, 'home', '.claude', 'projects', claudeProjectDirName(realpathSync(wsPath)));
     mkdirSync(dir, { recursive: true });
-    writeFileSync(dir + '/s.jsonl', JSON.stringify({ timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1_000_000, output_tokens: 500_000 } } }) + '\n');
+    writeFileSync(`${dir}/${t.sessionId}.jsonl`, JSON.stringify({ timestamp: new Date().toISOString(), message: { usage: { input_tokens: 1_000_000, output_tokens: 500_000 } } }) + '\n');
     for (let i = 0; i < 100; i++) {
       const s = (await api('GET', `/api/tasks/${t.id}`)).state;
       if (s !== 'working' && s !== 'attention') break;

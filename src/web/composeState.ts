@@ -93,7 +93,7 @@ export interface AgentChoice {
   /** 料金表の入力単価（100万トークンあたり）。無ければ null */
   inputPrice?: number | null;
   /** 課金形態（price が無ければ定額） */
-  billing?: 'subscription' | 'api';
+  billing?: 'subscription' | 'api' | 'unknown';
 }
 
 /** GET /api/agents/status の recentLimits（種別ごとの直近 5 時間の最新上限ヒット） */

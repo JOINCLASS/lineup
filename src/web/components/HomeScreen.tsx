@@ -87,7 +87,8 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
   useEffect(() => { try { if (prompt) localStorage.setItem(draftKey(repoName), prompt); else localStorage.removeItem(draftKey(repoName)); } catch { /* 保存できなくても書ける */ } }, [prompt, repoName]);
 
   const choices = useMemo(() => (options && detections ? agentChoices({ options, detections, stats, recommended: rec }) : null), [options, detections, stats, rec]);
-  const agent = choices && pickAgent(choices, pinnedAgent);
+  // 承認待ちの Agent は既定にも選択にもしない（一覧には無効の行として出る）
+  const agent = choices && pickAgent({ usable: choices.usable.filter((c) => !unapprovedAgents?.includes(c.agentKind)) }, pinnedAgent);
   const defaultBranch = branches.list.includes('main') ? 'main' : branches.list[0] ?? '';
   const branch = baseBranch ?? (branches.current && !branches.current.startsWith('task/') ? branches.current : defaultBranch);
   const draft: Draft = { prompt, kind, agentKind: agent?.agentKind ?? '', model: agent?.model ?? '', baseBranch: branch, verifyCommand: verify ?? options?.verifyCommands[0] ?? '' };
@@ -98,7 +99,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
 
   const start = useCallback(async (open: boolean) => {
     if (!choices || !prompt.trim()) return;
-    const usable = choices.usable.some((c) => c.agentKind === draft.agentKind && c.model === draft.model);
+    const usable = choices.usable.some((c) => c.agentKind === draft.agentKind && c.model === draft.model) && !unapprovedAgents?.includes(draft.agentKind);
     if (!usable) { setOpenMenu('agent'); return; }
     setBusy(true); setError('');
     const r = await startTask(api, draft, open);
@@ -109,7 +110,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
     notify.success('開始しました');
     onStarted();
     if (r.navigate) void go(r.href);
-  }, [api, choices, draft, prompt, go, onStarted]);
+  }, [api, choices, draft, prompt, go, onStarted, unapprovedAgents]);
 
   const onChange = (p: Partial<Draft>, by?: 'user') => {
     if (p.prompt !== undefined) setPrompt(p.prompt);

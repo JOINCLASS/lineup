@@ -5,12 +5,14 @@ import { Modal } from './Modal';
 export interface ConfirmChoice { value: string; label: string; help?: string }
 
 /** 確認ダイアログ（見本 states.html）。Esc・外側クリックは取り消し。フォーカスは Modal が閉じ込める */
-export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, extraLabel, choices, choice, choiceLabel = 'Merge の方式', onChoice, onResult }: {
+export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, extraLabel, single, choices, choice, choiceLabel = 'Merge の方式', onChoice, onResult }: {
   title: string;
   message: string;
   confirmLabel?: string;
   danger?: boolean;
   extraLabel?: string;
+  /** ボタンを confirmLabel の 1 つだけにする（知らせ用） */
+  single?: boolean;
   /** 方式の選択（例: Merge の早送り／マージコミット）。あるときだけラジオを出す */
   choices?: ConfirmChoice[];
   choice?: string;
@@ -25,9 +27,9 @@ export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, ext
       onClose={() => onResult(false)}
       footer={
         <>
-          <Button variant="ghost" data-initial-focus onClick={() => onResult(false)}>キャンセル<Kbd>Esc</Kbd></Button>
+          {!single && <Button variant="ghost" data-initial-focus onClick={() => onResult(false)}>キャンセル<Kbd>Esc</Kbd></Button>}
           {extraLabel && <Button variant="secondary" onClick={() => onResult('extra')}>{extraLabel}</Button>}
-          <Button variant={danger ? 'danger-solid' : 'primary'} onClick={() => onResult(true)}>{confirmLabel}</Button>
+          <Button variant={danger ? 'danger-solid' : 'primary'} data-initial-focus={single ? true : undefined} onClick={() => onResult(true)}>{confirmLabel}{single && <Kbd>Esc</Kbd>}</Button>
         </>
       }
     >

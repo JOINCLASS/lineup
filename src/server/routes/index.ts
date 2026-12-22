@@ -635,8 +635,8 @@ export function defineRoutes(): Route[] {
   const costFields = async (svc: Services, t: Task, cwd: string | undefined, now: number) => {
     const { cost } = await taskUsage(svc, t, cwd, now);
     const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: unknown; billing?: 'subscription' | 'api' } | undefined;
-    const billing = resolveBilling(entry ?? {});
-    if (billing !== 'subscription') return { billing, cost };
+    const billing = resolveBilling(entry);
+    if (billing !== 'subscription') return { billing, cost: billing === 'unknown' ? null : cost };
     // 定額は作業中・見本・確定前の旧記録も cost ではなく API 換算に入れる
     const eq = t.metrics ? (t.metrics.apiEquivalentCost ?? t.metrics.cost) : cost;
     return { billing, cost: null, ...(eq ? { apiEquivalentCost: eq } : {}) };
@@ -675,7 +675,7 @@ export function defineRoutes(): Route[] {
     if (days != null && !(Number.isInteger(days) && days > 0)) throw new HttpError('days が不正です: ' + query.days);
     const tasks = filterByPeriod(svc.taskStore.list(), days);
     const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
-    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
     const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks, billingOf);
@@ -693,7 +693,7 @@ export function defineRoutes(): Route[] {
       ...(query.to ? { to: query.to } : {}),
       billingOf: (t) => {
         const m = models.find((x) => x.agentKind === t.agentKind && x.model === t.model);
-        return { billing: resolveBilling((m ?? {}) as never), plan: m?.plan ?? null };
+        return { billing: resolveBilling(m as never), plan: m?.plan ?? null };
       },
     });
     return new RawBody('application/x-ndjson; charset=utf-8', rows.map((r) => JSON.stringify(r) + '\n').join(''));
@@ -703,7 +703,7 @@ export function defineRoutes(): Route[] {
     if (query.billing && query.billing !== 'subscription' && query.billing !== 'api') throw new HttpError('billing が不正です: ' + query.billing);
     const c = svc.taskConfig().stats;
     const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string }>;
-    const billingOf = (t: Task) => resolveBilling((models.find((x) => x.agentKind === t.agentKind && x.model === t.model) ?? {}) as never);
+    const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
     // billing 指定なしは従来どおり（全タスクを同じ軸で比べる）。定額の推奨だけ billing で絞る
     if (query.billing === 'subscription') return recommendSubscription(aggregateStats(svc.taskStore.list(), c.minCount, billingOf), kind, c);
     return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);

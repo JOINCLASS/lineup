@@ -10,7 +10,7 @@ interface Props {
 export function ChangesList({ changes, selected, onSelect }: Props) {
   return (
     <aside className="changes">
-      <div className="changes-head">変更 {changes.length}</div>
+      <div className="changes-head">変更 {new Set(changes.map((c) => c.path)).size}</div>
       <ul>
         {changes.map((c) => (
           <li key={c.path} className={c.path === selected ? 'active' : undefined}>

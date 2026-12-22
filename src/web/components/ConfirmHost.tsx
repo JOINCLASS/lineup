@@ -10,7 +10,7 @@ export function ConfirmHost() {
   if (!req) return null;
   return (
     <ConfirmDialog
-      title={req.title} message={req.message} confirmLabel={req.confirmLabel} danger={req.danger} extraLabel={req.extraLabel}
+      title={req.title} message={req.message} confirmLabel={req.confirmLabel} danger={req.danger} extraLabel={req.extraLabel} single={req.single}
       choices={req.choices} choice={choice} onChoice={setChoice}
       onResult={(ok) => { if (ok === true && choice !== undefined) req.onChoice?.(choice); req.resolve(ok); setReq(null); }}
     />

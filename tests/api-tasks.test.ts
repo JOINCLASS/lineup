@@ -76,6 +76,8 @@ const body = (o: Record<string, unknown> = {}) => ({ title: 'T', prompt: 'do it'
 describe('T5: タスク詳細 API の拡充', () => {
   async function seeded(tasks: Array<Record<string, unknown>>) {
     const repo = makeRepo();
+    // 設定に行の無いモデルは不明（費用に入れない）。この試験は定額の流れを見るので定額と明示する
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: [{ agentKind: 'claude', model: 'opus', billing: 'subscription' }] }));
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apit-store-')));
     const store = new TaskStore(repo, dir);
     for (const o of tasks) store.save({ title: 'x', prompt: '指示文です', kind: '調査', agentKind: 'claude', model: 'opus', baseBranch: 'main', workspaceId: 'w', status: 'active', updatedAt: new Date().toISOString(), ...o } as never);

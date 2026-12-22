@@ -146,7 +146,7 @@ describe('項番 6: Monaco の再配置と欄のはみ出し防止', () => {
   });
   test('.workspace-view の中央列は縮められる（1fr でなく minmax(0, 1fr)）', () => {
     expect(css).not.toMatch(/\.workspace-view\s*\{[^}]*\/\s*240px 1fr 260px/);
-    expect(read('src/web/components/WorkspaceView.tsx')).toContain('px minmax(0, 1fr)');
+    expect(css).toMatch(/\.workspace-view \{ grid-template-columns: var\(--pane-tree, 240px\) minmax\(0, 1fr\)/);
   });
 });
 

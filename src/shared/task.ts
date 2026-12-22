@@ -119,6 +119,11 @@ export interface Task {
   author?: { name: string; emailHash: string };
   /** インストール単位の識別子。旧データには無い */
   installId?: string;
+  /** Claude 起動時に渡した --session-id。使用量はこの jsonl だけから数える */
+  sessionId?: string;
+  /** Agent の PID と起動時刻（ms）。Codex・Gemini のセッションの結び付けに使う */
+  agentPid?: number;
+  launchedAtMs?: number;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
@@ -198,11 +203,13 @@ export interface TokenCounts {
 }
 
 /** 100万トークンあたりの金額。cacheRead・cacheWrite 省略時は入力単価の 0.1 倍・1.25 倍 */
-export type Billing = 'subscription' | 'api';
+export type Billing = 'subscription' | 'api' | 'unknown';
 
-/** billing の既定解決（唯一の場所）: 明示指定 > 単価あり=api > subscription */
-export function resolveBilling(e: { billing?: Billing; price?: unknown }): Billing {
-  return e.billing ?? (e.price ? 'api' : 'subscription');
+/** billing の解決（唯一の場所）: 明示指定 > 単価あり=api > それ以外は unknown。設定に行が無いモデルも unknown。定額は billing: subscription のときだけ */
+export function resolveBilling(e: { billing?: Billing; price?: unknown } | undefined | null): Billing {
+  if (!e) return 'unknown';
+  if (e.billing === 'api' || e.billing === 'subscription') return e.billing;
+  return e.price ? 'api' : 'unknown';
 }
 
 export interface ModelPrice {

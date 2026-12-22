@@ -33,6 +33,7 @@ export function settleCost(
   usageCost: { amount: number; currency: string } | null,
   billing: Billing,
 ): { cost: { amount: number; currency: string } | null; apiEquivalentCost?: { amount: number; currency: string } | null } {
+  if (billing === 'unknown') return { cost: null };
   return billing === 'subscription' ? { cost: null, apiEquivalentCost: usageCost } : { cost: usageCost };
 }
 

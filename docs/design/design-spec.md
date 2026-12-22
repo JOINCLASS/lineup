@@ -252,7 +252,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 |---|---|---|
 | `editor.background`・`editorGutter.background` | `--bg-canvas` | `#131417` |
 | `editor.foreground` | `--text-primary` | `#e8e9ec` |
-| `editorLineNumber.foreground` | `--text-disabled` | `#5a5e66` |
+| `editorLineNumber.foreground` | `--text-tertiary` | `#8d919a` |
 | `editorLineNumber.activeForeground` | `--text-secondary` | `#a8abb3` |
 | `editor.lineHighlightBackground`（`lineHighlightBorder` は透明） | `--bg-hover` | `#1c1e22` |
 | `editor.selectionBackground` | `--selection` | `#2f6be84d` |
@@ -350,7 +350,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `--diff-del` | `#b0242d` | `--bg-canvas` | 6.70 | 4.5 | AA | Diff 削除の文字 |
 | `--diff-add-bg` | `rgb(31 150 85 / .14)` | — | — | — | — | Diff 追加の地 |
 | `--diff-del-bg` | `rgb(207 34 46 / .12)` | — | — | — | — | Diff 削除の地 |
-| `--syntax-keyword` | `#8250df` | `--bg-canvas` | 5.05 | 4.5 | AA | コードの書式 |
+| `--syntax-keyword` | `#6f3ccf` | `--bg-canvas` | 6.51 | 4.5 | AA | コードの書式 |
 | `--syntax-string` | `#0a6b3c` | `--bg-canvas` | 6.60 | 4.5 | AA | コードの書式 |
 | `--syntax-comment` | `#5f6672` | `--bg-canvas` | 5.78 | 4.5 | AA | コードの書式 |
 | `--syntax-function` | `#1f5fd6` | `--bg-canvas` | 5.73 | 4.5 | AA | コードの書式 |
@@ -376,7 +376,7 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `editor.background` | `--bg-canvas` | `#ffffff` |
 | `editorGutter.background` | `--bg-canvas` | `#ffffff` |
 | `editor.foreground` | `--text-primary` | `#16181d` |
-| `editorLineNumber.foreground` | `--text-disabled` | `#7b808a` |
+| `editorLineNumber.foreground` | `--text-tertiary` | `#5a5f69` |
 | `editorLineNumber.activeForeground` | `--text-secondary` | `#444953` |
 | `editor.lineHighlightBackground` | `--bg-hover` | `#f3f4f6` |
 | `editor.lineHighlightBorder` | 透明 | `#00000000` |
@@ -417,8 +417,8 @@ Monaco は CSS の変数を読めないため、起動時に `getComputedStyle(d
 | `merge.incomingContentBackground` | --status-working の 12% | `#0b5fbf1f` |
 | `editorError.foreground` | `--status-stopped` | `#c0262d` |
 | `editorWarning.foreground` | `--status-waiting` | `#7a6300` |
-| `keyword` | `--syntax-keyword` | `#8250df` |
-| `storage` | `--syntax-keyword` | `#8250df` |
+| `keyword` | `--syntax-keyword` | `#6f3ccf` |
+| `storage` | `--syntax-keyword` | `#6f3ccf` |
 | `string` | `--syntax-string` | `#0a6b3c` |
 | `comment` | `--syntax-comment` | `#5f6672` |
 | `entity.name.function` | `--syntax-function` | `#1f5fd6` |

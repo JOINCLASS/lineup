@@ -160,8 +160,8 @@ describe('項番 9: モーダル部品は 1 つ', () => {
 describe('項番 10: 設定の承認ダイアログ', () => {
   const status = { required: true, approved: false, hash: 'h1', content: null, agents: [{ id: 'foo', command: 'foo-cli', args: ['--yes'] }], setupCommands: 'npm ci\nnpm run build' };
   const html = renderToStaticMarkup(createElement(ConfigTrustView, { status, onApprove: noop, onReject: noop }));
-  test('見出し「設定ファイルの変更を承認しますか」がある（見本 approve.html）', () => {
-    expect(html).toMatch(/<h2[^>]*>設定ファイルの変更を承認しますか<\/h2>/);
+  test('初回承認の見出し「設定を承認しますか」がある', () => {
+    expect(html).toMatch(/<h2[^>]*>設定を承認しますか<\/h2>/);
   });
   test('コマンドは 1 件ずつ等幅の枠に入る', () => {
     expect(html).toContain('foo-cli --yes');
