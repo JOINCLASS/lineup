@@ -123,7 +123,8 @@ export class TaskManager {
   activeCount(): number {
     return countConcurrent(this.d.store.list().map((t) => {
       const s = latestSession(this.d.agents, t.workspaceId);
-      return { status: t.status, running: !!s && s.status !== 'exited' };
+      // 見本（LINEUP_DEMO）は生きた Agent が無いので、demoState が作業中・入力待ち・要対応なら生きているとみなす
+      return { status: t.status, running: s ? s.status !== 'exited' : !!t.demoState };
     }));
   }
 

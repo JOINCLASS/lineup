@@ -43,6 +43,16 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
 /** Agent のプロセスが動いているタスク（要対応・入力待ち・作業中）の数。競合は Agent が止まっているので数えない */
 export { runningCount };
 
+/** 同時実行の内訳（title 用）: 生きている Agent の作業中・入力待ち・要対応の件数 */
+export function concurrencyBreakdown(tasks: TaskRow[]): { working: number; waiting: number; attention: number } {
+  const b = { working: 0, waiting: 0, attention: 0 };
+  for (const t of tasks) {
+    if (runningCount([t]) !== 1) continue;
+    if (t.state === 'working' || t.state === 'waiting' || t.state === 'attention') b[t.state]++;
+  }
+  return b;
+}
+
 /** 今日作った定額タスクの API 換算の合計（参考。費用には含めない）。無ければ null */
 export function todayEquivalent(tasks: TaskRow[], now = new Date()): number | null {
   const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
