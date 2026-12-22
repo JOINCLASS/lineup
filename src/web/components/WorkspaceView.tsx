@@ -108,12 +108,12 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setCommitMsg(loadCommitDraft(id));
     api.capabilities(id).then(setCaps, () => setCaps(null));
   }, [api, id]);
-  const loadDir = useCallback((dir: string) => api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail), [api, id]);
   // 変更一覧の取得は重なりうる（監視イベントと stage 後の取り直し）。古い応答が新しい状態を上書きしないよう、最後に始めた取得だけを反映する
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   // Merge した Workspace は取り込み後に消える。以後は取得しない（404 を起こさない）
   const merged = useRef(false);
   const loadChanges = useCallback(() => (merged.current ? Promise.resolve() : takeChanges(api.changes(id)).catch(fail)), [api, id, takeChanges]);
+  const loadDir = useCallback((dir: string) => (merged.current ? Promise.resolve() : api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail)), [api, id]);
   const [verifyState, setVerifyState] = useState<VerifyState | undefined>();
   // タスク画面と同じ数え方（元ブランチとの merge-base 差分。commit 済みを含む）の変更件数。元ブランチが無い Workspace では出さない
   const [baseChanges, setBaseChanges] = useState<Change[] | null>(null);
