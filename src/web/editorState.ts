@@ -42,6 +42,16 @@ export const confirmCloseTab = (
   confirmFn: (m: string) => boolean | Promise<boolean> = (m) => confirmMessage(m, { title: `${t.path} を保存せずに閉じますか`, confirmLabel: '保存せずに閉じる', danger: true }),
 ) => !isDirty(t) || confirmFn(`${t.path} の変更は保存されていません。`);
 
+/** 未保存タブを閉じるときの 3 択。primary は「保存して閉じる」、「保存せずに閉じる」は第 3 のボタン、Esc・キャンセルは cancel */
+export async function closeTabChoice(t: Tab): Promise<'save' | 'discard' | 'cancel'> {
+  const r = await confirmMessage(`${t.path} の変更は保存されていません。`, {
+    title: `${t.path} の変更を保存しますか`,
+    confirmLabel: '保存して閉じる',
+    extraLabel: '保存せずに閉じる',
+  });
+  return r === true ? 'save' : r === 'extra' ? 'discard' : 'cancel';
+}
+
 export const isSaveKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean }) =>
   (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's';
 

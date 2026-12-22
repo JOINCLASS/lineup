@@ -71,10 +71,10 @@ export function saveCommitDraft(id: string, msg: string): void {
 }
 
 /** 「下書き」: 題名＝件名、本文＝Stage 済みファイル一覧（`M src/a.ts` 形式）＋元の指示の先頭 200 文字。手元の情報だけで作る */
-export function draftMessage(title: string, staged: { path: string; status: string }[], prompt: string): string {
+export function draftMessage(title: string, staged: { path: string; status: string }[]): string {
+  // 指示（prompt）の写しは入れない。題名と変えたファイルだけにする
   const files = staged.map((c) => `- ${c.path}`).join('\n');
-  const body = [files, prompt.trim().slice(0, 200)].filter(Boolean).join('\n\n');
-  return body ? `${title}\n\n${body}` : title;
+  return files ? `${title}\n\n変えたファイル:\n${files}` : title;
 }
 
 export const COMMIT_PLACEHOLDER = ['件名（1 行目）', '', '本文：何を・なぜ変えたか'].join('\n');

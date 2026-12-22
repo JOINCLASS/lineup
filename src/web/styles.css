@@ -881,7 +881,11 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
   .keys-grid { grid-template-columns: minmax(0, 1fr); }
 }
 /* 1199 以下で [ により開いたとき: 左の欄は 240px の通常表示 */
-@media (max-width: 1199px) { .app.side-open { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); } }
+/* 左の欄は重ねて出し、Editor の幅を削らない（VS Code の狭い窓と同じ） */
+@media (max-width: 1199px) {
+  .app.side-open { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .app.side-open .sidebar { position: relative; z-index: 60; width: var(--sidebar-w); justify-self: start; box-shadow: var(--shadow-popover); }
+}
 /* 1200〜1365px は v2 の狭い列（上の @media (max-width: 1365px)）のまま */
 @media (min-width: 1200px) and (max-width: 1365px) {
   .task-grid { grid-template-columns: 300px minmax(0, 1fr); }
@@ -1132,7 +1136,7 @@ main:has(.workspace-view) { overflow: hidden; }
 .replace-results li.ok { color: var(--state-running); }
 .replace-results li.error { color: var(--state-failed); font-weight: var(--weight-strong); }
 
-.toast-stack { position: fixed; right: var(--space-4); bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); z-index: 1000; }
+.toast-stack { position: fixed; right: var(--toast-inset-right, var(--space-4)); bottom: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); z-index: 1000; }
 
 /* タスク一覧（ホーム） */
 .task-list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
@@ -1577,12 +1581,12 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .chg-row .fstat { margin-left: auto; }
 /* 〜1199px: 既定の幅のままの木と変更の欄を詰め、Editor を 560px 以上に保つ（1024 では 952 − 160 − 220 = 572）。ドラッグで決めた幅はそのまま */
 @media (max-width: 1199px) {
-  .app:not(.side-open) .workspace-view { grid-template-columns: min(var(--pane-tree, 240px), var(--pane-tree-cap, 9999px)) minmax(0, 1fr) min(var(--pane-changes, 300px), var(--pane-changes-cap, 9999px)); }
+  .workspace-view { grid-template-columns: min(var(--pane-tree, 240px), var(--pane-tree-cap, 9999px)) minmax(0, 1fr) min(var(--pane-changes, 300px), var(--pane-changes-cap, 9999px)); }
 }
 .chg-skeleton { padding: var(--space-2) var(--space-3); }
 .chg-empty { margin: 0; padding: var(--space-4) var(--space-3); color: var(--text-tertiary); font-size: var(--text-sm); line-height: 18px; }
 .commit-field { position: relative; align-self: stretch; width: 100%; min-width: 0; }
-.commit-msg { width: 100%; display: block; height: auto; padding: var(--space-2) var(--space-3); line-height: 20px; resize: none; box-sizing: border-box; min-height: 58px; max-height: 218px; overflow-y: auto; font-family: inherit; }
+.commit-msg { width: 100%; display: block; height: auto; padding: var(--space-2) var(--space-3); line-height: 20px; resize: none; box-sizing: border-box; min-height: 76px; max-height: 218px; overflow-y: auto; font-family: inherit; }
 .commit-field .subject-count { display: block; margin-top: 4px; text-align: right; font-size: var(--text-xs, 11px); line-height: 14px; color: var(--status-attention); }
 .commit-btn, .merge-btn { width: 100%; }
 .commit-btn { justify-content: flex-start; }

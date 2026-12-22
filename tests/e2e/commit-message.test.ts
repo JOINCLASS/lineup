@@ -183,7 +183,7 @@ describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
     await field().fill('');
   });
 
-  it('「下書き」で題名と Stage 済みファイル名と指示が入る', async () => {
+  it('「下書き」で題名と Stage 済みファイル名が入り、指示の写しは入らない', async () => {
     const t = await makeTask('元の指示です');
     await open(t.workspaceId);
     await page.getByRole('button', { name: '下書き' }).click();
@@ -191,7 +191,7 @@ describe.skipIf(!browser)('e2e: Commit メッセージ欄', () => {
     const v = await field().inputValue();
     expect(v.split('\n')[0]).toBe(t.title);
     expect(v).toContain(t.file);
-    expect(v).toContain('元の指示です');
+    expect(v).not.toContain('元の指示です');
     // 入力済みなら下書きボタンは出ない
     expect(await page.getByRole('button', { name: '下書き' }).count()).toBe(0);
   });

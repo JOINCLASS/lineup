@@ -88,6 +88,9 @@ export function GitPanel(p: Props) {
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [p.message, p.changes.length]);
 
+  // 読み込み中も名前と形を変えない（元ブランチが届く前は main と書く）
+  const mergeLabel = p.baseName ? `${p.baseName} へ Merge` : p.loading ? 'main へ Merge' : 'Merge';
+
   const group = (label: string, list: Change[], opts: { fromBase?: boolean; all?: { text: string; stage: boolean }; testId?: string } = {}) =>
     list.length > 0 && (
       <div className="chg-section">
@@ -131,7 +134,7 @@ export function GitPanel(p: Props) {
     <section className="git-panel" aria-label="Git">
       <div className="side-head git-changes-head">
         <span>変更</span>
-        <span className="count-pill">{changeCount}</span>
+        {!p.loading && <span className="count-pill">{changeCount}</span>}
         {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
       </div>
       <div className="ws-scroll">
@@ -181,7 +184,7 @@ export function GitPanel(p: Props) {
           </div>
         )}
         <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={p.loading || !!p.mergeDisabledReason} title={p.mergeDisabledReason}>
-          <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
+          <GitMerge className="icon-sm" aria-hidden="true" />{mergeLabel}
         </button>
         {p.mergeDisabledReason && <p className="help" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
         {p.verifyState && (
