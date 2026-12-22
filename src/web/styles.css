@@ -251,6 +251,7 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .badge.warn { border-color: transparent; background: rgb(229 181 74 / .14); color: var(--status-waiting); }
 .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-active); color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
 .count-pill.attn { background: rgb(242 136 75 / .18); color: var(--status-attention); }
+[data-theme="light"] .count-pill.attn { color: #8a3706; }  /* --bg-active 上でも 4.5:1 以上 */
 
 .add { color: var(--diff-add); }
 .del { color: var(--diff-del); }
@@ -802,6 +803,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
 .fstat b { font-family: var(--font-mono); font-weight: var(--weight-semibold); }
 .fstat { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 0 6px; white-space: nowrap; height: 18px; flex: none; border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: 1; }
 .fstat.m { color: var(--status-waiting); background: rgb(229 181 74 / .12); }
+[data-theme="light"] .fstat.m { color: #5f4d00; }  /* --bg-active 上でも 4.5:1 以上 */
 .fstat.a { color: var(--diff-add); background: rgb(63 178 127 / .12); }
 .fstat.d { color: var(--diff-del); background: rgb(229 72 77 / .12); }
 .fstat.r { color: var(--text-secondary); background: var(--bg-active); }
