@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { summarizeStats } from '../../src/shared/stats';
-import { loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
+import { DEMO_MODELS, loadLineupDemo, type LineupDemo } from '../../src/server/lineupDemo';
 import { startServer, type Started } from '../../src/server/start';
 import { COMMON_RULES, CONTRACT, TASK_RULES, violations } from '../support/structure';
 import { buildWeb } from './buildWeb';
@@ -53,6 +53,7 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     writeFileSync(
       join(demo.repo, 'workbench.config.json'),
       JSON.stringify({
+        models: DEMO_MODELS, // 見本の単価を残す（設定に行の無いモデルは費用に入れない）
         agents: [
           { id: 'fake-a', label: 'Fake A', command: 'sh', args: ['-c', 'printf "ready> "; read l'], idlePattern: 'ready> $' },
           // すぐ終わる Agent（作業中でない状態のタスクを作る）

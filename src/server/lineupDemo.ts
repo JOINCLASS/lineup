@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DiffSummary, Task, TaskMetrics, TaskState } from '../shared/task';
 import type { AgentDetection } from './agentDetect';
+import { ConfigTrust } from './configTrust';
 import { TaskStore } from './taskStore';
 import { workspaceId } from './workspaces';
 
@@ -32,8 +33,20 @@ interface Spec {
   limit?: { hits: number; waitMin: number; hitAtMin: number };
 }
 
-/** 見本の定額（subscription）Agent。単価を持たないモデルは resolveBilling で定額になる */
+/** 見本の定額（subscription）Agent。見本の設定で billing: subscription を明示する */
 export const DEMO_SUBSCRIPTION_AGENT = { agentKind: 'claude', model: 'claude-max' } as const;
+
+/** 見本のモデルと見本の単価（100万トークンあたり）。見本の設定（demo-repo の workbench.config.json）にだけ置き、実設定の既定値には足さない */
+export const DEMO_MODELS = [
+  { agentKind: 'claude', model: 'opus', label: 'opus', price: { input: 15, output: 75, currency: 'USD' } },
+  { agentKind: 'claude', model: 'sonnet', label: 'sonnet', price: { input: 3, output: 15, currency: 'USD' } },
+  { agentKind: 'claude', model: 'haiku', label: 'haiku', price: { input: 1, output: 5, currency: 'USD' } },
+  { ...DEMO_SUBSCRIPTION_AGENT, label: DEMO_SUBSCRIPTION_AGENT.model, billing: 'subscription', plan: 'Max' },
+  { agentKind: 'codex', model: 'gpt-5', label: 'gpt-5', price: { input: 1.25, output: 10, currency: 'USD' } },
+  { agentKind: 'codex', model: 'gpt-5-codex', label: 'gpt-5-codex', price: { input: 1.25, output: 10, currency: 'USD' } },
+  { agentKind: 'gemini', model: 'gemini-2.5-pro', label: 'gemini-2.5-pro', price: { input: 1.25, output: 10, currency: 'USD' } },
+  { agentKind: 'gemini', model: 'gemini-2.5-flash', label: 'gemini-2.5-flash', price: { input: 0.3, output: 2.5, currency: 'USD' } },
+];
 
 const SPECS: Spec[] = [
   { title: 'ルーティングの見直し', kind: 'リファクタ', agentKind: 'claude', model: 'sonnet', state: 'conflict', cost: 0.46, files: ['src/router.ts', 'src/app.ts'], workMin: 35 },
@@ -276,8 +289,12 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', ...a], { cwd: repo, stdio: 'ignore' });
   git('init', '-q', '-b', 'main');
   writeFileSync(join(repo, 'README.md'), '# Lineup 見本\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: DEMO_MODELS }, null, 2) + '\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
+  // 見本の設定は見本の configDir の承認記録に入れて承認済みにする（実設定のユーザー設定フォルダには書かない）
+  const trust = new ConfigTrust(repo, configDir);
+  trust.approve(trust.status().hash ?? '');
   // タスクごとの worktree（一時フォルダ内。リポジトリ本体の作業ツリーは変えない）
   const wsRoot = join(root, 'worktrees');
   mkdirSync(wsRoot);

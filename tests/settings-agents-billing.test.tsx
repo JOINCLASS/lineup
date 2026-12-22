@@ -29,7 +29,7 @@ describe('Agents の billing / plan 表示', () => {
   });
   test('billing 省略でも既定解決された値が出る', () => {
     const h = html([m('claude'), m('codex', { price: { input: 1, output: 2, currency: 'USD' } })]);
-    expect(row(h, 'claude')).toContain('subscription');
+    expect(row(h, 'claude')).toContain('unknown'); // 単価も billing も無いモデルは不明（定額とは見なさない）
     expect(row(h, 'codex')).toContain('api');
   });
 });

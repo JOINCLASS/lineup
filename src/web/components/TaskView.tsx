@@ -327,7 +327,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <section className="sec">
             <div className="figures">
               <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}{limitHits > 0 && <span title={limitText}>{limitText}</span>}</div></div>
-              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? (approx ? <span title={EQ_TITLE}>{approx}</span> : <span className="muted">—</span>)}</div><div className="s">{cost ? costSub : approx ? ['（API 換算）', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' ') : tokens ? '単価が未設定' : ''}</div></div>
+              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? (approx ? <span title={EQ_TITLE}>{approx}</span> : <span className="muted">{task.billing === 'unknown' ? '—（単価が未設定）' : '—'}</span>)}</div><div className="s">{cost ? costSub : approx ? ['（API 換算）', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' ') : tokens && task.billing !== 'unknown' ? '単価が未設定' : ''}</div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>

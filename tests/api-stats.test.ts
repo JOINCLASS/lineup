@@ -55,6 +55,8 @@ async function start(token?: string) {
 describe('T5: 全体費用', () => {
   async function seeded(tasks: Array<Partial<Task>>) {
     const repo = makeRepo();
+    // 設定に行の無いモデルは不明（費用に入れない）。この試験は費用の合計の流れを見るので定額と明示する
+    writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: [{ agentKind: 'claude', model: 'opus', billing: 'subscription' }] }));
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'wb-apis-store-')));
     const store = new TaskStore(repo, dir);
     tasks.forEach((o, i) =>

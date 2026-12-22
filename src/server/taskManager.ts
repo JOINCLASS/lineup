@@ -575,7 +575,7 @@ export class TaskManager {
       tokens: usage.tokens,
       limitHits: limits.limitHits,
       limitWaitMs: limits.limitWaitMs,
-      ...settleCost(usage.cost, resolveBilling(entry ?? {})),
+      ...settleCost(usage.cost, resolveBilling(entry)),
     };
   }
 

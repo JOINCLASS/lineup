@@ -109,7 +109,7 @@ describe.skipIf(!browser)('e2e: 上限の知らせ', () => {
 
   const check = async (page: Page, scope: ReturnType<Page['locator']>) => {
     const notice = scope.locator('.limit-notice');
-    await pickAgent(page, scope, 'Claude Code'); // 見本の Claude の sonnet は単価が無く定額
+    await pickAgent(page, scope, DEMO_SUBSCRIPTION_AGENT.model); // 見本の定額の Claude（sonnet などは見本の単価があり API）
     await notice.waitFor({ state: 'visible' });
     expect((await notice.innerText()).trim()).toBe(`この Agent は ${hhmm(resetsAt)} まで上限で止まっていました`);
     // 1 行に収まる（折り返さず、はみ出さない）

@@ -203,11 +203,13 @@ export interface TokenCounts {
 }
 
 /** 100万トークンあたりの金額。cacheRead・cacheWrite 省略時は入力単価の 0.1 倍・1.25 倍 */
-export type Billing = 'subscription' | 'api';
+export type Billing = 'subscription' | 'api' | 'unknown';
 
-/** billing の既定解決（唯一の場所）: 明示指定 > 単価あり=api > subscription */
-export function resolveBilling(e: { billing?: Billing; price?: unknown }): Billing {
-  return e.billing ?? (e.price ? 'api' : 'subscription');
+/** billing の解決（唯一の場所）: 明示指定 > 単価あり=api > それ以外は unknown。設定に行が無いモデルも unknown。定額は billing: subscription のときだけ */
+export function resolveBilling(e: { billing?: Billing; price?: unknown } | undefined | null): Billing {
+  if (!e) return 'unknown';
+  if (e.billing === 'api' || e.billing === 'subscription') return e.billing;
+  return e.price ? 'api' : 'unknown';
 }
 
 export interface ModelPrice {

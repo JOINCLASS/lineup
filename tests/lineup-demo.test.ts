@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { buildApp } from '../src/server/app';
-import { DEMO_SUBSCRIPTION_AGENT, demoAgentDetections, demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
+import { DEMO_MODELS, DEMO_SUBSCRIPTION_AGENT, demoAgentDetections, demoEnabled, loadLineupDemo } from '../src/server/lineupDemo';
 import { resolveBilling } from '../src/shared/task';
 import { spawnPty } from '../src/server/pty';
 import { DEFAULT_TASK_KINDS } from '../src/server/taskConfig';
@@ -230,7 +230,7 @@ describe('LINEUP_DEMO 見本の Workspace（T2）', () => {
   test('Workspace は一時フォルダ内にあり、リポジトリ本体を変更しない', () => {
     for (const w of Object.values(d.workspaces)) expect(w.path.startsWith(base)).toBe(true);
     expect(execFileSync('git', ['status', '--porcelain'], { cwd: d.repo, encoding: 'utf8' })).toBe('');
-    expect(readdirSync(d.repo).sort()).toEqual(['.git', 'README.md']);
+    expect(readdirSync(d.repo).sort()).toEqual(['.git', 'README.md', 'workbench.config.json']);
   });
 
   test('完了タスクが確定差分のファイル一覧を持ち、Workspace にそのファイルがある', () => {
@@ -351,7 +351,7 @@ describe('LINEUP_DEMO 定額 Agent と上限記録（第5版P）', () => {
   test('billing=subscription の Agent が 1 つ含まれる', () => {
     const d = load();
     expect(d.tasks.filter(isSub).length).toBeGreaterThan(0);
-    expect(resolveBilling({})).toBe('subscription'); // 単価の無いモデルは定額として解決される
+    expect(resolveBilling(DEMO_MODELS.find(isSub) as never)).toBe('subscription'); // 見本の設定が billing: subscription を明示する
   });
 
   test('定額 Agent のタスクに limitHits>0 の metrics がある', () => {

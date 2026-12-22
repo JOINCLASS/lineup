@@ -290,16 +290,18 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   );
 }
 
-export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
+export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [], subscriptionRecommends = [], overall, allOverall, minCount = 3, minPassRate = 0.8, period = null, onPeriod, loading = false }: { rows: StatsRow[]; kinds: string[]; kind: string; onKind: (k: string) => void; recommends?: KindRecommend[]; subscriptionRecommends?: KindRecommend[]; overall?: Overall; allOverall?: Overall; minCount?: number; minPassRate?: number; period?: number | null; onPeriod?: (days: number | null) => void; loading?: boolean }) {
   const [xChoice, setXChoice] = useState<XMode>('cost');
+  // 単価が無い（unknown）モデルは費用に入れない: 費用の値を外す（図・合計・表がそろって除く）
+  const rows = rawRows.map((r) => (r.billing === 'unknown' ? { ...r, avgCost: null, totalCost: null, apiEquivalentCost: null } : r));
   const empty = rows.length === 0;
   const picked = filterRows(rows, kind);
   const s0 = summary(picked, rows, overall, allOverall ?? (kind ? undefined : overall));
   // 定額の Agent があるとき、費用の合計は API の Agent の費用だけ（定額・API 換算は混ぜない）
-  const apiOnly = (xs: StatsRow[]) => xs.filter((r) => r.billing !== 'subscription');
+  const apiOnly = (xs: StatsRow[]) => xs.filter((r) => r.billing !== 'subscription' && r.billing !== 'unknown');
   const apiCostOf = (xs: StatsRow[]) => sumMoney(apiOnly(xs).map((r) => r.totalCost ?? null))?.amount ?? 0;
   const apiPass = sum(apiOnly(picked), (r) => r.passCount ?? 0);
-  const s = rows.some((r) => r.billing === 'subscription')
+  const s = rows.some((r) => r.billing === 'subscription' || r.billing === 'unknown')
     ? { ...s0, cost: apiCostOf(picked), allCost: apiCostOf(rows), perPass: apiPass > 0 ? apiCostOf(picked) / apiPass : null }
     : s0;
   const periodLabel = period == null ? '' : `過去 ${period} 日の`;
@@ -330,7 +332,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
   const title = kind || 'すべて';
   const hasSub = mine.some((r) => r.billing === 'subscription');
   const hasEq = mine.some((r) => r.billing === 'subscription' && r.apiEquivalentCost);
-  const apiTotal = sumMoney(mine.filter((r) => r.billing !== 'subscription').map((r) => r.totalCost ?? null))?.amount ?? null;
+  const apiTotal = sumMoney(apiOnly(mine).map((r) => r.totalCost ?? null))?.amount ?? null;
   return (
     <>
       <header className="page-head">
@@ -465,7 +467,7 @@ export function StatsView({ rows, kinds, kind, onKind, recommends = [], subscrip
                               <span className="agent"><AgentModel r={r} />
                                 {isBest(r, best) && <span className="badge accent">推奨</span>}
                                 {r.insufficient && <span className="badge warn">実績不足</span>}
-                                {!r.avgCost && !subscription && <span className="badge">費用不明</span>}
+                                {r.billing === 'unknown' ? <span className="badge" title="単価が設定に無いため、このモデルの費用は合計に入れていません">単価が無いため費用に入れない</span> : !r.avgCost && !subscription && <span className="badge">費用不明</span>}
                                 {subscription && <span className="badge">定額</span>}
                               </span>
                             </td>

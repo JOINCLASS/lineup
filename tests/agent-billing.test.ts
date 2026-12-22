@@ -16,8 +16,8 @@ describe('billing の既定解決', () => {
   test('単価あり・billing 省略で api', () => {
     expect(resolveBilling({ price })).toBe('api');
   });
-  test('単価なし・billing 省略で subscription', () => {
-    expect(resolveBilling({})).toBe('subscription');
+  test('単価なし・billing 省略で unknown（定額と見なさない）', () => {
+    expect(resolveBilling({})).toBe('unknown');
   });
   test('明示指定の billing がそのまま採用される', () => {
     expect(resolveBilling({ billing: 'subscription', price })).toBe('subscription');
@@ -41,7 +41,7 @@ describe('schema 検査', () => {
   test('設定読み込みで不正値は無視され警告が出る', () => {
     const c = loadTaskConfig(repoWith([{ agentKind: 'claude', model: 'opus', billing: 'free', plan: '' }]), true);
     expect(c.models[0].billing).toBeUndefined();
-    expect(resolveBilling(c.models[0])).toBe('subscription');
+    expect(resolveBilling(c.models[0])).toBe('unknown');
     expect(c.models[0].plan).toBeUndefined();
     expect(c.warnings.length).toBeGreaterThan(0);
   });
@@ -52,7 +52,7 @@ describe('schema 検査', () => {
   test('billing なしの旧設定が従来どおり読める', () => {
     const c = loadTaskConfig(repoWith([{ agentKind: 'claude', model: 'opus', price }, { agentKind: 'codex', model: 'x' }]), true);
     expect(c.warnings).toEqual([]);
-    expect(c.models.map((m) => resolveBilling(m))).toEqual(['api', 'subscription']);
+    expect(c.models.map((m) => resolveBilling(m))).toEqual(['api', 'unknown']);
     expect(c.models[0].plan).toBeUndefined();
   });
 });
