@@ -244,6 +244,8 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .s-neutral { color: var(--status-neutral); }
 .s-conflict { color: var(--status-conflict); }
 .s-discarded { color: var(--status-discarded); }
+/* 検証が失敗のまま取り込んだ完了: 緑にせず中立の灰 */
+.s-unverified { color: var(--status-discarded); }
 .status .lbl { color: var(--text-secondary); }
 
 /* バッジ（種類・タグ） */

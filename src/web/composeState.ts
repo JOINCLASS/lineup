@@ -94,6 +94,15 @@ export interface AgentChoice {
   inputPrice?: number | null;
   /** 課金形態（price が無ければ定額） */
   billing?: 'subscription' | 'api' | 'unknown';
+  /** 定額のモデルの 1 件あたり API 換算（参考）。実績が無ければ null */
+  apiEqAvg?: number | null;
+}
+
+/** 実績の行（種類ごと）から、そのモデルの 1 件あたり API 換算を出す。換算できる実績が無ければ null */
+export function apiEquivalentAvg(rows: StatsRow[], agentKind: string, model: string): number | null {
+  const hit = rows.filter((r) => r.agentKind === agentKind && r.model === model && r.apiEquivalentCost);
+  const n = hit.reduce((a, r) => a + r.count, 0);
+  return n > 0 ? hit.reduce((a, r) => a + r.apiEquivalentCost!.amount, 0) / n : null;
 }
 
 /** GET /api/agents/status の recentLimits（種別ごとの直近 5 時間の最新上限ヒット） */
@@ -135,6 +144,7 @@ export function agentChoices(i: {
         recommended: i.recommended?.agentKind === k.id && i.recommended.model === m.model,
         inputPrice: m.price?.input ?? null,
         billing: resolveBilling(m),
+        apiEqAvg: resolveBilling(m) === 'subscription' ? apiEquivalentAvg(i.stats, k.id, m.model) : null,
       });
     }
   }

@@ -252,7 +252,8 @@ describe.skipIf(!browserR2)('第2回レビュー是正: 主要な流れの統合
     await open(`/tasks/${stopped.id}`);
     const stext = await page.locator('.band.stopped').innerText();
     expect(stext).toContain(`終了コード ${stopped.demoExitCode}`);
-    expect(stext).toContain(stopped.demoLastOutput![0]);
+    // 停止の帯の出力は最後の 1 行（全部は Terminal で見る）
+    expect(stext).toContain(stopped.demoLastOutput![stopped.demoLastOutput!.length - 1]);
   }, 60_000);
 
   test('全画面で console error と pageerror が 0 で、1024・1440 の横スクロールが 0 である', async () => {

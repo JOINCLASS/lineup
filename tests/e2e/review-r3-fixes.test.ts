@@ -114,7 +114,8 @@ describe.skipIf(!browser)('e2e: review-r3 の残りの修正', () => {
       await band.waitFor();
       const text = await band.innerText();
       expect(text).toContain('終了コード 1');
-      expect(text).toContain('npm ERR! code ENOTFOUND');
+      // 帯の出力は最後の 1 行（全部は Terminal で見る）
+      expect(text).toContain('Agent が終了コード 1 で終了しました');
       const term = await page.locator('section.term').innerText();
       expect(term).not.toContain('npm ERR! code ENOTFOUND');
       expect(term).not.toContain('終了コード 1');

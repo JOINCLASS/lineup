@@ -85,7 +85,12 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
   const detailId = `agent-detail-${a.id}`;
   const installed = a.status !== 'not-installed';
   const noModels = installed && !!hidden && !models?.length;
-  const summary = models === undefined ? '' : models.length > 0 ? models.map((m) => m.model).join(' · ') : noModels ? 'モデルなし' : '—';
+  // モデルごとに課金（定額（プラン）／API）を添える。単価が無いものは何も付けない
+  const modelBill = (m: { model: string; plan?: string; billing?: 'subscription' | 'api'; price?: unknown }) => {
+    const b = resolveBilling(m);
+    return b === 'subscription' ? `${m.model} 定額${m.plan ? `（${m.plan}）` : ''}` : b === 'api' ? `${m.model} API` : m.model;
+  };
+  const summary = models === undefined ? '' : models.length > 0 ? models.map(modelBill).join(' · ') : noModels ? 'モデルなし' : '—';
   const first = models?.[0];
   // 最初のモデルだけでなく、その Agent の全モデルの billing を出す（混在なら両方）
   const billing = models?.length ? [...new Set(models.map((m) => resolveBilling(m)))].sort().join(',') : undefined;

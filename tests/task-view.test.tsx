@@ -458,7 +458,7 @@ describe('T3: 状態別表示の整合', () => {
   test('停止タスクに終了コードと最後の出力が表示される', () => {
     const h = view(task({ state: 'stopped', demoExitCode: 1, demoLastOutput: ['npm ERR! code ENOTFOUND', 'Agent が終了コード 1 で終了しました'] } as never));
     expect(h).toContain('終了コード 1');
-    expect(h).toContain('npm ERR! code ENOTFOUND');
+    expect(h).toContain('Agent が終了コード 1 で終了しました');
   });
   test('「Workspace で開く」は当該タスクの Workspace 画面へのリンク', () => {
     const h = view(task({ workspaceId: 'w9' }), { selected: 'a.ts' });
@@ -554,7 +554,7 @@ describe('T6: 確認ダイアログが設計 7.15 の表と一致する', () => 
 });
 
 describe('r10-#7: 停止の理由（本物のタスク）', () => {
-  const stopped = () => task({ state: 'stopped', exitCode: 2, lastOutput: ['error: boom', 'bye'] } as never);
+  const stopped = () => task({ state: 'stopped', exitCode: 2, lastOutput: ['bye', 'error: boom'] } as never);
   test('本物のタスクを停止すると終了コードと最後の出力が表示される', () => {
     const h = view(stopped());
     expect(h).toContain('終了コード 2');
@@ -627,7 +627,7 @@ describe('T1: 利用者停止の表示と最後の出力の 1 行化', () => {
     expect(h).not.toContain('あなたが止めた');
   });
   test('CR を含む出力は最後の部分だけが 1 行で表示される', () => {
-    const h = view(stopped({ lastOutput: ['progress 10%\rprogress 50%\rprogress 100%', 'done'] }));
+    const h = view(stopped({ lastOutput: ['done', 'progress 10%\rprogress 50%\rprogress 100%'] }));
     expect(h).toContain('progress 100%');
     expect(h).not.toContain('progress 10%');
     expect(h).not.toContain('progress 50%');
