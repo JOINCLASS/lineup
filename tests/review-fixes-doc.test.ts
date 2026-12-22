@@ -79,3 +79,55 @@ describe('r14・r8 の対応表', () => {
     expect(t).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|JOINCLASS|ai-workbench|@gmail/);
   });
 });
+
+// r15・r9 の対応表（第5版T2）: 指摘番号 → 修正のコミット → 確かめたテストのファイル
+describe('r15・r9 の対応表', () => {
+  const r15 = 'docs/eval/review-r15-fixes.md';
+  const r9 = 'docs/design/review-r9-fixes.md';
+  const r9Source = 'docs/design/review-r9.md';
+  const tableRows = (path: string) =>
+    readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('|') && !/^\|[-| ]+\|$/.test(l) && !l.includes('指摘番号'))
+      .map((l) => l.split('|').map((s) => s.trim()));
+
+  test.each([r15, r9])('%s は 指摘番号・修正のコミット・テストのファイルの列を持つ', (d) => {
+    const header = readFileSync(d, 'utf8')
+      .split('\n')
+      .find((l) => l.startsWith('|') && l.includes('指摘番号'));
+    expect(header).toBeDefined();
+    const c = header!.split('|').map((s) => s.trim());
+    expect(c[1]).toBe('指摘番号');
+    expect(c[3]).toMatch(/修正のコミット/);
+    expect(c[4]).toMatch(/テストのファイル/);
+    for (const r of tableRows(d)) {
+      expect(r[3], r[1]).toMatch(/\b[0-9a-f]{7}\b/);
+      expect(r[4], r[1]).toMatch(/`tests\//);
+    }
+  });
+  test('r15 は上位 1〜10 を全て含む', () => {
+    const ids = tableRows(r15).map((c) => c[1]);
+    for (let i = 1; i <= 10; i++) expect(ids).toContain(`上位 ${i}`);
+  });
+  test('r9 の N 番号は docs/design/review-r9.md の見出し・表の番号と一致する', () => {
+    const src = readFileSync(r9Source, 'utf8');
+    const known = new Set<string>();
+    for (const l of src.split('\n')) {
+      const h = l.match(/^\*\*(N\d+)\./);
+      if (h) known.add(h[1]);
+      if (l.startsWith('|')) for (const m of (l.split('|')[1] ?? '').matchAll(/N\d+/g)) known.add(m[0]);
+    }
+    const ns = tableRows(r9).flatMap((c) => [...c[1].matchAll(/N\d+/g)].map((m) => m[0]));
+    for (const n of ['N132', 'N136', 'N130', 'N131', 'N100']) expect(ns).toContain(n);
+    for (const n of ns) expect(known.has(n), n).toBe(true);
+  });
+  test.each([r15, r9])('%s: 表に挙げたテストのファイルが実在する', (d) => {
+    const files = tableRows(d).flatMap((c) => [...(c[4] ?? '').matchAll(/`(tests\/[^`]+)`/g)].map((m) => m[1]));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect(existsSync(f), f).toBe(true);
+  });
+  test.each([r15, r9])('%s: 内部パス・ユーザー名・非公開リポジトリ名を含まない', (d) => {
+    const t = readFileSync(d, 'utf8');
+    expect(t).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|JOINCLASS|ai-workbench|@gmail|~\//);
+  });
+});
