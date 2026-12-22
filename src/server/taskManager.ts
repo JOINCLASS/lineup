@@ -162,8 +162,11 @@ export class TaskManager {
       const id = randomUUID();
       const now = new Date().toISOString(); // 作成時刻はエージェント起動前に確定する（起動直後の使用量を集計に入れるため）
       const ws = await this.d.workspaces.createNumberedUnlocked(`task/${id.slice(0, 8)}`, input.baseBranch);
+      const sessionId = input.agentKind === 'claude' ? randomUUID() : undefined;
+      const launchedAtMs = Date.now();
+      let agentPid: number | undefined;
       try {
-        this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model);
+        agentPid = this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model, sessionId).pid;
       } catch (e) {
         await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作ったWorkspaceを戻す
         throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
@@ -180,6 +183,9 @@ export class TaskManager {
         workspaceId: ws.id,
         ...(author ? { author } : {}),
         ...(installId ? { installId } : {}),
+        ...(sessionId ? { sessionId } : {}),
+        ...(agentPid ? { agentPid } : {}),
+        launchedAtMs,
         ...(verifyCommand ? { verifyCommand } : {}),
         status: 'active',
         createdAt: now,
@@ -543,6 +549,9 @@ export class TaskManager {
       workdir: wsPath,
       startMs,
       endMs,
+      ...(task.sessionId ? { sessionId: task.sessionId } : {}),
+      ...(task.launchedAtMs !== undefined ? { launchedAtMs: task.launchedAtMs } : {}),
+      ...(task.agentPid ? { pid: task.agentPid } : {}),
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });

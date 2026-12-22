@@ -149,7 +149,8 @@ describe('metrics', () => {
     const dir = join(home, '.claude', 'projects', w.path.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(dir, { recursive: true });
     const ts = new Date(Date.parse(t.createdAt) + 1).toISOString();
-    writeFileSync(join(dir, 's.jsonl'), JSON.stringify({ timestamp: ts, message: { usage: { input_tokens: 1000000, output_tokens: 1000000 } } }) + '\n');
+    expect(t.sessionId).toBeTruthy();
+    writeFileSync(join(dir, `${t.sessionId}.jsonl`), JSON.stringify({ timestamp: ts, message: { usage: { input_tokens: 1000000, output_tokens: 1000000 } } }) + '\n');
     const done = await tm.complete(t.id);
     expect(done.metrics!.tokens).toEqual({ input: 1000000, output: 1000000, cacheRead: 0, cacheWrite: 0 });
     expect(done.metrics!.cost).toEqual({ amount: 18, currency: 'USD' });

@@ -3,7 +3,7 @@
 import { createReadStream } from 'node:fs';
 import { readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join, sep } from 'node:path';
+import { basename, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ModelPrice, TokenCounts } from '../shared/task';
 import { computeCodexUsage, computeGeminiUsage, modelMatches } from './tokenUsageAdapters';
@@ -24,6 +24,11 @@ export interface TokenUsageOptions {
   endMs: number;
   price?: ModelPrice;
   homeDir?: string;
+  /** Claude: 起動時に --session-id で渡した ID。指定時はその jsonl だけを数える */
+  sessionId?: string;
+  /** Codex・Gemini: Agent の起動時刻（ms）と PID。これらで結び付けたセッションだけを数える */
+  launchedAtMs?: number;
+  pid?: number;
 }
 
 /** Workspaceパス → Claude Code のプロジェクトディレクトリ名（英数字以外を - に置換） */
@@ -212,7 +217,7 @@ export async function computeTaskLimitHits(opts: { agentKind: string; workdir: s
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
   if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
-    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}) };
+    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}), ...(opts.launchedAtMs !== undefined ? { launchedAtMs: opts.launchedAtMs } : {}), ...(opts.pid !== undefined ? { pid: opts.pid } : {}) };
     try {
       const u = await (opts.agentKind === 'codex' ? computeCodexUsage(a) : computeGeminiUsage(a));
       if (u.kind !== 'usage') return NONE;
@@ -226,7 +231,8 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
     const files = await claudeJsonlFiles(opts.workdir, opts.homeDir);
     if (!files) return NONE;
     const acc = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    for (const f of files) await sumFile(f, opts.startMs, opts.endMs, acc, opts.model);
+    const mine = opts.sessionId ? files.filter((f) => basename(f) === `${opts.sessionId}.jsonl`) : files;
+    for (const f of mine) await sumFile(f, opts.startMs, opts.endMs, acc, opts.model);
     const p = opts.price;
     const cost = p ? { amount: tokenCost(acc, p), currency: p.currency } : null;
     return { tokens: acc, cost };

@@ -119,6 +119,11 @@ export interface Task {
   author?: { name: string; emailHash: string };
   /** インストール単位の識別子。旧データには無い */
   installId?: string;
+  /** Claude 起動時に渡した --session-id。使用量はこの jsonl だけから数える */
+  sessionId?: string;
+  /** Agent の PID と起動時刻（ms）。Codex・Gemini のセッションの結び付けに使う */
+  agentPid?: number;
+  launchedAtMs?: number;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
