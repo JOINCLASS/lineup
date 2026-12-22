@@ -450,7 +450,7 @@ button.combo.on { background: var(--bg-active); }
 .diff-pane { display: flex; flex-direction: column; min-height: 0; }
 .code { flex: 1; min-height: 0; overflow: hidden; background: var(--bg-canvas); font-family: var(--font-mono); font-size: 12px; line-height: 20px; padding: var(--space-2) 0; }
 .ln { display: grid; grid-template-columns: 44px 44px 20px minmax(0, 1fr); white-space: pre; }
-.ln .n { color: var(--text-disabled); text-align: right; padding-right: var(--space-2); }
+.ln .n { color: var(--text-tertiary); text-align: right; padding-right: var(--space-2); }
 .ln .m { color: var(--text-tertiary); text-align: center; }
 .ln.a { background: var(--diff-add-bg); } .ln.a .m { color: var(--diff-add); }
 .ln.d { background: var(--diff-del-bg); } .ln.d .m { color: var(--diff-del); }
@@ -1445,7 +1445,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
   --shadow-palette: 0 0 0 1px rgb(16 24 40 / .04), 0 12px 32px rgb(16 24 40 / .16);
   --diff-meta: #5f6672;
 
-  --syntax-keyword: #8250df;
+  --syntax-keyword: #6f3ccf;
   --syntax-string: #0a6b3c;
   --syntax-comment: #5f6672;
   --syntax-function: #1f5fd6;
