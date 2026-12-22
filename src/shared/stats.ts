@@ -14,6 +14,8 @@ export interface StatsSummary {
   totalCost: Money | null;
   /** 費用合計 ÷ 合格件数（Discard の費用を含む）。合格 0 件・費用不明なら null */
   costPerPass: Money | null;
+  /** 合格タスクだけの費用合計（合格 1 件あたりの分子を分母と同じタスクにそろえた値）。合格 0 件・費用不明は null */
+  passedCost?: Money | null;
   /** 費用が取れた件の平均 */
   avgCost: Money | null;
   /** passCount のうち費用が分かるもの */
@@ -38,6 +40,13 @@ export function costPerPassOf(total: Money | null, passCount: number): Money | n
   return total && passCount > 0 ? { amount: roundMoney(total.amount / passCount), currency: total.currency } : null;
 }
 
+/** 「合格 1 件あたり」の補足文。分子（費用合計）に不合格・Discard の費用が入るときは含む範囲を書く */
+export function costPerPassNote(s: Pick<StatsSummary, 'totalCost' | 'costPerPass' | 'passedCost'>): string {
+  if (!s.costPerPass) return '';
+  const mixed = !!s.totalCost && (!s.passedCost || s.totalCost.amount - s.passedCost.amount > 1e-9);
+  return mixed ? '費用合計（不合格・Discard の費用を含む）÷ 合格件数' : '合格タスクの費用 ÷ 合格件数';
+}
+
 /** metrics を持つタスクの集計 */
 /** isApi を渡すと costPerPass の分母を API 課金の合格のみにする（費用合計は全件。FR-3）。
  *  subscription のタスクは実データでは cost が null（API 換算は別欄）なので、subscription のみの全体は費用合計・costPerPass とも null が正しい。
@@ -51,8 +60,11 @@ export function summarizeStats(tasks: Task[], isApi?: (t: Task) => boolean): Sta
   const same = costs.length > 0 && costs.every((c) => c.currency === costs[0].currency);
   const sum = same ? costs.reduce((a, c) => a + c.amount, 0) : 0;
   const currency = same ? costs[0].currency : '';
+  const passCosts = passedItems.flatMap((t) => (t.metrics!.cost ? [t.metrics!.cost] : []));
+  const passSame = same && passCosts.length > 0;
   return {
     verifiedCount,
+    passedCost: passSame ? { amount: roundMoney(passCosts.reduce((a, c) => a + c.amount, 0)), currency } : undefined,
     passCount,
     passRate: verifiedCount > 0 ? passCount / verifiedCount : null,
     totalCost: same ? { amount: roundMoney(sum), currency } : null,

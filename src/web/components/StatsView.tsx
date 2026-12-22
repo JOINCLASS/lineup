@@ -3,7 +3,7 @@ import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { AGENT_NAMES } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
-import { costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
+import { costPerPassNote, costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
 import { EQ_TITLE } from '../taskListState';
 import { Select } from './Select';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
@@ -36,7 +36,7 @@ const DEFAULT_DAYS = 30;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
-type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost'> | null | undefined;
+type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost' | 'passedCost'> | null | undefined;
 /** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
 const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
 /** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
@@ -73,6 +73,7 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall
     cost: overall?.totalCost?.amount ?? null,
     allCost: allOverall?.totalCost?.amount ?? null,
     perPass: overall?.costPerPass?.amount ?? null,
+    perPassNote: overall ? costPerPassNote(overall) : '',
   };
 }
 
@@ -395,7 +396,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
             ) : (
               <>
                 <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
+                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.perPassNote || '費用合計 ÷ 合格件数'}</div></div>
                 {eqMetric}
               </>
             )}
