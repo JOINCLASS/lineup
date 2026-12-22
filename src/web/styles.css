@@ -321,6 +321,7 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .band .bt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .band .bt .main-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-primary); }
 .band .bt .sub-line { font-size: var(--text-sm); color: var(--text-secondary); line-height: var(--leading-sm); }
+.band .bt .band-error { color: var(--danger-text); }
 .band .acts { display: flex; gap: var(--space-2); flex: none; }
 .band code, .inline-code { font-family: var(--font-mono); font-size: var(--text-sm); padding: 1px 6px; border-radius: var(--radius-sm); background: var(--bg-inset); border: 1px solid var(--border); color: var(--text-primary); }
 .band.attention { --band-bg: rgb(242 136 75 / .10); --band-line: rgb(242 136 75 / .35); --band-fg: var(--status-attention); }
@@ -1197,6 +1198,9 @@ button.primary:hover { background: var(--accent-hover); }
 .select.sm .select-list { left: auto; right: 0; min-width: 120px; }
 .page-head .kind-chips { flex: 1 1 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .page-head .kind-chips::-webkit-scrollbar { display: none; }
+.empty-guide.not-found { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-height: 60%; padding: var(--space-8) var(--space-6); text-align: center; }
+.empty-guide.not-found .empty-title, .empty-guide.not-found .empty { margin: 0; }
+.empty-guide.not-found .btn { text-decoration: none; }
 .empty-guide .empty-title { margin: 0 0 var(--space-2); font-size: 16px; font-weight: 600; color: var(--text-primary); }
 .empty-guide .empty { max-width: 560px; margin: 0; font-size: var(--text-base); line-height: 22px; text-wrap: pretty; word-break: auto-phrase; }
 .page-head .period-select { flex: none; margin-left: auto; }
@@ -1469,7 +1473,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
    v3 の変数（--bg-* --text-* --border* --accent* --status-*）だけを使う。ライトとダークは変数で切り替わる
    並び: 上の帯 48px ／ 左 ファイル（上から下まで）｜中 エディタ＋下に Terminal｜右 変更（上から下まで）
    ====================================================================== */
-.workspace-view { position: relative; display: grid; height: 100%; min-height: 0; background: var(--bg-canvas); }
+.workspace-view { grid-template-columns: var(--pane-tree, 240px) minmax(0, 1fr) var(--pane-changes, 300px); position: relative; display: grid; height: 100%; min-height: 0; background: var(--bg-canvas); }
 .workspace-view > .ws-bar { grid-row: 1; grid-column: 1 / 4; }
 .workspace-view > .file-tree, .workspace-view > .search-panel { grid-row: 2 / 4; grid-column: 1; }
 .workspace-view > .editor-area { grid-row: 2; grid-column: 2; }
@@ -1540,7 +1544,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .editor-empty .keys dt { color: var(--text-secondary); }
 .editor-empty .keys dd { margin: 0; text-align: right; }
 .editor-empty .help { margin: 0; max-width: 340px; }
-.editor-area > .hunk-panel { flex: none; max-height: 30vh; overflow: auto; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--border-subtle); background: var(--bg-app); }
+.editor-area > .hunk-panel { flex: none; max-height: 35%; overflow: auto; padding: var(--space-2) var(--space-4) var(--space-3); border-top: 1px solid var(--border-subtle); background: var(--bg-app); }
 .hunk-section-title { margin: var(--space-1) 0; font-size: var(--text-sm); font-weight: var(--weight-strong); color: var(--text-secondary); }
 .hunk-file-name { margin-top: var(--space-2); font-family: var(--font-mono); font-size: var(--text-sm); color: var(--text-primary); }
 .hunk-head { display: flex; align-items: center; gap: var(--space-2); min-height: 28px; }
@@ -1567,6 +1571,11 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .change-name .dir { margin-left: var(--space-2); color: var(--text-tertiary); font-size: var(--text-sm); }
 .change-name:focus-visible { outline-offset: -2px; border-radius: var(--radius-sm); }
 .chg-row .fstat { margin-left: auto; }
+/* 〜1199px: 既定の幅のままの木と変更の欄を詰め、Editor を 560px 以上に保つ（1024 では 952 − 160 − 220 = 572）。ドラッグで決めた幅はそのまま */
+@media (max-width: 1199px) {
+  .app:not(.side-open) .workspace-view { grid-template-columns: min(var(--pane-tree, 240px), var(--pane-tree-cap, 9999px)) minmax(0, 1fr) min(var(--pane-changes, 300px), var(--pane-changes-cap, 9999px)); }
+}
+.chg-skeleton { padding: var(--space-2) var(--space-3); }
 .chg-empty { margin: 0; padding: var(--space-4) var(--space-3); color: var(--text-tertiary); font-size: var(--text-sm); line-height: 18px; }
 .commit-field { position: relative; align-self: stretch; width: 100%; min-width: 0; }
 .commit-msg { width: 100%; display: block; height: auto; padding: var(--space-2) var(--space-3); line-height: 20px; resize: none; box-sizing: border-box; min-height: 58px; max-height: 218px; overflow-y: auto; font-family: inherit; }

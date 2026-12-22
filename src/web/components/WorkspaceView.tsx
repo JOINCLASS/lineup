@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
@@ -15,7 +15,7 @@ import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { conflictMergeReason } from '../../shared/mergeability';
-import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
+import { completeTask, mergeAsksConfirm, mergeGate, STOP_AGENT_MESSAGE } from '../taskViewState';
 import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
@@ -28,7 +28,7 @@ import type { SearchResponse } from '../searchState';
 import { allKeys, buildTargets, toggleKey, type ReplaceFileResult, type ReplacePreview } from '../replaceState';
 import { ShortcutHelp } from './ShortcutHelp';
 import { WorkspaceBar } from './WorkspaceBar';
-import { dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
+import { DEFAULT_PANES, dragPane, loadPanes, savePanes, shortcutAction, type PaneKey, type Panes } from '../paneState';
 import { applyDelete, applyRename, createFileAt, deleteFileAt, deleteFolderAt, renameFileAt } from '../fileTreeOps';
 
 /** 木の行の右端の丸（変更 黄・新規 緑・競合 紫。設計 7.7） */
@@ -301,7 +301,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     setTermId(tid);
     setTermTab(null);
   };
-  const stop = (aid: string) => api.stopAgent(aid).then(loadAgents).catch(fail);
+  const stop = (aid: string) =>
+    confirmMessage(STOP_AGENT_MESSAGE, { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }).then((ok) => (ok ? api.stopAgent(aid).then(loadAgents) : undefined)).catch(fail);
 
   const toggle = (path: string) => {
     const open = expanded.has(path);
@@ -565,7 +566,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   return (
     <div
       className="workspace-view"
-      style={{ gridTemplateColumns: `${panes.tree}px minmax(0, 1fr) ${panes.changes}px`, gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` }}
+      style={{ '--pane-tree': `${panes.tree}px`, '--pane-changes': `${panes.changes}px`, ...(panes.tree === DEFAULT_PANES.tree ? { '--pane-tree-cap': '160px' } : {}), ...(panes.changes === DEFAULT_PANES.changes ? { '--pane-changes-cap': '220px' } : {}), gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` } as CSSProperties}
     >
       {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
       {launching && <LaunchDialog kinds={kinds} models={launchModels} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}

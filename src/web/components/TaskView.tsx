@@ -7,7 +7,7 @@ import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
 import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
-import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { STOP_AGENT_MESSAGE, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
@@ -198,6 +198,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const work = Math.min(typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait), taskElapsedMs(task, now));
   const lastLines = (task.lastOutput ?? task.demoLastOutput ?? []).map(lastOutputLine).filter(Boolean);
   const conflict = task.status === 'conflict';
+  const conflictBand = conflict && !task.conflictResolved && task.conflictFiles?.length !== 0;
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
   const cost = money(task);
@@ -280,13 +281,14 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="bt"><span className="main-line">解消済み · もう一度 Merge できます</span></div>
         </div>
       )}
-      {conflict && !task.conflictResolved && task.conflictFiles?.length !== 0 && (
+      {conflictBand && (
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
             <span className="main-line">{task.baseBranch} に Merge できませんでした。{task.conflictFiles && task.conflictFiles.length > 0 ? `${task.conflictFiles.length} 件が` : '変更が'} {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
+            {error && <span className="sub-line band-error" role="alert">{error}</span>}
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
@@ -317,7 +319,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <div className="acts"><button type="button" className="btn" onClick={onDuplicate}><Copy className="icon-sm" aria-hidden="true" />指示を複製して書き直す</button></div>
         </div>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && !conflictBand && <p className="error" role="alert">{error}</p>}
       <div className="task-grid">
         <aside className="info" aria-label="タスクの情報">
           <section className="sec">
@@ -564,7 +566,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         if (!b) { notify.error('ブランチ名を取得できませんでした'); return; }
         return copyText(b).then((ok) => (ok ? notify.success(`ブランチ名をコピーしました: ${b}`) : notify.error('コピーできませんでした')));
       }, () => notify.error('ブランチ名を取得できませんでした'))}
-      onStop={() => void act(async () => { if (!(await confirmMessage('Agent を停止します。実行中の作業は中断され、Workspace は残ります。', { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { const aid = task.agentId ?? (await api.agents()).find((a) => a.workspaceId === task.workspaceId && a.status !== 'exited')?.id; if (!aid) return { ok: false as const, error: '動いている Agent が見つかりません（すでに止まっています）' }; await api.stopAgent(aid); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
+      onStop={() => void act(async () => { if (!(await confirmMessage(STOP_AGENT_MESSAGE, { title: 'Agent を停止しますか', confirmLabel: '停止する', danger: true }))) return { ok: false as const, cancelled: true }; try { const aid = task.agentId ?? (await api.agents()).find((a) => a.workspaceId === task.workspaceId && a.status !== 'exited')?.id; if (!aid) return { ok: false as const, error: '動いている Agent が見つかりません（すでに止まっています）' }; await api.stopAgent(aid); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
     />
   );
 }

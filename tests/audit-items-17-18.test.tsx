@@ -78,6 +78,7 @@ describe('項番 18: 接続断の帯・見つからない画面の戻り道', ()
     const h = renderToStaticMarkup(createElement(NotFoundView, {}));
     expect(h).toContain('Workspace が見つかりません');
     expect(h).toMatch(/<a[^>]*href="\/"[^>]*>ダッシュボードへ戻る<\/a>/);
+    expect(h).toContain('class="btn primary"'); // ボタンに見える
     expect(read('src/web/main.tsx')).toContain('<NotFoundView');
   });
 });

@@ -79,6 +79,18 @@ function App() {
 
   // 未捕捉の Promise 拒否・error も画面に出す
   useEffect(() => installGlobalErrorHandlers(window, (m) => notify.error(m)), []);
+
+  // 開いた Workspace が一覧に無いときは、すぐ「見つかりません」とせず、取り直しながら 2 秒だけ待つ（作られた直後・一覧の取り損ねを拾う）
+  const [missedWs, setMissedWs] = useState<string | null>(null);
+  const wsRouteId = route.page === 'workspace' ? route.id : null;
+  const wsKnown = wsRouteId !== null && (workspaces.some((w) => w.id === wsRouteId) || tasks.some((t) => t.id === wsRouteId && workspaces.some((w) => w.id === t.workspaceId)));
+  useEffect(() => {
+    if (wsRouteId === null || !loaded || wsKnown) return;
+    refresh();
+    const t = setInterval(refresh, 500);
+    const done = setTimeout(() => { clearInterval(t); setMissedWs(wsRouteId); }, 2000);
+    return () => { clearInterval(t); clearTimeout(done); };
+  }, [wsRouteId, loaded, wsKnown, refresh]);
   // 作業場・エージェントの変化は SSE で即時に反映する（定期更新は保険として残す）
   useEvents((e) => {
     // 設定ファイルが変わったら承認状態を取り直し、帯を出す（FR-7）。入力欄の上限・選択肢も次の読み込みで更新する
@@ -278,6 +290,7 @@ function App() {
           const ws = workspaces.find((w) => w.id === route.id) ?? (byTask ? workspaces.find((w) => w.id === byTask.workspaceId) : undefined);
           // 取得前は「無い」と決めない（読み込み中に「見つかりません」を出さない）
           if (!ws && !loaded && !disconnected) return <WorkspaceSkeleton />;
+          if (!ws && loaded && !disconnected && missedWs !== route.id) return <WorkspaceSkeleton />;
           return ws ? (
             <WorkspaceView
               api={api}
