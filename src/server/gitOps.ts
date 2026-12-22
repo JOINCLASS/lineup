@@ -1,5 +1,4 @@
 // Workspaceの git 操作（stage / unstage / commit / diff / merge）。すべて引数配列の子プロセスで実行する。
-import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -243,14 +242,7 @@ async function tempIndex(cwd: string): Promise<string> {
   return path;
 }
 
-function gitEnv(cwd: string, env: Record<string, string>, args: string[]): Promise<string> {
-  return new Promise((res, reject) => {
-    execFile('git', args, { cwd, env: { ...process.env, ...env }, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) reject(new GitError(stderr.trim() || err.message));
-      else res(stdout);
-    });
-  });
-}
+const gitEnv = (cwd: string, env: Record<string, string>, args: string[]): Promise<string> => git(cwd, args, env);
 
 /** cwd の現在ブランチへ source を merge する。失敗時は必ず中止して作業ツリーを元に戻す */
 export const merge = (cwd: string, source: string, mode: 'ff' | 'merge'): Promise<MergeResult> => withRepo(cwd, () => mergeUnlocked(cwd, source, mode));
