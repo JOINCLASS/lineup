@@ -131,3 +131,59 @@ describe('r15・r9 の対応表', () => {
     expect(t).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|JOINCLASS|ai-workbench|@gmail|~\//);
   });
 });
+
+// r16・r10 の対応表（第5版U）: 指摘番号 → 修正のコミット → 確かめたテストのファイル
+describe('r16・r10 の対応表', () => {
+  const r16 = 'docs/eval/review-r16-fixes.md';
+  const r10 = 'docs/design/review-r10-fixes.md';
+  const r10Source = 'docs/design/review-r10.md';
+  const tableRows = (path: string) =>
+    readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((l) => l.startsWith('|') && !/^\|[-| ]+\|$/.test(l) && !l.includes('指摘番号'))
+      .map((l) => l.split('|').map((s) => s.trim()));
+
+  test.each([r16, r10])('%s は 指摘番号・修正のコミット・テストのファイルの列を持ち、各行が揃う', (d) => {
+    const header = readFileSync(d, 'utf8')
+      .split('\n')
+      .find((l) => l.startsWith('|') && l.includes('指摘番号'));
+    expect(header).toBeDefined();
+    const h = header!.split('|').map((s) => s.trim());
+    expect(h[3]).toMatch(/修正のコミット/);
+    expect(h[4]).toMatch(/テストのファイル/);
+    for (const r of tableRows(d)) {
+      expect(r[3], r[1]).toMatch(/\b[0-9a-f]{7}\b/);
+      expect(r[4], r[1]).toMatch(/`tests\//);
+    }
+  });
+  test('r16 は上位 1〜10 を全て含む', () => {
+    const ids = tableRows(r16).map((c) => c[1]);
+    for (let i = 1; i <= 10; i++) expect(ids).toContain(`上位 ${i}`);
+  });
+  test('r10 の N 番号は r10 文書にあり、対象を全て含む', () => {
+    const src = readFileSync(r10Source, 'utf8');
+    const ns = tableRows(r10).flatMap((c) => [...c[1].matchAll(/N\d+/g)].map((m) => m[0]));
+    const targets = [
+      133, 150, 144, 96, 152, 145, 146, 76, 112, 122, 119, 53, 82, 137, 84, 149, 147, 151, 105, 80, 148, 113, 115, 110,
+      126, 139, 142, 143,
+    ];
+    for (const n of targets) expect(ns).toContain(`N${n}`);
+    for (const n of ns) expect(src, n).toMatch(new RegExp(`${n}(?!\\d)`));
+  });
+  test.each([r16, r10])('%s: 表に挙げたテストのファイルが実在する', (d) => {
+    const files = tableRows(d).flatMap((c) => [...(c[4] ?? '').matchAll(/`(tests\/[^`]+)`/g)].map((m) => m[1]));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect(existsSync(f), f).toBe(true);
+  });
+  test.each([r16, r10])('%s: 内部パス・ユーザー名・非公開リポジトリ名を含まない', (d) => {
+    const t = readFileSync(d, 'utf8');
+    expect(t).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|JOINCLASS|ai-workbench|@gmail|~\//);
+  });
+  test('Fast-forward／Merge commit の訳語選択が r10 の表に記される', () => {
+    const t = readFileSync(r10, 'utf8');
+    expect(t).toContain('Fast-forward');
+    expect(t).toContain('Merge commit');
+    expect(t).toContain('早送り');
+    expect(t).toContain('マージコミット');
+  });
+});
