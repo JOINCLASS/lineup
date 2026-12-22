@@ -14,6 +14,7 @@ import { LaunchDialog } from './LaunchDialog';
 import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
+import { conflictMergeReason } from '../../shared/mergeability';
 import { completeTask, mergeAsksConfirm, mergeGate } from '../taskViewState';
 import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
@@ -135,13 +136,20 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   }, [api, id, changes]);
   // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
   const [conflictFiles, setConflictFiles] = useState<string[]>([]);
+  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean } | null>(null);
   const conflictTaskId = task?.status === 'conflict' ? task.id : null;
   useEffect(() => {
-    if (!conflictTaskId) { setConflictFiles([]); return; }
+    if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); return; }
+    if (merged.current) return; // Merge 後は消える Workspace のタスクを取り直さない
     let live = true;
-    api.task(conflictTaskId).then((t) => live && setConflictFiles(t.conflictFiles ?? []), () => undefined);
+    // Commit・編集のたび（changes が変わるたび）に取り直し、Merge の可否を最新にする
+    api.task(conflictTaskId).then((t) => {
+      if (!live || merged.current) return;
+      setConflictFiles(t.conflictFiles ?? []);
+      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers });
+    }, () => undefined);
     return () => { live = false; };
-  }, [api, conflictTaskId]);
+  }, [api, conflictTaskId, changes]);
   const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
@@ -666,10 +674,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
             })
           }
           onMergeMode={setMergeMode}
+          conflictFiles={conflictFiles}
           hideMerge={workspace.isMain}
           verifyState={verifyState}
           mergeModeInDialog={!!task}
-          mergeDisabledReason={task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
+          mergeDisabledReason={task?.status === 'conflict' ? conflictMergeReason(conflictInfo ?? { status: 'conflict' }, { markersOnly: true }) : task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
           onMerge={() =>
             void act(async () => {
               if (task) {

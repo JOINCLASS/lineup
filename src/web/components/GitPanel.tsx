@@ -20,6 +20,8 @@ interface Props {
   selected?: string | null;
   /** 元ブランチとの差（commit 済みを含む）。未 commit が 0 でも一覧に出す */
   baseChanges?: Change[];
+  /** 競合中のタスクの未解決ファイル。最上段の「競合」群に出し、見出しの数に数える */
+  conflictFiles?: string[];
   onSelect?: (path: string, fromBase?: boolean) => void;
   onToggle: (c: Change) => void;
   /** まとまりをすべて Stage する（stage: true）・すべて外す（false） */
@@ -61,11 +63,20 @@ function commitHint(message: string, stagedCount: number): string {
 
 /** 右の欄: 変更（Stage 済み・未 Stage・Base との差）・Commit・Merge・Push / PR（設計 9.9） */
 export function GitPanel(p: Props) {
-  const staged = p.changes.filter((c) => c.staged);
-  const unstaged = p.changes.filter((c) => !c.staged);
+  // 競合ファイルは最上段の「競合」群に出し、Stage 済み・未 Stage・Base との差には重ねない（Stage 済みでも未解決なら競合）
+  const conflictSet = new Set(p.conflictFiles ?? []);
+  const conflicts: Change[] = [...conflictSet].map((path) => {
+    const c = p.changes.find((x) => x.path === path) ?? (p.baseChanges ?? []).find((x) => x.path === path);
+    return { ...(c ?? { path, status: 'U' }), status: 'U' } as Change;
+  });
+  const rest = p.changes.filter((c) => !conflictSet.has(c.path));
+  const staged = rest.filter((c) => c.staged);
+  const unstaged = rest.filter((c) => !c.staged);
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
-  const base = (p.baseChanges ?? []).filter((b) => !p.changes.some((c) => c.path === b.path));
-  const commitOk = canCommit(p.message, staged.length);
+  const base = (p.baseChanges ?? []).filter((b) => !conflictSet.has(b.path) && !p.changes.some((c) => c.path === b.path));
+  const changeCount = rest.length + conflicts.length;
+  const stagedAll = p.changes.filter((c) => c.staged);
+  const commitOk = canCommit(p.message, stagedAll.length);
   const subjectLen = subjectLength(p.message);
   // 2 行から最大 10 行まで自動伸長（超えたぶんは欄内でスクロール）
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -119,10 +130,11 @@ export function GitPanel(p: Props) {
     <section className="git-panel" aria-label="Git">
       <div className="side-head git-changes-head">
         <span>変更</span>
-        <span className="count-pill">{p.changes.length}</span>
+        <span className="count-pill">{changeCount}</span>
         {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
       </div>
       <div className="ws-scroll">
+        {group('競合', conflicts, { testId: 'group-conflict' })}
         {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false }, testId: 'group-staged' })}
         {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true }, testId: 'group-unstaged' })}
         {group('Base との差', base, { fromBase: true, testId: 'base-changes' })}
@@ -131,9 +143,9 @@ export function GitPanel(p: Props) {
             {[0, 1, 2].map((i) => <span key={i} className="skeleton" style={{ height: 24, display: 'block', margin: '6px 0' }} />)}
           </div>
         )}
-        {!p.loading && p.changes.length === 0 && base.length === 0 && <p className="chg-empty">変更はありません。ファイルを編集するとここに表示されます</p>}
+        {!p.loading && changeCount === 0 && base.length === 0 && <p className="chg-empty">変更はありません。ファイルを編集するとここに表示されます</p>}
       </div>
-      {p.changes.length > 0 && (
+      {changeCount > 0 && (
         <div className="commit-box">
           <div className="commit-field">
             <textarea
@@ -153,10 +165,10 @@ export function GitPanel(p: Props) {
           {p.onDraft && !p.message.trim() && (
             <button type="button" className="btn md" onClick={p.onDraft} title="題名と Stage 済みファイルから下書きを作ります（手元の情報のみ）">下書き</button>
           )}
-          <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, staged.length)} onClick={p.onCommit}>
+          <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length)} onClick={p.onCommit}>
             <GitCommitHorizontal className="icon-sm" aria-hidden="true" />Commit<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
           </button>
-          <p className="help" data-testid="commit-reason">{commitHint(p.message, staged.length)}</p>
+          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length)}</p>
         </div>
       )}
       {!p.hideMerge && <div className="merge-box">

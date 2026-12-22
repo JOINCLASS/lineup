@@ -6,6 +6,7 @@ import { errorMessage } from '../errors';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
+import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
 import { mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
@@ -236,7 +237,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn" onClick={onVerify} disabled={busy}><ListChecks className="icon-sm" aria-hidden="true" />検証を実行</button>
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
-                ? <button type="button" className="btn" onClick={onComplete} disabled={busy || !task.conflictResolved} title={task.conflictMarkers ? '競合マーカー（<<<<<<< ======= >>>>>>>）がファイルに残っています。消して Commit してください' : !task.conflictResolved ? '競合を直すと押せます' : undefined}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
+                ? <button type="button" className="btn" onClick={onComplete} disabled={busy || !canMergeConflict(task)} title={conflictMergeReason(task)}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
                 : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed || noChanges} title={noChanges ? '変更がないので Merge するものがありません' : gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}

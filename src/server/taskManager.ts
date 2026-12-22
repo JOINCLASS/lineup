@@ -12,6 +12,7 @@ import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
 import { git } from './git';
+import { conflictMarkerFiles } from './conflictMarkers';
 import { changedEntries, diff as gitDiff, diffStat, mergeUnlocked } from './gitOps';
 import { repoKey, withRepoLock } from './repoMutex';
 import { resolveBilling, settleCost, type Billing, type TaskConfig } from './taskConfig';
@@ -344,7 +345,18 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {    const task = this.open(id);
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
+    const task = this.open(id);
+    // 競合マーカーが残る・Workspace が merge の途中（MERGE_HEAD）のままでは取り込めない。acknowledgeUnverified でも越えられない
+    if (task.status === 'conflict') {
+      const ws = await this.d.workspaces.get(task.workspaceId).catch(() => undefined);
+      if (ws) {
+        const files = task.conflictFiles ?? [];
+        const marked = conflictMarkerFiles(ws.path, files);
+        const merging = await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
+        if (marked.length || merging) throw new TaskError(`競合マーカーが残っています（${(marked.length ? marked : files).join(', ')}）`, 409);
+      }
+    }
     // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
     // 公開ルート（タスク・Workspace）は refuseWhileWorking を必ず付ける。内部の complete() は従来どおり
     if (opts.refuseWhileWorking && task.status === 'active') {
