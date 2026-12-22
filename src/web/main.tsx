@@ -296,6 +296,7 @@ function App() {
               api={api}
               workspace={ws}
               kinds={kinds}
+              unapprovedAgents={pendingApproval ? trust?.unapprovedAgents : undefined}
               token={token}
               initialAgent={route.tab === 'agent' ? route.agent : undefined}
               initialFile={route.file}

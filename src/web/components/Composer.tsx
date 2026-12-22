@@ -41,6 +41,9 @@ export interface ComposerProps {
   onStart: (open: boolean) => void;
 }
 
+/** 承認待ちの Agent に付ける断り（未導入と同じく無効にする） */
+export const PENDING_TITLE = '設定が承認待ちのため、この Agent は使えません。設定を承認すると選べます';
+
 const costOf = (c: AgentChoice['avgCost']) => (c ? `$${(Math.round(c.amount * 100) / 100).toFixed(2)}` : '不明');
 
 /** 選択の箱。下に収まらなければ上へ出し、画面内に収める */
@@ -199,6 +202,8 @@ function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; 
   const [active, setActive] = useState(() => Math.max(0, rows.findIndex((c) => c.agentKind === draft.agentKind && c.model === draft.model)));
   const latest = useRef({ rows, active, onPick });
   latest.current = { rows, active, onPick };
+  const unapprovedRef = useRef(unapproved);
+  unapprovedRef.current = unapproved;
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
       const { rows: r, active: a, onPick: pickRow } = latest.current;
@@ -206,7 +211,7 @@ function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; 
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault(); e.stopPropagation();
         setActive((cur) => (e.key === 'ArrowDown' ? Math.min(r.length - 1, cur + 1) : Math.max(0, cur - 1)));
-      } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && r[a]) {
+      } else if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey && r[a] && !unapprovedRef.current.includes(r[a].agentKind)) {
         e.preventDefault(); e.stopPropagation();
         pickRow(r[a]);
       }
@@ -220,10 +225,11 @@ function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; 
           <div className="combo-head"><span /><span>Agent · モデル</span><span className="r">件数</span><span className="r">合格率</span><span className="r">平均費用</span></div>
           {rows.map((c, i) => {
             const on = c.agentKind === draft.agentKind && c.model === draft.model;
+            const pending = unapproved.includes(c.agentKind);
             return (
-              <button key={`${c.agentKind}/${c.model}`} id={optId(i)} type="button" tabIndex={-1} role="option" aria-selected={on} className={`combo${on ? ' on' : ''}${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => onPick(c)}>
+              <button key={`${c.agentKind}/${c.model}`} id={optId(i)} type="button" tabIndex={-1} role="option" aria-selected={on} aria-disabled={pending || undefined} title={pending ? PENDING_TITLE : undefined} className={`combo${on ? ' on' : ''}${pending ? ' off' : ''}${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => { if (!pending) onPick(c); }}>
                 {on ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}
-                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}{unapproved.includes(c.agentKind) && <span className="badge warn" title="設定が承認待ちのため、この Agent は開始を断られます">承認待ち</span>}</span>
+                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}{c.billing === 'subscription' && <span className="badge">定額</span>}{pending && <span className="badge warn">承認待ち</span>}</span>
                 {c.count === null ? (
                   <span className="span3 muted">実績なし</span>
                 ) : c.insufficient ? (

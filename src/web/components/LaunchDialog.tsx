@@ -3,6 +3,7 @@ import type { AgentKind } from '../types';
 import type { ModelOption } from '../taskNewState';
 import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL } from '../../shared/models';
 import { AgentBadge } from './AgentBadge';
+import { PENDING_TITLE } from './Composer';
 import { Button } from './Button';
 import { Kbd } from './Kbd';
 import { Modal } from './Modal';
@@ -12,19 +13,21 @@ import { lastKind, orderKinds, saveKind } from '../launchState';
 /** 起動先の表示用。Workspace 名（フォルダ名）とブランチ */
 export interface LaunchTarget { name: string; branch: string; isMain?: boolean }
 
-export function LaunchDialog({ kinds, models = [], target, onLaunch, onCancel }: {
+export function LaunchDialog({ kinds, models = [], unapprovedAgents = [], target, onLaunch, onCancel }: {
   kinds: AgentKind[];
   models?: ModelOption[];
+  /** 承認待ちで開始を断られる Agent の id（未導入と同じく無効にする） */
+  unapprovedAgents?: string[];
   target?: LaunchTarget;
   onLaunch: (kindId: string, prompt: string, model?: string) => void;
   onCancel: () => void;
 }) {
-  const [kindId, setKindId] = useState(() => lastKind(kinds));
+  const [kindId, setKindId] = useState(() => lastKind(kinds.filter((k) => !unapprovedAgents.includes(k.id))));
   const [prompt, setPrompt] = useState('');
   const [model, setModel] = useState('');
   const formId = useId();
   const ordered = orderKinds(kinds);
-  const usable = ordered.filter((k) => k.installed);
+  const usable = ordered.filter((k) => k.installed && !unapprovedAgents.includes(k.id));
   const options: ModelOption[] = (() => {
     const list = models.filter((m) => m.agentKind === kindId);
     return allowsCliDefault(kindId) ? [...list, { agentKind: kindId, model: '', label: CLI_DEFAULT_MODEL_LABEL }] : list;
@@ -34,7 +37,7 @@ export function LaunchDialog({ kinds, models = [], target, onLaunch, onCancel }:
     setModel((cur) => (options.some((m) => m.model === cur) ? cur : options[0]?.model ?? ''));
   }, [kindId, models]); // eslint-disable-line react-hooks/exhaustive-deps
   const submit = () => {
-    if (!kindId) return;
+    if (!kindId || unapprovedAgents.includes(kindId)) return;
     saveKind(kindId);
     onLaunch(kindId, prompt, model || undefined);
   };
@@ -56,7 +59,7 @@ export function LaunchDialog({ kinds, models = [], target, onLaunch, onCancel }:
       footer={
         <>
           <Button variant="ghost" onClick={onCancel}>キャンセル<Kbd>Esc</Kbd></Button>
-          <Button variant="primary" type="submit" form={formId} disabled={!kindId}>起動<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span></Button>
+          <Button variant="primary" type="submit" form={formId} disabled={!kindId || unapprovedAgents.includes(kindId)}>起動<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span></Button>
         </>
       }
     >
@@ -84,12 +87,15 @@ export function LaunchDialog({ kinds, models = [], target, onLaunch, onCancel }:
               aria-checked={k.id === kindId}
               tabIndex={k.id === kindId ? 0 : -1}
               disabled={!k.installed}
+              aria-disabled={!k.installed || unapprovedAgents.includes(k.id) || undefined}
+              title={unapprovedAgents.includes(k.id) ? PENDING_TITLE : undefined}
               className={`launch-kind${k.id === kindId ? ' on' : ''}`}
-              onClick={() => setKindId(k.id)}
+              onClick={() => { if (!unapprovedAgents.includes(k.id)) setKindId(k.id); }}
             >
               <AgentBadge kind={k.id} />
               <span className="name">{k.label}</span>
               {!k.installed && <span className="badge warn">未導入</span>}
+              {k.installed && unapprovedAgents.includes(k.id) && <span className="badge warn">承認待ち</span>}
             </button>
           ))}
         </div>

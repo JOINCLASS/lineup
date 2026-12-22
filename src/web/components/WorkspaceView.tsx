@@ -41,13 +41,15 @@ const MonacoDiff = lazy(() => import('./MonacoPanes').then((m) => ({ default: m.
 
 type Api = ReturnType<typeof createApi>;
 
-export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], token, initialAgent, initialFile, task }: {
+export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [], unapprovedAgents, token, initialAgent, initialFile, task }: {
   api: Api;
   workspace: Workspace;
   onDeleted: () => void;
   /** 画面遷移（App の go）。未保存の確認を通す */
   onNavigate?: (path: string) => void | Promise<void>;
   kinds?: AgentKind[];
+  /** 承認待ちで開始を断られる Agent の id（起動ダイアログで無効にする） */
+  unapprovedAgents?: string[];
   token?: string;
   initialAgent?: string;
   /** タスク画面のファイルリンクから来たとき、最初に開くファイル */
@@ -569,7 +571,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       style={{ '--pane-tree': `${panes.tree}px`, '--pane-changes': `${panes.changes}px`, ...(panes.tree === DEFAULT_PANES.tree ? { '--pane-tree-cap': '160px' } : {}), ...(panes.changes === DEFAULT_PANES.changes ? { '--pane-changes-cap': '220px' } : {}), gridTemplateRows: `auto minmax(0, 1fr) ${panes.terminal}px` } as CSSProperties}
     >
       {helpOpen && <ShortcutHelp screen="workspace" onClose={() => setHelpOpen(false)} />}
-      {launching && <LaunchDialog kinds={kinds} models={launchModels} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
+      {launching && <LaunchDialog kinds={kinds} models={launchModels} unapprovedAgents={unapprovedAgents} target={{ name: workspace.path.split('/').filter(Boolean).pop() ?? workspace.path, branch: workspace.branch, isMain: workspace.isMain }} onLaunch={launch} onCancel={() => setLaunching(false)} />}
       <div className={`pane-handle v tree${dragging === 'tree' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('tree')} />
       <div className={`pane-handle v changes${dragging === 'changes' ? ' dragging' : ''}`} role="separator" aria-orientation="vertical" onPointerDown={startDrag('changes')} />
       <div className={`pane-handle h${dragging === 'terminal' ? ' dragging' : ''}`} role="separator" aria-orientation="horizontal" onPointerDown={startDrag('terminal')} />
