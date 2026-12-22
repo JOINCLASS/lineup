@@ -44,6 +44,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/abort`, { method: 'POST', ...(confirmDiscardDirty ? { body: JSON.stringify({ confirmDiscardDirty: true }) } : {}) }),
     taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),
     taskConflictFix: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/fix`, { method: 'POST' }),
+    concurrency: () => call<{ running: number; limit: number }>('/api/concurrency'),
     taskOptions: () => call<TaskOptions>('/api/task-options'),
     addModel: (agentKind: string, model: string) => call<unknown>('/api/models', { method: 'POST', body: JSON.stringify({ agentKind, model }) }),
     setTaskLimit: (n: number) => call<{ maxConcurrentTasks: number }>('/api/task-options', { method: 'PUT', body: JSON.stringify({ maxConcurrentTasks: n }) }),

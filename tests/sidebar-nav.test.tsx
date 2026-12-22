@@ -31,7 +31,7 @@ describe('1200 未満の 72px の印と [ の開閉（T2）', () => {
   test('72px 時は下を印だけにし、数字は title に入る', () => {
     expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-l, [^{]*\{ display: none; \}/);
     expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-today/);
-    const h = render({ tasks: [mk('a', 'active', 'working', { metrics: { cost: { amount: 1.5, currency: 'USD' } }, createdAt: new Date().toISOString() })], limit: 4 });
+    const h = render({ tasks: [mk('a', 'active', 'working', { metrics: { cost: { amount: 1.5, currency: 'USD' } }, createdAt: new Date().toISOString() })], running: 1, limit: 4 });
     expect(h).toContain('title="Agent 1 / 4 実行中 · 今日 $1.50"');
     expect(select(parseHtml(h), '.capacity .cap-l').length).toBe(1);
     expect(select(parseHtml(h), '.capacity .cap-today').length).toBe(1);
@@ -73,7 +73,7 @@ describe('左の欄 240px の骨格', () => {
       mk('b', 'active', 'attention'),
       mk('c', 'completed', 'done', { metrics: { cost: { amount: 0.8, currency: 'USD' } } }),
     ];
-    const h = render({ tasks, limit: 6 });
+    const h = render({ tasks, running: 2, limit: 6 });
     expect(select(parseHtml(h), '.sidebar .side-foot').length).toBe(1);
     expect(h).toMatch(/Agent <span class="num">2 \/ 6<\/span>/);
     expect(h).toContain('今日 $2.30');

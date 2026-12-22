@@ -32,7 +32,6 @@ import { needsApproval, reloadLimit, unreadableMessage } from './configTrustStat
 import { showApprovalBand } from './settingsState';
 import { useEvents } from './useEvents';
 import { initToken } from './token';
-import { runningCount } from './sidebarState';
 import { agentTransitions, notifyTransitions } from './dashboardState';
 import { parseRoute, statsHref, workspaceHref } from './route';
 import type { AgentKind, AgentSession, RepoInfo, TrustStatus, Workspace } from './types';
@@ -57,6 +56,8 @@ function App() {
     api.configTrust().then((s) => { setTrust(s); setPendingApproval(needsApproval(s)); setUnreadable(unreadableMessage(s)); }).catch(() => {});
   }, []);
   const [limit, setLimit] = useState(4);
+  // Agent が動いているタスクの数。サーバーの定義（TaskManager.activeCount）の値をそのまま表示する
+  const [running, setRunning] = useState(0);
   // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
   const [disconnected, setDisconnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -65,8 +66,9 @@ function App() {
 
   const prevStates = useRef(new Map<string, string>());
   const refresh = useCallback(() => {
-    Promise.all([api.workspaces(), api.agents(), api.tasks()])
-      .then(([w, a, t]) => {
+    Promise.all([api.workspaces(), api.agents(), api.tasks(), api.concurrency().catch(() => undefined)])
+      .then(([w, a, t, c]) => {
+        if (c) { setRunning(c.running); setLimit(c.limit); }
         // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
         notifyTransitions(agentTransitions(prevStates.current, a));
         prevStates.current = new Map(a.map((x) => [x.id, x.status]));
@@ -204,9 +206,9 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action === 'complete') (window as unknown as { __wbCompleteEmpty?: () => void }).__wbCompleteEmpty?.(); else if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} running={running} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
       {quick && (
-        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={runningCount(tasks)} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog
@@ -239,7 +241,7 @@ function App() {
             loading={!loaded && !disconnected}
             now={now}
             repoName={repo?.name}
-            running={runningCount(tasks)}
+            running={running}
             limit={limit}
             pendingApproval={pendingApproval}
             hasPrevious={!!trust?.previousContent}
