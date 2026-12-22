@@ -7,7 +7,7 @@ import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
 import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
-import { STOP_AGENT_MESSAGE, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { STOP_AGENT_MESSAGE, isMergeConflictError, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
@@ -288,7 +288,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <span className="main-line">{task.baseBranch} に Merge できませんでした。{task.conflictFiles && task.conflictFiles.length > 0 ? `${task.conflictFiles.length} 件が` : '変更が'} {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
-            {error && <span className="sub-line band-error" role="alert">{error}</span>}
+            {/* Merge が競合で断られた知らせ（409 の文）は、帯が同じことと指示を出しているので重ねない。それ以外の失敗だけ出す */}
+            {error && !isMergeConflictError(error) && <span className="sub-line band-error" role="alert">{error}</span>}
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>

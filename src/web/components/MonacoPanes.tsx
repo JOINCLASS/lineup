@@ -7,6 +7,7 @@ import { diffHighlightFor,DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOpt
 import { languageFromPath } from './languageFromPath';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
+import { findConflictBlocks, resolveConflict, type ConflictChoice } from '../conflictBlocks';
 
 interface CodeProps {
   path: string;
@@ -59,9 +60,76 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
         edRef.current = ed;
         ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
         reveal(false);
+        attachConflictBlocks(ed);
       }}
     />
   );
+}
+
+/** 競合の塊を持つファイルのとき、main 側・タスク側を地色で塗り分け、塊の上に「main 側を使う」「タスク側を使う」「両方」を出す */
+type ConflictEd = import('monaco-editor').editor.IStandaloneCodeEditor;
+const CHOICES: Array<[ConflictChoice, string]> = [['main', 'main 側を使う'], ['task', 'タスク側を使う'], ['both', '両方']];
+
+function attachConflictBlocks(ed: ConflictEd): void {
+  const decorations = ed.createDecorationsCollection([]);
+  let zones: string[] = [];
+  let widgets: Array<{ getId: () => string; getDomNode: () => HTMLElement; getPosition: () => { position: { lineNumber: number; column: number }; preference: number[] } }> = [];
+  let sig = '';
+  const refresh = () => {
+    const lines = ed.getModel()?.getLinesContent() ?? [];
+    const blocks = findConflictBlocks(lines);
+    const next = JSON.stringify(blocks);
+    decorations.set(
+      blocks.flatMap((b) => [
+        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
+        { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
+      ]),
+    );
+    if (next === sig) return;
+    sig = next;
+    // ボタンは Content Widget（view zone の中は本文の層に押さえられてクリックできない）。view zone は塊の上の余白だけ
+    widgets.forEach((w) => ed.removeContentWidget(w));
+    widgets = blocks.map((_, idx) => {
+        const dom = document.createElement('div');
+        dom.className = 'conflict-actions';
+        for (const [choice, label] of CHOICES) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn ghost sm';
+          btn.textContent = label;
+          btn.addEventListener('mousedown', (e) => e.stopPropagation());
+          btn.addEventListener('click', () => {
+            const model = ed.getModel();
+            const cur = model?.getLinesContent() ?? [];
+            const b = findConflictBlocks(cur)[idx];
+            if (!model || !b) return;
+            const chosen = resolveConflict(cur, b, choice);
+            const text = chosen.join('\n');
+            // 塊の全体（印の行を含む）を、選んだ側の行で置き換える。選んだ側が空なら行ごと消す
+            const range = chosen.length
+              ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) }
+              : b.end < cur.length
+                ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end + 1, endColumn: 1 }
+                : { startLineNumber: Math.max(1, b.start - 1), startColumn: b.start > 1 ? model.getLineMaxColumn(b.start - 1) : 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) };
+            ed.executeEdits('conflict-choice', [{ range, text }]);
+          });
+          dom.appendChild(btn);
+        }
+        const widget = { getId: () => `conflict-actions-${idx}`, getDomNode: () => dom, getPosition: () => ({ position: { lineNumber: blocks[idx].start, column: 1 }, preference: [1] }) };
+        ed.addContentWidget(widget);
+        return widget;
+    });
+    ed.changeViewZones((acc) => {
+      zones.forEach((z) => acc.removeZone(z));
+      zones = blocks.map((b) => acc.addZone({ afterLineNumber: b.start - 1, heightInPx: 28, domNode: document.createElement('div') }));
+    });
+  };
+  refresh();
+  ed.onDidChangeModelContent(refresh);
+  ed.onDidChangeModel(() => {
+    sig = '';
+    refresh();
+  });
 }
 
 /** 新規ファイルの Diff: 左（変更前）が空なので差分表示にせず、全行を「追加」の色にした読み取り専用表示にする（空の「−」行が出ない） */

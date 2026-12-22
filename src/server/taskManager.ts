@@ -361,7 +361,8 @@ export class TaskManager {
         const files = task.conflictFiles ?? [];
         const marked = conflictMarkerFiles(ws.path, files);
         const merging = await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-        if (marked.length || merging) throw new TaskError(`競合マーカーが残っています（${(marked.length ? marked : files).join(', ')}）`, 409);
+        if (marked.length) throw new TaskError(`競合マーカーが残っています（${marked.join(', ')}）`, 409, { conflictMarkers: true });
+        if (merging) throw new TaskError('merge の途中です。Commit して確定してから Merge します', 409, { conflictMarkers: false });
       }
     }
     // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
@@ -416,6 +417,7 @@ export class TaskManager {
         throw new TaskError(`取り込みに失敗: ${res.reason}`, 409, {
           status: 'conflict',
           conflicts: res.conflicts,
+          conflictMarkers: false, // Merge は中止済みで、Workspace のファイルに印は無い
           resolution: CONFLICT_RESOLUTION,
           ...(saved ? { task: saved } : {}),
         });

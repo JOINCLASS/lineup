@@ -50,6 +50,7 @@
   --diff-add-bg: rgb(63 178 127 / .13);
   --diff-del: #f0717a;
   --diff-del-bg: rgb(229 72 77 / .13);
+  --conflict-main-bg: rgb(80 140 230 / .18); /* 競合の塊の main 側（タスク側は --diff-add-bg） */
 
   --overlay: rgb(0 0 0 / .6);
   /* 浮く入力欄・⌘K の幕。作業の上に軽く重ねるだけなので確認ダイアログより薄く */
@@ -1669,6 +1670,11 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* 新規ファイルの Diff: 全行が追加（空の「−」行を出さない） */
 .line-added { background: var(--diff-add-bg); }
 .line-added-gutter { background: var(--diff-add-bg); }
+/* 競合の塊: main 側・タスク側の地色と、塊の上の 3 つのボタン */
+.conflict-main { background: var(--conflict-main-bg); }
+.conflict-task { background: var(--diff-add-bg); }
+.conflict-actions { display: flex; gap: var(--space-1); align-items: center; height: 28px; }
+.conflict-actions .btn { height: 22px; padding: 0 8px; font-size: 12px; }
 /* 幅 1199px 以下のホーム: Agent 名は省き、アイコン + モデル名を優先する */
 .row .cell.agent { align-items: center; gap: var(--space-2); }
 .row .cell.agent .agent-model { min-width: 0; }

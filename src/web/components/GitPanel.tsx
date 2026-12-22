@@ -34,6 +34,8 @@ interface Props {
   onMerge: () => void;
   /** 押せない理由（タスクが作業中など）。あれば Merge を無効にして理由を出す */
   mergeDisabledReason?: string;
+  /** merge の途中（Stage 0 件でも Commit で確定できる） */
+  merging?: boolean;
   /** main の Workspace では Merge の導線そのものを出さない */
   hideMerge?: boolean;
   /** タスクの Workspace: 方式は Merge の確認ダイアログの中で選ぶので、欄には切り替えを出さない */
@@ -55,7 +57,8 @@ const splitPath = (path: string) => {
   return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i) };
 };
 
-function commitHint(message: string, stagedCount: number): string {
+function commitHint(message: string, stagedCount: number, merging = false): string {
+  if (merging) return message.trim() ? 'merge の途中です。Commit して確定します' : 'メッセージを書くと Merge を確定できます';
   if (stagedCount === 0) return 'Stage したファイルがありません';
   if (!message.trim()) return 'メッセージを書くと Commit できます';
   return `Stage 済みの ${stagedCount} 件のファイルを Commit します`;
@@ -77,7 +80,7 @@ export function GitPanel(p: Props) {
   // 同じファイルが Stage 済みと未 Stage の両方にあっても 1 件と数える
   const changeCount = new Set([...rest.map((c) => c.path), ...conflicts.map((c) => c.path)]).size;
   const stagedAll = p.changes.filter((c) => c.staged);
-  const commitOk = canCommit(p.message, stagedAll.length);
+  const commitOk = canCommit(p.message, stagedAll.length, !!p.merging);
   const subjectLen = subjectLength(p.message);
   // 2 行から最大 10 行まで自動伸長（超えたぶんは欄内でスクロール）
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -169,10 +172,10 @@ export function GitPanel(p: Props) {
           {p.onDraft && !p.message.trim() && (
             <button type="button" className="btn md" onClick={p.onDraft} title="題名と Stage 済みファイルから下書きを作ります（手元の情報のみ）">下書き</button>
           )}
-          <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length)} onClick={p.onCommit}>
-            <GitCommitHorizontal className="icon-sm" aria-hidden="true" />Commit<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
+          <button type="button" className="btn primary md commit-btn" aria-label={p.merging ? 'Commit（Merge を確定する）' : 'Commit'} disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length, p.merging)} onClick={p.onCommit}>
+            <GitCommitHorizontal className="icon-sm" aria-hidden="true" />{p.merging ? 'Merge を確定する' : 'Commit'}<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
           </button>
-          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length)}</p>
+          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length, p.merging)}</p>
         </div>
       )}
       {!p.hideMerge && <div className="merge-box">

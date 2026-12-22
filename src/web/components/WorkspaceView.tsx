@@ -155,7 +155,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   }, [api, id, changes]);
   // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
   const [conflictFiles, setConflictFiles] = useState<string[]>([]);
-  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean } | null>(null);
+  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean; merging?: boolean } | null>(null);
   const conflictTaskId = task?.status === 'conflict' ? task.id : null;
   useEffect(() => {
     if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); return; }
@@ -165,10 +165,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     api.task(conflictTaskId).then((t) => {
       if (!live || merged.current) return;
       setConflictFiles(t.conflictFiles ?? []);
-      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers });
+      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers, merging: t.merging });
     }, () => undefined);
     return () => { live = false; };
   }, [api, conflictTaskId, changes]);
+  const merging = task?.status === 'conflict' && !!conflictInfo?.merging;
   const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
@@ -534,6 +535,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
 
   const select = (path: string, fromBase = false) => {
     setSelected(path);
+    // 競合のファイルは差分ではなくファイルそのものを開く（印の塊を選んで直す）
+    if (!fromBase && conflictFiles.includes(path)) {
+      void open(path).catch(() => {});
+      return;
+    }
     // 差分はエディタのタブとして開く（分割中は操作中のペインへ）。Base との差はタスク画面と同じ base 付きの差分
     baseDiffRequest(api, id, path, fromBase ? baseName : undefined)
       .then((d) => {
@@ -711,7 +717,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                   return;
                 }
               }
-              await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
+              await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length, merging);
               setCommitMsg('');
               saveCommitDraft(id, '');
               notify.success(SUCCESS.commit);
@@ -719,10 +725,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           }
           onMergeMode={setMergeMode}
           conflictFiles={conflictFiles}
+          merging={merging}
           hideMerge={workspace.isMain}
           verifyState={verifyState}
           mergeModeInDialog={!!task}
-          mergeDisabledReason={task?.status === 'conflict' ? conflictMergeReason(conflictInfo ?? { status: 'conflict' }, { markersOnly: true }) : task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
+          mergeDisabledReason={task?.status === 'conflict' ? conflictMergeReason(conflictInfo ?? { status: 'conflict' }) : task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
           onMerge={() =>
             void act(async () => {
               if (task) {

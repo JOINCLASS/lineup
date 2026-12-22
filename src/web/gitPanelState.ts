@@ -23,10 +23,11 @@ export function latestOnly<T>(apply: (v: T) => void): (p: Promise<T>) => Promise
 
 export const toggleStage = (api: Api, id: string, c: Change) => (c.staged ? api.unstage(id, [c.path]) : api.stage(id, [c.path]));
 
-export const canCommit = (message: string, stagedCount: number): boolean => message.trim() !== '' && stagedCount > 0;
+/** merge の途中（merging）は、Stage 0 件でも「Merge を確定する」Commit ができる */
+export const canCommit = (message: string, stagedCount: number, merging = false): boolean => message.trim() !== '' && (stagedCount > 0 || merging);
 
-export async function runCommit(api: Api, id: string, message: string, stagedCount: number): Promise<void> {
-  if (!canCommit(message, stagedCount)) throw new Error('メッセージを入力し、commit するファイルを選んでください');
+export async function runCommit(api: Api, id: string, message: string, stagedCount: number, merging = false): Promise<void> {
+  if (!canCommit(message, stagedCount, merging)) throw new Error('メッセージを入力し、commit するファイルを選んでください');
   await api.commit(id, message.trim());
 }
 

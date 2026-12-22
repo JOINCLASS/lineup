@@ -169,12 +169,9 @@ describe.skipIf(!browser)('e2e: r9 Workspace の残り', () => {
     const dlg = page.getByRole('alertdialog');
     if (await dlg.waitFor({ timeout: 3000 }).then(() => true, () => false)) await dlg.getByRole('button', { name: /^(Merge する|もう一度 Merge|検証せずに Merge)/ }).click();
     await page.locator('.band.conflict').waitFor();
-    await page.getByText(/Base branch と競合しています/).first().waitFor();
-    const where = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('*')).filter((e) => e.children.length === 0 && /Base branch と競合しています/.test(e.textContent ?? ''))[0];
-      return { inBand: !!el?.closest('.band.conflict'), outside: Array.from(document.querySelectorAll('p.error')).length };
-    });
-    expect(where.inBand).toBe(true);
-    expect(where.outside).toBe(0);
+    await settle(page);
+    // 第5版U U2: 帯が同じことと指示を出すので、2 度目の 409 の文は出さない（帯の外にも出ない）
+    expect(await page.getByText(/Base branch と競合しています/).count()).toBe(0);
+    expect(await page.locator('p.error').count()).toBe(0);
   }, 90_000);
 });

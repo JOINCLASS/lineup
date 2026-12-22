@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { git, GitError } from './git';
 import { safePath } from './files';
 import { withRepo } from './repoMutex';
+import { conflictMarkerFiles } from './conflictMarkers';
 
 export interface DiffResult {
   text: string;
@@ -186,9 +187,19 @@ export const commit = (cwd: string, message: string): Promise<void> => withRepo(
 export async function commitUnlocked(cwd: string, message: string): Promise<void> {
   if (typeof message !== 'string' || message.trim() === '') throw new GitError('コミットメッセージが空です');
   const unmerged = (await git(cwd, ['diff', '--name-only', '--diff-filter=U', '-z']).catch(() => '')).split('\0').filter(Boolean);
-  if (unmerged.length > 0)
-    throw new GitError(`Commit できません: 未解決の競合が ${unmerged.length} 件あります（${unmerged.join(', ')}）\n競合マーカーを解消して Stage してください\n${unmerged.map((f) => `U ${f}`).join('\n')}`);
-  if ((await stagedFiles(cwd)).length === 0) throw new GitError('stage された変更がありません');
+  const unresolved = () =>
+    new GitError(`Commit できません: 未解決の競合が ${unmerged.length} 件あります（${unmerged.join(', ')}）\n競合マーカーを解消して Stage してください\n${unmerged.map((f) => `U ${f}`).join('\n')}`);
+  const merging = await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
+  if (merging) {
+    // merge の途中: 印が残るうちは確定しない。印が無ければ、競合ファイルを解決済みとして Stage し、Stage 0 件でも確定できる
+    if (unmerged.length > 0 && conflictMarkerFiles(cwd, unmerged).length > 0) throw unresolved();
+    const marked = conflictMarkerFiles(cwd, await stagedFiles(cwd));
+    if (marked.length) throw new GitError(`競合マーカーが残っています（${marked.join(', ')}）`);
+    if (unmerged.length > 0) await git(cwd, ['--literal-pathspecs', 'add', '--', ...unmerged]);
+  } else {
+    if (unmerged.length > 0) throw unresolved();
+    if ((await stagedFiles(cwd)).length === 0) throw new GitError('stage された変更がありません');
+  }
   try {
     await git(cwd, ['commit', '-q', '-m', message]);
   } catch (e) {

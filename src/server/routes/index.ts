@@ -746,7 +746,13 @@ export function defineRoutes(): Route[] {
         ...view(svc, t),
         ...(conflictFiles ? { conflictFiles } : {}),
         // マーカーが残っている間は「もう一度 Merge」を押せない
-        ...(conflictFiles?.length && ws?.path && conflictMarkerFiles(ws.path, conflictFiles).length ? { conflictMarkers: true } : {}),
+        // 競合中は毎回返す（Workspace を開いた最初の状態でも。印が無ければ false）。merging は merge の途中（MERGE_HEAD あり）
+        ...(t.status === 'conflict' && ws?.path
+          ? {
+              conflictMarkers: conflictMarkerFiles(ws.path, conflictFiles ?? t.conflictFiles ?? []).length > 0,
+              merging: await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false),
+            }
+          : {}),
         ...(await resolvedField(svc, t, ws?.path)),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す
