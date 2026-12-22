@@ -7,7 +7,7 @@ import { atConcurrencyLimit, countConcurrent } from '../shared/concurrency';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
-import { computeTaskLimitHits, computeTokenUsage } from './tokenUsage';
+import { computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
@@ -543,15 +543,11 @@ export class TaskManager {
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
       | { price?: ModelPrice; billing?: Billing }
       | undefined;
-    const usage = await computeTokenUsage({
-      agentKind: task.agentKind,
-      model: task.model,
+    const usage = await computeTaskUsage(task, {
       workdir: wsPath,
       startMs,
       endMs,
-      ...(task.sessionId ? { sessionId: task.sessionId } : {}),
-      ...(task.launchedAtMs !== undefined ? { launchedAtMs: task.launchedAtMs } : {}),
-      ...(task.agentPid ? { pid: task.agentPid } : {}),
+      launchesMs: this.d.agents.list(task.workspaceId).map((a) => a.startedAt),
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });
