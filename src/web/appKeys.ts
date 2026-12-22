@@ -3,6 +3,13 @@ import { KEY_DEFS } from './keyDefs';
 export type AppAction = 'next' | 'prev' | 'open' | 'create' | 'commandPalette' | 'submit' | 'terminal' | 'sidebar' | 'settings' | 'help';
 interface KeyLike { key: string; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }
 
+/** G のあとに押す T／S／W の移動先。G を押してから 1.5 秒以内だけ有効（gAt は G を押した時刻。0 は未入力） */
+export function chordTarget(gAt: number, key: string, now: number): string | null {
+  if (!gAt || now - gAt > 1500) return null;
+  const to: Record<string, string> = { t: '/', s: '/stats', w: '/workspaces' };
+  return to[key.toLowerCase()] ?? null;
+}
+
 /** 画面全体のキー。入力中（typing）は 1 文字キーと Enter を無効にし、⌘/Ctrl 付きだけ受ける */
 export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   const k = e.key.toLowerCase();

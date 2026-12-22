@@ -7,7 +7,7 @@ import { atConcurrencyLimit, countConcurrent } from '../shared/concurrency';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
-import { computeTaskLimitHits, computeTokenUsage } from './tokenUsage';
+import { computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
@@ -123,7 +123,8 @@ export class TaskManager {
   activeCount(): number {
     return countConcurrent(this.d.store.list().map((t) => {
       const s = latestSession(this.d.agents, t.workspaceId);
-      return { status: t.status, running: !!s && s.status !== 'exited' };
+      // 見本（LINEUP_DEMO）は生きた Agent が無いので、demoState が作業中・入力待ち・要対応なら生きているとみなす
+      return { status: t.status, running: s ? s.status !== 'exited' : !!t.demoState };
     }));
   }
 
@@ -360,7 +361,8 @@ export class TaskManager {
         const files = task.conflictFiles ?? [];
         const marked = conflictMarkerFiles(ws.path, files);
         const merging = await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false);
-        if (marked.length || merging) throw new TaskError(`競合マーカーが残っています（${(marked.length ? marked : files).join(', ')}）`, 409);
+        if (marked.length) throw new TaskError(`競合マーカーが残っています（${marked.join(', ')}）`, 409, { conflictMarkers: true });
+        if (merging) throw new TaskError('merge の途中です。Commit して確定してから Merge します', 409, { conflictMarkers: false });
       }
     }
     // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
@@ -415,6 +417,7 @@ export class TaskManager {
         throw new TaskError(`取り込みに失敗: ${res.reason}`, 409, {
           status: 'conflict',
           conflicts: res.conflicts,
+          conflictMarkers: false, // Merge は中止済みで、Workspace のファイルに印は無い
           resolution: CONFLICT_RESOLUTION,
           ...(saved ? { task: saved } : {}),
         });
@@ -543,15 +546,11 @@ export class TaskManager {
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
       | { price?: ModelPrice; billing?: Billing }
       | undefined;
-    const usage = await computeTokenUsage({
-      agentKind: task.agentKind,
-      model: task.model,
+    const usage = await computeTaskUsage(task, {
       workdir: wsPath,
       startMs,
       endMs,
-      ...(task.sessionId ? { sessionId: task.sessionId } : {}),
-      ...(task.launchedAtMs !== undefined ? { launchedAtMs: task.launchedAtMs } : {}),
-      ...(task.agentPid ? { pid: task.agentPid } : {}),
+      launchesMs: this.d.agents.list(task.workspaceId).map((a) => a.startedAt),
       ...(entry?.price ? { price: entry.price } : {}),
       ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}),
     });

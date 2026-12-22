@@ -7,7 +7,7 @@ import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
 import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
-import { STOP_AGENT_MESSAGE, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { STOP_AGENT_MESSAGE, isMergeConflictError, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
@@ -188,6 +188,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // 変更が 0 件（集計済みで 0）なら Merge するものが無い
   const noChanges = task.changes?.files === 0;
   const closed = task.status !== 'active' && task.status !== 'conflict';
+  // 検証が失敗のまま取り込んだ完了は、緑の「完了」にせず灰色の印にする
+  const unverified = closed && !discarded && !!v && !v.ok;
   // 完了・Discard 済みは Workspace が無い。保存した差分（無ければ「差分なし」）を出す
   const saved = task.changedFiles ?? task.finalDiff?.files ?? task.lastDiff?.files ?? [];
   const shown: Change[] = !closed || changes.length > 0 ? changes : saved.map((path) => ({ path, status: 'M' }));
@@ -231,7 +233,9 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
     <>
       <header className="page-head task-head">
         <Crumb key={task.title} title={task.title} onRename={onRename} />
-        <StatusBadge state={key} />
+        {unverified
+          ? <span className="status s-unverified" title="検証が失敗のまま取り込みました"><CircleCheck className="icon-sm s-unverified" aria-hidden="true" /><span className="lbl">完了</span></span>
+          : <StatusBadge state={key} />}
         <div className="head-actions">
           {!closed && (
             <>
@@ -288,7 +292,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
             <span className="main-line">{task.baseBranch} に Merge できませんでした。{task.conflictFiles && task.conflictFiles.length > 0 ? `${task.conflictFiles.length} 件が` : '変更が'} {task.baseBranch} の変更と競合しています</span>
             {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
             <span className="sub-line">Agent に直させるか、Workspace で直してから、もう一度 Merge します。不要なら Discard。</span>
-            {error && <span className="sub-line band-error" role="alert">{error}</span>}
+            {/* Merge が競合で断られた知らせ（409 の文）は、帯が同じことと指示を出しているので重ねない。それ以外の失敗だけ出す */}
+            {error && !isMergeConflictError(error) && <span className="sub-line band-error" role="alert">{error}</span>}
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace で直す</button>
@@ -301,8 +306,9 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <TaskStatusIcon state="stopped" />
           <div className="bt">
             <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
-            {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines.join('\n')}</pre>}
+            {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines[lastLines.length - 1]}</pre>}
           </div>
+          <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button></div>
         </div>
       )}
       {canCompleteEmpty && (
@@ -310,6 +316,12 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <CircleCheck className="icon" aria-hidden="true" />
           <div className="bt"><span className="main-line">変更がありません</span><span className="sub-line">変更なしで完了にできます。不要なら Discard。</span></div>
           <div className="acts"><button type="button" className="btn primary" onClick={onComplete} disabled={busy}>完了にする</button></div>
+        </div>
+      )}
+      {unverified && (
+        <div className="band discarded" role="status">
+          <CircleCheck className="icon s-unverified" aria-hidden="true" />
+          <div className="bt"><span className="main-line">検証が失敗のまま取り込みました</span><span className="sub-line">検証コマンドは不合格でしたが、確認のうえ {task.baseBranch} に取り込んでいます。</span></div>
         </div>
       )}
       {discarded && (
@@ -532,7 +544,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   const viewer = current && savedSides ? <DiffViewer path={current} status={curStatus} note={savedNote} original={savedSides.original} modified={savedSides.modified} />
     : current && demoView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={demoView.original} modified={demoView.modified} />
     : current && liveView ? <DiffViewer path={current} status={curStatus} conflictBase={conflictBase} original={liveView.original} modified={liveView.modified} />
-    : <p className="empty">変更ファイルを選ぶと Diff を表示します</p>;
+    : <p className="empty">{changesLoaded && changes.length === 0 ? '変更はありません' : '変更ファイルを選ぶと Diff を表示します'}</p>;
 
   return (
     <TaskViewView
@@ -547,7 +559,8 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
       onComplete={() => void act(async () => {
         const r = await completeTask(api, id, (m, o) => confirmMessage(m, { ...o }), task);
         if (!r.ok && r.runVerify) return verifyNow();
-        return r;
+        // Merge 後はホームへ戻らず、このタスク画面（完了の結果）に残る
+        return r.ok ? { ok: true as const } : r;
       })}
       onAbort={() => void act(async () => {
         const branch = await api.workspaces().then((all) => all.find((w) => w.id === task.workspaceId)?.branch, () => undefined);

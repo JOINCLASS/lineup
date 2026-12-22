@@ -100,7 +100,7 @@ export function LaunchDialog({ kinds, models = [], unapprovedAgents = [], target
           ))}
         </div>
         <div className="launch-head">モデル</div>
-        <Select label="モデル" value={model} options={options.map((m) => ({ value: m.model, label: m.label }))} onChange={setModel} disabled={options.length === 0} />
+        <Select label="モデル" value={model} options={options.map((m) => ({ value: m.model, label: m.billing === 'subscription' ? `${m.label} · 定額` : m.label }))} onChange={setModel} disabled={options.length === 0} />
         <label className="launch-head" htmlFor={`${formId}-prompt`}>最初の指示（任意）</label>
         <textarea
           id={`${formId}-prompt`}

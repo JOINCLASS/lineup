@@ -3,7 +3,7 @@ import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { notify, SUCCESS } from '../toastState';
 import { confirmMessage } from '../confirmState';
-import { baseDiffRequest, DIFF_PREFIX, openDiffTab, confirmCloseTab, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
+import { baseDiffRequest, DIFF_PREFIX, openDiffTab, closeTabChoice, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
 import { ConflictDialog } from './ConflictDialog';
 import type { AgentKind, AgentSession, Capabilities, Change, TerminalInfo, TreeEntry, Workspace } from '../types';
@@ -70,6 +70,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   // 最初の変更一覧が届くまでは「変更はありません」を出さない（骨組みを出し Merge を無効にする）
   const [changesLoaded, setChangesLoaded] = useState(false);
   const [treeLoaded, setTreeLoaded] = useState(false);
+  // Terminal の一覧が届くまでは「Terminal がありません」を出さない
+  const [terminalsLoaded, setTerminalsLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [hunks, setHunks] = useState<{ unstaged: DiffFile[]; staged: DiffFile[] }>({ unstaged: [], staged: [] });
   const [hunkError, setHunkError] = useState('');
@@ -114,6 +116,21 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const takeChanges = useRef(latestOnly<Change[]>(setChanges)).current;
   // Merge した Workspace は取り込み後に消える。以後は取得しない（404 を起こさない）
   const merged = useRef(false);
+  // トーストは右の欄（Merge ボタン）に重ねず、その左へ寄せる
+  const changesColRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = changesColRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const apply = () => root.style.setProperty('--toast-inset-right', `${Math.round(el.getBoundingClientRect().width) + 16}px`);
+    apply();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(apply);
+    ro?.observe(el);
+    return () => {
+      ro?.disconnect();
+      root.style.removeProperty('--toast-inset-right');
+    };
+  }, []);
   const loadChanges = useCallback(() => (merged.current ? Promise.resolve() : takeChanges(api.changes(id)).catch(fail)), [api, id, takeChanges]);
   const loadDir = useCallback((dir: string) => (merged.current ? Promise.resolve() : api.tree(id, dir).then((l) => setEntries((m) => ({ ...m, [dir]: l }))).catch(fail)), [api, id]);
   const [verifyState, setVerifyState] = useState<VerifyState | undefined>();
@@ -138,7 +155,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   }, [api, id, changes]);
   // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
   const [conflictFiles, setConflictFiles] = useState<string[]>([]);
-  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean } | null>(null);
+  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean; merging?: boolean } | null>(null);
   const conflictTaskId = task?.status === 'conflict' ? task.id : null;
   useEffect(() => {
     if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); return; }
@@ -148,10 +165,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     api.task(conflictTaskId).then((t) => {
       if (!live || merged.current) return;
       setConflictFiles(t.conflictFiles ?? []);
-      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers });
+      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers, merging: t.merging });
     }, () => undefined);
     return () => { live = false; };
   }, [api, conflictTaskId, changes]);
+  const merging = task?.status === 'conflict' && !!conflictInfo?.merging;
   const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
   useEffect(() => {
@@ -270,13 +288,18 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     let live = true;
     setTerminals([]);
     setTermId(null);
+    setTerminalsLoaded(false);
     ensureTerminals(api, id)
       .then((l) => {
         if (!live) return;
         setTerminals(l);
         setTermId(l[0]?.id ?? null);
+        setTerminalsLoaded(true);
       })
-      .catch(fail);
+      .catch((e) => {
+        if (live) setTerminalsLoaded(true);
+        fail(e);
+      });
     return () => {
       live = false;
     };
@@ -394,6 +417,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
       setSearchOpen(true);
       setTimeout(() => document.getElementById('search-input')?.focus(), 0);
     }
+    else if (action === 'split') void toggleSplit();
+    else if (action === 'rename') { const cur = focus === 'right' ? rightActive : active; if (cur) void renameFile(cur); }
     else if (action === 'terminal') document.querySelector<HTMLElement>('.terminal-area .xterm-helper-textarea')?.focus();
     else setHelpOpen(action === 'help');
   };
@@ -470,7 +495,26 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const close = async (side: Side, path: string) => {
     const p = paneOf(side);
     const t = p.tabs.find((x) => x.path === path);
-    if (t && !(await confirmCloseTab(t))) return;
+    if (t && isDirty(t)) {
+      const r = await closeTabChoice(t);
+      if (r === 'cancel') return;
+      if (r === 'save') {
+        try {
+          const next = await saveTab(api, id, p.tabs, path);
+          // 衝突などで保存できなかったときは閉じない
+          if (isDirty(next.find((x) => x.path === path) ?? t)) {
+            p.setTabs(next);
+            return;
+          }
+          mirror(next, path, p.other);
+          loadChanges();
+          notify.success(SUCCESS.save);
+        } catch (e) {
+          fail(e);
+          return;
+        }
+      }
+    }
     p.setTabs((l) => l.filter((x) => x.path !== path));
     if (p.active === path) p.setActive(p.tabs.find((x) => x.path !== path)?.path ?? null);
   };
@@ -493,6 +537,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
 
   const select = (path: string, fromBase = false) => {
     setSelected(path);
+    // 競合のファイルは差分ではなくファイルそのものを開く（印の塊を選んで直す）
+    if (!fromBase && conflictFiles.includes(path)) {
+      void open(path).catch(() => {});
+      return;
+    }
     // 差分はエディタのタブとして開く（分割中は操作中のペインへ）。Base との差はタスク画面と同じ base 付きの差分
     baseDiffRequest(api, id, path, fromBase ? baseName : undefined)
       .then((d) => {
@@ -636,7 +685,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           />
         </Suspense>
       </div>
-      <div className="changes-col">
+      <div className="changes-col" ref={changesColRef}>
         <GitPanel
           selected={selected}
           onSelect={select}
@@ -654,11 +703,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onMessage={(m) => { setCommitMsg(m); saveCommitDraft(id, m); }}
           onDraft={
             task
-              ? () =>
-                  void act(async () => {
-                    const full = await api.task(task.id);
-                    { const d = draftMessage(task.title, changes.filter((c) => c.staged), full.prompt ?? ''); setCommitMsg(d); saveCommitDraft(id, d); }
-                  })
+              ? () => {
+                  const d = draftMessage(task.title, changes.filter((c) => c.staged));
+                  setCommitMsg(d);
+                  saveCommitDraft(id, d);
+                }
               : undefined
           }
           onCommit={() =>
@@ -670,7 +719,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                   return;
                 }
               }
-              await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length);
+              await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length, merging);
               setCommitMsg('');
               saveCommitDraft(id, '');
               notify.success(SUCCESS.commit);
@@ -678,10 +727,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           }
           onMergeMode={setMergeMode}
           conflictFiles={conflictFiles}
+          merging={merging}
           hideMerge={workspace.isMain}
           verifyState={verifyState}
           mergeModeInDialog={!!task}
-          mergeDisabledReason={task?.status === 'conflict' ? conflictMergeReason(conflictInfo ?? { status: 'conflict' }, { markersOnly: true }) : task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
+          mergeDisabledReason={task?.status === 'conflict' ? conflictMergeReason(conflictInfo ?? { status: 'conflict' }) : task?.state === 'working' || task?.state === 'attention' ? mergeGate({ state: task.state, verify: 'none' }).reason : task?.changes?.files === 0 ? '変更がないので Merge するものがありません' : undefined}
           onMerge={() =>
             void act(async () => {
               if (task) {
@@ -760,6 +810,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           <XTerm key={termTab} path={`/ws/agent/${termTab}`} token={token} />
         ) : termId ? (
           <XTerm key={`${id}:${termId}`} path={terminalPath(id, termId)} token={token} />
+        ) : !terminalsLoaded ? (
+          <div className="term-empty" aria-busy="true" aria-label="Terminal を読み込み中"><span className="skeleton" style={{ height: 16, width: '40%', display: 'block' }} /></div>
         ) : (
           <p className="term-empty">Terminal がありません。帯の ＋ で追加できます</p>
         )}

@@ -3,7 +3,7 @@ import { ChevronRight, Minus, Monitor, Moon, Plus, Sun } from 'lucide-react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { settingsKeyRows } from '../keyDefs';
-import { KeyCaps } from './KeyCaps';
+import { KeyTable } from './KeyTable';
 import { SETTINGS_SECTIONS, type SettingsSection } from '../route';
 import { agentsBadgeCount, createLimitCommitter } from '../settingsState';
 import { saveMaxConcurrent, type TaskOptions } from '../taskNewState';
@@ -181,7 +181,11 @@ export function TasksSection({ api }: { api: Api }) {
   useEffect(() => { api.taskOptions().then(setOpts, () => {}); }, [api]);
   return (
     <Section id="t1" title="タスクの種類と検証">
-      <Row title="タスクの種類" desc="指示の言葉から種類を推定します。workbench.config.json に taskKinds があるときはそちらで決まります。">
+      <Row title="タスクの種類" desc="指示の言葉から種類を推定します。設定ファイルで種類を決めているときは、そちらが優先されます。">
+        <span className="muted">{opts ? opts.taskKinds.join('・') : '—'}</span>
+      </Row>
+      <Row title="検証コマンド" desc="タスクの完了前に実行します。設定ファイルで決めます。">
+        {opts && opts.verifyCommands.length > 0 ? <span className="mono">{opts.verifyCommands.join(' / ')}</span> : <span className="muted">{opts ? '未設定' : '—'}</span>}
         <a href="/settings/config-files">設定ファイル →</a>
       </Row>
       <Row title="同時に動かす Agent の上限" desc="一般で変えられます。">
@@ -207,9 +211,7 @@ function ConfigFiles({ pendingApproval, hasPrevious, onReview }: { pendingApprov
 function Keys() {
   return (
     <Section id="k1" title="キー">
-      {settingsKeyRows().map((r) => (
-        <Row key={r.label} title={r.label}><KeyCaps keys={r.keys} /></Row>
-      ))}
+      <KeyTable rows={settingsKeyRows()} />
     </Section>
   );
 }

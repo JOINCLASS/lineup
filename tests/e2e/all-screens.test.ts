@@ -237,7 +237,7 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     await api('POST', `/tasks/${id}/abort`, { confirmDiscardDirty: true });
   }, STEP);
 
-  it('競合タスク → Workspace で直す → 未解決ファイルを Stage → Merge は確認ダイアログを通る', async () => {
+  it('競合タスク → Workspace で直す → 未解決ファイルを Stage → Commit するまで Merge は押せない', async () => {
     const id = byState('conflict');
     await page.setViewportSize(VIEWPORTS[0]);
     await open(`/tasks/${id}`);
@@ -253,18 +253,14 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     const file = (ch[0]?.path ?? 'src/router.ts') as string;
     const st = await api('POST', `/workspaces/${wsId}/stage`, { files: [file] });
     expect(st.status, JSON.stringify(st.json)).toBeLessThan(300);
-    // Workspace の Merge はタスク画面と同じ確認ダイアログを通る（API の文をそのまま出さない）
+    // 第5版U U2: merge の途中（Commit していない）の間は Merge できない。Commit で確定すると押せる
     await page.reload();
-    await page.getByRole('button', { name: /^Merge$/ }).first().click();
-    const dlg = page.getByRole('alertdialog');
-    await dlg.waitFor({ timeout: 8000 }).catch(async () => {
-      throw new Error(`確認ダイアログが出ない。画面:\n${(await page.locator('body').innerText()).slice(0, 1500)}\nボタン: ${(await page.getByRole('button').allInnerTexts()).join(' | ')}`);
-    });
-    const text = await dlg.innerText();
-    expect(text).toContain('Merge');
-    expect(text).not.toMatch(/HTTP \d{3}|Error:/);
-    await page.keyboard.press('Escape');
-    await dlg.waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: /へ Merge$|^Merge$/ }).first().waitFor();
+    expect(await page.getByRole('button', { name: /へ Merge$|^Merge$/ }).first().isDisabled()).toBe(true);
+    // 見本の競合は実際の merge の途中ではないので、Commit で確定できず Merge は押せないまま（API の文は出さない）
+    await page.waitForTimeout(500);
+    expect(await page.getByRole('button', { name: /へ Merge$|^Merge$/ }).first().isDisabled()).toBe(true);
+    expect(await page.locator('body').innerText()).not.toMatch(/HTTP \d{3}|Error:/);
   }, STEP);
 
   it('Stats の集計が API・shared の関数・画面で一致する（費用合計・合格率・合格1件あたり）', async () => {

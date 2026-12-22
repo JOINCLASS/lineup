@@ -28,7 +28,7 @@ import { resolveBilling, type TaskConfig } from '../taskConfig';
 import { TaskError, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
-import { computeRecentLimits, computeTokenUsage } from '../tokenUsage';
+import { computeRecentLimits, computeTaskUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
 import { recommend, recommendSubscription } from '../statsRecommend';
@@ -624,7 +624,7 @@ export function defineRoutes(): Route[] {
     if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
-        const u = await computeTokenUsage({ agentKind: t.agentKind, model: t.model, workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, ...(entry?.price ? { price: entry.price } : {}) });
+        const u = await computeTaskUsage(t, { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
         cost = u.cost;
       } catch { /* 使用ログが読めなければ費用なし */ }
@@ -746,7 +746,13 @@ export function defineRoutes(): Route[] {
         ...view(svc, t),
         ...(conflictFiles ? { conflictFiles } : {}),
         // マーカーが残っている間は「もう一度 Merge」を押せない
-        ...(conflictFiles?.length && ws?.path && conflictMarkerFiles(ws.path, conflictFiles).length ? { conflictMarkers: true } : {}),
+        // 競合中は毎回返す（Workspace を開いた最初の状態でも。印が無ければ false）。merging は merge の途中（MERGE_HEAD あり）
+        ...(t.status === 'conflict' && ws?.path
+          ? {
+              conflictMarkers: conflictMarkerFiles(ws.path, conflictFiles ?? t.conflictFiles ?? []).length > 0,
+              merging: await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false),
+            }
+          : {}),
         ...(await resolvedField(svc, t, ws?.path)),
         ...(await taskChanges(t, ws?.path)),
         // 完了・Discard 済みは確定時に保存した Diff の中身を返す

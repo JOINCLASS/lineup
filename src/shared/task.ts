@@ -149,6 +149,8 @@ export interface Task {
   conflictFiles?: string[];
   /** 競合マーカーが作業場のファイルに残っている（API が付ける。残る間は再 Merge 不可） */
   conflictMarkers?: boolean;
+  /** Workspace が merge の途中（MERGE_HEAD あり。API が競合中に付ける）。Stage 0 件でも Commit で確定できる */
+  merging?: boolean;
   /** 競合の修復を始めた（Base を Workspace へ取り込み済み）。解消後に競合表示を消す判定に使う */
   conflictFixing?: boolean;
   /** 変更 0 件で Merge・完了した印 */

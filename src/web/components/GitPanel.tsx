@@ -34,6 +34,8 @@ interface Props {
   onMerge: () => void;
   /** 押せない理由（タスクが作業中など）。あれば Merge を無効にして理由を出す */
   mergeDisabledReason?: string;
+  /** merge の途中（Stage 0 件でも Commit で確定できる） */
+  merging?: boolean;
   /** main の Workspace では Merge の導線そのものを出さない */
   hideMerge?: boolean;
   /** タスクの Workspace: 方式は Merge の確認ダイアログの中で選ぶので、欄には切り替えを出さない */
@@ -55,7 +57,8 @@ const splitPath = (path: string) => {
   return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i) };
 };
 
-function commitHint(message: string, stagedCount: number): string {
+function commitHint(message: string, stagedCount: number, merging = false): string {
+  if (merging) return message.trim() ? 'merge の途中です。Commit して確定します' : 'メッセージを書くと Merge を確定できます';
   if (stagedCount === 0) return 'Stage したファイルがありません';
   if (!message.trim()) return 'メッセージを書くと Commit できます';
   return `Stage 済みの ${stagedCount} 件のファイルを Commit します`;
@@ -77,7 +80,7 @@ export function GitPanel(p: Props) {
   // 同じファイルが Stage 済みと未 Stage の両方にあっても 1 件と数える
   const changeCount = new Set([...rest.map((c) => c.path), ...conflicts.map((c) => c.path)]).size;
   const stagedAll = p.changes.filter((c) => c.staged);
-  const commitOk = canCommit(p.message, stagedAll.length);
+  const commitOk = canCommit(p.message, stagedAll.length, !!p.merging);
   const subjectLen = subjectLength(p.message);
   // 2 行から最大 10 行まで自動伸長（超えたぶんは欄内でスクロール）
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -87,6 +90,9 @@ export function GitPanel(p: Props) {
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [p.message, p.changes.length]);
+
+  // 読み込み中も名前と形を変えない（元ブランチが届く前は main と書く）
+  const mergeLabel = p.baseName ? `${p.baseName} へ Merge` : p.loading ? 'main へ Merge' : 'Merge';
 
   const group = (label: string, list: Change[], opts: { fromBase?: boolean; all?: { text: string; stage: boolean }; testId?: string } = {}) =>
     list.length > 0 && (
@@ -131,7 +137,7 @@ export function GitPanel(p: Props) {
     <section className="git-panel" aria-label="Git">
       <div className="side-head git-changes-head">
         <span>変更</span>
-        <span className="count-pill">{changeCount}</span>
+        {!p.loading && <span className="count-pill">{changeCount}</span>}
         {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
       </div>
       <div className="ws-scroll">
@@ -166,10 +172,10 @@ export function GitPanel(p: Props) {
           {p.onDraft && !p.message.trim() && (
             <button type="button" className="btn md" onClick={p.onDraft} title="題名と Stage 済みファイルから下書きを作ります（手元の情報のみ）">下書き</button>
           )}
-          <button type="button" className="btn primary md commit-btn" aria-label="Commit" disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length)} onClick={p.onCommit}>
-            <GitCommitHorizontal className="icon-sm" aria-hidden="true" />Commit<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
+          <button type="button" className="btn primary md commit-btn" aria-label={p.merging ? 'Commit（Merge を確定する）' : 'Commit'} disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length, p.merging)} onClick={p.onCommit}>
+            <GitCommitHorizontal className="icon-sm" aria-hidden="true" />{p.merging ? 'Merge を確定する' : 'Commit'}<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
           </button>
-          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length)}</p>
+          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length, p.merging)}</p>
         </div>
       )}
       {!p.hideMerge && <div className="merge-box">
@@ -181,7 +187,7 @@ export function GitPanel(p: Props) {
           </div>
         )}
         <button type="button" className="btn md merge-btn" onClick={p.onMerge} disabled={p.loading || !!p.mergeDisabledReason} title={p.mergeDisabledReason}>
-          <GitMerge className="icon-sm" aria-hidden="true" />{p.baseName ? `${p.baseName} へ Merge` : 'Merge'}
+          <GitMerge className="icon-sm" aria-hidden="true" />{mergeLabel}
         </button>
         {p.mergeDisabledReason && <p className="help" data-testid="merge-reason" role="note">{p.mergeDisabledReason}</p>}
         {p.verifyState && (

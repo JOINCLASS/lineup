@@ -7,6 +7,9 @@ export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boo
 
 const fail = (e: unknown): Outcome => ({ ok: false, error: errorMessage(e) });
 
+/** Merge が競合で断られた知らせか（mergeFail の文、または API の文）。競合の帯が同じことを出すので、帯では重ねない */
+export const isMergeConflictError = (message: string): boolean => /^Base branch と競合しています|^取り込みに失敗: 衝突しました/.test(message);
+
 /** Merge の失敗。競合は API の文（「取り込みに失敗: 衝突しました: …」）をそのまま出さず、直し方つきの文にする */
 const mergeFail = (e: unknown): Outcome =>
   e instanceof MergeConflictError && e.conflicts.length > 0

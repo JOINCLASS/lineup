@@ -12,7 +12,7 @@ interface Props {
 
 function Section({ title, files, op, onClick, onRevert }: { title: string; files: DiffFile[]; op: 'stage' | 'unstage'; onClick: (f: DiffFile, h: DiffHunk) => void; onRevert?: (f: DiffFile, h: DiffHunk) => void }) {
   if (files.length === 0) return null;
-  const label = op === 'stage' ? 'Stage' : 'Unstage';
+  const label = op === 'stage' ? 'Stage' : 'Stage を外す';
   return (
     <div className="hunk-section">
       <div className="hunk-section-title">{title}</div>

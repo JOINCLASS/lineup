@@ -155,7 +155,7 @@ export function Composer(p: ComposerProps) {
         <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
           {atLimit ? <>上限 <span className="num">{p.running} / {p.limit}</span></> : <>Agent <span className="num">{p.running} / {p.limit}</span> 実行中</>}
         </span>
-        {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘↵</Kbd></span> 開始</span>}
+        {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span> 開始</span>}
         <button type="submit" className="btn primary icon-only composer-send" aria-label="開始" disabled={!canStart}>
           <ArrowUp className="icon-sm" aria-hidden="true" />
         </button>
@@ -229,7 +229,7 @@ function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; 
             return (
               <button key={`${c.agentKind}/${c.model}`} id={optId(i)} type="button" tabIndex={-1} role="option" aria-selected={on} aria-disabled={pending || undefined} title={pending ? PENDING_TITLE : undefined} className={`combo${on ? ' on' : ''}${pending ? ' off' : ''}${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => { if (!pending) onPick(c); }}>
                 {on ? <Check className="icon-sm check" aria-hidden="true" /> : <span />}
-                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}{c.billing === 'subscription' && <span className="badge">定額</span>}{pending && <span className="badge warn">承認待ち</span>}</span>
+                <span className="name"><b>{c.label}</b>· {c.modelLabel}{c.recommended && <span className="badge accent">推奨</span>}{c.billing === 'subscription' && <span className="badge">{typeof c.apiEqAvg === 'number' ? `定額（≈$${c.apiEqAvg.toFixed(2)} API 換算）` : '定額'}</span>}{pending && <span className="badge warn">承認待ち</span>}</span>
                 {c.count === null ? (
                   <span className="span3 muted">実績なし</span>
                 ) : c.insufficient ? (

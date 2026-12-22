@@ -170,7 +170,9 @@ describe.skipIf(!browser)('e2e: /?compose=1 のレイアウト', () => {
     const n = await page.evaluate(() => {
       const vis = [...document.querySelectorAll<HTMLElement>('.quick-compose .kbd')].filter((e) => e.getBoundingClientRect().width > 0);
       const c = (t: string) => vis.filter((e) => e.textContent?.trim() === t).length;
-      return { start: c('⌘↵'), esc: c('Esc') };
+      // ⌘ と ↵ は別の箱。「⌘↵ 開始」は入力欄の下（.composer-meta）の ↵ だけを数える
+      const start = vis.filter((e) => e.textContent?.trim() === '↵' && e.closest('.composer-meta')).length;
+      return { start, esc: c('Esc') };
     });
     expect(n).toEqual({ start: 1, esc: 1 });
   }, 60_000);

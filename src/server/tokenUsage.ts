@@ -5,7 +5,7 @@ import { readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { ModelPrice, TokenCounts } from '../shared/task';
+import type { ModelPrice, Task, TokenCounts } from '../shared/task';
 import { computeCodexUsage, computeGeminiUsage, modelMatches } from './tokenUsageAdapters';
 
 export interface TokenUsageResult {
@@ -29,6 +29,8 @@ export interface TokenUsageOptions {
   /** Codex・Gemini: Agent の起動時刻（ms）と PID。これらで結び付けたセッションだけを数える */
   launchedAtMs?: number;
   pid?: number;
+  /** Codex・Gemini: 同じ Workspace で起動した全 Agent の起動時刻（ms）。セッションを直前の起動に割り当てる */
+  launchesMs?: number[];
 }
 
 /** Workspaceパス → Claude Code のプロジェクトディレクトリ名（英数字以外を - に置換） */
@@ -217,7 +219,7 @@ export async function computeTaskLimitHits(opts: { agentKind: string; workdir: s
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
   if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
-    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}), ...(opts.launchedAtMs !== undefined ? { launchedAtMs: opts.launchedAtMs } : {}), ...(opts.pid !== undefined ? { pid: opts.pid } : {}) };
+    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}), ...(opts.launchedAtMs !== undefined ? { launchedAtMs: opts.launchedAtMs } : {}), ...(opts.pid !== undefined ? { pid: opts.pid } : {}), ...(opts.launchesMs ? { launchesMs: opts.launchesMs } : {}) };
     try {
       const u = await (opts.agentKind === 'codex' ? computeCodexUsage(a) : computeGeminiUsage(a));
       if (u.kind !== 'usage') return NONE;
@@ -239,4 +241,27 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
   } catch {
     return NONE;
   }
+}
+
+/**
+ * タスクの使用量の唯一の入口。一覧・詳細・作業中・確定の 4 経路がすべてこれを呼び、
+ * sessionId・launchedAtMs・pid を同じタスクの記録から渡す。launchesMs は Workspace の全 Agent の起動時刻。
+ */
+export function computeTaskUsage(
+  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid'>,
+  o: { workdir: string; startMs: number; endMs: number; price?: ModelPrice; homeDir?: string; launchesMs?: number[] },
+): Promise<TokenUsageResult> {
+  return computeTokenUsage({
+    agentKind: task.agentKind,
+    model: task.model,
+    workdir: o.workdir,
+    startMs: o.startMs,
+    endMs: o.endMs,
+    ...(task.sessionId ? { sessionId: task.sessionId } : {}),
+    ...(task.launchedAtMs !== undefined ? { launchedAtMs: task.launchedAtMs } : {}),
+    ...(task.agentPid ? { pid: task.agentPid } : {}),
+    ...(o.launchesMs ? { launchesMs: o.launchesMs } : {}),
+    ...(o.price ? { price: o.price } : {}),
+    ...(o.homeDir ? { homeDir: o.homeDir } : {}),
+  });
 }

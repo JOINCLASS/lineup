@@ -15,7 +15,7 @@ import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
-import { appKey, isTyping } from './appKeys';
+import { appKey, chordTarget, isTyping } from './appKeys';
 import type { ComposeInitial } from './composeState';
 import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
@@ -169,9 +169,17 @@ function App() {
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
   const keyCtx = useRef({ tasks, route, go });
   keyCtx.current = { tasks, route, go };
+  const gAt = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return; // 入力欄が自分で処理したキー（⌘↵ の開始など）
+      // G のあとに T／S／W（順に押す）。入力中・ダイアログ中は受けない
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+      if (plain && !isTyping(document.activeElement) && !document.querySelector('[aria-modal="true"]')) {
+        const goto = chordTarget(gAt.current, e.key, e.timeStamp);
+        gAt.current = e.key.toLowerCase() === 'g' ? e.timeStamp : 0;
+        if (goto) { e.preventDefault(); void keyCtx.current.go(goto); return; }
+      }
       const a = appKey(e, isTyping(document.activeElement));
       if (!a) return;
       const { tasks: ts, route: r, go: nav } = keyCtx.current;
@@ -282,7 +290,7 @@ function App() {
           />
         )}
         {route.page === 'workspaces' && (
-          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} repoName={repo?.name} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
+          <WorkspacesView workspaces={workspaces} tasks={tasks} now={now} onOpen={(h) => void go(h)} repoName={repo?.name} onAdd={() => setCreating(true)} agentGrid={<Dashboard workspaces={workspaces} agents={agents} kinds={kinds} now={now} embedded />} />
         )}
         {route.page === 'workspace' && (() => {
           // タスク ID（例: demo-02）でも開けるようにし、そのタスクの Workspace を出す

@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
-import { AGENT_NAMES } from '../../shared/agentNames';
+import { AGENT_NAMES, prettyAgentName } from '../../shared/agentNames';
 import { elapsedText, shortModel } from '../../shared/format';
-import { costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
+import { costPerPassNote, costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
 import { EQ_TITLE } from '../taskListState';
 import { Select } from './Select';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
@@ -14,7 +14,7 @@ export type KindRecommend = { kind: string; result: RecommendResult | null };
 
 /** 未知の Agent 種別の表示名（設定の label）。既知の種別は対応表の名前を使う。描画のたびに StatsView が差し替える */
 let kindLabels: Record<string, string> = {};
-const agentName = (k: string): string => (Object.prototype.hasOwnProperty.call(AGENT_NAMES, k) ? AGENT_NAMES[k] : kindLabels[k] ?? k);
+const agentName = (k: string): string => (Object.prototype.hasOwnProperty.call(AGENT_NAMES, k) ? AGENT_NAMES[k] : kindLabels[k] ?? prettyAgentName(k));
 const modelName = shortModel;
 /** 期間の選択肢（日数。null は全期間） */
 export const PERIODS: Array<{ days: number | null; label: string }> = [{ days: 7, label: '7日' }, { days: 30, label: '30日' }, { days: 90, label: '90日' }, { days: null, label: 'すべて' }];
@@ -36,7 +36,7 @@ const DEFAULT_DAYS = 30;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
 const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
-type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost'> | null | undefined;
+type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost' | 'passedCost'> | null | undefined;
 /** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
 const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
 /** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
@@ -73,6 +73,7 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall
     cost: overall?.totalCost?.amount ?? null,
     allCost: allOverall?.totalCost?.amount ?? null,
     perPass: overall?.costPerPass?.amount ?? null,
+    perPassNote: overall ? costPerPassNote(overall) : '',
   };
 }
 
@@ -90,6 +91,18 @@ function sumMoney(xs: Array<Money | null>): Money | null {
   return { amount: sum(ys, (y) => y.amount), currency: ys[0].currency };
 }
 const num0 = (v: number | null | undefined) => (v == null ? '—' : Math.round(v).toLocaleString('en-US'));
+/** 「トークン/合格」「作業時間/合格」「上限停止」。推奨の表と組み合わせの表で同じ関数から出す（値が無いときだけ「—」） */
+function passMetrics(r: StatsRow | undefined) {
+  return {
+    tokens: num0(r?.weightedTokensPerPass),
+    work: r?.workMsPerPass == null ? '—' : elapsedText(r.workMsPerPass),
+    limits: `${r?.limitHits ?? 0}回`,
+  };
+}
+function PassMetricCells({ r }: { r: StatsRow | undefined }) {
+  const m = passMetrics(r);
+  return <><td className="r">{m.tokens}</td><td className="r">{m.work}</td><td className="r">{m.limits}</td></>;
+}
 
 /** 種類をまたいで同じ Agent · モデルの行を 1 行にする（件数で重みづけ。local の表記は統一） */
 export function mergeByModel(rows: StatsRow[]): StatsRow[] {
@@ -151,7 +164,7 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   const xOf = (r: StatsRow): number | null => (xMode === 'tokens' ? r.weightedTokensPerPass ?? null : r.avgCost?.amount ?? null);
   const pts = rows.filter((r) => xOf(r) != null && r.passRate != null);
   const skipped = rows.filter((r) => xOf(r) == null || r.passRate == null);
-  const W = 560, H = 276, L = 52, R = 24, T = 28, B = 44;
+  const W = 560, H = 276, L = 40, R = 24, T = 28, B = 44;
   const axis = niceAxis(Math.max(0, ...pts.map((r) => xOf(r)!)));
   const xMax = axis.top;
   const dec = Math.max(2, Math.ceil(-Math.log10(axis.step) - 1e-9));
@@ -261,7 +274,7 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   }
   return (
     <div className="chart">
-      <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
+      <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMid meet" height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
         {yTicks.map((v) => (
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} style={{ stroke: 'var(--bg-active)' }} /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
@@ -395,7 +408,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
             ) : (
               <>
                 <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">費用合計 ÷ 合格件数</div></div>
+                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.perPassNote || '費用合計 ÷ 合格件数'}</div></div>
                 {eqMetric}
               </>
             )}
@@ -439,7 +452,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
                               <td className="kind-cell" title={k}>{k}</td>
                               <td><span className="agent"><b>{agentName(b.agentKind)}</b><span className="secondary">· {modelName(b.model)}</span></span></td>
                               {!allSub && <td className="r">{usd(b.avgCost?.amount ?? null)}</td>}
-                              {hasSub && <><td className="r">{num0(hit?.weightedTokensPerPass)}</td><td className="r">{hit?.workMsPerPass == null ? '—' : elapsedText(hit.workMsPerPass)}</td><td className="r">{`${hit?.limitHits ?? 0}回`}</td></>}
+                              {hasSub && <PassMetricCells r={hit} />}
                             </tr>
                           );
                         })}
@@ -484,13 +497,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
                             </td>
                             <td className="r">{r.avgDurationMs == null ? '—' : elapsedText(r.avgDurationMs)}</td>
                             <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
-                            {hasSub && (subscription ? (
-                              <>
-                                <td className="r">{num0(r.weightedTokensPerPass)}</td>
-                                <td className="r">{r.workMsPerPass == null ? '—' : elapsedText(r.workMsPerPass)}</td>
-                                <td className="r">{`${r.limitHits ?? 0}回`}</td>
-                              </>
-                            ) : <><td className="r">—</td><td className="r">—</td><td className="r">—</td></>)}
+                            {hasSub && <PassMetricCells r={r} />}
                             <td className="r">{subscription ? '—' : usd(r.avgCost?.amount ?? null)}</td>
                             <td className="r">{subscription ? '—' : usd(perPass?.amount ?? null)}</td>
                             {hasEq && <td className="r api-eq">{subscription && r.apiEquivalentCost ? usd(r.apiEquivalentCost.amount) : '—'}</td>}

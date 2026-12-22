@@ -90,7 +90,7 @@ describe.skipIf(!browser)('e2e: タスク画面の状態別表示と Workspace �
     await open(`/tasks/${t.id}`);
     const band = page.locator('.band.stopped');
     expect(await band.innerText()).toContain(`終了コード ${t.demoExitCode}`);
-    expect(await band.innerText()).toContain(t.demoLastOutput![0]);
+    expect(await band.innerText()).toContain(t.demoLastOutput![t.demoLastOutput!.length - 1]);
     expect(errors).toEqual([]);
   });
 });

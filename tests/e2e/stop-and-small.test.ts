@@ -188,13 +188,15 @@ describe.skipIf(!browser)('e2e: 幅 1024 のホームでモデル名が切れな
   it('モデル名の要素は scrollWidth <= clientWidth（Agent 名は省く）', async () => {
     await page.goto(`${server.url}?token=${TOKEN2}`);
     await page.locator('.row[data-id]').first().waitFor();
+    // 第5版U U7（N139）: 1024 では Agent 名を残し、モデル名を省く。Agent 名は切れない
     const r = await page.evaluate(() => {
-      const els = Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent .agent-model'));
-      return { n: els.length, bad: els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent), name: Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent b')).every((e) => e.offsetWidth === 0) };
+      const names = Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent b'));
+      const models = Array.from(document.querySelectorAll<HTMLElement>('.row .cell.agent .agent-model'));
+      return { n: names.length, bad: names.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent), model: models.every((e) => e.offsetWidth === 0) };
     });
     expect(r.n).toBeGreaterThan(0);
     expect(r.bad).toEqual([]);
-    expect(r.name).toBe(true);
+    expect(r.model).toBe(true);
   }, 60_000);
 });
 
