@@ -25,7 +25,7 @@ export function ConfirmDialog({ title, message, confirmLabel = 'OK', danger, ext
       onClose={() => onResult(false)}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onResult(false)}>キャンセル<Kbd>Esc</Kbd></Button>
+          <Button variant="ghost" data-initial-focus onClick={() => onResult(false)}>キャンセル<Kbd>Esc</Kbd></Button>
           {extraLabel && <Button variant="secondary" onClick={() => onResult('extra')}>{extraLabel}</Button>}
           <Button variant={danger ? 'danger-solid' : 'primary'} onClick={() => onResult(true)}>{confirmLabel}</Button>
         </>

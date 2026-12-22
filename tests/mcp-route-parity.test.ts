@@ -41,6 +41,7 @@ const EXCLUDED: Record<string, string> = {
   'POST /api/tasks/:/conflict/prepare': '競合修復の準備は画面の「Workspace で直す」用。MCP は task_send で指示を送れる（今回の MCP 範囲外）',
   'POST /api/tasks/:/conflict/fix': '競合修復の画面操作（「Agent に直させる」）。MCP は task_send で代替する（今回の MCP 範囲外）',
   'GET /api/task-options': 'タスク作成画面の選択肢。MCP の task_create は値を直接受ける（今回の MCP 範囲外）',
+  'GET /api/concurrency': '左下・入力欄に出す同時実行の現在数。画面の表示用（今回の MCP 範囲外）',
   'PUT /api/task-options': '同時実行上限は画面の設定。MCP から変更させない（今回の MCP 範囲外）',
   'GET /api/workspaces/:/agents': '作業場ごとのエージェント一覧。画面の表示用（今回の MCP 範囲外）',
   'PATCH /api/tasks/:': 'タスク題名の更新は画面のパンくず編集用。MCP の task_create は題名を直接受ける（今回の MCP 範囲外）',

@@ -2,7 +2,7 @@ import { RepoSwitch } from './RepoSwitch';
 import { ChartColumn, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
 import { EQ_TITLE } from '../taskListState';
-import { runningCount, sideGroups, todayCost, todayEquivalent } from '../sidebarState';
+import { sideGroups, todayCost, todayEquivalent } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
 import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
@@ -17,6 +17,8 @@ export interface SidebarProps {
   /** リポジトリ名（リポジトリ切替の表示） */
   repoName?: string;
   /** 同時実行の上限（maxConcurrentTasks） */
+  /** サーバーが数えた、Agent が動いているタスクの数 */
+  running?: number;
   limit?: number;
   onSearch?: () => void;
   /** 左下の ?（キー表を開く） */
@@ -35,9 +37,8 @@ export interface SidebarProps {
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false, repoLoading = false, countsLoading = false }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', running = 0, limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false, repoLoading = false, countsLoading = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
-  const running = runningCount(tasks);
   const cost = todayCost(tasks);
   const eq = todayEquivalent(tasks);
   const slots = Math.max(1, limit);

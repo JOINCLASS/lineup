@@ -59,7 +59,7 @@ export function TaskLimitView({ value, error, onChange, onCommit }: { value: str
     <div className="set-row">
       <div>
         <div className="t"><label htmlFor="task-limit">同時実行上限</label></div>
-        <div className="d">完了・Discard・停止以外のタスクの数（{LIMIT_MIN}〜{LIMIT_MAX}）。−・＋ か ↑↓ で変えるとすぐ保存します。直接入れた数は範囲内に収めて、確定するか欄から出ると保存します。</div>
+        <div className="d">Agent が動いているタスクの数（未解決の競合を含む。完了・Discard・停止は数えない。{LIMIT_MIN}〜{LIMIT_MAX}）。−・＋ か ↑↓ で変えるとすぐ保存します。直接入れた数は範囲内に収めて、確定するか欄から出ると保存します。</div>
       </div>
       <div className="ctl num-wrap">
         <div className="stepper" aria-invalid={error ? true : undefined}>
