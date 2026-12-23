@@ -15,6 +15,7 @@ import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
 import { GitPanel, MODES } from './GitPanel';
 import { conflictMergeReason } from '../../shared/mergeability';
+import { guideFromRefusal, type ConflictGuideFile } from '../conflictGuide';
 import { completeTask, mergeAsksConfirm, mergeGate, STOP_AGENT_MESSAGE } from '../taskViewState';
 import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
@@ -155,20 +156,24 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   }, [api, id, changes]);
   // 競合中のタスクは、競合のファイルを「U 競合」にする（タスク画面と同じ表記）。Base との差の取り直しとは別に取る
   const [conflictFiles, setConflictFiles] = useState<string[]>([]);
-  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean; merging?: boolean } | null>(null);
+  const [conflictInfo, setConflictInfo] = useState<{ status?: string; conflictResolved?: boolean; conflictMarkers?: boolean; merging?: boolean; conflictFiles?: string[] } | null>(null);
+  const [conflictGuide, setConflictGuide] = useState<ConflictGuideFile[]>([]);
+  // Merge を断られた直後など、変更一覧が変わらなくても競合の案内を取り直すための合図
+  const [guideTick, setGuideTick] = useState(0);
   const conflictTaskId = task?.status === 'conflict' ? task.id : null;
   useEffect(() => {
-    if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); return; }
+    if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); setConflictGuide([]); return; }
     if (merged.current) return; // Merge 後は消える Workspace のタスクを取り直さない
     let live = true;
     // Commit・編集のたび（changes が変わるたび）に取り直し、Merge の可否を最新にする
     api.task(conflictTaskId).then((t) => {
       if (!live || merged.current) return;
       setConflictFiles(t.conflictFiles ?? []);
-      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers, merging: t.merging });
+      setConflictGuide(t.conflictGuide ?? guideFromRefusal(t.conflictFiles ?? []));
+      setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers, merging: t.merging, conflictFiles: t.conflictFiles });
     }, () => undefined);
     return () => { live = false; };
-  }, [api, conflictTaskId, changes]);
+  }, [api, conflictTaskId, changes, guideTick]);
   const merging = task?.status === 'conflict' && !!conflictInfo?.merging;
   const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
   // 変更一覧が変わるたび（stage・編集・commit 後）に hunk 一覧を取り直す
@@ -727,6 +732,9 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           }
           onMergeMode={setMergeMode}
           conflictFiles={conflictFiles}
+          conflictGuide={task?.status === 'conflict' ? conflictGuide : undefined}
+          onPrepareConflict={task ? () => void act(async () => { await api.taskConflictPrepare(task.id); setGuideTick((n) => n + 1); }) : undefined}
+          onStageConflict={(path) => void act(async () => { await api.stage(id, [path]); setGuideTick((n) => n + 1); })}
           merging={merging}
           hideMerge={workspace.isMain}
           verifyState={verifyState}
@@ -763,7 +771,11 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                     setVerifyState(undefined);
                     throw e;
                   }
-                } else if (!r.cancelled) notify.error(r.error ?? 'Merge できませんでした');
+                } else if (!r.cancelled) {
+                  notify.error(r.error ?? 'Merge できませんでした');
+                  // 競合で断られたら、Workspace の中に一覧・塊・次の一歩を出す
+                  setGuideTick((n) => n + 1);
+                }
                 return;
               }
               merged.current = true;

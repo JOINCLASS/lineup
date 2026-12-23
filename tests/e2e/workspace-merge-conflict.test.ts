@@ -99,9 +99,9 @@ describe.skipIf(!browser)('e2e: 競合マーカー残りの Merge 阻止', () =>
     expect(await btn.isDisabled()).toBe(true);
     const reason = page.getByTestId('merge-reason');
     await reason.waitFor();
-    await expect.poll(async () => reason.innerText()).toContain('競合マーカー');
+    await expect.poll(async () => reason.innerText()).toContain('競合が');
     const text = (await reason.innerText()).trim();
-    expect(text).toContain('競合マーカー');
+    expect(text).toContain('競合が');
     expect(text.includes('\n')).toBe(false);
     expect(await btn.getAttribute('title')).toBe(text);
     const group = page.getByTestId('group-conflict');

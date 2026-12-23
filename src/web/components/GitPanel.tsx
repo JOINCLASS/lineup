@@ -4,6 +4,7 @@ import type { Capabilities, Change } from '../types';
 import { canCommit, COMMIT_PLACEHOLDER, showRemoteActions, SUBJECT_LIMIT, subjectLength, type MergeMode, type VerifyState } from '../gitPanelState';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
+import { summarizeGuide, type ConflictGuideFile } from '../conflictGuide';
 
 interface Props {
   changes: Change[];
@@ -22,6 +23,12 @@ interface Props {
   baseChanges?: Change[];
   /** 競合中のタスクの未解決ファイル。最上段の「競合」群に出し、見出しの数に数える */
   conflictFiles?: string[];
+  /** 競合の案内（ファイルごとの印の数と塊）。あれば競合の一覧・塊・次の一歩を出す */
+  conflictGuide?: ConflictGuideFile[];
+  /** 「Base を取り込んで直す」（merge の途中でないとき） */
+  onPrepareConflict?: () => void;
+  /** 印が 0 のファイルを Stage する */
+  onStageConflict?: (path: string) => void;
   onSelect?: (path: string, fromBase?: boolean) => void;
   onToggle: (c: Change) => void;
   /** まとまりをすべて Stage する（stage: true）・すべて外す（false） */
@@ -67,6 +74,8 @@ function commitHint(message: string, stagedCount: number, merging = false): stri
 /** 右の欄: 変更（Stage 済み・未 Stage・Base との差）・Commit・Merge・Push / PR（設計 9.9） */
 export function GitPanel(p: Props) {
   // 競合ファイルは最上段の「競合」群に出し、Stage 済み・未 Stage・Base との差には重ねない（Stage 済みでも未解決なら競合）
+  const guide = p.conflictGuide && p.conflictGuide.length > 0 ? p.conflictGuide : null;
+  const summary = guide ? summarizeGuide(guide, !!p.merging) : null;
   const conflictSet = new Set(p.conflictFiles ?? []);
   const conflicts: Change[] = [...conflictSet].map((path) => {
     const c = p.changes.find((x) => x.path === path) ?? (p.baseChanges ?? []).find((x) => x.path === path);
@@ -141,6 +150,33 @@ export function GitPanel(p: Props) {
         {p.branchCount != null && <span className="right n" data-testid="branch-count" title="Base との差（commit 済みを含む）">Base との差 {p.branchCount}</span>}
       </div>
       <div className="ws-scroll">
+        {guide && (
+          <section className="conflict-guide" data-testid="conflict-guide" aria-label="競合を直す">
+            <ul className="conflict-files">
+              {guide.map((f) => {
+                const done = !!p.merging && f.marks === 0;
+                return (
+                  <li key={f.path} className="conflict-file-row" data-testid="conflict-file">
+                    <div className="conflict-file-head">
+                      <button type="button" className="change-name" title={f.path} onClick={() => p.onSelect?.(f.path)}><span className="nm">{f.path}</span></button>
+                      <span className={`badge ${done ? 'ok' : 'warn'}`}>{done ? '解決済み' : p.merging ? `未解決 ${f.marks} 塊` : '競合'}</span>
+                      {done && p.onStageConflict && <button type="button" className="btn sm" onClick={() => p.onStageConflict?.(f.path)}>Stage</button>}
+                    </div>
+                    {f.blocks.map((b) => (
+                      <div key={b.line} className="conflict-block" data-testid="conflict-block">
+                        <span className="n">{b.line} 行目</span>
+                        <pre className="mono conflict-side task" title="タスク側（このブランチ）">{b.task.slice(0, 3).join('\n')}</pre>
+                        <pre className="mono conflict-side main" title="Base 側（取り込む側）">{b.main.slice(0, 3).join('\n')}</pre>
+                      </div>
+                    ))}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="help" data-testid="conflict-next" role="note">{summary!.step}</p>
+            {!p.merging && p.onPrepareConflict && <button type="button" className="btn sm" onClick={p.onPrepareConflict}>Base を取り込んで直す</button>}
+          </section>
+        )}
         {group('競合', conflicts, { testId: 'group-conflict' })}
         {group('Stage 済み', staged, { all: { text: 'すべて外す', stage: false }, testId: 'group-staged' })}
         {group('未 Stage', unstaged, { all: { text: 'すべて Stage', stage: true }, testId: 'group-unstaged' })}

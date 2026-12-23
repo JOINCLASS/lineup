@@ -173,3 +173,19 @@ describe('第5版Q4 T2: 文言・Merge 方式・新規ファイルの Diff', () 
     expect(lineStats('', 'a\nb\n').deleted).toBe(0);
   });
 });
+
+describe('T4 保存のみの状態の「main へ Merge」', () => {
+  test('title が状態に合う（直して保存しただけ → Commit を促す。印が残る → 塊のボタンを促す）', async () => {
+    const { conflictMergeReason } = await import('../src/shared/mergeability');
+    const noop = () => {};
+    const html = (reason?: string) => renderToStaticMarkup(createElement(GitPanel, {
+      changes: [], message: '', mergeMode: 'ff', conflicts: [], caps: null, baseName: 'main', mergeDisabledReason: reason,
+      onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop,
+    } as never));
+    const saved = conflictMergeReason({ status: 'conflict', merging: true, conflictMarkers: false, conflictResolved: false });
+    expect(html(saved)).toMatch(/<button[^>]*title="Merge を確定する（Commit）と押せます"[^>]*>[\s\S]*main へ Merge/);
+    expect(html(saved)).not.toContain('競合を直すと押せます');
+    const marked = conflictMergeReason({ status: 'conflict', merging: true, conflictMarkers: true, conflictFiles: ['x/app.ts'] });
+    expect(marked).toBe('競合が 1 ファイルに残っています（app.ts）。塊の上のボタンで選んで保存してください');
+  });
+});
