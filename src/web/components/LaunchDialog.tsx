@@ -1,4 +1,5 @@
 import { useEffect, useId, useState, type KeyboardEvent } from 'react';
+import { Check } from 'lucide-react';
 import type { AgentKind } from '../types';
 import type { ModelOption } from '../taskNewState';
 import { allowsCliDefault, CLI_DEFAULT_MODEL_LABEL } from '../../shared/models';
@@ -94,7 +95,8 @@ export function LaunchDialog({ kinds, models = [], unapprovedAgents = [], target
             >
               <AgentBadge kind={k.id} />
               <span className="name">{k.label}</span>
-              {!k.installed && <span className="badge warn">未導入</span>}
+              {!k.installed && <span className="pill muted">未導入</span>}
+              {k.installed && k.id === kindId && <Check className="icon-sm" aria-hidden="true" />}
               {k.installed && unapprovedAgents.includes(k.id) && <span className="badge warn">承認待ち</span>}
             </button>
           ))}

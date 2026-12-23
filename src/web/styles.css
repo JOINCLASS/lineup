@@ -47,9 +47,10 @@
 
   /* 差分 */
   --diff-add: #4cc38a;
-  --diff-add-bg: rgb(63 178 127 / .13);
+  --diff-add-bg: rgb(63 160 120 / .10);
   --diff-del: #f0717a;
-  --diff-del-bg: rgb(229 72 77 / .13);
+  --diff-del-bg: rgb(220 90 95 / .10);
+  --diff-conflict-bg: rgb(181 140 245 / .10);
   --conflict-main-bg: rgb(80 140 230 / .18); /* 競合の塊の main 側（タスク側は --diff-add-bg） */
 
   --overlay: rgb(0 0 0 / .6);
@@ -252,6 +253,7 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .badge { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; }
 .badge.accent { border-color: transparent; background: var(--accent-subtle); color: var(--accent-text); }
 .badge.warn { border-color: transparent; background: rgb(229 181 74 / .14); color: var(--status-waiting); }
+.pill.muted { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--radius-sm); background: var(--bg-hover); color: var(--text-secondary); font-size: var(--text-sm); white-space: nowrap; }
 .badge.ok { border-color: transparent; background: rgb(63 178 127 / .14); color: var(--status-done); }
 .conflict-guide { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
 .conflict-files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
@@ -468,13 +470,13 @@ button.combo.on { background: var(--bg-active); }
 .ln.a { background: var(--diff-add-bg); } .ln.a .m { color: var(--diff-add); }
 .ln.d { background: var(--diff-del-bg); } .ln.d .m { color: var(--diff-del); }
 .ln.h { color: var(--text-tertiary); background: var(--bg-elevated); }
-.ln.x { background: rgb(181 140 245 / .12); } .ln.x .m { color: var(--status-conflict); }
+.ln.x { background: var(--diff-conflict-bg); } .ln.x .m { color: var(--status-conflict); }
 .k { color: var(--syntax-keyword); } .s { color: var(--syntax-string); } .c { color: var(--syntax-comment); } .f { color: var(--syntax-function); }
 .term { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--border); background: var(--bg-inset); }
 .term .pane-head { background: var(--bg-app); }
 .tabbtn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--space-2); border-radius: var(--radius-md); color: var(--text-secondary); font-weight: var(--weight-medium); white-space: nowrap; }
 .tabbtn.on { background: var(--bg-active); color: var(--text-primary); }
-.term-out { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: var(--term-fg); white-space: pre; }
+.term-out { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: var(--space-2) var(--space-4); font-family: var(--font-mono); font-size: 12px; line-height: 18px; color: var(--term-fg); background: var(--term-bg); white-space: pre; }
 .term-out .dim { color: var(--syntax-comment); } .term-out .ok { color: var(--diff-add); } .term-out .ng { color: var(--diff-del); } .term-out .hl { color: var(--status-attention); } .term-out .busy { color: var(--status-working); }
 .ask { border: 1px solid rgb(242 136 75 / .45); border-radius: var(--radius-md); padding: 6px var(--space-3); margin-top: 6px; display: inline-block; min-width: 480px; }
 .reply { margin: var(--space-2) var(--space-4) var(--space-3); }
@@ -671,6 +673,7 @@ summary.agent-row:focus-visible { outline-offset: -2px; }
   --syntax-number: #f78c6c;
   --syntax-type: #ffcb6b;
   --term-fg: #c9ccd3;
+  --term-bg: #0b0c0e; /* = --bg-inset（xterm の地と同じ） */
   --selection: rgb(47 107 232 / .30);
   --rail-w: 72px;
 }
@@ -1475,6 +1478,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
   --syntax-number: #b34a12;
   --syntax-type: #8a5a00;
   --term-fg: #2b2f36;
+  --term-bg: #f0f2f5; /* = --bg-inset */
   --selection: rgb(31 95 214 / .22);
 
   --text-sub: #4a4f59;

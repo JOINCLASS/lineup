@@ -102,7 +102,7 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
       <summary className="agent-row" aria-controls={detailId}>
         <ChevronRight className="icon-sm chev" aria-hidden="true" />
         <span className="nm"><b>{a.label}</b><span className="mono">{a.command}{billing && <span data-billing={billing}> · {billing.split(',').map((b) => (b === 'subscription' ? '定額' : b === 'unknown' ? '単価未設定' : 'API')).join('・')}{plan && <span data-plan={plan}> · {plan}</span>}</span>}</span></span>
-        {a.status === 'unknown' ? (
+        {a.status === 'unknown' && !ver ? (
           <span className="st"><span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub">版を確かめられない</span></span>
         ) : (
           <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>

@@ -87,3 +87,29 @@ describe('文字コントラスト 4.5:1（r15 上位9）', () => {
     expect(measure(dark, '--text-secondary', '--bg-canvas')).toBeGreaterThanOrEqual(4.5);
   });
 });
+
+// 第5版V2 T7: D10 ダークの Diff・Terminal の配色はトークンで定義する
+describe('D10 ダークの Diff・Terminal の配色トークン', () => {
+  it('Terminal の地と文字が両テーマのトークンで定義され 4.5:1 以上', () => {
+    for (const [name, t] of [['dark', dark], ['light', light]] as const) {
+      expect(t['--term-bg'], `${name} --term-bg`).toBeTruthy();
+      expect(measure(t, '--term-fg', '--term-bg'), name).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(css).toMatch(/\.term-out\s*\{[^}]*background:\s*var\(--term-bg\)/);
+  });
+
+  it('ダークの Diff の地は 1 段（不透明度 .10 以下）で、本文・+ − は 4.5:1 以上', () => {
+    for (const k of ['--diff-add-bg', '--diff-del-bg']) {
+      expect(parse(val(dark, k)).a, k).toBeLessThanOrEqual(0.1);
+    }
+    for (const [fg, bg] of [['--diff-add', '--diff-add-bg'], ['--diff-del', '--diff-del-bg'], ['--text-primary', '--diff-add-bg'], ['--text-primary', '--diff-del-bg']]) {
+      for (const t of [dark, light]) expect(measure(t, fg, '--bg-canvas', val(t, bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('競合行の地がトークンで、斜線の地がない', () => {
+    expect(dark['--diff-conflict-bg']).toBeTruthy();
+    expect(css).toMatch(/\.ln\.x\s*\{\s*background:\s*var\(--diff-conflict-bg\)/);
+    expect(css).not.toMatch(/repeating-linear-gradient/);
+  });
+});
