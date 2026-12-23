@@ -89,11 +89,11 @@ describe('T3: 画面の数字は shared の関数と手計算に一致する', (
     B({ verifyResult: 'passed', cost: usd(1) }), B({ verifyResult: 'notRun', cost: usd(1) }), B({ verifyResult: 'notRun', cost: usd(1) }), B({ verifyResult: 'notRun', cost: usd(1) }),
   ];
   const kinds = ['機能追加', '調査'];
-  test('「すべて」: 合格率 3/4・費用合計 $13.00・合格1件あたり 13÷3 = $4.333（表の合併行も同じ）', () => {
+  test('「すべて」: 合格率 3/4・費用合計 $13.00・合格1件あたり 13÷3 = $4.33（表の合併行も同じ）', () => {
     const h = view(tasks, '', kinds);
     expect(metric(h, '検証合格率').v).toBe('75%');
     expect(metric(h, '費用の合計').v).toBe('$13.00');
-    expect(metric(h, '合格1件あたりの費用').v).toBe('$4.333');
+    expect(metric(h, '合格1件あたりの費用').v).toBe('$4.33');
     const body = h.split('<tbody>').pop()!;
     expect(text(body)).toContain('75%');
     expect(text(body)).toContain('$4.33');

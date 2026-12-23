@@ -13,7 +13,7 @@ export function Dashboard({ workspaces, agents, kinds, now, onAdd, embedded }: {
   if (cells.length === 0)
     return (
       <div className="empty-guide">
-        <p className="empty">Agent は動いていません</p>
+        <p className="term-empty">Agent は動いていません</p>
         <ul>
           <li>
             {workspaces.length === 0 ? 'Workspace がまだありません。' : ''}

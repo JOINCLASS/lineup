@@ -109,7 +109,7 @@ export function GitPanel(p: Props) {
             const { name, dir } = splitPath(c.path);
             return (
               <li key={(opts.fromBase ? 'base:' : '') + c.path} className={`chg-row${c.path === p.selected ? ' on' : ''}`}>
-                {!opts.fromBase && <input type="checkbox" className="check" aria-label={`${c.path} をステージ`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
+                {!opts.fromBase && <input type="checkbox" className="check" aria-label={c.staged ? `${c.path} の Stage を外す` : `${c.path} を Stage`} checked={!!c.staged} onChange={() => p.onToggle(c)} />}
                 <button type="button" className="change-name" title={c.path} onClick={() => p.onSelect?.(c.path, opts.fromBase)}>
                   <span className="nm">{name}</span>
                   {dir && <span className="dir">{dir}</span>}

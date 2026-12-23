@@ -114,8 +114,9 @@ describe.skipIf(!browser)('e2e: 見本のタスク画面の帯・定額表示', 
     await row.waitFor();
     await settle(page);
     const text = await row.locator('summary').innerText();
-    expect(text).toMatch(/claude-max[^\n]*定額（Max）/);
-    expect(text).toMatch(/(opus|sonnet)[^\n]*API/);
+    // D9: 「API: opus・sonnet … ／ 定額: claude-max（Max）」の 2 つにまとめる
+    expect(text).toMatch(/定額: [^\n]*claude-max（Max）/);
+    expect(text).toMatch(/API: [^\n]*(opus|sonnet)/);
   });
 });
 

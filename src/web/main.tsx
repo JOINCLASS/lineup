@@ -214,8 +214,19 @@ function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
+  // 狭い幅で重ねて開いた左の欄: Esc・幕で閉じ、開く前の要素へフォーカスを戻す
+  const sideReturn = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!sideOpen) return;
+    sideReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setSideOpen(false); };
+    addEventListener('keydown', onEsc);
+    return () => { removeEventListener('keydown', onEsc); sideReturn.current?.focus?.(); };
+  }, [sideOpen]);
+
   return (
     <div className={sideOpen ? 'app side-open' : 'app'}>
+      {sideOpen && <button type="button" className="side-scrim" tabIndex={-1} aria-label="左の欄を閉じる" onClick={() => setSideOpen(false)} />}
       <CompletionToasts />
       <ConfirmHost />
       {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' || route.page === 'settings' || route.page === 'workspaces' ? route.page : 'home'} onClose={() => setHelpOpen(false)} />}

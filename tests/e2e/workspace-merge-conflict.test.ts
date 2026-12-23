@@ -117,7 +117,7 @@ describe.skipIf(!browser)('e2e: 競合マーカー残りの Merge 阻止', () =>
   it('マーカーを消して Commit すると Merge が押せ、確認ダイアログの初期フォーカスはキャンセル。Merge 後に 404 の通知が出ない', async () => {
     writeFileSync(join(wsPath, 'f.txt'), 'one\nresolved\nthree\n');
     await openWs();
-    const box = page.getByRole('checkbox', { name: /f\.txt をステージ/ });
+    const box = page.getByRole('checkbox', { name: /f\.txt (を|の) Stage/ });
     await box.click();
     await expect.poll(async () => box.isChecked()).toBe(true);
     await page.getByLabel('Commit メッセージ').fill('resolve');

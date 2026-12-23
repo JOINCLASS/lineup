@@ -503,7 +503,8 @@ h2.sec-h .right { margin-left: auto; }
 .why { color: var(--text-tertiary); font-size: var(--text-sm); }
 .table td.kind-cell { font-size: var(--text-sm); color: var(--text-secondary); }
 .chart { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-3) var(--space-2); }
-.chart svg { display: block; width: 100%; }
+.chart svg { display: block; width: 100%; height: auto; }
+.term-empty { margin: 0; padding: var(--space-3) var(--space-4); font-family: var(--font-sans); font-size: var(--text-base); color: var(--text-secondary); }
 .chart text { font-family: var(--font-sans); font-size: 12px; fill: var(--text-secondary); }
 .chart .axis { fill: var(--text-tertiary); }
 .chart .axis-title { fill: var(--text-tertiary); font-size: 12px; }
@@ -887,6 +888,7 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
 /* 左の欄は重ねて出し、Editor の幅を削らない（VS Code の狭い窓と同じ） */
 @media (max-width: 1199px) {
   .app.side-open { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
+  .side-scrim { display: block; border: 0; padding: 0; cursor: default; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.18); }
   .app.side-open .sidebar { position: relative; z-index: 60; width: var(--sidebar-w); justify-self: start; box-shadow: var(--shadow-popover); }
 }
 /* 1200〜1365px は v2 の狭い列（上の @media (max-width: 1365px)）のまま */

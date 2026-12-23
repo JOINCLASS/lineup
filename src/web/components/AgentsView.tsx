@@ -86,11 +86,13 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
   const installed = a.status !== 'not-installed';
   const noModels = installed && !!hidden && !models?.length;
   // モデルごとに課金（定額（プラン）／API）を添える。単価が無いものは何も付けない
-  const modelBill = (m: { model: string; plan?: string; billing?: 'subscription' | 'api'; price?: unknown }) => {
-    const b = resolveBilling(m);
-    return b === 'subscription' ? `${m.model} 定額${m.plan ? `（${m.plan}）` : ''}` : b === 'api' ? `${m.model} API` : m.model;
+  // 「API: opus・sonnet ／ 定額: claude-max」の 2 つにまとめる（API をモデルごとに繰り返さない）
+  const modelSummary = (list: ModelOption[]) => {
+    const names = (b: string) => list.filter((m) => resolveBilling(m) === b).map((m) => (b === 'subscription' && m.plan ? `${m.model}（${m.plan}）` : m.model));
+    const api = names('api'), sub = names('subscription'), rest = names('unknown');
+    return [api.length ? `API: ${api.join('・')}` : '', sub.length ? `定額: ${sub.join('・')}` : '', rest.join('・')].filter(Boolean).join(' ／ ');
   };
-  const summary = models === undefined ? '' : models.length > 0 ? models.map(modelBill).join(' · ') : noModels ? 'モデルなし' : '—';
+  const summary = models === undefined ? '' : models.length > 0 ? modelSummary(models) : noModels ? 'モデルなし' : '—';
   const first = models?.[0];
   // 最初のモデルだけでなく、その Agent の全モデルの billing を出す（混在なら両方）
   const billing = models?.length ? [...new Set(models.map((m) => resolveBilling(m)))].sort().join(',') : undefined;
@@ -177,7 +179,7 @@ export function AgentsView({ agents, models, hiddenModels, counts = {}, checked,
             </div>
             <div className="agent-list" role="list">
               <div className="agent-head" aria-hidden="true"><span></span><span>Agent</span><span>状態</span><span>モデル</span><span className="ver">版</span><span className="r">実績</span></div>
-              {agents.map((a) => (
+              {[...agents].sort((x, y) => Number(x.status === 'not-installed') - Number(y.status === 'not-installed')).map((a) => (
                 <AgentItem
                   key={a.id}
                   a={a}

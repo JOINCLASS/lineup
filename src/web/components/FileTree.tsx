@@ -84,7 +84,7 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
       <li key={e.path}>
         {e.type === 'dir' ? (
           <>
-            <button type="button" data-path={e.path} aria-expanded={expanded.has(e.path)} className={cls(e.ignored)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
+            <button type="button" title={e.name} data-path={e.path} aria-expanded={expanded.has(e.path)} className={cls(e.ignored)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onToggle(e.path)} onContextMenu={ctx(e.path, true)}>
               {expanded.has(e.path) ? <ChevronDown className="tw" aria-hidden="true" /> : <ChevronRight className="tw" aria-hidden="true" />}
               {expanded.has(e.path) ? <FolderOpen className="icon-sm" data-icon="folder-open" aria-hidden="true" /> : <Folder className="icon-sm" data-icon="folder" aria-hidden="true" />}
               {e.name}
@@ -92,7 +92,7 @@ export function FileTree({ entries, expanded, onToggle, onOpen, onCreate, onDele
             {expanded.has(e.path) && <ul className="tree">{list(e.path, depth + 1)}</ul>}
           </>
         ) : (
-          <button type="button" data-path={e.path} data-mark={marks?.[e.path]} aria-current={e.path === activePath ? 'true' : undefined} className={cls(e.ignored, e.path === activePath)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
+          <button type="button" title={e.name} data-path={e.path} data-mark={marks?.[e.path]} aria-current={e.path === activePath ? 'true' : undefined} className={cls(e.ignored, e.path === activePath)} style={{ '--depth': depth } as React.CSSProperties} onClick={() => onOpen(e.path)} onContextMenu={ctx(e.path, false)}>
             <File className="icon-sm" data-icon="file" aria-hidden="true" />
             {e.name}
           </button>

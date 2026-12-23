@@ -355,7 +355,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <dt>Agent</dt><dd><Bot className="icon-sm muted" aria-hidden="true" />{`${agentName ?? task.agentKind} · ${task.model || 'CLI の既定'}`}</dd>
               <dt>Base branch</dt><dd><GitBranch className="icon-sm muted" aria-hidden="true" /><span className="mono">{task.baseBranch}</span></dd>
               <dt>Workspace</dt>
-              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
+              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="ell">Workspace を開く</span></a>}</dd>
               <dt>作成</dt><dd><RelTime at={task.createdAt} now={now} /></dd>
             </dl>
           </section>
@@ -526,7 +526,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   };
 
   const liveId = task.agentId;
-  let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
+  let termNode: ReactNode = <p className="term-empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
   // 停止した Agent の終了コードと最後の出力は上の帯に出すので、Terminal では重ねない
