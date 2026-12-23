@@ -25,7 +25,7 @@ import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
 import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
 import { resolveBilling, type TaskConfig } from '../taskConfig';
-import { TaskError, type TaskManager } from '../taskManager';
+import { TaskError, taskSession, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
 import { computeRecentLimits, computeTaskUsage } from '../tokenUsage';
@@ -589,8 +589,7 @@ export function defineRoutes(): Route[] {
     }
   };
   const view = (svc: Services, t: Task) => {
-    const l = svc.agents.list(t.workspaceId);
-    const s = l[l.length - 1];
+    const s = taskSession(svc.agents.list(t.workspaceId), t);
     return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
@@ -728,8 +727,7 @@ export function defineRoutes(): Route[] {
   /** 競合を解消して Commit した後（status は conflict のまま「もう一度 Merge」待ち）。表示は競合ではなく Agent の状態にし、解消済みの印を付ける */
   const resolvedField = async (svc: Services, t: Task, cwd?: string): Promise<{ conflictResolved?: true; state?: TaskState }> => {
     if ((await unresolvedConflicts(t, cwd))?.length !== 0 || t.status !== 'conflict') return {};
-    const l = svc.agents.list(t.workspaceId);
-    return { conflictResolved: true, state: deriveTaskState(l[l.length - 1]?.status, { status: 'active', demoState: t.demoState }) };
+    return { conflictResolved: true, state: deriveTaskState(taskSession(svc.agents.list(t.workspaceId), t)?.status, { status: 'active', demoState: t.demoState }) };
   };
 
   get('/api/tasks/:id', 'タスクの詳細（状態つき）', { id: 'path: タスク ID' }, ({ svc, params }) =>

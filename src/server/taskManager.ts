@@ -87,10 +87,19 @@ async function readAuthor(cwd: string, env?: Record<string, string>): Promise<Ta
   return { name, emailHash: createHash('sha256').update(email).digest('hex').slice(0, 16) };
 }
 
-/** Workspaceに紐づく最新のエージェントセッション */
-function latestSession(agents: Agents, workspaceId: string): AgentSession | undefined {
-  const l = agents.list(workspaceId);
-  return l[l.length - 1];
+/**
+ * タスクのセッション: 起動記録（agentSessionId）に合うものを優先し、無ければ（過去のタスク）
+ * タスクの Agent 種別で最後に起動したもの。Workspace で最後に起動した別の Agent にはすり替えない
+ */
+export function taskSession<S extends { id: string; kindId: string }>(list: S[], task: { agentKind: string; agentSessionId?: string }): S | undefined {
+  const exact = task.agentSessionId ? list.find((s) => s.id === task.agentSessionId) : undefined;
+  if (exact) return exact;
+  const same = list.filter((s) => s.kindId === task.agentKind);
+  return same[same.length - 1];
+}
+
+function latestSession(agents: Agents, task: Pick<Task, 'workspaceId' | 'agentKind' | 'agentSessionId'>): AgentSession | undefined {
+  return taskSession(agents.list(task.workspaceId), task);
 }
 
 export class TaskManager {
@@ -122,7 +131,7 @@ export class TaskManager {
   /** 上限に数えるタスク数: 完了・やめる・止まった（エージェント終了／不在）以外 */
   activeCount(): number {
     return countConcurrent(this.d.store.list().map((t) => {
-      const s = latestSession(this.d.agents, t.workspaceId);
+      const s = latestSession(this.d.agents, t);
       // 見本（LINEUP_DEMO）は生きた Agent が無いので、demoState が作業中・入力待ち・要対応なら生きているとみなす
       return { status: t.status, running: s ? s.status !== 'exited' : !!t.demoState };
     }));
@@ -166,8 +175,11 @@ export class TaskManager {
       const sessionId = input.agentKind === 'claude' ? randomUUID() : undefined;
       const launchedAtMs = Date.now();
       let agentPid: number | undefined;
+      let agentSessionId: string | undefined;
       try {
-        agentPid = this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model, sessionId).pid;
+        const started = this.d.agents.start(kind, ws.id, ws.path, prompt, ws.branch, cliDefault ? undefined : input.model, sessionId);
+        agentPid = started.pid;
+        agentSessionId = started.id;
       } catch (e) {
         await this.d.workspaces.removeUnlocked(ws.id).catch(() => undefined); // 起動失敗: 作ったWorkspaceを戻す
         throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
@@ -186,7 +198,9 @@ export class TaskManager {
         ...(installId ? { installId } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(agentPid ? { agentPid } : {}),
+        ...(agentSessionId ? { agentSessionId } : {}),
         launchedAtMs,
+        launchRecord: { taskId: id, agentKind: input.agentKind, launchedAtMs, workdir: ws.path },
         ...(verifyCommand ? { verifyCommand } : {}),
         status: 'active',
         createdAt: now,
@@ -199,10 +213,15 @@ export class TaskManager {
   }
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
-  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string; stoppedBy?: 'user' }): void {
+  recordAgentState(workspaceId: string, state: AgentStatus, exit?: { exitCode: number | null; lastOutput: string; stoppedBy?: 'user' }, agentId?: string): void {
     // 競合中も Workspace と Agent が残る（「Agent に直させる」の作業を作業時間に入れる）
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict'));
     if (!task) return;
+    // タスクの Agent 以外（同じ Workspace で後から起動した別の Agent）の状態は、タスクの状態にしない
+    if (agentId) {
+      const own = latestSession(this.d.agents, task);
+      if (own && own.id !== agentId) return;
+    }
     const name = state === 'running' ? 'working' : state === 'idle' ? 'waiting' : state === 'needs-attention' ? 'attention' : 'stopped';
     const hist = task.stateHistory ?? [];
     const at = new Date().toISOString();
@@ -239,7 +258,7 @@ export class TaskManager {
     // 競合で止まったタスクも Workspace とエージェントが残るので、「Agent に直させる」の指示を送れる
     if (task.status !== 'active' && task.status !== 'conflict') throw new TaskError('終了したタスクには送れない', 409);
     if (typeof message !== 'string' || !message.trim()) throw new TaskError('指示が空');
-    const s = latestSession(this.d.agents, task.workspaceId);
+    const s = latestSession(this.d.agents, task);
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
     this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
@@ -368,8 +387,7 @@ export class TaskManager {
     // 要対応（確認画面で止まっている）・作業中のコードは取り込めない。画面の無効化だけにせずサーバーで強制する
     // 公開ルート（タスク・Workspace）は refuseWhileWorking を必ず付ける。内部の complete() は従来どおり
     if (opts.refuseWhileWorking && task.status === 'active') {
-      const list = this.d.agents.list(task.workspaceId);
-      const last = list[list.length - 1];
+      const last = latestSession(this.d.agents, task);
       const st = last?.status ?? (last ? undefined : task.demoState === 'attention' ? 'needs-attention' : task.demoState === 'working' ? 'running' : undefined);
       if (st === 'needs-attention') throw new TaskError('Agent が確認画面で止まっているため Merge できない。Terminal で答えてから実行する', 409);
       if (st === 'running') throw new TaskError('Agent の作業中は Merge できない。作業が終わるまで待つ', 409);
