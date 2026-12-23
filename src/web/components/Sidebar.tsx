@@ -8,6 +8,7 @@ import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
 import type { Workspace } from '../types';
 import { workspaceCount } from '../workspaceCount';
+import { concurrencyTitle } from '../../shared/concurrency';
 
 export interface SidebarProps {
   tasks?: TaskRow[];
@@ -84,7 +85,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
       </div>
       <div className="side-foot">
         <div>
-          <div className="capacity" title={`同時実行 ${running} / ${limit}（作業中 ${bd.working}・入力待ち ${bd.waiting}・要対応 ${bd.attention}）${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}${eq !== null ? ` · ${cost !== null ? '定額' : '今日'} ≈$${eq.toFixed(2)}（API 換算）` : ''}`}>
+          <div className="capacity" title={`${concurrencyTitle(running, limit, bd)}${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}${eq !== null ? ` · ${cost !== null ? '定額' : '今日'} ≈$${eq.toFixed(2)}（API 換算）` : ''}`}>
             <span className="cap-l">同時実行 <span className="num">{running} / {limit}</span></span>
             {cost !== null && <span className="num muted cap-today">今日 ${cost.toFixed(2)}</span>}
             {cost === null && eq !== null && <span className="num muted cap-today" title={EQ_TITLE}>今日 ≈${eq.toFixed(2)}</span>}

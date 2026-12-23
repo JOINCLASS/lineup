@@ -289,7 +289,7 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', ...a], { cwd: repo, stdio: 'ignore' });
   git('init', '-q', '-b', 'main');
   writeFileSync(join(repo, 'README.md'), '# Lineup 見本\n');
-  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: DEMO_MODELS }, null, 2) + '\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: DEMO_MODELS, maxConcurrentTasks: 6 }, null, 2) + '\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
   // 見本の設定は見本の configDir の承認記録に入れて承認済みにする（実設定のユーザー設定フォルダには書かない）

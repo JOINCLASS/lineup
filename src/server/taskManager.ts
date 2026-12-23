@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { createHash, randomUUID } from 'node:crypto';
-import { atConcurrencyLimit, countConcurrent } from '../shared/concurrency';
+import { atConcurrencyLimit, countConcurrent, isTaskRunning } from '../shared/concurrency';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
@@ -133,7 +133,7 @@ export class TaskManager {
     return countConcurrent(this.d.store.list().map((t) => {
       const s = latestSession(this.d.agents, t);
       // 見本（LINEUP_DEMO）は生きた Agent が無いので、demoState が作業中・入力待ち・要対応なら生きているとみなす
-      return { status: t.status, running: s ? s.status !== 'exited' : !!t.demoState };
+      return { status: t.status, running: isTaskRunning(s?.status, t) };
     }));
   }
 

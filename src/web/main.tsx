@@ -2,6 +2,8 @@ import { useCallback, useRef, useEffect, useState, type MouseEvent } from 'react
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { initTheme } from './theme';
+import { concurrencyTitle } from '../shared/concurrency';
+import { concurrencyBreakdown } from './sidebarState';
 import { createApi } from './api';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
@@ -228,7 +230,7 @@ function App() {
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} running={running} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
       {quick && (
-        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} runningTitle={concurrencyTitle(running, limit, concurrencyBreakdown(tasks))} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog

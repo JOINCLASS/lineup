@@ -49,12 +49,13 @@ describe.skipIf(!browser)('e2e: 同時実行の表記と見本の数え方', () 
     const z = live.filter((t) => t.state === 'attention').length;
     expect(x + y + z).toBeGreaterThan(0);
     const conc = (await (await fetch(`${server.url}api/concurrency`, { headers })).json()) as { running: number; limit: number };
-    expect(conc.running).toBe(x + y + z);
+    const c = tasks.filter((t) => t.status === 'conflict').length; // 見本では競合中も数える
+    expect(conc.running).toBe(x + y + z + c);
 
     await page.goto(`${server.url}?token=${TOKEN}`);
     const cap = page.locator('.sidebar .capacity');
     await cap.waitFor();
-    await expect.poll(async () => (await cap.locator('.cap-l').innerText()).replace(/\s+/g, ' ').trim()).toBe(`同時実行 ${x + y + z} / ${conc.limit}`);
+    await expect.poll(async () => (await cap.locator('.cap-l').innerText()).replace(/\s+/g, ' ').trim()).toBe(`同時実行 ${x + y + z + c} / ${conc.limit}`);
     const title = (await cap.getAttribute('title')) ?? '';
     expect(title).toContain(`作業中 ${x}・入力待ち ${y}・要対応 ${z}`);
   });

@@ -3,6 +3,7 @@ import { placeBubble } from '../bubbleState';
 import { ArrowRight, ArrowUp, Bot, Check, ChevronDown, Clock, GitBranch, ListChecks, Tag } from 'lucide-react';
 import { composeKey, limitNoticeFor, orderedChoices, type AgentChoice, type Draft, type RecentLimits, type UnusableAgent } from '../composeState';
 import { pct } from '../statsViewState';
+import { concurrencyLabel } from '../../shared/concurrency';
 import { Kbd } from './Kbd';
 
 export type ComposeMenu = 'kind' | 'agent' | 'branch' | 'verify';
@@ -18,6 +19,8 @@ export interface ComposerProps {
   busy: boolean;
   /** 動いている Agent 数と同時実行の上限 */
   running: number;
+  /** 同時実行の title（内訳つき）。無ければ「同時実行 n / 上限」だけ */
+  runningTitle?: string;
   limit: number;
   /** 種別ごとの直近 5 時間の上限ヒット。選んだ定額の Agent が当たっていれば入力欄の下に知らせる */
   recentLimits?: RecentLimits;
@@ -152,8 +155,8 @@ export function Composer(p: ComposerProps) {
           </span>
         ) : null}
         <span className="spacer" />
-        <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={atLimit ? 'タスクを終えるか Discard すると始められます' : undefined}>
-          {atLimit ? <>上限 <span className="num">{p.running} / {p.limit}</span></> : <>Agent <span className="num">{p.running} / {p.limit}</span> 実行中</>}
+        <span className="composer-meta agents-count" style={atLimit ? { color: 'var(--status-waiting)' } : undefined} title={[p.runningTitle ?? concurrencyLabel(p.running, p.limit), atLimit ? 'タスクを終えるか Discard すると始められます' : ''].filter(Boolean).join(' · ')}>
+          {concurrencyLabel(p.running, p.limit)}
         </span>
         {!p.hideStartHint && <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span> 開始</span>}
         <button type="submit" className="btn primary icon-only composer-send" aria-label="開始" disabled={!canStart}>
