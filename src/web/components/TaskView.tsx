@@ -13,7 +13,7 @@ import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
-import { lastOutputLine, taskElapsedMs, verifyOf } from '../../shared/task';
+import { meaningfulLine, taskElapsedMs, verifyOf } from '../../shared/task';
 import { equivalent, money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
@@ -198,7 +198,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v && task.verifyFreshness !== 'stale' ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
   const work = Math.min(typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait), taskElapsedMs(task, now));
-  const lastLines = (task.lastOutput ?? task.demoLastOutput ?? []).map(lastOutputLine).filter(Boolean);
+  const lastLine = meaningfulLine(task.lastOutput ?? task.demoLastOutput ?? []);
   const conflict = task.status === 'conflict';
   const conflictBand = conflict && !task.conflictResolved && task.conflictFiles?.length !== 0;
   const fixed = task.finalDiff ?? task.lastDiff;
@@ -306,12 +306,15 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <TaskStatusIcon state="stopped" />
           <div className="bt">
             <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
-            {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines[lastLines.length - 1]}</pre>}
+            {lastLine && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLine}</pre>}
           </div>
-          <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button></div>
+          <div className="acts">
+            <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
+            {canCompleteEmpty && <button type="button" className="btn primary" onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
+          </div>
         </div>
       )}
-      {canCompleteEmpty && (
+      {canCompleteEmpty && !(key === 'stopped' && !closed) && (
         <div className="band no-changes" role="status">
           <CircleCheck className="icon" aria-hidden="true" />
           <div className="bt"><span className="main-line">変更がありません</span><span className="sub-line">変更なしで完了にできます。不要なら Discard。</span></div>

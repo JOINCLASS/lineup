@@ -40,7 +40,22 @@ export function verifyOf(t: Pick<Task, 'id' | 'workspaceId' | 'verifyResult'>): 
 }
 
 /** 最後の出力の 1 行。CR で上書きされる進捗は最後の部分だけを残す */
-export const lastOutputLine = (line: string): string => line.split('\r').filter((p) => p.trim() !== '').pop()?.trimEnd() ?? '';
+/**
+ * 停止の帯の 2 行目に出す「中身のある行」を Agent の最後の出力から選ぶ純粋関数。
+ * 空行・プロンプト記号・ANSI 制御のみの行・「Agent が終了コード n で終了しました」を除き、
+ * error / failed を含む行を優先（後ろのものを採る）、無ければ最後の行。該当が無ければ ''。
+ */
+export function meaningfulLine(lines: readonly string[]): string {
+  // eslint-disable-next-line no-control-regex
+  const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-_]/g;
+  const kept = lines
+    .map((l) => lastOutputLine(l).replace(ansi, '').trim())
+    .filter((l) => l !== '' && !/^[$>#%❯›»]+$/.test(l) && !/^Agent が終了コード \d+ で終了しました$/.test(l));
+  const err = [...kept].reverse().find((l) => /error|failed/i.test(l));
+  return err ?? kept[kept.length - 1] ?? '';
+}
+
+export const lastOutputLine =(line: string): string => line.split('\r').filter((p) => p.trim() !== '').pop()?.trimEnd() ?? '';
 
 /** 作業時間（ms）。完了・Discard 済みは終了時刻で止める */
 export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt'>, now: number): number {

@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { mergeGate, moreMenuItems, MORE_MENU_TABLE } from '../src/web/taskViewState';
 import { abortTask, completeTask, firstFile, relativeTime, localTime, renameTask, runVerify, sendInstruction, CONFLICT_FIX_PROMPT, fixByAgent, fixInWorkspace } from '../src/web/taskViewState';
 import { appKey } from '../src/web/appKeys';
+import { meaningfulLine } from '../src/shared/task';
 import { TASK_RULES, violations, parseHtml, select } from './support/structure';
 import type { TaskRow } from '../src/web/taskListState';
 import { createApi } from '../src/web/api';
@@ -458,7 +459,8 @@ describe('T3: 状態別表示の整合', () => {
   test('停止タスクに終了コードと最後の出力が表示される', () => {
     const h = view(task({ state: 'stopped', demoExitCode: 1, demoLastOutput: ['npm ERR! code ENOTFOUND', 'Agent が終了コード 1 で終了しました'] } as never));
     expect(h).toContain('終了コード 1');
-    expect(h).toContain('Agent が終了コード 1 で終了しました');
+    expect(h).toContain('npm ERR! code ENOTFOUND');
+    expect(h).not.toContain('Agent が終了コード 1 で終了しました');
   });
   test('「Workspace で開く」は当該タスクの Workspace 画面へのリンク', () => {
     const h = view(task({ workspaceId: 'w9' }), { selected: 'a.ts' });
@@ -632,5 +634,38 @@ describe('T1: 利用者停止の表示と最後の出力の 1 行化', () => {
     expect(h).not.toContain('progress 10%');
     expect(h).not.toContain('progress 50%');
     expect(h).not.toContain('\r');
+  });
+});
+
+describe('T3: 停止の帯 1 本と 2 行目の抽出', () => {
+  const stoppedEmpty = (o: Record<string, unknown> = {}) => task({ state: 'stopped', status: 'active', exitCode: 1, changes: { files: 0, added: 0, deleted: 0 }, lastOutput: ['error: boom'], ...o } as never);
+  const bands = (h: string) => (h.match(/class="band /g) ?? []).length;
+  test('停止タスクに「変更なしで完了にできます」が出ない', () => {
+    expect(view(stoppedEmpty())).not.toContain('変更なしで完了にできます');
+  });
+  test('帯が 1 本で右に「完了にする」がある', () => {
+    const h = view(stoppedEmpty());
+    expect(bands(h)).toBe(1);
+    expect(h).toContain('class="band stopped"');
+    expect(h.slice(h.indexOf('class="acts"'))).toContain('完了にする</button>');
+  });
+  test('最後の出力にエラー行があればそれが 2 行目に出る', () => {
+    const h = view(stoppedEmpty({ lastOutput: ['error: boom', 'tail line'] }));
+    expect(h).toContain('error: boom');
+    expect(h).not.toContain('tail line</pre>');
+  });
+  test('決まり文句のみの出力なら 2 行目が無い', () => {
+    expect(view(stoppedEmpty({ lastOutput: ['Agent が終了コード 1 で終了しました'] }))).not.toContain('last-output');
+  });
+  test('出力なしなら 2 行目が無い', () => {
+    expect(view(stoppedEmpty({ lastOutput: [] }))).not.toContain('last-output');
+  });
+  test('空行・プロンプト記号・ANSI のみの行は除外される', () => {
+    expect(meaningfulLine(['real line', '', '   ', '$', '>', '❯ ', '\u001b[0m', '\u001b[2K\u001b[1G'])).toBe('real line');
+    expect(meaningfulLine(['', '>', '\u001b[0m'])).toBe('');
+  });
+  test('エラー行を優先し、無ければ最後の中身のある行', () => {
+    expect(meaningfulLine(['Build failed', 'later'])).toBe('Build failed');
+    expect(meaningfulLine(['a', 'b'])).toBe('b');
   });
 });
