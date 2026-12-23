@@ -123,6 +123,8 @@ export interface Task {
   sessionId?: string;
   /** Agent の PID と起動時刻（ms）。Codex・Gemini のセッションの結び付けに使う */
   agentPid?: number;
+  /** タスクが起動した Agent のセッション id。状態・追加の指示・同時実行はこのセッションで決める。旧データには無い */
+  agentSessionId?: string;
   launchedAtMs?: number;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
