@@ -238,7 +238,7 @@ function AgentMenu({ draft, choices, unapproved = [], onPick }: { draft: Draft; 
                 ) : c.insufficient ? (
                   <><span className="r">{c.count}</span><span className="span3" style={{ gridColumn: '4/6' }}><span className="badge warn">実績不足</span></span></>
                 ) : (
-                  <><span className="r">{c.count}</span><span className="r">{pct(c.passRate)}</span><span className={`r${c.avgCost ? '' : ' muted'}`}>{c.avgCost ? costOf(c.avgCost) : '不明'}</span></>
+                  <><span className="r">{c.count}</span><span className="r">{pct(c.passRate)}</span><span className={`r${c.avgCost ? '' : ' muted'}`}>{c.avgCost ? costOf(c.avgCost) : c.billing === 'subscription' ? (typeof c.apiEqAvg === 'number' ? `≈$${c.apiEqAvg.toFixed(2)}` : '定額') : '不明'}</span></>
                 )}
               </button>
             );
