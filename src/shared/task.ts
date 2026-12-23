@@ -104,6 +104,13 @@ export function taskLeadTimeMs(t: Pick<Task, 'createdAt' | 'mergedAt'>): number 
   return Number.isFinite(a) && Number.isFinite(b) ? Math.max(0, b - a) : null;
 }
 
+export interface LaunchRecord {
+  taskId: string;
+  agentKind: string;
+  launchedAtMs: number;
+  workdir: string;
+}
+
 export interface Task {
   id: string;
   title: string;
@@ -126,6 +133,8 @@ export interface Task {
   /** タスクが起動した Agent のセッション id。状態・追加の指示・同時実行はこのセッションで決める。旧データには無い */
   agentSessionId?: string;
   launchedAtMs?: number;
+  /** 起動記録（タスク ID・Agent 種別・起動時刻・作業ディレクトリ）。Codex・Gemini の使用量はこの記録と合うセッションだけ数える。旧データには無い */
+  launchRecord?: LaunchRecord;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */

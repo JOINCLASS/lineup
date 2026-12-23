@@ -65,7 +65,7 @@ describe('Gemini: 別セッション（別モデル）', () => {
     const m = (model: string, i: number) => ({ timestamp: ts, model, tokens: { input: i, output: 1, cached: 0 } });
     writeFileSync(join(dir, 'mine.json'), JSON.stringify({ messages: [m('gemini-2.5-pro', 10)] }));
     writeFileSync(join(dir, 'other.json'), JSON.stringify({ messages: [m('gemini-2.5-flash', 1000)] }));
-    const r = await computeTokenUsage({ agentKind: 'gemini', model: 'gemini-2.5-pro', workdir: work, startMs: T0, endMs: T1, homeDir: h, launchedAtMs: 0 });
+    const r = await computeTokenUsage({ agentKind: 'gemini', model: 'gemini-2.5-pro', workdir: work, startMs: T0, endMs: T1, homeDir: h, launchedAtMs: Date.now() - 1000 }); // 記録に開始時刻が無いときはファイル作成時刻（いま）で起動記録と突き合わせる
     expect(r.tokens).toEqual({ input: 10, output: 1, ...zero });
   });
 });

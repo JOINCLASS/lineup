@@ -248,9 +248,15 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
  * sessionId・launchedAtMs・pid を同じタスクの記録から渡す。launchesMs は Workspace の全 Agent の起動時刻。
  */
 export function computeTaskUsage(
-  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid'>,
+  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid' | 'launchRecord'>,
   o: { workdir: string; startMs: number; endMs: number; price?: ModelPrice; homeDir?: string; launchesMs?: number[] },
 ): Promise<TokenUsageResult> {
+  if (task.agentKind === 'codex' || task.agentKind === 'gemini') {
+    // 起動記録の無いタスク（旧データ）・記録と合わない作業ディレクトリは数えない
+    const r = task.launchRecord;
+    if (!r || r.agentKind !== task.agentKind || r.workdir !== o.workdir) return Promise.resolve(NONE);
+    task = { ...task, launchedAtMs: r.launchedAtMs };
+  }
   return computeTokenUsage({
     agentKind: task.agentKind,
     model: task.model,

@@ -29,6 +29,8 @@ export interface AdapterOptions {
 
 /** 起動時刻の許容のずれ（ファイル時刻の丸め・時計の差） */
 const LAUNCH_SLACK_MS = 2000;
+/** 起動記録の時刻からセッション開始までの許容。これより後に始まったセッション（手起動）は数えない */
+const LAUNCH_WINDOW_MS = 30_000;
 /**
  * セッションがこの Agent に割り当たらないか。セッションは開始時刻の直前に起動した Agent のものとするので、
  * この Agent の起動より前、または次に起動した別の Agent の起動以後に始まったセッションは数えない。
@@ -37,7 +39,7 @@ const startedBefore = (startMs: number | undefined, o: AdapterOptions): boolean 
   if (o.launchedAtMs === undefined) return false;
   if (startMs === undefined || !Number.isFinite(startMs) || startMs < o.launchedAtMs - LAUNCH_SLACK_MS) return true;
   const next = Math.min(...(o.launchesMs ?? []).filter((l) => l > o.launchedAtMs! + LAUNCH_SLACK_MS));
-  return startMs >= next - LAUNCH_SLACK_MS;
+  return startMs >= next - LAUNCH_SLACK_MS || startMs > o.launchedAtMs + LAUNCH_WINDOW_MS;
 };
 
 /** セッションの開始時刻。記録内の時刻を優先し、無ければファイルの作成時刻 */

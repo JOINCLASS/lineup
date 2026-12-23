@@ -200,6 +200,7 @@ export class TaskManager {
         ...(agentPid ? { agentPid } : {}),
         ...(agentSessionId ? { agentSessionId } : {}),
         launchedAtMs,
+        launchRecord: { taskId: id, agentKind: input.agentKind, launchedAtMs, workdir: ws.path },
         ...(verifyCommand ? { verifyCommand } : {}),
         status: 'active',
         createdAt: now,

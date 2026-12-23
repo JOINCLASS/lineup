@@ -131,8 +131,8 @@ describe('computeTaskUsage（単体）', () => {
     writeSession('codex', wsPath, 'a', L1 + 500, 10, 5);
     writeSession('codex', wsPath, 'b', L2 + 500, 1000, 1000);
     const o = { workdir: wsPath, startMs: L1 - 1000, endMs: L2 + 10_000, homeDir: home };
-    const task = { agentKind: 'codex', model: 'm1', launchedAtMs: L1 };
+    const task = { agentKind: 'codex', model: 'm1', launchedAtMs: L1, launchRecord: { taskId: 't', agentKind: 'codex', launchedAtMs: L1, workdir: wsPath } };
     expect((await computeTaskUsage(task, { ...o, launchesMs: [L1, L2] })).tokens).toEqual({ input: 10, output: 5, cacheRead: 0, cacheWrite: 0 });
-    expect((await computeTaskUsage(task, { ...o, launchesMs: [L1] })).tokens).toEqual({ input: 1010, output: 1005, cacheRead: 0, cacheWrite: 0 });
+    expect((await computeTaskUsage(task, { ...o, launchesMs: [L1] })).tokens).toEqual({ input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }); // 起動記録に無い手起動は、launchesMs が空（再起動後）でも数えない
   });
 });
