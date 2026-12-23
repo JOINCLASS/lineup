@@ -24,7 +24,7 @@ describe('合格 1 件あたりの分子', () => {
   test('失敗タスクの費用が混ざるとき、補足文が含む範囲を書く', () => {
     const s = summarizeStats([mk('passed', 2), mk('failed', 6)]);
     expect(s.costPerPass).toEqual({ amount: 8, currency: 'USD' });
-    expect(costPerPassNote(s)).toBe('費用合計（不合格・Discard の費用を含む）÷ 合格件数');
+    expect(costPerPassNote(s)).toBe('費用合計（不合格・Discard・調査の費用を含む）÷ 合格件数');
   });
   test('合格 0 件のときは割らず null、補足は空', () => {
     const s = summarizeStats([mk('failed', 3)]);

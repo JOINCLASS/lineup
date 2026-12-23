@@ -111,6 +111,17 @@ describe('Agent · モデルの一覧', () => {
     const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
     expect(c.unusable).toEqual([expect.objectContaining({ id: 'codex', label: 'Codex CLI', reason: 'ログインが必要', href: '/settings/agents#codex' })]);
   });
+  test('定額の sonnet は平均費用の欄が「不明」にならず ≈$0.06 になる', () => {
+    const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
+    const sonnet = { ...c.usable[0], count: 4, passRate: 1, insufficient: false, avgCost: null, billing: 'subscription' as const, apiEqAvg: 0.06 };
+    const h = renderToStaticMarkup(createElement(Composer, {
+      draft: { prompt: '', kind: '', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', verifyCommand: 'npm test' },
+      kindInferred: true, choices: { ...c, usable: [sonnet] }, kinds: options().taskKinds, branches: ['main'], verifyCommands: ['npm test'], busy: false, running: 1, limit: 4,
+      openMenu: 'agent', onChange: () => {}, onMenu: () => {}, onStart: () => {},
+    }));
+    expect(h).toContain('≈$0.06');
+    expect(h).not.toContain('不明');
+  });
   test('Composer は「設定が要る」群に「設定」リンクを出し、選べない行にする', () => {
     const c = agentChoices({ options: options(), detections, stats: [], recommended: null });
     const h = renderToStaticMarkup(createElement(Composer, {

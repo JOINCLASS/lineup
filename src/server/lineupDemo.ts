@@ -1,7 +1,7 @@
 // LINEUP_DEMO 見本データ。開発モードで LINEUP_DEMO=1 のときだけ、一時ディレクトリに架空の git リポジトリ（Workspace）と
 // 架空タスク約10件を展開する。実リポジトリ・実設定（ユーザー設定フォルダ）には書き込まない。
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { DiffSummary, Task, TaskMetrics, TaskState } from '../shared/task';
@@ -289,7 +289,7 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
   const git = (...a: string[]) => execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', ...a], { cwd: repo, stdio: 'ignore' });
   git('init', '-q', '-b', 'main');
   writeFileSync(join(repo, 'README.md'), '# Lineup 見本\n');
-  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: DEMO_MODELS }, null, 2) + '\n');
+  writeFileSync(join(repo, 'workbench.config.json'), JSON.stringify({ models: DEMO_MODELS, maxConcurrentTasks: 6 }, null, 2) + '\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'init');
   // 見本の設定は見本の configDir の承認記録に入れて承認済みにする（実設定のユーザー設定フォルダには書かない）
@@ -310,7 +310,8 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
     for (const f of s.files ?? []) {
       const file = join(path, f);
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, s.state === 'conflict' ? `<<<<<<< HEAD\n// base 側の ${f}\n=======\n// ${s.title} の変更\n>>>>>>> ${id}\n` : `// ${f}\n// ${s.title}\nexport {};\n`);
+      // 競合のタスクも、まずはタスク側の変更を普通に commit する（競合の印は下で本物の merge が付ける）
+      writeFileSync(file, s.state === 'conflict' ? `// ${s.title} の変更（タスク側）\n` : `// ${f}\n// ${s.title}\nexport {};\n`);
     }
     // worktree には変更を commit しておく（作業ツリーは clean。Base との差分として見える）
     if (s.state !== 'done' && s.state !== 'discarded' && s.files?.length) {
@@ -320,6 +321,36 @@ export function loadLineupDemo(o: { env?: Record<string, string | undefined>; de
     }
     workspaces[id] = { id: workspaceId(path), path };
     return workspaces[id].id;
+  });
+  // 競合のタスク: main 側に同じファイルを別の内容で commit し、タスクの worktree で本物の git merge を競合のまま止める
+  // （HEAD＝タスク側、main＝base 側。MERGE_HEAD があるので、Workspace で直して Stage・Commit すると Merge を確定できる）
+  // main の作業ツリーは変えないため、base 側の変更は一時の worktree・一時のブランチで作り、取り込み後に片付ける
+  ALL_SPECS.forEach((s, i) => {
+    if (s.state !== 'conflict' || !s.files?.length) return;
+    const id = demoIdOf(i);
+    const wsPath = workspaces[id].path;
+    const tmpBase = join(wsRoot, `base-${id}`);
+    const branch = `demo-base/${id}`;
+    git('worktree', 'add', '-q', '-b', branch, tmpBase, 'main');
+    const bgit = (...a: string[]) => execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', ...a], { cwd: tmpBase, stdio: 'ignore' });
+    for (const f of s.files) {
+      mkdirSync(dirname(join(tmpBase, f)), { recursive: true });
+      writeFileSync(join(tmpBase, f), `// base 側の ${f}\n`);
+    }
+    bgit('add', '-A');
+    bgit('commit', '-q', '-m', `base: ${s.title}`);
+    git('worktree', 'remove', '--force', tmpBase);
+    try {
+      execFileSync('git', ['-c', 'user.email=demo@example.com', '-c', 'user.name=demo', 'merge', '--no-edit', branch], { cwd: wsPath, stdio: 'ignore' });
+    } catch {
+      /* 競合で止まるのが目的（MERGE_HEAD と印が残る） */
+    }
+    git('branch', '-D', branch);
+    // 印の札は、取り込む側の名前（main）にそろえる
+    for (const f of s.files) {
+      const file = join(wsPath, f);
+      writeFileSync(file, readFileSync(file, 'utf8').replace(`>>>>>>> ${branch}`, '>>>>>>> main'));
+    }
   });
   const now = o.now ?? Date.now();
   const tasks = buildTasks(wsIds, 'main', now);

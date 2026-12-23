@@ -70,7 +70,36 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
 type ConflictEd = import('monaco-editor').editor.IStandaloneCodeEditor;
 const CHOICES: Array<[ConflictChoice, string]> = [['main', 'main 側を使う'], ['task', 'タスク側を使う'], ['both', '両方']];
 
+/** 塊の全体（印の行を含む）を、選んだ側の行で置き換える。選んだ側が空なら行ごと消す */
+function applyChoice(ed: ConflictEd, pick: (lines: string[]) => import('../conflictBlocks').ConflictBlock | undefined, choice: ConflictChoice): boolean {
+  const model = ed.getModel();
+  const cur = model?.getLinesContent() ?? [];
+  const b = pick(cur);
+  if (!model || !b) return false;
+  const chosen = resolveConflict(cur, b, choice);
+  const range = chosen.length
+    ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) }
+    : b.end < cur.length
+      ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end + 1, endColumn: 1 }
+      : { startLineNumber: Math.max(1, b.start - 1), startColumn: b.start > 1 ? model.getLineMaxColumn(b.start - 1) : 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) };
+  ed.executeEdits('conflict-choice', [{ range, text: chosen.join('\n') }]);
+  return true;
+}
+
+/** ⌘K から呼ぶ入口。カーソルのある塊（無ければ最初の塊）に効く */
+export interface ConflictCommands { has: () => boolean; choose: (c: ConflictChoice) => void }
+declare global { interface Window { __wbConflict?: ConflictCommands } }
+
 function attachConflictBlocks(ed: ConflictEd): void {
+  const commands: ConflictCommands = {
+    has: () => findConflictBlocks(ed.getModel()?.getLinesContent() ?? []).length > 0,
+    choose: (choice) => {
+      const line = ed.getPosition()?.lineNumber ?? 1;
+      applyChoice(ed, (cur) => { const bs = findConflictBlocks(cur); return bs.find((x) => line >= x.start && line <= x.end) ?? bs[0]; }, choice);
+    },
+  };
+  window.__wbConflict = commands;
+  ed.onDidDispose(() => { if (window.__wbConflict === commands) delete window.__wbConflict; });
   const decorations = ed.createDecorationsCollection([]);
   let zones: string[] = [];
   let widgets: Array<{ getId: () => string; getDomNode: () => HTMLElement; getPosition: () => { position: { lineNumber: number; column: number }; preference: number[] } }> = [];
@@ -95,24 +124,10 @@ function attachConflictBlocks(ed: ConflictEd): void {
         for (const [choice, label] of CHOICES) {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'btn ghost sm';
+          btn.className = 'btn sm';
           btn.textContent = label;
           btn.addEventListener('mousedown', (e) => e.stopPropagation());
-          btn.addEventListener('click', () => {
-            const model = ed.getModel();
-            const cur = model?.getLinesContent() ?? [];
-            const b = findConflictBlocks(cur)[idx];
-            if (!model || !b) return;
-            const chosen = resolveConflict(cur, b, choice);
-            const text = chosen.join('\n');
-            // 塊の全体（印の行を含む）を、選んだ側の行で置き換える。選んだ側が空なら行ごと消す
-            const range = chosen.length
-              ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) }
-              : b.end < cur.length
-                ? { startLineNumber: b.start, startColumn: 1, endLineNumber: b.end + 1, endColumn: 1 }
-                : { startLineNumber: Math.max(1, b.start - 1), startColumn: b.start > 1 ? model.getLineMaxColumn(b.start - 1) : 1, endLineNumber: b.end, endColumn: model.getLineMaxColumn(b.end) };
-            ed.executeEdits('conflict-choice', [{ range, text }]);
-          });
+          btn.addEventListener('click', () => applyChoice(ed, (cur) => findConflictBlocks(cur)[idx], choice));
           dom.appendChild(btn);
         }
         const widget = { getId: () => `conflict-actions-${idx}`, getDomNode: () => dom, getPosition: () => ({ position: { lineNumber: blocks[idx].start, column: 1 }, preference: [1] }) };

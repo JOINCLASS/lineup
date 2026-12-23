@@ -56,3 +56,24 @@ describe('部品の統一', () => {
     }
   });
 });
+
+// 第5版V2 T7: D8 部品の統一・E10 小さな残り
+describe('D8 部品の統一（r11 上位8）', () => {
+  it('「未導入」の札は .badge.warn ではなく灰色の共通の札（.pill.muted）', () => {
+    const launch = readFileSync(join(DIR, 'LaunchDialog.tsx'), 'utf8');
+    expect(launch).not.toMatch(/badge warn">未導入/);
+    expect(launch).toMatch(/className="pill muted"[^>]*>未導入/);
+    expect(readFileSync('src/web/styles.css', 'utf8')).toMatch(/\.pill\.muted\s*\{/);
+  });
+
+  it('選んだ行に ✓ を出す（Launch の Agent の行）', () => {
+    expect(readFileSync(join(DIR, 'LaunchDialog.tsx'), 'utf8')).toMatch(/<Check\b/);
+  });
+});
+
+describe('E10 小さな残り', () => {
+  it('Settings › Agents: 版が読めているときは「版を確かめられない」を出さない', () => {
+    const src = readFileSync(join(DIR, 'AgentsView.tsx'), 'utf8');
+    expect(src).toMatch(/a\.status === 'unknown' && !ver\b/);
+  });
+});

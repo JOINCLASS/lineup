@@ -42,7 +42,8 @@ describe.skipIf(!browser)('e2e: 変更 0 のタスクの完了', () => {
     const t = await api<{ id: string }>('POST', '/api/tasks', { title, prompt: 'do it', kind: '調査', baseBranch: 'main', verifyCommand: '', agentKind: 'claude', model: 'm' });
     await page.goto(`${server.url}tasks/${t.id}?token=${TOKEN}`);
     await settle(page);
-    await page.locator('.band.no-changes').waitFor();
+    // Agent がすぐ終わると停止の帯にまとまる。どちらの帯でも右に「完了にする」がある
+    await page.locator('.band').getByRole('button', { name: '完了にする' }).waitFor();
     return t.id;
   }
   const confirmDialog = async () => {
@@ -101,7 +102,7 @@ describe.skipIf(!browser)('e2e: 変更 0 のタスクの完了', () => {
 
   it('上部の帯に「完了にする」が出て、確認を経て完了になる。取り消すと完了にならない', async () => {
     const id = await newTask('帯から完了');
-    const btn = page.locator('.band.no-changes').getByRole('button', { name: '完了にする' });
+    const btn = page.locator('.band').getByRole('button', { name: '完了にする' });
     await cancelThenApprove(id, () => btn.click());
   });
 

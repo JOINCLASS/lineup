@@ -13,13 +13,13 @@ import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
-import { lastOutputLine, taskElapsedMs, verifyOf } from '../../shared/task';
+import { meaningfulLine, taskElapsedMs, verifyOf } from '../../shared/task';
 import { equivalent, money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
 import { DiffBar, DiffLayoutContext, DiffModeContext, DiffViewer, hunkSides, lineStats, useSideBySide, type DiffMode } from './DiffViewer';
-import { conflictNote, splitConflict } from '../diffLayout';
+import { splitConflict } from '../diffLayout';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
@@ -198,7 +198,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const gate = mergeGate({ state: verifying ? 'verifying' : key, verify: !task.verifyCommand ? 'unneeded' : v && task.verifyFreshness !== 'stale' ? (v.ok ? 'passed' : 'failed') : 'none' });
   const wait = waitMs(task, now);
   const work = Math.min(typeof task.workMs === 'number' ? task.workMs : Math.max(0, taskElapsedMs(task, now) - wait), taskElapsedMs(task, now));
-  const lastLines = (task.lastOutput ?? task.demoLastOutput ?? []).map(lastOutputLine).filter(Boolean);
+  const lastLine = meaningfulLine(task.lastOutput ?? task.demoLastOutput ?? []);
   const conflict = task.status === 'conflict';
   const conflictBand = conflict && !task.conflictResolved && task.conflictFiles?.length !== 0;
   const fixed = task.finalDiff ?? task.lastDiff;
@@ -214,14 +214,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
   const [diffMode, setDiffMode] = useState<DiffMode>('diff');
   const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string; conflictBase?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
-  // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
+  // 左右 / 上下は Diff の幅で決める
   const layout = useSideBySide<HTMLDivElement>();
-  const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
   const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? <DiffSkeleton /> : (
     <DiffModeContext.Provider value={diffMode}>
       <DiffLayoutContext.Provider value={layout.sideBySide}>
         <DiffBar
-          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={conflictBar ?? vp?.note ?? note}
+          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
           {...(vp ? lineStats(vp.original, vp.modified) : {})}
           mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
         />
@@ -306,12 +305,15 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <TaskStatusIcon state="stopped" />
           <div className="bt">
             <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
-            {lastLines.length > 0 && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLines[lastLines.length - 1]}</pre>}
+            {lastLine && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLine}</pre>}
           </div>
-          <div className="acts"><button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button></div>
+          <div className="acts">
+            <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
+            {canCompleteEmpty && <button type="button" className="btn primary" onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
+          </div>
         </div>
       )}
-      {canCompleteEmpty && (
+      {canCompleteEmpty && !(key === 'stopped' && !closed) && (
         <div className="band no-changes" role="status">
           <CircleCheck className="icon" aria-hidden="true" />
           <div className="bt"><span className="main-line">変更がありません</span><span className="sub-line">変更なしで完了にできます。不要なら Discard。</span></div>
@@ -352,7 +354,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <dt>Agent</dt><dd><Bot className="icon-sm muted" aria-hidden="true" />{`${agentName ?? task.agentKind} · ${task.model || 'CLI の既定'}`}</dd>
               <dt>Base branch</dt><dd><GitBranch className="icon-sm muted" aria-hidden="true" /><span className="mono">{task.baseBranch}</span></dd>
               <dt>Workspace</dt>
-              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="mono ell">Workspace を開く</span></a>}</dd>
+              <dd>{closed ? <span className="muted">{discarded ? '削除済み' : '取り込み済み'}</span> :<a href={wsHref} title="Workspace の画面で開く"><FolderOpen className="icon-sm" aria-hidden="true" /><span className="ell">Workspace を開く</span></a>}</dd>
               <dt>作成</dt><dd><RelTime at={task.createdAt} now={now} /></dd>
             </dl>
           </section>
@@ -523,7 +525,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   };
 
   const liveId = task.agentId;
-  let termNode: ReactNode = <p className="empty">Agent は動いていません</p>;
+  let termNode: ReactNode = <p className="term-empty">Agent は動いていません</p>;
   if (liveId) termNode = <XTerm key={liveId} path={`/ws/agent/${liveId}`} token={token} />;
   else if (demoOutputText(task)) termNode = <DemoTerminal task={task} />;
   // 停止した Agent の終了コードと最後の出力は上の帯に出すので、Terminal では重ねない

@@ -7,7 +7,6 @@ import { FileTree } from '../src/web/components/FileTree';
 import { EditorTabs } from '../src/web/components/EditorTabs';
 import { ChangesList } from '../src/web/components/ChangesList';
 import { WorkspacesView } from '../src/web/components/WorkspacesView';
-import { DiffPanel } from '../src/web/components/DiffPanel';
 import { isSaveKey, loadTab, openTab, editTab, saveTab, isDirty } from '../src/web/editorState';
 
 import { readFileSync } from 'node:fs';
@@ -119,10 +118,6 @@ describe('エディタ領域の整理（T7）', () => {
     const api = createApi((async () => json([])) as unknown as typeof fetch);
     return renderToStaticMarkup(createElement(WorkspaceView, { api, workspace: { id: 'w1', branch: 'b', path: '/p', isMain: false } as never, onDeleted: noop }));
   };
-  test('差分が閉じているとき何も描画しない（高さ0）', () => {
-    const Stub = () => null;
-    expect(renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }))).toBe('');
-  });
   test('検索が閉じているとき何も描画しない（高さ0）', async () => {
     const { SearchPanel } = await import('../src/web/components/SearchPanel');
     const html = renderToStaticMarkup(createElement(SearchPanel, { open: false, query: '', caseSensitive: false, result: null, onQuery: noop, onCase: noop, onSearch: noop, onOpen: noop }));
@@ -176,14 +171,6 @@ describe('変更一覧と差分', () => {
     expect(html).toContain('変更');
     expect(html).toContain('a.ts');
     expect(html).toContain('n.ts');
-  });
-  test('変更ファイルの選択で差分エディタが表示される', () => {
-    const Stub = ({ original, modified }: { original: string; modified: string }) =>
-      createElement('div', { 'data-diff': `${original}->${modified}` });
-    const none = renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }));
-    expect(none).not.toContain('data-diff');
-    const html = renderToStaticMarkup(createElement(DiffPanel, { diff: { path: 'a.ts', head: 'old', working: 'new' }, Editor: Stub }));
-    expect(html).toContain('data-diff="old-&gt;new"');
   });
   test('api: 変更・差分・削除', async () => {
     const calls: [string, string | undefined][] = [];
@@ -458,5 +445,55 @@ describe('r4-#1: Workspace の v3 再構成', () => {
     expect(panes).toMatch(/<MonacoFileView path=\{`view:/);
     expect(panes).toMatch(/\.\.\.DIFF_VIEW_OPTIONS/);
     expect(readFileSync('src/web/components/diffOptions.ts', 'utf8')).toMatch(/minimap: \{ enabled: false \}/);
+  });
+});
+
+describe('Workspace 内の競合解決（T4）', () => {
+  const noop = () => {};
+  const base = {
+    changes: [] as { path: string; status: string; staged?: boolean }[], message: '', mergeMode: 'ff' as const, conflicts: [] as string[], caps: { remote: false, gh: false },
+    onToggle: noop, onMessage: noop, onCommit: noop, onMergeMode: noop, onMerge: noop, onPush: noop, onPr: noop,
+  };
+  const render = (o: Record<string, unknown>) =>
+    import('../src/web/components/GitPanel').then(({ GitPanel }) => renderToStaticMarkup(createElement(GitPanel, { ...base, ...o } as never)));
+  const blk = (line: number) => ({ line, task: ['タスク側の行'], main: ['main 側の行'] });
+  const stageBtn = /<button[^>]*>Stage<\/button>/;
+
+  test('競合で Merge を断られた応答から、一覧・塊・次の一歩が出る', async () => {
+    const { MergeConflictError } = await import('../src/web/errors');
+    const e = new MergeConflictError('取り込みに失敗', ['src/app.ts', 'src/router.ts']);
+    const { guideFromRefusal } = await import('../src/web/conflictGuide');
+    const html = await render({ conflictFiles: e.conflicts, conflictGuide: guideFromRefusal(e.conflicts), merging: false, onPrepareConflict: noop });
+    expect(html).toContain('data-testid="conflict-guide"');
+    expect(html).toContain('src/app.ts');
+    expect(html).toContain('src/router.ts');
+    expect(html).toMatch(/data-testid="conflict-next"[^>]*>[^<]*Base を取り込/);
+    expect(html).toContain('Base を取り込んで直す');
+    // 取り込み後（merge の途中）は塊が出る
+    const detail = [{ path: 'src/app.ts', marks: 2, blocks: [blk(3), blk(9)] }, { path: 'src/router.ts', marks: 0, blocks: [] }];
+    const h2 = await render({ conflictFiles: ['src/app.ts', 'src/router.ts'], conflictGuide: detail, merging: true });
+    expect(h2).toContain('タスク側の行');
+    expect(h2).toContain('main 側の行');
+    expect(h2.match(/data-testid="conflict-block"/g)).toHaveLength(2);
+  });
+
+  test('印が 0 のファイルは札が「解決済み」になり Stage ボタンが出る。残るファイルには出ない', async () => {
+    const detail = [{ path: 'a.ts', marks: 0, blocks: [] }, { path: 'b.ts', marks: 1, blocks: [blk(2)] }];
+    const html = await render({ conflictFiles: ['a.ts', 'b.ts'], conflictGuide: detail, merging: true, onStageConflict: noop });
+    const row = (p: string) => html.split('data-testid="conflict-file"').find((x) => x.includes(`>${p}<`)) ?? '';
+    expect(row('a.ts')).toContain('解決済み');
+    expect(row('a.ts')).toMatch(stageBtn);
+    expect(row('b.ts')).toContain('未解決');
+    expect(row('b.ts')).not.toMatch(stageBtn);
+  });
+
+  test('全解決で「n ファイルとも直しました…」が実数で出る', async () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({ path: `f${i}.ts`, marks: 0, blocks: [] }));
+    for (const n of [2, 3]) {
+      const html = await render({ conflictFiles: mk(n).map((d) => d.path), conflictGuide: mk(n), merging: true, onStageConflict: noop });
+      expect(html).toContain(`${n} ファイルとも直しました。Stage して Commit すると Merge できます`);
+    }
+    const part = await render({ conflictFiles: ['a', 'b'], conflictGuide: [{ path: 'a', marks: 0, blocks: [] }, { path: 'b', marks: 1, blocks: [blk(1)] }], merging: true });
+    expect(part).not.toContain('ファイルとも直しました');
   });
 });

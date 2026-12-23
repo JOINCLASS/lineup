@@ -2,6 +2,8 @@ import { useCallback, useRef, useEffect, useState, type MouseEvent } from 'react
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { initTheme } from './theme';
+import { concurrencyTitle } from '../shared/concurrency';
+import { concurrencyBreakdown } from './sidebarState';
 import { createApi } from './api';
 import { HomeScreen } from './components/HomeScreen';
 import { TaskView } from './components/TaskView';
@@ -212,8 +214,19 @@ function App() {
     return () => removeEventListener('keydown', onKey);
   }, []);
 
+  // 狭い幅で重ねて開いた左の欄: Esc・幕で閉じ、開く前の要素へフォーカスを戻す
+  const sideReturn = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!sideOpen) return;
+    sideReturn.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setSideOpen(false); };
+    addEventListener('keydown', onEsc);
+    return () => { removeEventListener('keydown', onEsc); sideReturn.current?.focus?.(); };
+  }, [sideOpen]);
+
   return (
     <div className={sideOpen ? 'app side-open' : 'app'}>
+      {sideOpen && <button type="button" className="side-scrim" tabIndex={-1} aria-label="左の欄を閉じる" onClick={() => setSideOpen(false)} />}
       <CompletionToasts />
       <ConfirmHost />
       {helpOpen && <ShortcutHelp screen={route.page === 'task' || route.page === 'stats' || route.page === 'settings' || route.page === 'workspaces' ? route.page : 'home'} onClose={() => setHelpOpen(false)} />}
@@ -223,12 +236,13 @@ function App() {
           onClose={() => setPaletteOpen(false)}
           pendingApproval={pendingApproval}
           canComplete={typeof (window as unknown as { __wbCompleteEmpty?: unknown }).__wbCompleteEmpty === 'function'}
-          onPick={(it) => { setPaletteOpen(false); if (it.action === 'complete') (window as unknown as { __wbCompleteEmpty?: () => void }).__wbCompleteEmpty?.(); else if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
+          hasConflict={!!window.__wbConflict?.has()}
+          onPick={(it) => { setPaletteOpen(false); if (it.action?.startsWith('conflict-')) window.__wbConflict?.choose(it.action.slice(9) as 'main' | 'task' | 'both'); else if (it.action === 'complete') (window as unknown as { __wbCompleteEmpty?: () => void }).__wbCompleteEmpty?.(); else if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
       <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} running={running} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
       {quick && (
-        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} runningTitle={concurrencyTitle(running, limit, concurrencyBreakdown(tasks))} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog

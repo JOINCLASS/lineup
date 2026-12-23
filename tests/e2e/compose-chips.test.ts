@@ -92,7 +92,7 @@ describe.skipIf(!browser)('e2e: 入力欄のチップと上限の案内', () => 
     const dlg = page.getByRole('dialog', { name: '新しいタスク' });
     const ta = dlg.locator('textarea');
     await ta.fill('テストの指示');
-    await expect.poll(() => dlg.locator('.agents-count').innerText()).toContain('上限');
+    await expect.poll(() => dlg.locator('.agents-count').innerText()).toContain('同時実行');
     await ta.press('Control+Enter');
     await expect.poll(() => dlg.innerText()).toContain('同時に動かせる上限（0 件）に達しています。どれかが終わるか止めると始められます');
     expect(await ta.inputValue()).toBe('テストの指示');

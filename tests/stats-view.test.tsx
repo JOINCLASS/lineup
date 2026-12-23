@@ -144,10 +144,53 @@ describe('/stats（T6）', () => {
     const overall = { passRate: 8 / 9, totalCost: { amount: 6.3, currency: 'USD' }, costPerPass: { amount: 1.575, currency: 'USD' } };
     const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall }));
     expect(h).toContain('89%');
-    expect(h).toContain('$1.575');
+    expect(h).toContain('$1.58');
+    expect(h).not.toContain('$1.575');
     // 未検証だけなら合格率は出さない
     const none = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall: { ...overall, passRate: null, costPerPass: null } }));
     expect(none).not.toContain('89%');
+  });
+});
+
+// 第5版V2 T6: D5（N115・N142・N143）・D6（N159・N160）・D7（N158・N164）
+const read = (p: string) => readFileSync(p, 'utf8');
+describe('D5: 対応表で直ったとされた残り', () => {
+  test('N115 未知の種類の空の見出しは ID でなく「この種類」', () => {
+    const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['feature'], kind: 'feature', onKind: () => {} }));
+    expect(h).toContain('この種類の実績はありません');
+    expect(h).not.toContain('featureの実績');
+  });
+  test('N142 「Workspace を開く」は等幅にしない', () => {
+    expect(read('src/web/components/TaskView.tsx')).not.toMatch(/mono[^"]*">Workspace を開く/);
+  });
+  test('N143 「Agent は動いていません」は本文の書体の空の文', () => {
+    for (const f of ['TaskView', 'Dashboard']) expect(read(`src/web/components/${f}.tsx`)).toContain('<p className="term-empty">Agent は動いていません</p>');
+    expect(read('src/web/styles.css')).toMatch(/\.term-empty\s*\{[^}]*font-family:\s*var\(--font-sans\)/);
+  });
+});
+describe('D6: Stats の図と費用', () => {
+  test('N160 合格 1 件あたりの費用は 2 桁', () => {
+    const overall = { passRate: 0.5, totalCost: { amount: 1, currency: 'USD' }, costPerPass: { amount: 0.925, currency: 'USD' } };
+    const h = renderToStaticMarkup(createElement(StatsView, { rows, kinds: ['不具合修正'], kind: '', onKind: () => {}, recommends: [], overall }));
+    expect(h).toContain('$0.93');
+    expect(h).not.toContain('$0.925');
+  });
+  test('N159 図は箱の幅に合わせ、縦軸の題は横書きで左端が欠けない', () => {
+    const h = html(rows, '不具合修正');
+    // 図の幅（viewBox）は箱の実測の幅に追従する
+    expect(read('src/web/components/StatsView.tsx')).toContain('ResizeObserver');
+    expect(h).toMatch(/<text class="axis-title"[^>]*text-anchor="start"[^>]*>合格率/);
+  });
+});
+describe('D7: 1024px の Workspace', () => {
+  test('N158 重ねた左の欄に幕があり、Esc・幕で閉じる', () => {
+    const src = read('src/web/main.tsx');
+    expect(src).toContain('side-scrim');
+    expect(src).toMatch(/Escape/);
+    expect(read('src/web/styles.css')).toMatch(/\.side-scrim\s*\{/);
+  });
+  test('N164 木の名前が切れても title で全部出る', () => {
+    expect(read('src/web/components/FileTree.tsx')).toMatch(/title=\{e\.name\}/);
   });
 });
 

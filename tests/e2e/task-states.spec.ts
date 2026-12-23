@@ -1,6 +1,7 @@
 // T3: Workspace への遷移と、完了・競合・停止のタスク画面の整合
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { meaningfulLine } from '../../src/shared/task';
 import { join } from 'node:path';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -90,7 +91,7 @@ describe.skipIf(!browser)('e2e: タスク画面の状態別表示と Workspace �
     await open(`/tasks/${t.id}`);
     const band = page.locator('.band.stopped');
     expect(await band.innerText()).toContain(`終了コード ${t.demoExitCode}`);
-    expect(await band.innerText()).toContain(t.demoLastOutput![t.demoLastOutput!.length - 1]);
+    expect(await band.innerText()).toContain(meaningfulLine(t.demoLastOutput!));
     expect(errors).toEqual([]);
   });
 });

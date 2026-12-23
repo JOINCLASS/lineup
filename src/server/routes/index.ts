@@ -8,7 +8,7 @@ import type { EventHub } from '../events';
 import { AgentError } from '../agents';
 import type { AgentKind } from '../config';
 import { git } from '../git';
-import { conflictMarkerFiles } from '../conflictMarkers';
+import { conflictFileDetails, conflictMarkerFiles } from '../conflictMarkers';
 import { demoAgentDetections } from '../lineupDemo';
 import { detectAgents,refreshPathFromLoginShell, searchedPlaces } from '../agentDetect';
 import { homedir } from 'node:os';
@@ -748,6 +748,8 @@ export function defineRoutes(): Route[] {
         ...(t.status === 'conflict' && ws?.path
           ? {
               conflictMarkers: conflictMarkerFiles(ws.path, conflictFiles ?? t.conflictFiles ?? []).length > 0,
+              // Workspace 内の案内用: 未解決ファイルごとの印の数と塊
+              conflictGuide: conflictFileDetails(ws.path, conflictFiles ?? t.conflictFiles ?? []),
               merging: await git(ws.path, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false),
             }
           : {}),

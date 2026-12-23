@@ -20,7 +20,7 @@ const DARK: Record<string, string> = {
   '--danger': 'rgb(207, 58, 63)', '--danger-hover': 'rgb(219, 69, 73)', '--danger-subtle': 'rgba(229, 72, 77, 0.14)', '--danger-text': 'rgb(255, 133, 137)', '--focus-ring': 'rgb(138, 176, 255)',
   '--status-working': 'rgb(78, 161, 255)', '--status-waiting': 'rgb(229, 181, 74)', '--status-attention': 'rgb(242, 136, 75)', '--status-stopped': 'rgb(236, 90, 96)', '--status-done': 'rgb(63, 178, 127)',
   '--status-neutral': 'rgb(141, 145, 154)', '--status-conflict': 'rgb(181, 140, 245)', '--status-discarded': 'rgb(141, 145, 154)',
-  '--diff-add': 'rgb(76, 195, 138)', '--diff-add-bg': 'rgba(63, 178, 127, 0.13)', '--diff-del': 'rgb(240, 113, 122)', '--diff-del-bg': 'rgba(229, 72, 77, 0.13)',
+  '--diff-add': 'rgb(76, 195, 138)', '--diff-add-bg': 'rgba(63, 160, 120, 0.1)', '--diff-del': 'rgb(240, 113, 122)', '--diff-del-bg': 'rgba(220, 90, 95, 0.1)',
   '--overlay': 'rgba(0, 0, 0, 0.6)', '--overlay-soft': 'rgba(0, 0, 0, 0.32)',
   '--syntax-keyword': 'rgb(199, 146, 234)', '--syntax-string': 'rgb(165, 214, 167)', '--syntax-comment': 'rgb(127, 132, 142)', '--syntax-function': 'rgb(130, 170, 255)', '--syntax-number': 'rgb(247, 140, 108)', '--syntax-type': 'rgb(255, 203, 107)',
   '--term-fg': 'rgb(201, 204, 211)', '--selection': 'rgba(47, 107, 232, 0.3)',

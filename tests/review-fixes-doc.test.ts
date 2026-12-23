@@ -187,3 +187,40 @@ describe('r16・r10 の対応表', () => {
     expect(t).toContain('マージコミット');
   });
 });
+
+// r17・r11 の対応表（第5版V）: E1〜E10・D1〜D10 → 直したこと → テストのファイル
+describe('r17・r11 の対応表', () => {
+  const docs17: [string, string][] = [
+    ['docs/eval/review-r17-fixes.md', 'E'],
+    ['docs/design/review-r11-fixes.md', 'D'],
+  ];
+  const tableRows = (path: string) =>
+    existsSync(path)
+      ? readFileSync(path, 'utf8')
+          .split('\n')
+          .filter((l) => l.startsWith('|') && !/^\|[-| ]+\|$/.test(l) && !l.includes('指摘番号'))
+          .map((l) => l.split('|').map((s) => s.trim()))
+      : [];
+
+  test.each(docs17)('%s が存在する', (d) => {
+    expect(existsSync(d)).toBe(true);
+  });
+  test.each(docs17)('%s は 1〜10 の全項目に行がある', (d, p) => {
+    const ids = tableRows(d).map((c) => c[1]);
+    for (let i = 1; i <= 10; i++) expect(ids, `${p}${i}`).toContain(`${p}${i}`);
+  });
+  test.each(docs17)('%s: 各行に直したこととテストのファイル名があり、実在する', (d) => {
+    const rs = tableRows(d);
+    expect(rs.length).toBeGreaterThanOrEqual(10);
+    for (const c of rs) {
+      expect(c[2], c[1]).not.toBe('');
+      const files = [...(c[3] ?? '').matchAll(/`(tests\/[^`]+)`/g)].map((m) => m[1]);
+      expect(files.length, c[1]).toBeGreaterThan(0);
+      for (const f of files) expect(existsSync(f), f).toBe(true);
+    }
+  });
+  test.each(docs17)('%s: 内部パス・ユーザー名を含まない', (d) => {
+    expect(existsSync(d)).toBe(true);
+    expect(readFileSync(d, 'utf8')).not.toMatch(/\/Users\/|\/home\/|kyoagun|tetsuwa|ai-workbench|@gmail/);
+  });
+});

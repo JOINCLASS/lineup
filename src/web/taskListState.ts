@@ -7,6 +7,8 @@ export interface TaskRow extends Task {
   state: TaskState;
   /** 競合を解消して Commit 済み（もう一度 Merge できる）。state は Agent の状態になる */
   conflictResolved?: boolean;
+  /** Workspace 内の競合の案内（未解決ファイルごとの印の数と塊）。競合中のタスクの詳細だけで返る */
+  conflictGuide?: Array<{ path: string; marks: number; blocks: Array<{ line: number; task: string[]; main: string[] }> }>;
   agentId?: string;
   attentionReason?: string;
   changes?: { files: number; added: number; deleted: number };

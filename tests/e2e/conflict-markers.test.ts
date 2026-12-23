@@ -86,20 +86,16 @@ describe.skipIf(!browser)('e2e: 競合マーカーと表示', () => {
     return page.locator('.monaco-diff-editor').first().evaluate((el) => el.classList.contains('side-by-side'));
   };
 
-  it('Diff の帯の文言が実際の表示（左右／上下）と一致する', async () => {
+  it('Diff の帯に「左 main 側 · 右 タスク側」の見出しを出さない', async () => {
     for (const width of [1600, 760]) {
       await page.setViewportSize({ width, height: 900 });
       await openTask();
       await page.locator('.monaco-diff-editor .editor.original .view-line').first().waitFor();
       await page.waitForTimeout(500);
       const bar = await page.locator('.diff-pane').innerText();
-      if (await laidSideBySide()) {
-        expect(bar).toContain('左 main 側 · 右 タスク側');
-        expect(bar).not.toContain('上 main 側');
-      } else {
-        expect(bar).toContain('上 main 側 · 下 タスク側');
-        expect(bar).not.toContain('左 main 側');
-      }
+      await laidSideBySide();
+      expect(bar).not.toContain('左 main 側');
+      expect(bar).not.toContain('上 main 側');
     }
     await page.setViewportSize({ width: 1440, height: 900 });
   });

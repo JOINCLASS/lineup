@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { createApi } from '../api';
 import { errorMessage } from '../errors';
 import { AGENT_NAMES, prettyAgentName } from '../../shared/agentNames';
@@ -35,10 +35,8 @@ export const SUB_HEADS = {
 const DEFAULT_DAYS = 30;
 /** 縦軸の上端（100% の点が枠に貼りつかない） */
 const Y_MAX = 1.04;
-const usd = (v: number | null) => (v == null ? '—' : `$${v.toFixed(2)}`);
+const usd = (v: number | null) => (v == null ? '—' : `$${(Math.round((v + Number.EPSILON) * 100) / 100).toFixed(2)}`);
 type Overall = Pick<StatsSummary, 'passRate' | 'costPerPass' | 'totalCost' | 'passedCost'> | null | undefined;
-/** 費用は 3 桁まで（末尾の 0 は 2 桁まで落とす）。$1.575 を $1.58 に丸めない */
-const usd3 = (v: number | null) => (v == null ? '—' : `$${v.toFixed(3).replace(/(\.\d\d)0$/, '$1')}`);
 /** 目盛りが 4〜6 本（0 を含む）になる刻み（1・2・5 の倍数）と上端 */
 export function niceAxis(max: number): { step: number; top: number; n: number } {
   const m = Math.max(max, 1e-6);
@@ -164,7 +162,21 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   const xOf = (r: StatsRow): number | null => (xMode === 'tokens' ? r.weightedTokensPerPass ?? null : r.avgCost?.amount ?? null);
   const pts = rows.filter((r) => xOf(r) != null && r.passRate != null);
   const skipped = rows.filter((r) => xOf(r) == null || r.passRate == null);
-  const W = 560, H = 276, L = 40, R = 24, T = 28, B = 44;
+  // 図の幅は箱の幅に合わせる（viewBox の幅 = 画面の px にして、文字・点の大きさを変えずに広げる）
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [boxW, setBoxW] = useState(560);
+  const hasPts = pts.length > 0;
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const measure = () => { const w = Math.round(el.getBoundingClientRect().width); if (w > 0) setBoxW(Math.max(560, w)); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasPts]);
+  const W = boxW, H = 276, L = 40, R = 24, T = 28, B = 44;
   const axis = niceAxis(Math.max(0, ...pts.map((r) => xOf(r)!)));
   const xMax = axis.top;
   const dec = Math.max(2, Math.ceil(-Math.log10(axis.step) - 1e-9));
@@ -274,7 +286,7 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
   }
   return (
     <div className="chart">
-      <svg className="scatter" data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMid meet" height={H} role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
+      <svg ref={svgRef} className="scatter" style={{ height: H }} data-ymax={Y_MAX} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMinYMid meet" role="img" aria-label="Agent · モデルごとの平均費用と検証合格率">
         {yTicks.map((v) => (
           <g key={`y${v}`}><line x1={L} x2={W - R} y1={sy(v)} y2={sy(v)} style={{ stroke: 'var(--bg-active)' }} /><text className="axis" x={L - 8} y={sy(v) + 4} textAnchor="end">{Math.round(v * 100)}%</text></g>
         ))}
@@ -282,7 +294,7 @@ function Scatter({ rows, best, minCount, minPassRate, xMode = 'cost' }: { rows: 
           <g key={`x${v}`}><line x1={sx(v)} x2={sx(v)} y1={T} y2={H - B} style={{ stroke: 'var(--bg-hover)' }} /><text className="axis" x={sx(v)} y={H - B + 22} textAnchor="middle">{xTick(v)}</text></g>
         ))}
         <text className="axis-title" x={(L + W - R) / 2} y={H - 6} textAnchor="middle">{xMode === 'tokens' ? '1件あたりの重み付きトークン' : `1件あたりの平均費用（${cur}）`}</text>
-        <text className="axis-title" x={L - 8} y={T - 14} textAnchor="end">合格率</text>
+        <text className="axis-title" x={L} y={T - 14} textAnchor="start">合格率</text>
         {minPassRate >= yMin && <line x1={L} x2={W - R} y1={sy(minPassRate)} y2={sy(minPassRate)} style={{ stroke: 'var(--border-strong)' }} strokeDasharray="4 4" />}
         {labelled.map(({ r, name, extra, tail, insufficient, b, px, py, pick, leader }) => {
           const col = b ? 'var(--accent-text)' : 'var(--text-secondary)';
@@ -391,7 +403,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
             )
           ) : picked.length === 0 ? (
             <div className="empty-guide">
-              <h2 className="empty-title">{`${periodLabel}${kind}の実績はありません`}</h2>
+              <h2 className="empty-title">{`${periodLabel}${/^[\x00-\x7f]*$/.test(kind) ? 'この種類' : kind}の実績はありません`}</h2>
               {onPeriod && period != null && <button type="button" className="link" onClick={() => onPeriod(null)}>期間を「すべて」にする</button>}
             </div>
           ) : (
@@ -408,7 +420,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
             ) : (
               <>
                 <div className="metric"><div className="k">費用の合計</div><div className="v">{usd(s.cost)}</div><div className="sub">全体 {usd(s.allCost)}</div></div>
-                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd3(s.perPass)}</div><div className="sub">{s.perPassNote || '費用合計 ÷ 合格件数'}</div></div>
+                <div className="metric"><div className="k">合格1件あたりの費用</div><div className="v">{usd(s.perPass)}</div><div className="sub">{s.perPassNote || '費用合計 ÷ 合格件数'}</div></div>
                 {eqMetric}
               </>
             )}

@@ -31,3 +31,17 @@ export const runningCount = (rows: readonly RunningRow[]): number =>
         (t.state === 'attention' || t.state === 'waiting' || t.state === 'working'),
     })),
   );
+
+/** 表示の書式。入力欄・サイドバーなど全ての表示がこれを使う */
+export const concurrencyLabel = (running: number, limit: number): string => `同時実行 ${running} / ${limit}`;
+
+/** title 用: 「同時実行 n / 上限（作業中 a・入力待ち b・要対応 c）」 */
+export const concurrencyTitle = (running: number, limit: number, bd: { working: number; waiting: number; attention: number }): string =>
+  `${concurrencyLabel(running, limit)}（作業中 ${bd.working}・入力待ち ${bd.waiting}・要対応 ${bd.attention}）`;
+
+/**
+ * タスクの Agent が動いているか（サーバの算出。sessionStatus は Agent の状態、無ければ undefined）。
+ * 生きた Agent が無い見本（LINEUP_DEMO）は、demoState があるタスクと競合中のタスクを動いているとみなす
+ */
+export const isTaskRunning = (sessionStatus: string | undefined, t: { status: string; demoState?: string; demoCost?: unknown }): boolean =>
+  sessionStatus !== undefined ? sessionStatus !== 'exited' : !!t.demoState || (t.status === 'conflict' && t.demoCost !== undefined);

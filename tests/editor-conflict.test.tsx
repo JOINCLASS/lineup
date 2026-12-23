@@ -157,7 +157,7 @@ describe('Electron の終了確認', () => {
 });
 
 // r10-#5: 競合の Diff
-import { conflictNote, splitConflict } from '../src/web/diffLayout';
+import { splitConflict } from '../src/web/diffLayout';
 describe('競合の Diff は左 main・右 タスクの2列で、印を追加行にしない', () => {
   // タスクの Workspace で Base を merge するので、HEAD（ours）= タスク側、theirs = Base 側
   const marked = 'a\n<<<<<<< HEAD\n// タスクの変更\n=======\n// base 側\n>>>>>>> main\nz\n';
@@ -170,9 +170,33 @@ describe('競合の Diff は左 main・右 タスクの2列で、印を追加行
   test('印が無ければそのまま', () => {
     expect(splitConflict('x', 'y')).toEqual({ original: 'x', modified: 'y' });
   });
-  test('帯の文言は列の並びに合う', () => {
-    expect(conflictNote('main', true)).toBe('競合 · 左 main 側 · 右 タスク側');
-    expect(conflictNote('main', false)).toBe('競合 · 上 main 側 · 下 タスク側');
+});
+
+// ---- T5: CodeLens 風ボタン・⌘K・Diff 見出し ----
+import { readFileSync, existsSync } from 'node:fs';
+import { paletteItems } from '../src/web/components/CommandPalette';
+describe('T5 競合の塊の操作', () => {
+  test('⌘K に競合の 3 コマンドが出る（塊のあるときだけ）', () => {
+    const labels = (c: boolean) => paletteItems([], '', false, false, false, c).map((i) => i.label);
+    expect(labels(true)).toEqual(expect.arrayContaining(['競合: main 側を使う', '競合: タスク側を使う', '競合: 両方を使う']));
+    expect(labels(false).some((l) => l.startsWith('競合:'))).toBe(false);
+  });
+  test('ボタンは枠ありの btn sm で、塊の上に横一列（折り返さない）', () => {
+    const src = readFileSync('src/web/components/MonacoPanes.tsx', 'utf8');
+    expect(src).toContain("'btn sm'");
+    expect(src).not.toContain('btn ghost sm');
+    const css = readFileSync('src/web/styles.css', 'utf8');
+    expect(css).toMatch(/\.conflict-actions\s*\{[^}]*white-space:\s*nowrap/);
+    expect(css).toMatch(/\.conflict-actions\s*\{[^}]*width:\s*max-content/);
+  });
+  test('競合 Diff の「左 main 側 · 右 タスク側」の見出しが無い', () => {
+    for (const f of ['src/web/components/TaskView.tsx', 'src/web/components/DiffViewer.tsx', 'src/shared/conflictSides.ts', 'src/web/diffLayout.ts']) {
+      expect(readFileSync(f, 'utf8')).not.toMatch(/左 main 側|conflictNote/);
+    }
+  });
+  test('Editor 下の素の diff 欄が無い', () => {
+    expect(existsSync('src/web/components/DiffPanel.tsx')).toBe(false);
+    expect(readFileSync('src/web/styles.css', 'utf8')).not.toMatch(/\.diff-panel\s*\{/);
   });
 });
 

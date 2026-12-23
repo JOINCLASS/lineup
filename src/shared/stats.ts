@@ -44,7 +44,7 @@ export function costPerPassOf(total: Money | null, passCount: number): Money | n
 export function costPerPassNote(s: Pick<StatsSummary, 'totalCost' | 'costPerPass' | 'passedCost'>): string {
   if (!s.costPerPass) return '';
   const mixed = !!s.totalCost && (!s.passedCost || s.totalCost.amount - s.passedCost.amount > 1e-9);
-  return mixed ? '費用合計（不合格・Discard の費用を含む）÷ 合格件数' : '合格タスクの費用 ÷ 合格件数';
+  return mixed ? '費用合計（不合格・Discard・調査の費用を含む）÷ 合格件数' : '合格タスクの費用 ÷ 合格件数';
 }
 
 /** metrics を持つタスクの集計 */

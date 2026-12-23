@@ -38,11 +38,12 @@ const NO_CHOICES: ComposerProps['choices'] = { usable: [], unusable: [] };
 const EMPTY_STATS: StatsRow[] = [];
 
 /** どの画面からでも開ける浮かせた入力。始めても画面は移らない（⌘⇧↵ のときだけタスク画面へ） */
-export function QuickCompose({ api, initial, running, limit, approvalVersion = 0, repoName, onClose, onStarted, go }: {
+export function QuickCompose({ api, initial, running, runningTitle, limit, approvalVersion = 0, repoName, onClose, onStarted, go }: {
   api: Api;
   repoName?: string;
   initial: ComposeInitial;
   running: number;
+  runningTitle?: string;
   limit: number;
   approvalVersion?: number;
   onClose: () => void;
@@ -128,7 +129,7 @@ export function QuickCompose({ api, initial, running, limit, approvalVersion = 0
 
   const props: ComposerProps | null = noAgent ? null : {
     draft, kindInferred: pinnedKind === null, choices: choices ?? NO_CHOICES, kinds: options?.taskKinds ?? [], branches: branches.list, verifyCommands: options?.verifyCommands ?? [],
-    busy, running, limit, recentLimits, openMenu, error, textareaRef: textarea, loading: !loaded,
+    busy, running, runningTitle, limit, recentLimits, openMenu, error, textareaRef: textarea, loading: !loaded,
     onChange: (p, by) => {
       if (p.prompt !== undefined) setPrompt(p.prompt);
       if (p.kind !== undefined && by) setPinnedKind(p.kind);

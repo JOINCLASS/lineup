@@ -99,9 +99,9 @@ describe.skipIf(!browser)('e2e: 競合マーカー残りの Merge 阻止', () =>
     expect(await btn.isDisabled()).toBe(true);
     const reason = page.getByTestId('merge-reason');
     await reason.waitFor();
-    await expect.poll(async () => reason.innerText()).toContain('競合マーカー');
+    await expect.poll(async () => reason.innerText()).toContain('競合が');
     const text = (await reason.innerText()).trim();
-    expect(text).toContain('競合マーカー');
+    expect(text).toContain('競合が');
     expect(text.includes('\n')).toBe(false);
     expect(await btn.getAttribute('title')).toBe(text);
     const group = page.getByTestId('group-conflict');
@@ -117,7 +117,7 @@ describe.skipIf(!browser)('e2e: 競合マーカー残りの Merge 阻止', () =>
   it('マーカーを消して Commit すると Merge が押せ、確認ダイアログの初期フォーカスはキャンセル。Merge 後に 404 の通知が出ない', async () => {
     writeFileSync(join(wsPath, 'f.txt'), 'one\nresolved\nthree\n');
     await openWs();
-    const box = page.getByRole('checkbox', { name: /f\.txt をステージ/ });
+    const box = page.getByRole('checkbox', { name: /f\.txt (を|の) Stage/ });
     await box.click();
     await expect.poll(async () => box.isChecked()).toBe(true);
     await page.getByLabel('Commit メッセージ').fill('resolve');

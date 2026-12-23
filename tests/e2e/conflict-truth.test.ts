@@ -110,7 +110,7 @@ describe.skipIf(!browser)('e2e: 競合の Diff と状態', () => {
     expect(s.left).not.toContain('D-line');
     expect(s.right).toContain('D-line');
     expect(s.right).not.toContain('A-line');
-    await page.locator('.diff-pane').getByText('左 main 側 · 右 タスク側').waitFor();
+    expect(await page.locator('.diff-pane').getByText('左 main 側 · 右 タスク側').count()).toBe(0);
   });
 
   it('準備後（マージ途中）も同じ。変更数は D の分のみ', async () => {
