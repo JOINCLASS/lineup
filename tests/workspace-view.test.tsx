@@ -7,7 +7,6 @@ import { FileTree } from '../src/web/components/FileTree';
 import { EditorTabs } from '../src/web/components/EditorTabs';
 import { ChangesList } from '../src/web/components/ChangesList';
 import { WorkspacesView } from '../src/web/components/WorkspacesView';
-import { DiffPanel } from '../src/web/components/DiffPanel';
 import { isSaveKey, loadTab, openTab, editTab, saveTab, isDirty } from '../src/web/editorState';
 
 import { readFileSync } from 'node:fs';
@@ -119,10 +118,6 @@ describe('エディタ領域の整理（T7）', () => {
     const api = createApi((async () => json([])) as unknown as typeof fetch);
     return renderToStaticMarkup(createElement(WorkspaceView, { api, workspace: { id: 'w1', branch: 'b', path: '/p', isMain: false } as never, onDeleted: noop }));
   };
-  test('差分が閉じているとき何も描画しない（高さ0）', () => {
-    const Stub = () => null;
-    expect(renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }))).toBe('');
-  });
   test('検索が閉じているとき何も描画しない（高さ0）', async () => {
     const { SearchPanel } = await import('../src/web/components/SearchPanel');
     const html = renderToStaticMarkup(createElement(SearchPanel, { open: false, query: '', caseSensitive: false, result: null, onQuery: noop, onCase: noop, onSearch: noop, onOpen: noop }));
@@ -176,14 +171,6 @@ describe('変更一覧と差分', () => {
     expect(html).toContain('変更');
     expect(html).toContain('a.ts');
     expect(html).toContain('n.ts');
-  });
-  test('変更ファイルの選択で差分エディタが表示される', () => {
-    const Stub = ({ original, modified }: { original: string; modified: string }) =>
-      createElement('div', { 'data-diff': `${original}->${modified}` });
-    const none = renderToStaticMarkup(createElement(DiffPanel, { diff: null, Editor: Stub }));
-    expect(none).not.toContain('data-diff');
-    const html = renderToStaticMarkup(createElement(DiffPanel, { diff: { path: 'a.ts', head: 'old', working: 'new' }, Editor: Stub }));
-    expect(html).toContain('data-diff="old-&gt;new"');
   });
   test('api: 変更・差分・削除', async () => {
     const calls: [string, string | undefined][] = [];

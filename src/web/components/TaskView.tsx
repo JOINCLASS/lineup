@@ -19,7 +19,7 @@ import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
 import { DiffBar, DiffLayoutContext, DiffModeContext, DiffViewer, hunkSides, lineStats, useSideBySide, type DiffMode } from './DiffViewer';
-import { conflictNote, splitConflict } from '../diffLayout';
+import { splitConflict } from '../diffLayout';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { XTerm } from './XTerm';
@@ -214,14 +214,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
   const [diffMode, setDiffMode] = useState<DiffMode>('diff');
   const vp = isValidElement<{ path: string; original: string; modified: string; status?: string; note?: string; conflictBase?: string }>(viewer) && viewer.type === DiffViewer ? viewer.props : null;
-  // 左右 / 上下は Diff の幅で決める。帯の「左 main 側 · 右 タスク側」は左右のときだけ（1列は「上・下」）
+  // 左右 / 上下は Diff の幅で決める
   const layout = useSideBySide<HTMLDivElement>();
-  const conflictBar = vp?.conflictBase ? conflictNote(vp.conflictBase, layout.sideBySide) : undefined;
   const diffBody = (actions: ReactNode, note?: string) => !changesLoaded && !vp ? <DiffSkeleton /> : (
     <DiffModeContext.Provider value={diffMode}>
       <DiffLayoutContext.Provider value={layout.sideBySide}>
         <DiffBar
-          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={conflictBar ?? vp?.note ?? note}
+          path={vp?.path ?? selected ?? '変更ファイルなし'} status={vp ? vp.status : selectedChange?.status} note={vp?.note ?? note}
           {...(vp ? lineStats(vp.original, vp.modified) : {})}
           mode={vp ? diffMode : undefined} onMode={setDiffMode} actions={actions}
         />

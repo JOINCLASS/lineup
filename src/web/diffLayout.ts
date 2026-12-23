@@ -4,8 +4,6 @@ export const SIDE_BY_SIDE_MIN_WIDTH = 880;
 
 export const sideBySideFor = (width: number) => width >= SIDE_BY_SIDE_MIN_WIDTH;
 
-export { conflictNote } from '../shared/conflictSides';
-
 /**
  * 競合の印（<<<<<<< ======= >>>>>>>）を含む本文を、Base 側（original）とタスク側（modified）に分ける。
  * 印の行そのものは出さない（追加の行として見せない）。印が無ければそのまま返す

@@ -101,11 +101,9 @@ describe.skipIf(!browser)('e2e: review-r3 の残りの修正', () => {
       expect(await page.locator('.files li', { hasText: '競合' }).count()).toBe(n);
       // 情報欄の「Diff N ファイル」は一覧の行数と同じ
       expect(await page.locator('.sec-title', { hasText: 'Diff' }).first().innerText()).toContain(`${await rows.count()} ファイル`);
-      // 両側を読める: 表示中の差分に Base 側とタスク側の見出しがある
-      await page.locator('.diff-pane .note').waitFor();
-      const side = await page.locator('.diff-pane').innerText();
-      expect(side).toMatch(/Base|main/);
-      expect(side).toMatch(/タスク|task/i);
+      // 旧見出し「左 main 側 · 右 タスク側」は出さない（塊の色と上のボタンで両側を読む）
+      await page.locator('.diff-pane').waitFor();
+      expect(await page.locator('.diff-pane').innerText()).not.toContain('左 main 側');
     });
 
     it('停止で帯に終了コードと最後の出力が1回だけ出る（Terminal には重ねない）', async () => {

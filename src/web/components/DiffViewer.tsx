@@ -1,7 +1,7 @@
 import { createContext, lazy, Suspense, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { FileCode } from 'lucide-react';
 import { FileChangeBadge } from './FileChangeBadge';
-import { conflictNote, sideBySideFor } from '../diffLayout';
+import { sideBySideFor } from '../diffLayout';
 import { monacoThemeFor, THEME_NAME } from '../themes';
 import { useResolvedTheme } from '../theme';
 
@@ -110,7 +110,7 @@ export function DiffViewer({ path, original, modified, status = 'M', note, confl
   const hostedSide = useContext(DiffLayoutContext);
   const own = useSideBySide<HTMLDivElement>();
   const sideBySide = hostedSide ?? own.sideBySide;
-  const barNote = conflictBase ? conflictNote(conflictBase, sideBySide) : note;
+  const barNote = note;
   const [ownMode, setMode] = useState<Mode>('diff');
   const mode = hosted ?? ownMode;
   // Monaco はブラウザでだけ読み込む

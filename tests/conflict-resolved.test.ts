@@ -89,3 +89,17 @@ describe('Merge の押せない理由（D2 の書き方）', () => {
     expect(conflictMergeReason({ status: 'conflict', merging: true, conflictMarkers: false, conflictResolved: false })).toBe('Merge を確定する（Commit）と押せます');
   });
 });
+
+describe('見本で「main 側を使う」を選ぶと base 側が残る', () => {
+  test('resolveConflict(main) は base 側の行を返しタスク側を捨てる', async () => {
+    const { findConflictBlocks, resolveConflict } = await import('../src/shared/conflictBlocks');
+    mkdirSync(join(dir, 'pick'));
+    const d = loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDir: join(dir, 'pick') })!;
+    const t = d.tasks.find((x) => x.status === 'conflict')!;
+    const lines = readFileSync(join(d.workspaces[t.id].path, t.conflictFiles![0]), 'utf8').split('\n');
+    const b = findConflictBlocks(lines)[0];
+    const out = resolveConflict(lines, b, 'main').join('\n');
+    expect(out).toContain('base 側');
+    expect(out).not.toContain('タスク側');
+  });
+});
