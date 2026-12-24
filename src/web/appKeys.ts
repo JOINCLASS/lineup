@@ -31,6 +31,11 @@ export function appKey(e: KeyLike, typing: boolean): AppAction | null {
   return null;
 }
 
+/** `[` で左の欄を開閉できる幅か。1200px 以上は欄が最初から出ているので何もしない */
+export function sidebarToggles(width: number): boolean {
+  return width < 1200;
+}
+
 /** C・New task で入力欄を出す方法。ホームは入力欄へフォーカス、ほかの画面は画面を移さず浮かせる */
 export function composeTarget(_page: string): 'float' {
   return 'float';

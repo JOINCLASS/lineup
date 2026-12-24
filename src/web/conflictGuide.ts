@@ -32,6 +32,10 @@ export function summarizeGuide(files: readonly ConflictGuideFile[], merging: boo
   }
   const resolved = files.filter((f) => f.marks === 0).length;
   const remaining = n - resolved;
-  if (remaining === 0) return { allResolved: true, resolved, remaining, step: `${n} ファイルとも直しました。Stage して Commit すると Merge できます` };
+  if (n === 0) return { allResolved: false, resolved, remaining, step: '競合のファイルはありません' };
+  if (remaining === 0) {
+    const done = n === 1 ? '1 ファイルを直しました' : `${n} ファイルとも直しました`;
+    return { allResolved: true, resolved, remaining, step: `${done}。Stage して Commit すると Merge できます` };
+  }
   return { allResolved: false, resolved, remaining, step: `残り ${remaining} ファイル。塊の上のボタンで選んで保存してください` };
 }

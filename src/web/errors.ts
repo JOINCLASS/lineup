@@ -1,4 +1,5 @@
 // 画面のエラー表示用の共通処理（未捕捉 Promise 拒否・window error を表示へ回す）
+import { humanizeGitOutput } from './gitOutput';
 
 export class ApiError extends Error {
   constructor(message: string, public detail?: string) {
@@ -41,9 +42,9 @@ export class RunningError extends ApiError {
 
 /** 例外から表示用の文字列を作る。API の detail（git の stderr の要点など）があれば続ける */
 export function errorMessage(e: unknown): string {
-  if (e instanceof ApiError) return e.detail ? `${e.message}\n${e.detail}` : e.message;
-  if (e instanceof Error) return e.message;
-  return typeof e === 'string' ? e : '不明なエラー';
+  if (e instanceof ApiError) return humanizeGitOutput(e.detail ? `${e.message}\n${e.detail}` : e.message);
+  if (e instanceof Error) return humanizeGitOutput(e.message);
+  return typeof e === 'string' ? humanizeGitOutput(e) : '不明なエラー';
 }
 
 const BENIGN = /^ResizeObserver loop (limit exceeded|completed with undelivered notifications)/;

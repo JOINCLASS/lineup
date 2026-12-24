@@ -36,8 +36,8 @@ export const runningCount = (rows: readonly RunningRow[]): number =>
 export const concurrencyLabel = (running: number, limit: number): string => `同時実行 ${running} / ${limit}`;
 
 /** title 用: 「同時実行 n / 上限（作業中 a・入力待ち b・要対応 c）」 */
-export const concurrencyTitle = (running: number, limit: number, bd: { working: number; waiting: number; attention: number }): string =>
-  `${concurrencyLabel(running, limit)}（作業中 ${bd.working}・入力待ち ${bd.waiting}・要対応 ${bd.attention}）`;
+export const concurrencyTitle = (running: number, limit: number, bd: { working: number; waiting: number; attention: number; conflict?: number }): string =>
+  `${concurrencyLabel(running, limit)}（作業中 ${bd.working}・入力待ち ${bd.waiting}・要対応 ${bd.attention}${bd.conflict === undefined ? '' : `・競合 ${bd.conflict}`}）`;
 
 /**
  * タスクの Agent が動いているか（サーバの算出。sessionStatus は Agent の状態、無ければ undefined）。

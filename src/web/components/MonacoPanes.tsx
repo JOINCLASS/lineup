@@ -7,6 +7,7 @@ import { diffHighlightFor,DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOpt
 import { languageFromPath } from './languageFromPath';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
+import { registerConflictKeys, silenceConflictMarkers } from '../conflictKeys';
 import { findConflictBlocks, resolveConflict, type ConflictChoice } from '../conflictBlocks';
 
 interface CodeProps {
@@ -61,6 +62,13 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
         ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
         reveal(false);
         attachConflictBlocks(ed);
+        registerConflictKeys(ed, monaco);
+        // 競合の印の行は構文エラーになる。診断が付いたらその都度消す
+        const sub = monaco.editor.onDidChangeMarkers(() => {
+          const model = ed.getModel();
+          if (model && findConflictBlocks(model.getLinesContent()).length > 0 && monaco.editor.getModelMarkers({ resource: model.uri }).length > 0) silenceConflictMarkers(monaco, model);
+        });
+        ed.onDidDispose(() => sub.dispose());
       }}
     />
   );
@@ -110,8 +118,11 @@ function attachConflictBlocks(ed: ConflictEd): void {
     const next = JSON.stringify(blocks);
     decorations.set(
       blocks.flatMap((b) => [
-        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
-        { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
+        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.start, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-task' } },
+        { range: { startLineNumber: b.start + 1, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
+        { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.mid, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-sep' } },
+        { range: { startLineNumber: b.mid + 1, startColumn: 1, endLineNumber: b.end - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
+        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-main' } },
       ]),
     );
     if (next === sig) return;
@@ -136,7 +147,7 @@ function attachConflictBlocks(ed: ConflictEd): void {
     });
     ed.changeViewZones((acc) => {
       zones.forEach((z) => acc.removeZone(z));
-      zones = blocks.map((b) => acc.addZone({ afterLineNumber: b.start - 1, heightInPx: 28, domNode: document.createElement('div') }));
+      zones = blocks.map((b) => acc.addZone({ afterLineNumber: b.start - 1, heightInPx: 32, domNode: document.createElement('div') }));
     });
   };
   refresh();

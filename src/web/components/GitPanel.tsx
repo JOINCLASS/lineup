@@ -73,18 +73,20 @@ export function GitPanel(p: Props) {
   // 競合ファイルは最上段の「競合」群に出し、Stage 済み・未 Stage・Base との差には重ねない（Stage 済みでも未解決なら競合）
   const guide = p.conflictGuide && p.conflictGuide.length > 0 ? p.conflictGuide : null;
   const summary = guide ? summarizeGuide(guide, !!p.merging) : null;
-  const conflictSet = new Set(p.conflictFiles ?? []);
+  // 解決済み（印が 0）のファイルは「U 競合」にせず、通常の Stage・未 Stage の群で扱う。競合の一覧は未解決だけ
+  const resolvedSet = new Set(p.merging && guide ? guide.filter((g) => g.marks === 0).map((g) => g.path) : []);
+  const conflictSet = new Set((p.conflictFiles ?? []).filter((path) => !resolvedSet.has(path)));
   const conflicts: Change[] = [...conflictSet].map((path) => {
     const c = p.changes.find((x) => x.path === path) ?? (p.baseChanges ?? []).find((x) => x.path === path);
     return { ...(c ?? { path, status: 'U' }), status: 'U' } as Change;
   });
-  const rest = p.changes.filter((c) => !conflictSet.has(c.path));
+  const rest = p.changes.filter((c) => !conflictSet.has(c.path)).map((c) => (resolvedSet.has(c.path) && c.status === 'U' ? { ...c, status: 'M' } : c));
   const staged = rest.filter((c) => c.staged);
   const unstaged = rest.filter((c) => !c.staged);
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
   const base = (p.baseChanges ?? []).filter((b) => !conflictSet.has(b.path) && !p.changes.some((c) => c.path === b.path));
   // 同じファイルが Stage 済みと未 Stage の両方にあっても 1 件と数える
-  const changeCount = new Set([...rest.map((c) => c.path), ...conflicts.map((c) => c.path)]).size;
+  const changeCount = new Set([...rest.map((c) => c.path), ...conflictSet]).size;
   const stagedAll = p.changes.filter((c) => c.staged);
   const commitOk = canCommit(p.message, stagedAll.length, !!p.merging);
   const subjectLen = subjectLength(p.message);
@@ -162,8 +164,10 @@ export function GitPanel(p: Props) {
                     {f.blocks.map((b) => (
                       <div key={b.line} className="conflict-block" data-testid="conflict-block">
                         <span className="n">{b.line} 行目</span>
-                        <pre className="mono conflict-side task" title="タスク側（このブランチ）">{b.task.slice(0, 3).join('\n')}</pre>
-                        <pre className="mono conflict-side main" title="Base 側（取り込む側）">{b.main.slice(0, 3).join('\n')}</pre>
+                        <span className="conflict-badge task">タスク側</span>
+                        <pre className="mono conflict-side task"title="タスク側（このブランチ）">{b.task.slice(0, 3).join('\n')}</pre>
+                        <span className="conflict-badge main">main 側</span>
+                        <pre className="mono conflict-side main"title="Base 側（取り込む側）">{b.main.slice(0, 3).join('\n')}</pre>
                       </div>
                     ))}
                   </li>

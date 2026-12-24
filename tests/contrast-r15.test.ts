@@ -113,3 +113,16 @@ describe('D10 ダークの Diff・Terminal の配色トークン', () => {
     expect(css).not.toMatch(/repeating-linear-gradient/);
   });
 });
+
+// T5: 競合の札の文字 --text-primary が塊の地・印の行の上で 4.5:1 以上（ライト・ダーク）
+describe('D3 競合の札のコントラスト', () => {
+  for (const [name, t] of [['light', light], ['dark', dark]] as const) {
+    it(`${name}: 札の文字が 4.5:1 以上`, () => {
+      for (const bg of ['--conflict-task-bg', '--conflict-main-bg', '--conflict-mark-bg']) {
+        for (const s of ['--bg-canvas', '--bg-app', '--bg-elevated']) {
+          expect(measure(t, '--text-primary', s, val(t, bg)), `${name} ${bg} on ${s}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    });
+  }
+});

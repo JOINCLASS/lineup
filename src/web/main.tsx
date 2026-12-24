@@ -15,9 +15,10 @@ import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
+import { OPEN_PALETTE_EVENT } from './conflictKeys';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
-import { appKey, chordTarget, isTyping } from './appKeys';
+import { appKey, chordTarget, isTyping, sidebarToggles } from './appKeys';
 import type { ComposeInitial } from './composeState';
 import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
@@ -168,6 +169,13 @@ function App() {
     }
   }, []);
 
+  // Editor の中の ⌘K（Monaco に取られるので、Editor 側から知らせてもらう）
+  useEffect(() => {
+    const open = () => setPaletteOpen(true);
+    window.addEventListener(OPEN_PALETTE_EVENT, open);
+    return () => window.removeEventListener(OPEN_PALETTE_EVENT, open);
+  }, []);
+
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない
   const keyCtx = useRef({ tasks, route, go });
   keyCtx.current = { tasks, route, go };
@@ -197,7 +205,7 @@ function App() {
         return;
       }
       if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen(true); return; }
-      if (a === 'sidebar') { setSideOpen((o) => !o); return; }
+      if (a === 'sidebar') { if (sidebarToggles(window.innerWidth)) setSideOpen((o) => !o); return; }
       if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
       // Workspace 画面は自分のショートカット（shortcutAction）で Terminal を扱う。二重に処理しない
       if (a === 'terminal') { if (r.page !== 'workspace') document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
