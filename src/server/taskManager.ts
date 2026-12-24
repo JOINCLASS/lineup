@@ -7,7 +7,7 @@ import { atConcurrencyLimit, countConcurrent, isTaskRunning } from '../shared/co
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
-import { computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
+import { bindUsageSession, computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
@@ -546,6 +546,14 @@ export class TaskManager {
     }
   }
 
+  /** Codex・Gemini のセッションファイルが未保存なら一度だけ特定してタスクへ保存する。特定できなければそのまま返す */
+  async bindUsage(task: Task, wsPath: string): Promise<Task> {
+    if (task.usageSession) return task;
+    const ref = await bindUsageSession(task, { workdir: wsPath, ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}) });
+    if (!ref) return task;
+    return this.d.store.update(task.id, (t) => (t.usageSession ? t : { ...t, usageSession: ref })) ?? { ...task, usageSession: ref };
+  }
+
   /** 実績を組み立てる（取れない値は null） */
   private async diffStats(task: Task, wsPath: string, branch: string): Promise<DiffStats> {
     try {
@@ -564,6 +572,7 @@ export class TaskManager {
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
       | { price?: ModelPrice; billing?: Billing }
       | undefined;
+    task = await this.bindUsage(task, wsPath);
     const usage = await computeTaskUsage(task, {
       workdir: wsPath,
       startMs,

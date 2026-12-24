@@ -25,6 +25,8 @@ export interface AdapterOptions {
   pid?: number;
   /** 同じ Workspace で起動した全 Agent の起動時刻（ms）。後から起動した Agent のセッションは数えない */
   launchesMs?: number[];
+  /** 保存したセッションファイルの実パス。指定時はそのファイルだけを数え、起動時刻・PID・作業ディレクトリでの絞り込みはしない */
+  sessionFile?: string;
 }
 
 /** 起動時刻の許容のずれ（ファイル時刻の丸め・時計の差） */
@@ -107,9 +109,10 @@ export async function computeGeminiUsage(o: AdapterOptions): Promise<AdapterUsag
       if (!name.endsWith('.json')) continue;
       const file = await safeFile(dir, join(dir, name));
       if (!file) continue;
+      if (o.sessionFile !== undefined && file !== o.sessionFile) continue;
       try {
         const doc = JSON.parse(await readFile(file, 'utf8'));
-        if (o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, isObj(doc) ? doc.startTime : undefined), o)) continue;
+        if (o.sessionFile === undefined && o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, isObj(doc) ? doc.startTime : undefined), o)) continue;
         for (const m of isObj(doc) && Array.isArray(doc.messages) ? doc.messages : []) {
           if (!isObj(m) || !isObj(m.tokens)) continue;
           sawTokensField = true;
@@ -158,6 +161,7 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
   for await (const path of walkJsonl(root)) {
     const file = await safeFile(root, path);
     if (!file) continue;
+    if (o.sessionFile !== undefined && file !== o.sessionFile) continue;
     let cwd: string | null = null;
     let metaStart: unknown;
     let metaPid: unknown;
@@ -190,9 +194,11 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
         // 壊れた行は飛ばす
       }
     }
-    if (cwd === null || !dirs.has(cwd)) continue;
-    if (o.pid !== undefined && typeof metaPid === 'number' && metaPid !== o.pid) continue;
-    if (o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, metaStart), o)) continue;
+    if (o.sessionFile === undefined) {
+      if (cwd === null || !dirs.has(cwd)) continue;
+      if (o.pid !== undefined && typeof metaPid === 'number' && metaPid !== o.pid) continue;
+    }
+    if (o.sessionFile === undefined && o.launchedAtMs !== undefined && startedBefore(await sessionStartMs(file, metaStart), o)) continue;
     if (localSaw) sawUsage = true;
     acc.input += local.input;
     acc.output += local.output;
@@ -200,4 +206,71 @@ export async function computeCodexUsage(o: AdapterOptions): Promise<AdapterUsage
   }
   if (!sawUsage) return unknown('作業ディレクトリに対応する Codex の token_count（使用量欄）が見つかりません');
   return { kind: 'usage', tokens: acc };
+}
+
+/**
+ * 起動後に作られたセッションファイルを、作業ディレクトリと起動時刻で一度だけ特定する。
+ * 起動の直前〜30 秒以内に始まったセッションのうち、最も早いものを返す（無ければ undefined）。呼び出し側が保存する。
+ */
+export async function findSessionFile(kind: 'codex' | 'gemini', o: { workdir: string; launchedAtMs: number; homeDir?: string }): Promise<string | undefined> {
+  const home = o.homeDir ?? homedir();
+  const real = await realpath(o.workdir).catch(() => o.workdir);
+  const dirs = new Set([o.workdir, real]);
+  const cands: Array<{ file: string; start: number }> = [];
+  const take = (file: string, start: number | undefined) => {
+    if (start === undefined || !Number.isFinite(start)) return;
+    if (start < o.launchedAtMs - LAUNCH_SLACK_MS || start > o.launchedAtMs + LAUNCH_WINDOW_MS) return;
+    cands.push({ file, start });
+  };
+  if (kind === 'gemini') {
+    for (const w of dirs) {
+      try {
+        const dir = await realpath(join(home, '.gemini', 'tmp', createHash('sha256').update(w).digest('hex'), 'chats'));
+        if (!dir.startsWith((await realpath(join(home, '.gemini', 'tmp'))) + sep)) continue;
+        for (const name of await readdir(dir)) {
+          if (!name.endsWith('.json')) continue;
+          const file = await safeFile(dir, join(dir, name));
+          if (!file) continue;
+          try {
+            const doc = JSON.parse(await readFile(file, 'utf8'));
+            take(file, await sessionStartMs(file, isObj(doc) ? doc.startTime : undefined));
+          } catch {
+            continue;
+          }
+        }
+      } catch {
+        continue;
+      }
+    }
+  } else {
+    let root: string;
+    try {
+      root = await realpath(join(home, '.codex', 'sessions'));
+    } catch {
+      return undefined;
+    }
+    for await (const path of walkJsonl(root)) {
+      const file = await safeFile(root, path);
+      if (!file) continue;
+      let cwd: string | null = null;
+      let metaStart: unknown;
+      const rl = createInterface({ input: createReadStream(file, { encoding: 'utf8' }), crlfDelay: Infinity });
+      for await (const text of rl) {
+        try {
+          const row = JSON.parse(text);
+          if (row?.type === 'session_meta' && isObj(row.payload)) {
+            metaStart ??= row.timestamp ?? row.payload.timestamp;
+            if (typeof row.payload.cwd === 'string') cwd ??= row.payload.cwd;
+          }
+        } catch {
+          // 壊れた行は飛ばす
+        }
+        if (cwd !== null) break; // 先頭の session_meta だけで足りる
+      }
+      rl.close();
+      if (cwd !== null && dirs.has(cwd)) take(file, await sessionStartMs(file, metaStart));
+    }
+  }
+  cands.sort((a, b) => a.start - b.start);
+  return cands[0]?.file;
 }

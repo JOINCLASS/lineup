@@ -150,6 +150,8 @@ export interface Task {
   launchedAtMs?: number;
   /** 起動記録（タスク ID・Agent 種別・起動時刻・作業ディレクトリ）。Codex・Gemini の使用量はこの記録と合うセッションだけ数える。旧データには無い */
   launchRecord?: LaunchRecord;
+  /** Codex・Gemini のセッションファイルの実パス。起動後に一度だけ特定して保存し、使用量はこのファイルだけから数える。旧データには無い（その場合は「不明」） */
+  usageSession?: string;
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */

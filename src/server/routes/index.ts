@@ -623,7 +623,7 @@ export function defineRoutes(): Route[] {
     if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
-        const u = await computeTaskUsage(t, { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
+        const u = await computeTaskUsage(await svc.tasks.bindUsage(t, cwd), { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
         cost = u.cost;
       } catch { /* 使用ログが読めなければ費用なし */ }
