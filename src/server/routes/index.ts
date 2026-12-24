@@ -27,7 +27,7 @@ import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTas
 import { resolveBilling, type TaskConfig } from '../taskConfig';
 import { TaskError, taskSession, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
-import { aggregateOverall, aggregateStats, filterByPeriod } from '../statsAggregate';
+import { aggregateOverall, filterByPeriod, statsRowsFor } from '../statsAggregate';
 import { computeRecentLimits, computeTaskUsage } from '../tokenUsage';
 import { buildExportRows, computeRepoId } from '../stats-export';
 import { getInstallId } from '../installId';
@@ -675,7 +675,7 @@ export function defineRoutes(): Route[] {
     const tasks = filterByPeriod(svc.taskStore.list(), days);
     const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
     const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
-    const rows = aggregateStats(tasks, svc.taskConfig().stats.minCount, billingOf);
+    const rows = statsRowsFor(tasks, svc.taskConfig().stats.minCount, models);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks, billingOf);
     return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
@@ -701,11 +701,11 @@ export function defineRoutes(): Route[] {
     const kind = statsKind(svc, query.kind, true)!;
     if (query.billing && query.billing !== 'subscription' && query.billing !== 'api') throw new HttpError('billing が不正です: ' + query.billing);
     const c = svc.taskConfig().stats;
-    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string }>;
-    const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
-    // billing 指定なしは従来どおり（全タスクを同じ軸で比べる）。定額の推奨だけ billing で絞る
-    if (query.billing === 'subscription') return recommendSubscription(aggregateStats(svc.taskStore.list(), c.minCount, billingOf), kind, c);
-    return recommend(aggregateStats(svc.taskStore.list(), c.minCount), kind, c);
+    const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
+    // Stats と同じ集計関数の行を使う。定額の推奨だけ billing で絞る
+    const rows = statsRowsFor(svc.taskStore.list(), c.minCount, models);
+    if (query.billing === 'subscription') return recommendSubscription(rows, kind, c);
+    return recommend(rows, kind, c);
   });
   /** 競合中のタスクの未解消ファイル。Base を取り込み済みで未解消が無ければ []（解消後に画面の競合表示を消す）。測れなければ undefined */
   const unresolvedConflicts = async (t: Task, cwd?: string): Promise<string[] | undefined> => {

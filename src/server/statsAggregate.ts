@@ -1,6 +1,6 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
 import { isNoChangeDone, summarizeStats, type StatsSummary } from '../shared/stats';
-import { taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
+import { resolveBilling, taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
   kind: string;
@@ -130,6 +130,16 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
     });
   }
   return rows;
+}
+
+/** Stats と推奨の表が共通で使う集計（モデル設定から billing を決めて行を作る。保存済みの metrics をそのまま集計する） */
+export function statsRowsFor(
+  tasks: Task[],
+  minCount: number,
+  models: Array<{ agentKind: string; model: string; price?: unknown; billing?: Billing }>,
+): StatsRow[] {
+  const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
+  return aggregateStats(tasks, minCount, billingOf);
 }
 
 /** 期間（直近 days 日）に終わった（終了時刻、無ければ作成時刻）タスクだけ。days が null なら全期間 */
