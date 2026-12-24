@@ -21,7 +21,10 @@ try {
     Object.assign(process.env, demo.terminalEnv);
   }
   // 画面撮影用（トークンなしの dev）に限り、タスクが無ければサンプルを 1 件用意する
-  if (!demo && dev && process.env.WORKBENCH_DEV_NO_TOKEN === '1') seedDevTask(resolve(repoArg ?? process.cwd()));
+  if (dev && process.env.WORKBENCH_DEV_NO_TOKEN === '1') {
+    if (demo) seedDevTask(demo.repo, { force: true });
+    else seedDevTask(resolve(repoArg ?? process.cwd()));
+  }
   const s = await startServer({ repo: demo ? demo.repo : resolve(repoArg ?? process.cwd()), port, dev });
   console.log(`Lineup: ${s.openUrl}`);
 } catch (e) {

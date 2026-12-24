@@ -590,7 +590,7 @@ export function defineRoutes(): Route[] {
   };
   const view = (svc: Services, t: Task) => {
     const s = taskSession(svc.agents.list(t.workspaceId), t);
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, ...(!s && t.agentSessionId && t.status === 'active' && !t.demoState ? { agentLost: true } : {}), attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -776,6 +776,9 @@ export function defineRoutes(): Route[] {
       await svc.tasks.send(params.id, body.message as string);
       return { ok: true };
     }),
+  );
+  post('/api/tasks/:id/restart', '止まった Agent を、タスクのモデルで新しいセッションとして起動し直す', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(async () => view(svc, await svc.tasks.restart(params.id))),
   );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する。検証中にコードが変わった古い結果は stale:true（ok だけで合格と見なさない）', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verifyWithFreshness(params.id)));
   post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>

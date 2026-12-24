@@ -35,6 +35,7 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     agents: () => call<AgentSession[]>('/api/agents'),
     tasks: () => call<TaskRow[]>('/api/tasks'),
     task: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`),
+    taskRestart: (id: string) => call<{ ok?: boolean }>(`/api/tasks/${encodeURIComponent(id)}/restart`, { method: 'POST', body: '{}' }),
     taskMessage: (id: string, message: string) => call<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
     taskRename: (id: string, title: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
     taskVerify: (id: string) => call<VerifyResult>(`/api/tasks/${encodeURIComponent(id)}/verify`, { method: 'POST' }),

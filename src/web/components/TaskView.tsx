@@ -1,5 +1,5 @@
 import { isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, Terminal, Trash2 } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, RotateCcw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
@@ -117,7 +117,7 @@ function TaskLoading({ title }: { title?: string }) {
 
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
+export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onRestart, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
@@ -138,6 +138,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   onFixByAgent: () => void;
   onFixInWorkspace?: () => void;
   onFocusTerminal: () => void;
+  onRestart?: () => void;
   onDuplicate?: () => void;
   /** 「…」のブランチ名のコピー・Agent の停止（無ければその行は押せない） */
   onCopyBranch?: () => void;
@@ -304,12 +305,13 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <div className="band stopped" role="status">
           <TaskStatusIcon state="stopped" />
           <div className="bt">
-            <span className="main-line">{task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
+            <span className="main-line">{task.agentLost ? 'Agent が止まっています（Lineup の再起動）' : task.stoppedBy === 'user' ? '停止しました（あなたが止めた）' : <>Agent が停止しています{typeof (task.exitCode ?? task.demoExitCode) === 'number' ? `（終了コード ${task.exitCode ?? task.demoExitCode}）` : ''}</>}</span>
             {lastLine && <pre className="sub-line mono last-output" aria-label="最後の出力">{lastLine}</pre>}
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
-            {canCompleteEmpty && <button type="button" className="btn primary" onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
+            {onRestart && <button type="button" className={canCompleteEmpty ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
+            {canCompleteEmpty && <button type="button" className={onRestart ? 'btn' : 'btn primary'} onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
           </div>
         </div>
       )}
@@ -573,6 +575,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
         else setError(r.error);
       })}
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
+      onRestart={() => void act(async () => { try { await api.taskRestart(id); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
       onFixInWorkspace={() => void act(() => fixInWorkspace(api, id, task.workspaceId, task.conflictFiles))}
       onFocusTerminal={() => document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus()}
       onDuplicate={() => onCompose(duplicateDraft(task))}
