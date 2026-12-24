@@ -898,6 +898,8 @@ button.switch[data-checked="true"], .switch[data-checked="true"] { background: v
 }
 /* 1199 以下で [ により開いたとき: 左の欄は 240px の通常表示 */
 /* 左の欄は重ねて出し、Editor の幅を削らない（VS Code の狭い窓と同じ） */
+/* 1200px 以上は左の欄が最初から出ている。幕は既定で出さない（grid の子として画面を潰さない） */
+.side-scrim { display: none; }
 @media (max-width: 1199px) {
   .app.side-open { grid-template-columns: var(--rail-w) minmax(0, 1fr); }
   .side-scrim { display: block; border: 0; padding: 0; cursor: default; position: fixed; inset: 0; z-index: 55; background: rgba(0, 0, 0, 0.18); }

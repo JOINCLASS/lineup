@@ -17,7 +17,7 @@ import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
-import { appKey, chordTarget, isTyping } from './appKeys';
+import { appKey, chordTarget, isTyping, sidebarToggles } from './appKeys';
 import type { ComposeInitial } from './composeState';
 import { QuickCompose } from './components/QuickCompose';
 import { CreateWorkspaceDialog } from './components/CreateWorkspaceDialog';
@@ -197,7 +197,7 @@ function App() {
         return;
       }
       if (a === 'commandPalette') { e.preventDefault(); setPaletteOpen(true); return; }
-      if (a === 'sidebar') { setSideOpen((o) => !o); return; }
+      if (a === 'sidebar') { if (sidebarToggles(window.innerWidth)) setSideOpen((o) => !o); return; }
       if (a === 'settings') { e.preventDefault(); void nav('/settings/general'); return; }
       // Workspace 画面は自分のショートカット（shortcutAction）で Terminal を扱う。二重に処理しない
       if (a === 'terminal') { if (r.page !== 'workspace') document.querySelector<HTMLElement>('.xterm-helper-textarea')?.focus(); return; }
