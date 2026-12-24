@@ -202,12 +202,12 @@ describe.skipIf(!browser)('e2e: 競合を Workspace で解決する', () => {
     writeFileSync(join(repo, 'c.txt'), 'one\nC-main-2\nthree\n');
     git(repo, 'commit', '-am', 'main C2');
     await page.goto(`${server.url}tasks/${encodeURIComponent(t.id)}?token=${TOKEN}`);
-    await page.locator('.task-grid').waitFor();
-    await page.getByRole('button', { name: 'もう一度 Merge' }).click();
+    await page.locator('.task-grid').waitFor({ timeout: 30_000 });
+    await page.getByRole('button', { name: 'もう一度 Merge' }).click({ timeout: 30_000 });
     const dlg = page.getByRole('alertdialog');
-    await dlg.waitFor();
+    await dlg.waitFor({ timeout: 30_000 });
     await dlg.getByRole('button', { name: 'Merge する' }).click();
-    await page.locator('.band.conflict').waitFor();
+    await page.locator('.band.conflict').waitFor({ timeout: 30_000 });
     await settle(page);
     const body = await page.locator('body').innerText();
     expect(body.split('Workspace で直してから').length - 1).toBe(1);

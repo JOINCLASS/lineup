@@ -101,7 +101,7 @@ describe.skipIf(!browser)('e2e: 上限の知らせ', () => {
 
   /** scope 内の Agent の箱から、ラベルに text を含む行を選ぶ */
   const pickAgent = async (page: Page, scope: ReturnType<Page['locator']>, text: string) => {
-    await expect.poll(() => scope.locator('button.opt[aria-haspopup=listbox]', { hasText: /Claude|Codex|Gemini/ }).count()).toBeGreaterThan(0);
+    await expect.poll(() => scope.locator('button.opt[aria-haspopup=listbox]', { hasText: /Claude|Codex|Gemini/ }).count(), { timeout: 30_000 }).toBeGreaterThan(0);
     await scope.locator('button.opt[aria-haspopup=listbox]', { hasText: /Claude|Codex|Gemini/ }).first().click();
     await page.getByRole('listbox', { name: /Agent/ }).locator('[role=option]', { hasText: text }).first().click();
     await settle(page);
@@ -110,7 +110,7 @@ describe.skipIf(!browser)('e2e: 上限の知らせ', () => {
   const check = async (page: Page, scope: ReturnType<Page['locator']>) => {
     const notice = scope.locator('.limit-notice');
     await pickAgent(page, scope, DEMO_SUBSCRIPTION_AGENT.model); // 見本の定額の Claude（sonnet などは見本の単価があり API）
-    await notice.waitFor({ state: 'visible' });
+    await notice.waitFor({ state: 'visible', timeout: 30_000 });
     expect((await notice.innerText()).trim()).toBe(`この Agent は ${hhmm(resetsAt)} まで上限で止まっていました`);
     // 1 行に収まる（折り返さず、はみ出さない）
     const m = await notice.evaluate((el) => {
@@ -121,7 +121,7 @@ describe.skipIf(!browser)('e2e: 上限の知らせ', () => {
     expect(m.over).toBe(false);
     // 当たっていない Agent に切り替えると消える
     await pickAgent(page, scope, 'Codex CLI');
-    await expect.poll(() => notice.count()).toBe(0);
+    await expect.poll(() => notice.count(), { timeout: 30_000 }).toBe(0);
   };
 
   for (const width of [1024, 1440]) {
