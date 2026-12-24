@@ -15,6 +15,7 @@ import { WorkspacesView } from './components/WorkspacesView';
 import { liveTasks, taskHref, type TaskRow } from './taskListState';
 import { CompletionToasts } from './components/Toasts';
 import { ConfirmHost } from './components/ConfirmHost';
+import { OPEN_PALETTE_EVENT } from './conflictKeys';
 import { CommandPalette } from './components/CommandPalette';
 import { confirmMessage } from './confirmState';
 import { appKey, chordTarget, isTyping, sidebarToggles } from './appKeys';
@@ -166,6 +167,13 @@ function App() {
       q.delete('compose');
       history.replaceState(null, '', location.pathname + (q.size ? `?${q}` : '') + location.hash);
     }
+  }, []);
+
+  // Editor の中の ⌘K（Monaco に取られるので、Editor 側から知らせてもらう）
+  useEffect(() => {
+    const open = () => setPaletteOpen(true);
+    window.addEventListener(OPEN_PALETTE_EVENT, open);
+    return () => window.removeEventListener(OPEN_PALETTE_EVENT, open);
   }, []);
 
   // 画面全体のキー: ⌘K・C・J/K・Enter。入力中は 1 文字キーを受けない

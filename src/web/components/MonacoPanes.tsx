@@ -7,6 +7,7 @@ import { diffHighlightFor,DIFF_VIEW_OPTIONS, NO_OVERVIEW_RULER } from './diffOpt
 import { languageFromPath } from './languageFromPath';
 import { diffModelKey } from './diffModelKey';
 import { disposeDiffEditor, type DiffEditorLike } from '../monacoWorkers';
+import { registerConflictKeys, silenceConflictMarkers } from '../conflictKeys';
 import { findConflictBlocks, resolveConflict, type ConflictChoice } from '../conflictBlocks';
 
 interface CodeProps {
@@ -61,6 +62,13 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
         ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => saveRef.current());
         reveal(false);
         attachConflictBlocks(ed);
+        registerConflictKeys(ed, monaco);
+        // 競合の印の行は構文エラーになる。診断が付いたらその都度消す
+        const sub = monaco.editor.onDidChangeMarkers(() => {
+          const model = ed.getModel();
+          if (model && findConflictBlocks(model.getLinesContent()).length > 0 && monaco.editor.getModelMarkers({ resource: model.uri }).length > 0) silenceConflictMarkers(monaco, model);
+        });
+        ed.onDidDispose(() => sub.dispose());
       }}
     />
   );
