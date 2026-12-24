@@ -411,7 +411,7 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean; mode?: 'ff' | 'merge' } = {}): Promise<Task> {
     const task = this.open(id);
     // 競合マーカーが残る・Workspace が merge の途中（MERGE_HEAD）のままでは取り込めない。acknowledgeUnverified でも越えられない
     if (task.status === 'conflict') {
@@ -441,7 +441,7 @@ export class TaskManager {
     }
     this.claim(id, 'close');
     try {
-      return await this.completeLocked(id, task);
+      return await this.completeLocked(id, task, opts.mode ?? 'merge');
     } finally {
       this.busy.delete(id);
     }
@@ -452,7 +452,7 @@ export class TaskManager {
     return this.mergeTask(id, opts);
   }
 
-  private async completeLocked(id: string, task: Task): Promise<Task> {
+  private async completeLocked(id: string, task: Task, mode: 'ff' | 'merge'): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       const main = (await this.d.workspaces.list()).find((w) => w.isMain);
@@ -466,7 +466,7 @@ export class TaskManager {
       const stats = await this.diffStats(task, ws.path, ws.branch);
       const finalDiff = { ...stats, ...(await this.diffFiles(task, ws.path)) };
       this.d.store.update(id, (t) => ({ ...t, finalDiff }));
-      const res = await mergeUnlocked(main.path, ws.branch, 'merge');
+      const res = await mergeUnlocked(main.path, ws.branch, mode);
       if (!res.ok) {
         if (res.conflicts.length === 0) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
         // 競合: Workspace・ブランチ・エージェントは何も消さず、状態だけを conflict にする

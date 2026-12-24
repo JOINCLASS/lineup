@@ -7,7 +7,7 @@ import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
 import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
-import { STOP_AGENT_MESSAGE, isMergeConflictError, mergeGate, moreMenuItems, abortTask, completeTask, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
+import { STOP_AGENT_MESSAGE, isMergeConflictError, mergeGate, moreMenuItems, abortTask, completeWithMode, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
 import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
@@ -561,7 +561,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
       onVerify={() => void act(verifyNow)}
       verifying={verifying}
       onComplete={() => void act(async () => {
-        const r = await completeTask(api, id, (m, o) => confirmMessage(m, { ...o }), task);
+        const r = await completeWithMode(api, id, (m, o) => confirmMessage(m, { ...o }), task);
         if (!r.ok && r.runVerify) return verifyNow();
         // Merge 後はホームへ戻らず、このタスク画面（完了の結果）に残る
         return r.ok ? { ok: true as const } : r;

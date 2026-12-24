@@ -1,6 +1,7 @@
 import type { createApi } from './api';
 import { verifyOf, type Task, type VerifyResult } from '../shared/task';
 import { errorMessage, MergeConflictError } from './errors';
+import { mergeModeChoices, type MergeMode } from './gitPanelState';
 
 type Api = ReturnType<typeof createApi>;
 export type Outcome = { ok: true; href?: string } | { ok: false; cancelled?: boolean; error?: string; runVerify?: boolean };
@@ -13,7 +14,7 @@ export const isMergeConflictError = (message: string): boolean => /^Base branch 
 /** Merge の失敗。競合は API の文（「取り込みに失敗: 衝突しました: …」）をそのまま出さず、直し方つきの文にする */
 const mergeFail = (e: unknown): Outcome =>
   e instanceof MergeConflictError && e.conflicts.length > 0
-    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を解消して Stage・Commit してから、もう一度 Merge してください` }
+    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を直してから Stage・Commit して、もう一度 Merge してください` }
     : fail(e);
 
 /** 追加の指示（空は送らない） */
@@ -36,7 +37,8 @@ export async function runVerify(api: Api, id: string): Promise<{ ok: true; resul
   }
 }
 
-type ConfirmOpts = { title?: string; confirmLabel?: string; extraLabel?: string; danger?: boolean };
+export { mergeModeChoices };
+type ConfirmOpts = { title?: string; confirmLabel?: string; extraLabel?: string; danger?: boolean; choices?: Array<{ value: string; label: string; help?: string }>; choice?: string; onChoice?: (v: string) => void };
 type Confirm = (m: string, o?: ConfirmOpts) => boolean | 'extra' | Promise<boolean | 'extra'>;
 type Step = string | [string, ConfirmOpts];
 
@@ -67,9 +69,24 @@ export function unverifiedReason(task?: VerifyTask): string | null {
 }
 
 /** 確認の後に commit・取り込み。検証が不合格・未実行なら理由つきの確認を重ね、了承したときだけ了承フラグを送る */
-export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask, call: (ack?: boolean) => Promise<unknown> = (ack) => api.taskComplete(id, ack)) {
+export function completeTask(api: Api, id: string, confirm: Confirm, task?: VerifyTask, call?: (ack?: boolean) => Promise<unknown>) {
   const reason = unverifiedReason(task);
-  return confirmed(confirm, mergeSteps(task, reason), () => call(reason ? true : undefined));
+  const run = call ?? ((ack?: boolean) => api.taskComplete(id, ack));
+  return confirmed(confirm, mergeSteps(task, reason), () => run(reason ? true : undefined));
+}
+
+/** タスク画面の Merge: 確認に方式の選択（Workspace と同じ選択肢）を付け、選んだ方式で API を呼ぶ。確認が出ない（検証合格済み）ときも方式だけの確認を出す */
+export function completeWithMode(api: Api, id: string, confirm: Confirm, task: VerifyTask | undefined) {
+  const reason = unverifiedReason(task);
+  let mode: MergeMode = 'merge';
+  const withMode = (o: ConfirmOpts = {}): ConfirmOpts => ({ ...o, choices: mergeModeChoices(), choice: mode, onChoice: (v) => { mode = v as MergeMode; } });
+  const steps = mergeSteps(task, reason);
+  const base: Step[] = steps.length === 0 ? [['変更を Commit して取り込みます。', { title: 'Merge しますか', confirmLabel: 'Merge する' }]] : steps;
+  const all = base.map((st): Step => {
+    const [text, o] = typeof st === 'string' ? [st, undefined] : st;
+    return [text, task?.changes?.files === 0 ? (o ?? {}) : withMode(o)]; // 変更なしの完了は取り込みが無いので方式は聞かない
+  });
+  return confirmed(confirm, all, () => api.taskComplete(id, reason ? true : undefined, mode));
 }
 
 /** completeTask が確認ダイアログを出すか（合格済みで検証コマンドがあるときは出さない） */
