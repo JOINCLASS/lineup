@@ -110,8 +110,11 @@ function attachConflictBlocks(ed: ConflictEd): void {
     const next = JSON.stringify(blocks);
     decorations.set(
       blocks.flatMap((b) => [
-        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
-        { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
+        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.start, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-task' } },
+        { range: { startLineNumber: b.start + 1, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
+        { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.mid, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-sep' } },
+        { range: { startLineNumber: b.mid + 1, startColumn: 1, endLineNumber: b.end - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
+        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-main' } },
       ]),
     );
     if (next === sig) return;
@@ -136,7 +139,7 @@ function attachConflictBlocks(ed: ConflictEd): void {
     });
     ed.changeViewZones((acc) => {
       zones.forEach((z) => acc.removeZone(z));
-      zones = blocks.map((b) => acc.addZone({ afterLineNumber: b.start - 1, heightInPx: 28, domNode: document.createElement('div') }));
+      zones = blocks.map((b) => acc.addZone({ afterLineNumber: b.start - 1, heightInPx: 32, domNode: document.createElement('div') }));
     });
   };
   refresh();

@@ -164,8 +164,10 @@ export function GitPanel(p: Props) {
                     {f.blocks.map((b) => (
                       <div key={b.line} className="conflict-block" data-testid="conflict-block">
                         <span className="n">{b.line} 行目</span>
-                        <pre className="mono conflict-side task" title="タスク側（このブランチ）">{b.task.slice(0, 3).join('\n')}</pre>
-                        <pre className="mono conflict-side main" title="Base 側（取り込む側）">{b.main.slice(0, 3).join('\n')}</pre>
+                        <span className="conflict-badge task">タスク側</span>
+                        <pre className="mono conflict-side task"title="タスク側（このブランチ）">{b.task.slice(0, 3).join('\n')}</pre>
+                        <span className="conflict-badge main">main 側</span>
+                        <pre className="mono conflict-side main"title="Base 側（取り込む側）">{b.main.slice(0, 3).join('\n')}</pre>
                       </div>
                     ))}
                   </li>

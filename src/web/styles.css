@@ -51,7 +51,9 @@
   --diff-del: #f0717a;
   --diff-del-bg: rgb(220 90 95 / .10);
   --diff-conflict-bg: rgb(181 140 245 / .10);
-  --conflict-main-bg: rgb(80 140 230 / .18); /* 競合の塊の main 側（タスク側は --diff-add-bg） */
+  --conflict-task-bg: rgb(63 160 120 / .14); /* 競合の塊のタスク側（Editor と右の欄で共通） */
+  --conflict-main-bg: rgb(80 140 230 / .18); /* 競合の塊の main 側 */
+  --conflict-mark-bg: rgb(128 128 128 / .22); /* 印の行 */
 
   --overlay: rgb(0 0 0 / .6);
   /* 浮く入力欄・⌘K の幕。作業の上に軽く重ねるだけなので確認ダイアログより薄く */
@@ -261,8 +263,11 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .conflict-file-head .change-name { flex: 1; min-width: 0; }
 .conflict-block { display: grid; grid-template-columns: 1fr; gap: 2px; margin-top: var(--space-1); font-size: var(--text-sm); }
 .conflict-side { margin: 0; padding: 2px var(--space-2); border-radius: var(--radius-sm); overflow: hidden; white-space: pre; text-overflow: ellipsis; }
-.conflict-side.task { background: rgb(78 161 255 / .12); }
-.conflict-side.main { background: rgb(63 178 127 / .12); }
+.conflict-side.task { background: var(--conflict-task-bg); }
+.conflict-side.main { background: var(--conflict-main-bg); }
+.conflict-badge { display: inline-block; justify-self: start; font-size: 12px; font-weight: 600; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-primary); background: var(--bg-elevated); }
+.conflict-badge.task { background: var(--conflict-task-bg); }
+.conflict-badge.main { background: var(--conflict-main-bg); }
 .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-active); color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
 .count-pill.attn { background: rgb(242 136 75 / .18); color: var(--status-attention); }
 [data-theme="light"] .count-pill.attn { color: #8a3706; }  /* --bg-active 上でも 4.5:1 以上 */
@@ -1463,6 +1468,9 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 
   --diff-add: #17703f;
   --diff-add-bg: rgb(31 150 85 / .14);
+  --conflict-task-bg: rgb(31 150 85 / .16);
+  --conflict-main-bg: rgb(30 100 210 / .14);
+  --conflict-mark-bg: rgb(90 95 105 / .20);
   --diff-del: #b0242d;
   --diff-del-bg: rgb(207 34 46 / .12);
 
@@ -1692,8 +1700,13 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .line-added-gutter { background: var(--diff-add-bg); }
 /* 競合の塊: main 側・タスク側の地色と、塊の上の 3 つのボタン */
 .conflict-main { background: var(--conflict-main-bg); }
-.conflict-task { background: var(--diff-add-bg); }
-.conflict-actions { display: flex; flex-wrap: nowrap; gap: var(--space-1); align-items: center; width: max-content; white-space: nowrap; height: 28px; }
+.conflict-task { background: var(--conflict-task-bg); }
+.conflict-sep { background: transparent; }
+.conflict-mark-task, .conflict-mark-main { background: var(--conflict-mark-bg); }
+.conflict-mark-task::after, .conflict-mark-main::after { margin-left: var(--space-3); padding: 0 var(--space-2); font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); color: var(--text-primary); }
+.conflict-mark-task::after { content: "タスク側（このブランチ）"; background: var(--conflict-task-bg); }
+.conflict-mark-main::after { content: "main 側"; background: var(--conflict-main-bg); }
+.conflict-actions { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; width: max-content; white-space: nowrap; height: 32px; }
 .conflict-actions .btn { height: 24px; padding: 0 8px; font-size: 12px; flex: none; }
 /* 幅 1199px 以下のホーム: Agent 名を残し、モデル名を省く（モデルは title に出る） */
 .row .cell.agent { align-items: center; gap: var(--space-2); }
