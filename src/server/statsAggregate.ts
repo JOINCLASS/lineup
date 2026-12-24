@@ -1,6 +1,6 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
 import { isNoChangeDone, summarizeStats, type StatsSummary } from '../shared/stats';
-import { resolveBilling, taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
+import { isFailedTask, resolveBilling, taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
   kind: string;
@@ -82,7 +82,7 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
   const groups = new Map<string, { kind: string; agentKind: string; model: string; items: Array<{ m: NonNullable<Task['metrics']>; t: Task }> }>();
   for (const t of tasks) {
     const m = t.metrics;
-    if (!m) continue;
+    if (!m || isFailedTask(t)) continue;
     const model = t.model || '';
     const key = JSON.stringify([t.kind, t.agentKind, model]);
     let g = groups.get(key);

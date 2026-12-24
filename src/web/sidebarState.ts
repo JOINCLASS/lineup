@@ -44,11 +44,12 @@ export function sideGroups(tasks: TaskRow[]): SideGroup[] {
 export { runningCount };
 
 /** 同時実行の内訳（title 用）: 生きている Agent の作業中・入力待ち・要対応の件数 */
-export function concurrencyBreakdown(tasks: TaskRow[]): { working: number; waiting: number; attention: number } {
-  const b = { working: 0, waiting: 0, attention: 0 };
+export function concurrencyBreakdown(tasks: TaskRow[]): { working: number; waiting: number; attention: number; conflict: number } {
+  const b = { working: 0, waiting: 0, attention: 0, conflict: 0 };
   for (const t of tasks) {
     if (runningCount([t]) !== 1) continue;
-    if (t.state === 'working' || t.state === 'waiting' || t.state === 'attention') b[t.state]++;
+    if (t.status === 'conflict') b.conflict++;
+    else if (t.state === 'working' || t.state === 'waiting' || t.state === 'attention') b[t.state]++;
   }
   return b;
 }

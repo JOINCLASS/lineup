@@ -32,7 +32,7 @@ describe('1200 未満の 72px の印と [ の開閉（T2）', () => {
     expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-l, [^{]*\{ display: none; \}/);
     expect(css).toMatch(/\.app:not\(\.side-open\) \.side-foot \.cap-today/);
     const h = render({ tasks: [mk('a', 'active', 'working', { metrics: { cost: { amount: 1.5, currency: 'USD' } }, createdAt: new Date().toISOString() })], running: 1, limit: 4 });
-    expect(h).toContain('title="同時実行 1 / 4（作業中 1・入力待ち 0・要対応 0） · 今日 $1.50"');
+    expect(h).toContain('title="同時実行 1 / 4（作業中 1・入力待ち 0・要対応 0・競合 0） · 今日 $1.50"');
     expect(select(parseHtml(h), '.capacity .cap-l').length).toBe(1);
     expect(select(parseHtml(h), '.capacity .cap-today').length).toBe(1);
   });

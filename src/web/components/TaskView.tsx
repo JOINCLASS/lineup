@@ -13,7 +13,7 @@ import { useEvents } from '../useEvents';
 import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
-import { meaningfulLine, taskElapsedMs, verifyOf } from '../../shared/task';
+import { isFailedTask, meaningfulLine, taskElapsedMs, verifyOf } from '../../shared/task';
 import { equivalent, money } from './Home';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
@@ -150,7 +150,9 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // 変更 0 の進行中タスクだけ「完了にする」を出す（上部の帯・⋯メニュー・⌘K）。⌘K は画面の外にあるので窓口を登録する
+  // 終了コード ≠ 0 で落ちたタスクは完了にせず、「起動し直す」を primary にする
   const canCompleteEmpty = task.changes?.files === 0 && task.status === 'active';
+  const failed = isFailedTask(task);
   const completeRef = useRef(onComplete);
   completeRef.current = onComplete;
   useEffect(() => {
@@ -310,8 +312,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
-            {onRestart && <button type="button" className={canCompleteEmpty ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
-            {canCompleteEmpty && <button type="button" className={onRestart ? 'btn' : 'btn primary'} onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
+            {onRestart && <button type="button" className={canCompleteEmpty && !failed ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
+            {canCompleteEmpty && <button type="button" className={onRestart || failed ? 'btn' : 'btn primary'} onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
           </div>
         </div>
       )}

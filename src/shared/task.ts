@@ -64,6 +64,12 @@ export function taskElapsedMs(t: Pick<Task, 'status' | 'createdAt' | 'finishedAt
   return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : 0;
 }
 
+/** 終了コード ≠ 0 で落ちたタスクか（失敗。完了にせず、完了率にも入れない） */
+export const isFailedTask = (t: { exitCode?: number; demoExitCode?: number }): boolean => {
+  const c = t.exitCode ?? t.demoExitCode;
+  return typeof c === 'number' && c !== 0;
+};
+
 /** 状態遷移の履歴 1 件。state は一覧の状態名（working／waiting／attention／stopped）か、終了を表す done・discarded・conflict */
 export interface StateTransition {
   state: string;

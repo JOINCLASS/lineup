@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadLineupDemo } from '../src/server/lineupDemo';
-import { runningCount } from '../src/web/sidebarState';
+import { runningCount, concurrencyBreakdown } from '../src/web/sidebarState';
 
 const act = (n: number) => Array.from({ length: n }, () => ({ status: 'active', running: true }));
 
@@ -70,5 +70,22 @@ describe('表示の統一（T1）', () => {
   });
   test('サーバの activeCount は isTaskRunning を使う', () => {
     expect(readFileSync('src/server/taskManager.ts', 'utf8')).toContain('isTaskRunning');
+  });
+});
+
+describe('title の内訳に競合（E5）', () => {
+  const rows = [
+    { status: 'active', state: 'working' },
+    { status: 'active', state: 'waiting' },
+    { status: 'conflict', state: 'working', conflictResolved: true },
+    { status: 'conflict', state: 'stopped', conflictResolved: true },
+  ] as never;
+  test('内訳の合計が表示数と一致し競合を含む', () => {
+    const bd = concurrencyBreakdown(rows);
+    expect(bd.conflict).toBe(1);
+    expect(bd.working + bd.waiting + bd.attention + bd.conflict).toBe(runningCount(rows));
+  });
+  test('title に競合の件数が入る', () => {
+    expect(concurrencyTitle(3, 4, { working: 1, waiting: 1, attention: 0, conflict: 1 })).toBe('同時実行 3 / 4（作業中 1・入力待ち 1・要対応 0・競合 1）');
   });
 });
