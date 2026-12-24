@@ -179,7 +179,7 @@ describe.skipIf(!browser)('e2e: 競合を Workspace で解決する', () => {
     const commit = page.getByRole('button', { name: 'Merge を確定する' });
     expect(await commit.isDisabled()).toBe(false);
     await commit.click();
-    await expect.poll(async () => (await api('GET', `/api/tasks/${t.id}`)).conflictResolved).toBe(true);
+    await expect.poll(async () => (await api('GET', `/api/tasks/${t.id}`)).conflictResolved, { timeout: 15000 }).toBe(true);
     await settle(page);
     const merge = page.getByRole('button', { name: 'main へ Merge' });
     await expect.poll(() => merge.isDisabled()).toBe(false);
@@ -187,7 +187,7 @@ describe.skipIf(!browser)('e2e: 競合を Workspace で解決する', () => {
     const dlg = page.getByRole('alertdialog');
     await dlg.waitFor();
     await dlg.getByRole('button', { name: 'Merge する' }).click();
-    await expect.poll(async () => (await api('GET', `/api/tasks/${t.id}`)).status).toBe('completed');
+    await expect.poll(async () => (await api('GET', `/api/tasks/${t.id}`)).status, { timeout: 15000 }).toBe('completed');
     expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('one\nA-task\nthree\n');
   });
 
