@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
+import { humanizeGitOutput } from '../gitOutput';
 import { notify, SUCCESS } from '../toastState';
 import { confirmMessage } from '../confirmState';
 import { baseDiffRequest, DIFF_PREFIX, openDiffTab, closeTabChoice, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
@@ -191,7 +192,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   }, [api, id, changes]);
   const hunkAct = (file: DiffFile, hunk: DiffFile['hunks'][number], op: 'stage' | 'unstage' | 'discard') =>
     applyHunkAndReload(api, id, file, hunk, op).then((r) => {
-      setHunkError(r.error);
+      setHunkError(r.error ? humanizeGitOutput(r.error) : r.error);
       if (r.hunks) setHunks(r.hunks);
       return loadChanges();
     });
@@ -774,7 +775,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                     throw e;
                   }
                 } else if (!r.cancelled) {
-                  notify.error(r.error ?? 'Merge できませんでした');
+                  notify.error(humanizeGitOutput(r.error ?? 'Merge できませんでした'));
                   // 競合で断られたら、Workspace の中に一覧・塊・次の一歩を出す
                   setGuideTick((n) => n + 1);
                 }
@@ -787,7 +788,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               if (r.ok) {
                 merged.current = true;
                 notify.success(SUCCESS.merge);
-              } else notify.error(r.reason);
+              } else notify.error(humanizeGitOutput(r.reason));
             })
           }
           onPush={() =>
