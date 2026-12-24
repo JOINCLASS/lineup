@@ -13,11 +13,11 @@ import { deleteWorkspaceSafely, ensureTerminals, terminalPath } from '../termina
 import { LaunchDialog } from './LaunchDialog';
 import type { ModelOption } from '../taskNewState';
 import { XTerm } from './XTerm';
-import { GitPanel, MODES } from './GitPanel';
+import { GitPanel } from './GitPanel';
 import { conflictMergeReason } from '../../shared/mergeability';
 import { guideFromRefusal, type ConflictGuideFile } from '../conflictGuide';
 import { completeTask, mergeAsksConfirm, mergeGate, STOP_AGENT_MESSAGE } from '../taskViewState';
-import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, mergeModeChoices, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -165,14 +165,16 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
     if (!conflictTaskId) { setConflictFiles([]); setConflictInfo(null); setConflictGuide([]); return; }
     if (merged.current) return; // Merge 後は消える Workspace のタスクを取り直さない
     let live = true;
-    // Commit・編集のたび（changes が変わるたび）に取り直し、Merge の可否を最新にする
-    api.task(conflictTaskId).then((t) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Commit・編集のたび（changes が変わるたび）に取り直し、Merge の可否を最新にする。取れなかったときは少し待って取り直す（取れないままだと理由が「競合を直すと押せます」で止まる）
+    const fetchInfo = (retries: number) => api.task(conflictTaskId).then((t) => {
       if (!live || merged.current) return;
       setConflictFiles(t.conflictFiles ?? []);
       setConflictGuide(t.conflictGuide ?? guideFromRefusal(t.conflictFiles ?? []));
       setConflictInfo({ status: t.status, conflictResolved: t.conflictResolved, conflictMarkers: t.conflictMarkers, merging: t.merging, conflictFiles: t.conflictFiles });
-    }, () => undefined);
-    return () => { live = false; };
+    }, () => { if (live && retries > 0) timer = setTimeout(() => void fetchInfo(retries - 1), 1000); });
+    void fetchInfo(3);
+    return () => { live = false; if (timer) clearTimeout(timer); };
   }, [api, conflictTaskId, changes, guideTick]);
   const merging = task?.status === 'conflict' && !!conflictInfo?.merging;
   const shownBaseChanges = baseChanges && conflictFiles.length > 0 ? baseChanges.map((c) => (conflictFiles.includes(c.path) ? { ...c, status: 'U' } : c)) : baseChanges;
@@ -747,7 +749,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
                 const full = await api.task(task.id);
                 // 方式は Merge の確認ダイアログの中で選ぶ（欄には切り替えを出さない）。確認が出ない（検証合格済み）ときは、方式だけの確認を先に出す
                 let mode: MergeMode = mergeMode;
-                const modeOpts = { choices: MODES.map(([value, label, help]) => ({ value, label, help })), choice: mode as string, onChoice: (v: string) => { mode = v as MergeMode; setMergeMode(mode); } };
+                const modeOpts = { choices: mergeModeChoices(), choice: mode as string, onChoice: (v: string) => { mode = v as MergeMode; setMergeMode(mode); } };
                 if (!mergeAsksConfirm(full)) {
                   const go = await confirmMessage('変更を Commit して取り込みます。', { title: 'Merge しますか', confirmLabel: 'Merge する', ...modeOpts });
                   if (!go) return;

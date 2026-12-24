@@ -348,7 +348,7 @@ export function defineRoutes(): Route[] {
       if (ws.isMain) throw new HttpError('メインのWorkspaceは merge できない');
       // タスクの Workspace はタスクの Merge（条件・後片付け）をそのまま呼ぶ
       const owner = svc.taskStore.list().find((t) => t.workspaceId === ws.id && (t.status === 'active' || t.status === 'conflict'));
-      if (owner) return task(async () => view(svc, await svc.tasks.mergeTask(owner.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true })));
+      if (owner) return task(async () => view(svc, await svc.tasks.mergeTask(owner.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true, ...(body.mode === 'ff' || body.mode === 'merge' ? { mode: body.mode } : {}) })));
       const main = (await svc.workspaces.list()).find((w) => w.isMain);
       if (!main) throw new HttpError('メインWorkspaceが見つからない', 404);
       const mode = body.mode === undefined ? 'ff' : body.mode;
@@ -590,7 +590,7 @@ export function defineRoutes(): Route[] {
   };
   const view = (svc: Services, t: Task) => {
     const s = taskSession(svc.agents.list(t.workspaceId), t);
-    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
+    return { ...t, state: deriveTaskState(s?.status, t), agentId: s?.id, ...(!s && t.agentSessionId && t.status === 'active' && !t.demoState ? { agentLost: true } : {}), attentionReason: s?.attentionReason ?? (!s && t.demoState === 'attention' ? '確認画面が出ています。Terminal で答えてください' : null), workEndedAt: t.status === 'active' || t.status === 'conflict' ? null : (t.finishedAt ?? null) };
   };
   post(
     '/api/tasks',
@@ -623,7 +623,7 @@ export function defineRoutes(): Route[] {
     if (!t.metrics && !t.demoCost && cwd) {
       const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
       try {
-        const u = await computeTaskUsage(t, { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
+        const u = await computeTaskUsage(await svc.tasks.bindUsage(t, cwd), { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
         cost = u.cost;
       } catch { /* 使用ログが読めなければ費用なし */ }
@@ -777,9 +777,12 @@ export function defineRoutes(): Route[] {
       return { ok: true };
     }),
   );
+  post('/api/tasks/:id/restart', '止まった Agent を、タスクのモデルで新しいセッションとして起動し直す', { id: 'path: タスク ID' }, ({ svc, params }) =>
+    task(async () => view(svc, await svc.tasks.restart(params.id))),
+  );
   post('/api/tasks/:id/verify', '承認済みの検証コマンドをWorkspaceで実行し、結果を保存する。検証中にコードが変わった古い結果は stale:true（ok だけで合格と見なさない）', { id: 'path: タスク ID' }, ({ svc, params }) => task(() => svc.tasks.verifyWithFreshness(params.id)));
-  post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）' }, ({ svc, params, body }) =>
-    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true }))),
+  post('/api/tasks/:id/complete', '変更を commit して元ブランチへ取り込み、完了にする（失敗時は状態を変えない）', { id: 'path: タスク ID', acknowledgeUnverified: 'body: 検証が不合格・未実行でも Merge する了承（任意）', mode: 'body: ff | merge（任意。既定 merge）' }, ({ svc, params, body }) =>
+    task(async () => view(svc, await svc.tasks.mergeTask(params.id, { acknowledgeUnverified: body.acknowledgeUnverified === true, refuseWhileWorking: true, ...(body.mode === 'ff' || body.mode === 'merge' ? { mode: body.mode } : {}) }))),
   );
   post('/api/tasks/:id/conflict/prepare', '競合タスクで Base 最新を merge 試行して競合状態にし、競合ファイル名と修復の指示文を返す（指示は送らない）', { id: 'path: タスク ID' }, ({ svc, params }) =>
     task(() => svc.tasks.prepareConflictFix(params.id)),
@@ -803,7 +806,7 @@ const INPUTS: Record<string, NonNullable<HttpRoute['input']>> = {
   'GET /api/stats/models': { query: d.object({ kind: d.optional(d.text()), days: d.optional(d.text()) }) },
   'GET /api/stats/export': { query: d.object({ from: d.optional(d.text()), to: d.optional(d.text()) }) },
   'GET /api/stats/recommend': { query: d.object({ kind: d.optional(d.text()), billing: d.optional(d.text()) }) },
-  'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()) }) },
+  'POST /api/tasks/:id/complete': { body: d.object({ acknowledgeUnverified: d.optional(d.boolean()), mode: d.optional(d.enum('ff', 'merge')) }) },
   'POST /api/tasks/:id/abort': { body: d.object({ confirmDiscardDirty: d.optional(d.boolean()) }) },
   'PATCH /api/tasks/:id': { body: d.object({ title: d.string() }) },
   'POST /api/tasks/:id/message': { body: d.object({ message: d.string() }) },

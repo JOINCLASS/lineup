@@ -5,6 +5,13 @@ import type { Capabilities, Change } from './types';
 
 type Api = ReturnType<typeof createApi>;
 export type MergeMode = 'ff' | 'merge';
+/** Merge の方式の選択肢（値・名前・説明）。Workspace とタスク画面が同じ表を使う */
+export const MODES: readonly (readonly [MergeMode, string, string])[] = [
+  ['ff', '早送り', '履歴を一直線にする（早送りできないときは中止）'],
+  ['merge', 'マージコミット', 'マージコミットを作って取り込む'],
+];
+/** 確認ダイアログの方式の選択肢（confirm の choices にそのまま渡す） */
+export const mergeModeChoices = () => MODES.map(([value, label, help]) => ({ value, label, help }));
 /** Merge 前の検証の状態。実行中、または結果（ok） */
 export type VerifyState = { phase: 'running' } | { phase: 'done'; ok: boolean };
 export type MergeOutcome = { ok: true } | { ok: false; reason: string; conflicts: string[] };

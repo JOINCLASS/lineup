@@ -35,11 +35,12 @@ export function createApi(f: typeof fetch = (...a) => fetch(...a), token?: strin
     agents: () => call<AgentSession[]>('/api/agents'),
     tasks: () => call<TaskRow[]>('/api/tasks'),
     task: (id: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`),
+    taskRestart: (id: string) => call<{ ok?: boolean }>(`/api/tasks/${encodeURIComponent(id)}/restart`, { method: 'POST', body: '{}' }),
     taskMessage: (id: string, message: string) => call<{ ok: boolean }>(`/api/tasks/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
     taskRename: (id: string, title: string) => call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
     taskVerify: (id: string) => call<VerifyResult>(`/api/tasks/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
-    taskComplete: (id: string, acknowledgeUnverified?: boolean) =>
-      call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified ? { body: JSON.stringify({ acknowledgeUnverified: true }) } : {}) }),
+    taskComplete: (id: string, acknowledgeUnverified?: boolean, mode?: 'ff' | 'merge') =>
+      call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/complete`, { method: 'POST', ...(acknowledgeUnverified || mode ? { body: JSON.stringify({ ...(acknowledgeUnverified ? { acknowledgeUnverified: true } : {}), ...(mode ? { mode } : {}) }) } : {}) }),
     taskAbort: (id: string, confirmDiscardDirty?: boolean) =>
       call<TaskRow>(`/api/tasks/${encodeURIComponent(id)}/abort`, { method: 'POST', ...(confirmDiscardDirty ? { body: JSON.stringify({ confirmDiscardDirty: true }) } : {}) }),
     taskConflictPrepare: (id: string) => call<{ files: string[]; instruction: string }>(`/api/tasks/${encodeURIComponent(id)}/conflict/prepare`, { method: 'POST' }),

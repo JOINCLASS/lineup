@@ -11,6 +11,8 @@ export interface TaskRow extends Task {
   conflictGuide?: Array<{ path: string; marks: number; blocks: Array<{ line: number; task: string[]; main: string[] }> }>;
   agentId?: string;
   attentionReason?: string;
+  /** Lineup の再起動などで、タスクの Agent のセッションが見つからない */
+  agentLost?: boolean;
   changes?: { files: number; added: number; deleted: number };
   /** API の費用。作業中は途中値、終了後は確定値 */
   cost?: { amount: number; currency: string } | null;

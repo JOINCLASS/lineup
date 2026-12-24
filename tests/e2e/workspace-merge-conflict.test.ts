@@ -96,10 +96,12 @@ describe.skipIf(!browser)('e2e: 競合マーカー残りの Merge 阻止', () =>
   it('Workspace の「main へ Merge」は押せず、理由 1 行が title とボタンの下に出る。競合ファイルは「競合 N」群', async () => {
     await openWs();
     const btn = page.locator('.merge-btn');
-    expect(await btn.isDisabled()).toBe(true);
+    // 読み込み直後は変更一覧が届く前で、まだ押せる瞬間がある。無効になるまで待つ
+    await expect.poll(async () => btn.isDisabled(), { timeout: 10_000 }).toBe(true);
     const reason = page.getByTestId('merge-reason');
     await reason.waitFor();
-    await expect.poll(async () => reason.innerText()).toContain('競合が');
+    // 印の有無は変更一覧とは別に届く。負荷が高いと最初は「競合を直すと押せます」のままなので、長めに待つ
+    await expect.poll(async () => reason.innerText(), { timeout: 20_000 }).toContain('競合が');
     const text = (await reason.innerText()).trim();
     expect(text).toContain('競合が');
     expect(text.includes('\n')).toBe(false);

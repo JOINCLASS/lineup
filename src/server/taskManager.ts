@@ -7,7 +7,7 @@ import { atConcurrencyLimit, countConcurrent, isTaskRunning } from '../shared/co
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
 import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
-import { computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
+import { bindUsageSession, computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
 import type { AgentStatus } from '../shared/agentStatus';
@@ -91,14 +91,16 @@ async function readAuthor(cwd: string, env?: Record<string, string>): Promise<Ta
  * タスクのセッション: 起動記録（agentSessionId）に合うものを優先し、無ければ（過去のタスク）
  * タスクの Agent 種別で最後に起動したもの。Workspace で最後に起動した別の Agent にはすり替えない
  */
-export function taskSession<S extends { id: string; kindId: string }>(list: S[], task: { agentKind: string; agentSessionId?: string }): S | undefined {
+export function taskSession<S extends { id: string; kindId: string }>(list: S[], task: { agentKind: string; agentSessionId?: string; launchedAtMs?: number }): S | undefined {
   const exact = task.agentSessionId ? list.find((s) => s.id === task.agentSessionId) : undefined;
   if (exact) return exact;
+  // Lineup が起動した記録（launchedAtMs）があるのに見つからない（Lineup の再起動など）ときは、別の Agent にすり替えず「無い」を返す
+  if (task.agentSessionId && task.launchedAtMs !== undefined) return undefined;
   const same = list.filter((s) => s.kindId === task.agentKind);
   return same[same.length - 1];
 }
 
-function latestSession(agents: Agents, task: Pick<Task, 'workspaceId' | 'agentKind' | 'agentSessionId'>): AgentSession | undefined {
+function latestSession(agents: Agents, task: Pick<Task, 'workspaceId' | 'agentKind' | 'agentSessionId' | 'launchedAtMs'>): AgentSession | undefined {
   return taskSession(agents.list(task.workspaceId), task);
 }
 
@@ -210,6 +212,44 @@ export class TaskManager {
       this.d.store.save(task);
       return task;
     });
+  }
+
+  /**
+   * 止まった Agent を、タスクのモデル・Agent 種別で起動し直す（新規セッション）。
+   * 起動し直したセッションの ID を保存し、以後の指示・状態はそのセッションで決める
+   */
+  async restart(id: string): Promise<Task> {
+    const task = this.d.store.get(id);
+    if (!task) throw new TaskError('タスクが見つからない', 404);
+    if (task.status !== 'active' && task.status !== 'conflict') throw new TaskError('終了したタスクは起動し直せない', 409);
+    const cur = latestSession(this.d.agents, task);
+    if (cur && cur.status !== 'exited') throw new TaskError('Agent は動いています', 409);
+    const inst = this.installStatus(task.agentKind);
+    if (!inst.installed) throw new TaskError(inst.reason!, 409);
+    const kind = this.d.kinds().find((k) => k.id === task.agentKind)!;
+    const ws = await this.d.workspaces.get(task.workspaceId);
+    const sessionId = task.agentKind === 'claude' ? randomUUID() : undefined;
+    const launchedAtMs = Date.now();
+    let started: AgentSession;
+    try {
+      started = this.d.agents.start(kind, ws.id, ws.path, task.prompt, ws.branch, task.model ? task.model : undefined, sessionId);
+    } catch (e) {
+      throw new TaskError(`エージェントを起動できない: ${(e as Error).message}`, 500);
+    }
+    const at = new Date().toISOString();
+    const next = this.d.store.update(id, (t) => {
+      const { exitCode: _c, lastOutput: _o, stoppedBy: _s, ...rest } = t;
+      return {
+        ...rest,
+        ...(sessionId ? { sessionId } : {}),
+        ...(started.pid ? { agentPid: started.pid } : {}),
+        agentSessionId: started.id,
+        launchedAtMs,
+        updatedAt: at,
+        stateHistory: [...(t.stateHistory ?? []), { state: 'working' as const, at }],
+      };
+    });
+    return next ?? task;
   }
 
   /** Agent の状態が変わったとき、作業中タスクの stateHistory に追記する（同じ状態は重ねない。旧データは履歴を新規に作る） */
@@ -371,7 +411,7 @@ export class TaskManager {
   }
 
   /** 変更を commit し、元ブランチ（メインWorkspace）へ取り込む。失敗時は状態を変えず原因を返す */
-  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean } = {}): Promise<Task> {
+  async mergeTask(id: string, opts: { acknowledgeUnverified?: boolean; refuseWhileWorking?: boolean; mode?: 'ff' | 'merge' } = {}): Promise<Task> {
     const task = this.open(id);
     // 競合マーカーが残る・Workspace が merge の途中（MERGE_HEAD）のままでは取り込めない。acknowledgeUnverified でも越えられない
     if (task.status === 'conflict') {
@@ -401,7 +441,7 @@ export class TaskManager {
     }
     this.claim(id, 'close');
     try {
-      return await this.completeLocked(id, task);
+      return await this.completeLocked(id, task, opts.mode ?? 'merge');
     } finally {
       this.busy.delete(id);
     }
@@ -412,7 +452,7 @@ export class TaskManager {
     return this.mergeTask(id, opts);
   }
 
-  private async completeLocked(id: string, task: Task): Promise<Task> {
+  private async completeLocked(id: string, task: Task, mode: 'ff' | 'merge'): Promise<Task> {
     return withRepoLock(await repoKey(this.d.repo), async () => {
       const ws = await this.d.workspaces.get(task.workspaceId);
       const main = (await this.d.workspaces.list()).find((w) => w.isMain);
@@ -426,7 +466,7 @@ export class TaskManager {
       const stats = await this.diffStats(task, ws.path, ws.branch);
       const finalDiff = { ...stats, ...(await this.diffFiles(task, ws.path)) };
       this.d.store.update(id, (t) => ({ ...t, finalDiff }));
-      const res = await mergeUnlocked(main.path, ws.branch, 'merge');
+      const res = await mergeUnlocked(main.path, ws.branch, mode);
       if (!res.ok) {
         if (res.conflicts.length === 0) throw new TaskError(`取り込みに失敗: ${res.reason}`, 409);
         // 競合: Workspace・ブランチ・エージェントは何も消さず、状態だけを conflict にする
@@ -546,6 +586,14 @@ export class TaskManager {
     }
   }
 
+  /** Codex・Gemini のセッションファイルが未保存なら一度だけ特定してタスクへ保存する。特定できなければそのまま返す */
+  async bindUsage(task: Task, wsPath: string): Promise<Task> {
+    if (task.usageSession) return task;
+    const ref = await bindUsageSession(task, { workdir: wsPath, ...(this.d.homeDir ? { homeDir: this.d.homeDir } : {}) });
+    if (!ref) return task;
+    return this.d.store.update(task.id, (t) => (t.usageSession ? t : { ...t, usageSession: ref })) ?? { ...task, usageSession: ref };
+  }
+
   /** 実績を組み立てる（取れない値は null） */
   private async diffStats(task: Task, wsPath: string, branch: string): Promise<DiffStats> {
     try {
@@ -564,6 +612,7 @@ export class TaskManager {
     const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
       | { price?: ModelPrice; billing?: Billing }
       | undefined;
+    task = await this.bindUsage(task, wsPath);
     const usage = await computeTaskUsage(task, {
       workdir: wsPath,
       startMs,

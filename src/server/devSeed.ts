@@ -5,10 +5,11 @@ import type { Task } from '../shared/task';
 import { TaskStore } from './taskStore';
 import { workspaceId } from './workspaces';
 
-export function seedDevTask(repo: string): boolean {
+export function seedDevTask(repo: string, o: { force?: boolean } = {}): boolean {
   const top = realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: repo, encoding: 'utf8' }).trim());
   const store = new TaskStore(top);
-  if (store.list().length > 0) return false;
+  // force: 見本（LINEUP_DEMO）にも、id が固定のサンプルを 1 件足す（既にあれば何もしない）
+  if (o.force ? store.get('dev-seed-task') : store.list().length > 0) return false;
   const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: top, encoding: 'utf8' }).trim();
   const now = new Date().toISOString();
   const task: Task = {

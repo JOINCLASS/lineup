@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { basename, join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ModelPrice, Task, TokenCounts } from '../shared/task';
-import { computeCodexUsage, computeGeminiUsage, modelMatches } from './tokenUsageAdapters';
+import { computeCodexUsage, computeGeminiUsage, findSessionFile, modelMatches } from './tokenUsageAdapters';
 
 export interface TokenUsageResult {
   tokens: TokenCounts | null;
@@ -31,6 +31,8 @@ export interface TokenUsageOptions {
   pid?: number;
   /** Codex・Gemini: 同じ Workspace で起動した全 Agent の起動時刻（ms）。セッションを直前の起動に割り当てる */
   launchesMs?: number[];
+  /** Codex・Gemini: タスクに保存したセッションファイルの実パス。指定時はそのファイルだけを数える */
+  sessionFile?: string;
 }
 
 /** Workspaceパス → Claude Code のプロジェクトディレクトリ名（英数字以外を - に置換） */
@@ -219,7 +221,7 @@ export async function computeTaskLimitHits(opts: { agentKind: string; workdir: s
 
 export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenUsageResult> {
   if (opts.agentKind === 'codex' || opts.agentKind === 'gemini') {
-    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}), ...(opts.launchedAtMs !== undefined ? { launchedAtMs: opts.launchedAtMs } : {}), ...(opts.pid !== undefined ? { pid: opts.pid } : {}), ...(opts.launchesMs ? { launchesMs: opts.launchesMs } : {}) };
+    const a = { workdir: opts.workdir, ...(opts.model ? { model: opts.model } : {}), startMs: opts.startMs, endMs: opts.endMs, ...(opts.homeDir ? { homeDir: opts.homeDir } : {}), ...(opts.launchedAtMs !== undefined ? { launchedAtMs: opts.launchedAtMs } : {}), ...(opts.pid !== undefined ? { pid: opts.pid } : {}), ...(opts.launchesMs ? { launchesMs: opts.launchesMs } : {}), ...(opts.sessionFile ? { sessionFile: opts.sessionFile } : {}) };
     try {
       const u = await (opts.agentKind === 'codex' ? computeCodexUsage(a) : computeGeminiUsage(a));
       if (u.kind !== 'usage') return NONE;
@@ -243,15 +245,44 @@ export async function computeTokenUsage(opts: TokenUsageOptions): Promise<TokenU
   }
 }
 
+/** Codex・Gemini のタスクのセッションファイルを、起動記録から一度だけ特定する。取れない・対象外なら undefined（推測しない） */
+export async function bindUsageSession(
+  task: Pick<Task, 'agentKind' | 'launchRecord' | 'usageSession'>,
+  o: { workdir: string; homeDir?: string },
+): Promise<string | undefined> {
+  if (task.usageSession) return task.usageSession;
+  if (task.agentKind !== 'codex' && task.agentKind !== 'gemini') return undefined;
+  const r = task.launchRecord;
+  if (!r || r.agentKind !== task.agentKind || r.workdir !== o.workdir) return undefined;
+  try {
+    return await findSessionFile(task.agentKind, { workdir: o.workdir, launchedAtMs: r.launchedAtMs, ...(o.homeDir ? { homeDir: o.homeDir } : {}) });
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * タスクの使用量の唯一の入口。一覧・詳細・作業中・確定の 4 経路がすべてこれを呼び、
  * sessionId・launchedAtMs・pid を同じタスクの記録から渡す。launchesMs は Workspace の全 Agent の起動時刻。
  */
 export function computeTaskUsage(
-  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid' | 'launchRecord'>,
+  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid' | 'launchRecord' | 'usageSession'>,
   o: { workdir: string; startMs: number; endMs: number; price?: ModelPrice; homeDir?: string; launchesMs?: number[] },
 ): Promise<TokenUsageResult> {
   if (task.agentKind === 'codex' || task.agentKind === 'gemini') {
+    // 保存したセッションがあればそれだけを数える（起動一覧・時間の窓には頼らない）
+    if (task.usageSession) {
+      return computeTokenUsage({
+        agentKind: task.agentKind,
+        model: task.model,
+        workdir: o.workdir,
+        startMs: o.startMs,
+        endMs: o.endMs,
+        sessionFile: task.usageSession,
+        ...(o.price ? { price: o.price } : {}),
+        ...(o.homeDir ? { homeDir: o.homeDir } : {}),
+      });
+    }
     // 起動記録の無いタスク（旧データ）・記録と合わない作業ディレクトリは数えない
     const r = task.launchRecord;
     if (!r || r.agentKind !== task.agentKind || r.workdir !== o.workdir) return Promise.resolve(NONE);

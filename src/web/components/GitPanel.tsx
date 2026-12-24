@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react';
 import { ArrowUp, GitCommitHorizontal, GitMerge, GitPullRequest } from 'lucide-react';
 import type { Capabilities, Change } from '../types';
-import { canCommit, COMMIT_PLACEHOLDER, showRemoteActions, SUBJECT_LIMIT, subjectLength, type MergeMode, type VerifyState } from '../gitPanelState';
+import { canCommit, COMMIT_PLACEHOLDER, MODES, showRemoteActions, SUBJECT_LIMIT, subjectLength, type MergeMode, type VerifyState } from '../gitPanelState';
 import { FileChangeBadge } from './FileChangeBadge';
 import { Kbd } from './Kbd';
 import { summarizeGuide, type ConflictGuideFile } from '../conflictGuide';
@@ -53,10 +53,7 @@ interface Props {
   onPr: () => void;
 }
 
-export const MODES: readonly (readonly [MergeMode, string, string])[] = [
-  ['ff', '早送り', '履歴を一直線にする（早送りできないときは中止）'],
-  ['merge', 'マージコミット', 'マージコミットを作って取り込む'],
-];
+export { MODES };
 
 /** パスを名前とディレクトリに分ける（名前を主に、ディレクトリを薄く出す） */
 const splitPath = (path: string) => {
