@@ -41,8 +41,10 @@ describe('札', () => {
   test('Editor の <<<<<<< ・>>>>>>> の行の右に札（after の装飾）', () => {
     expect(monaco).toContain('conflict-mark-task');
     expect(monaco).toContain('conflict-mark-main');
-    expect(css).toMatch(/\.conflict-mark-task::after\s*\{[^}]*content:\s*"タスク側（このブランチ）"/);
-    expect(css).toMatch(/\.conflict-mark-main::after\s*\{[^}]*content:\s*"main 側"/);
+    // 地の div の ::after は字に重なるので、行の字の後ろに続く装飾（after）にする
+    expect(css).not.toMatch(/\.conflict-mark-(task|main)::after/);
+    expect(monaco).toMatch(/after:\s*\{\s*content:\s*'タスク側（このブランチ）',\s*inlineClassName:\s*'conflict-label task'/);
+    expect(monaco).toMatch(/after:\s*\{\s*content:\s*'main 側',\s*inlineClassName:\s*'conflict-label main'/);
   });
 });
 
