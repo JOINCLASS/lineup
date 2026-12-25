@@ -1,4 +1,5 @@
 // ---- 操作の成功・失敗の通知（監査 項番 5） ----
+import { humanizeGitOutput } from './gitOutput';
 
 export const SUCCESS_TTL_MS = 4000;
 
@@ -40,11 +41,11 @@ const rawOf = (e: unknown): string => {
 export function summarizeError(e: unknown): { message: string; detail?: string } {
   // API が要約（error）と実エラー（detail）を分けて返したときは、要約をそのまま見出しにし、実エラーを折りたたむ
   const d = e instanceof Error ? (e as Error & { detail?: string }).detail : undefined;
-  if (e instanceof Error && d && /[ぁ-んァ-ヶ一-龠]/.test(e.message)) return { message: e.message, detail: d };
+  if (e instanceof Error && d && /[ぁ-んァ-ヶ一-龠]/.test(e.message)) return { message: e.message, detail: humanizeGitOutput(d) };
   const raw = rawOf(e);
   if (/[ぁ-んァ-ヶ一-龠]/.test(raw)) return { message: raw };
   const message = KNOWN.find(([re]) => re.test(raw))?.[1] ?? '操作に失敗しました';
-  return raw ? { message, detail: raw } : { message };
+  return raw ? { message, detail: humanizeGitOutput(raw) } : { message };
 }
 
 /** 通知の保管庫。成功は 4 秒で消え、失敗は閉じるまで残る */

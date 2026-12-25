@@ -85,7 +85,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
   const [termId, setTermId] = useState<string | null>(null);
 
   const [commitMsg, setCommitMsg] = useState('');
-  const [mergeMode, setMergeMode] = useState<MergeMode>('ff');
+  const [mergeMode, setMergeMode] = useState<MergeMode>('merge');
   const [conflicts, setConflicts] = useState<string[]>([]);
   const [searchQ, setSearchQ] = useState('');
   const [searchCase, setSearchCase] = useState(false);

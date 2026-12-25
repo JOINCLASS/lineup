@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, E
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
+import { humanizeGitOutput } from '../gitOutput';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
@@ -517,7 +518,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
     if (r.ok) {
       if (r.href) onLeave(r.href);
       else load();
-    } else if (r.error) setError(r.error);
+    } else if (r.error) setError(humanizeGitOutput(r.error));
   };
 
   const verifyNow = async () => {
@@ -574,7 +575,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
       })}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
-        else setError(r.error);
+        else setError(humanizeGitOutput(r.error));
       })}
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
       onRestart={() => void act(async () => { try { await api.taskRestart(id); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}
