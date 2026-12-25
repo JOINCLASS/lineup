@@ -2,6 +2,7 @@
 // 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
+import { withDefaultPrice } from '../shared/defaultPricing';
 import { createHash, randomUUID } from 'node:crypto';
 import { atConcurrencyLimit, concurrencySnapshot, isTaskRunning, type ConcurrencyBreakdown } from '../shared/concurrency';
 import { getInstallId } from './installId';
@@ -629,9 +630,12 @@ export class TaskManager {
     const startMs = Date.parse(task.createdAt);
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
-    const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
-      | { price?: ModelPrice; billing?: Billing }
-      | undefined;
+    const entry = withDefaultPrice(
+      effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
+        | { price?: ModelPrice; billing?: Billing }
+        | undefined,
+      task,
+    );
     task = await this.bindUsage(task, wsPath);
     const usage = await computeTaskUsage(task, {
       workdir: wsPath,

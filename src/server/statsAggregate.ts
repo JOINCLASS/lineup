@@ -1,5 +1,6 @@
 /** 成績の集計（純粋関数）。metrics を持つ Task を 種類×（種別・モデル）で集計する */
 import { isNoChangeDone, summarizeStats, type StatsSummary } from '../shared/stats';
+import { withDefaultPrice, type PriceSource } from '../shared/defaultPricing';
 import { isFailedTask, resolveBilling, taskWorkMs, type Billing, type Task, type TokenCounts } from '../shared/task';
 
 export interface StatsRow {
@@ -38,6 +39,8 @@ export interface StatsRow {
   limitHits?: number;
   /** 定額の API 換算（参考）の合計。単価が無い・通貨混在は null。費用の合計には含めない */
   apiEquivalentCost?: { amount: number; currency: string } | null;
+  /** 単価の由来（API の応答で付ける。Stats の費用表示の title と注記に使う） */
+  costSource?: PriceSource;
 }
 
 /** 重み付きトークン = input + cache_creation + output + cache_read × 0.1 */
@@ -144,7 +147,7 @@ export function statsRowsFor(
   minCount: number,
   models: Array<{ agentKind: string; model: string; price?: unknown; billing?: Billing }>,
 ): StatsRow[] {
-  const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
+  const billingOf = (t: Task) => resolveBilling(withDefaultPrice(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never, t));
   return aggregateStats(tasks, minCount, billingOf);
 }
 

@@ -441,6 +441,16 @@ button.combo.on { background: var(--bg-active); }
 .figure:nth-child(n+3) { border-top: 1px solid var(--border-subtle); }
 .figure .k { font-size: var(--text-sm); color: var(--text-tertiary); display: flex; gap: 6px; align-items: center; }
 .figure .v { font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 費用表示（CostDisplay）: 注記と入口は数字より小さく、枠を押し広げない */
+.cost { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); max-width: 100%; }
+span.cost > small.cost-note, span.cost > .cost-link { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-regular); color: var(--text-tertiary); margin-left: 0; white-space: normal; }
+span.cost > .cost-link { color: var(--text-secondary); text-decoration: underline; cursor: pointer; padding: 0; border: 0; background: none; font-family: inherit; }
+.cost.compact { flex-direction: column; align-items: flex-end; }
+/* 下の帯は「今日 $x」を 1 行に。定額の注記は title に任せ、単価不明の注記と入口だけ出す */
+.side-foot .cost.compact { display: inline; text-decoration: none; }
+.side-foot .cost > .cost-amount { text-decoration: none; }
+.side-foot .cost[data-source="api-reference"] > .cost-note { display: none; }
+.side-foot .cost.compact[data-source="unknown"] { display: block; text-align: right; }
 .figure .v small { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-secondary); margin-left: 4px; }
 .live-tag { font-size: var(--text-xs); color: var(--status-working); border: 1px solid rgb(78 161 255 / .4); border-radius: var(--radius-sm); padding: 0 4px; line-height: 14px; }
 .dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); row-gap: 6px; column-gap: var(--space-3); margin: 0; font-size: var(--text-sm); }

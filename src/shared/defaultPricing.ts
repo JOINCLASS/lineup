@@ -19,6 +19,9 @@ export const DEFAULT_PRICES: ReadonlyArray<{ agentKind: string; prefix: string; 
 /** 費用の由来: 設定 / 既定 / API 換算参考（定額プラン）/ 不明 */
 export type PriceSource = 'config' | 'default' | 'api-reference' | 'unknown';
 
+/** 既定単価で計算した費用か（画面の title を付けるかどうか） */
+export const isDefaultPrice = (s?: PriceSource): boolean => s === 'default';
+
 export interface ResolvedPrice {
   price: ModelPrice | null;
   source: PriceSource;
@@ -51,4 +54,15 @@ export function resolveModelPrice(
   if (price) return { price, source: 'config' };
   if (fallback) return { price: fallback, source: 'default' };
   return { price: null, source: 'unknown' };
+}
+
+/** 設定の行（無ければ undefined）に、単価が無いときだけ既定単価を補う。billing の解決・費用計算の前に通す */
+export function withDefaultPrice<E extends { price?: ModelPrice; billing?: Billing }>(
+  entry: E | undefined | null,
+  target: { agentKind?: string; model?: string },
+): (E & { price?: ModelPrice }) | undefined {
+  if (entry?.price) return entry;
+  const p = defaultPriceFor(target.agentKind, target.model);
+  if (!p) return entry ?? undefined;
+  return { ...(entry ?? ({} as E)), price: p };
 }

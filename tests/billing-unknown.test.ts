@@ -43,9 +43,9 @@ const taskView = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView
 }));
 
 describe('費用の表示', () => {
-  test('不明モデルの費用が「—（単価が未設定）」と表示される', () => {
+  test('不明モデルの費用が「—」と小さい注記「単価が未設定」で表示される（T2: CostDisplay）', () => {
     const h = taskView(task({ billing: 'unknown', cost: null, metrics: { tokens: { input: 10, output: 5 } } } as never));
-    expect(h).toContain('—（単価が未設定）');
+    expect(h).toContain('<span class="cost-amount muted">—</span><small class="cost-note">単価が未設定');
   });
 });
 

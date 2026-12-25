@@ -1,5 +1,7 @@
 import { compareTasks, type Task, type TaskState } from '../shared/task';
 import type { WorkbenchEvent } from './useEvents';
+import type { PriceSource } from '../shared/defaultPricing';
+import type { CostDisplayProps } from './components/CostDisplay';
 import { TASK_STATUS_ORDER, type TaskStatusKey } from './taskStatus';
 
 /** GET /api/tasks の 1 行 */
@@ -19,6 +21,8 @@ export interface TaskRow extends Task {
   /** 課金形態。定額（subscription）のタスクは cost が null で、値は apiEquivalentCost（API 換算の参考値）に入る */
   billing?: 'subscription' | 'api' | 'unknown';
   apiEquivalentCost?: { amount: number; currency: string } | null;
+  /** 単価の由来（設定 / 既定 / API 換算参考 / 不明）。費用表示の title と注記に使う */
+  costSource?: PriceSource;
   /** 待ち（要対応・入力待ち）の合計 ms。サーバー計算 */
   waitMs?: number | null;
   /** 変更ファイル一覧（確定済みは保存した差分、作業中は merge-base 差分） */
@@ -39,6 +43,17 @@ export const paidCost = (t: Pick<TaskRow, 'billing' | 'cost' | 'metrics'>): { am
   t.billing === 'subscription' ? null : (t.cost ?? t.metrics?.cost ?? null);
 
 export const EQ_TITLE = 'API 換算（定額のため実際の支払いなし）';
+
+/** タスク 1 件の費用表示（CostDisplay）の入力。タスク画面と Home が同じ値を渡す */
+export const taskCostProps = (t: TaskRow, sub?: string, withTokens = true): CostDisplayProps => {
+  const paid = paidCost(t);
+  const eq = t.billing === 'subscription' ? (t.apiEquivalentCost ?? t.metrics?.apiEquivalentCost ?? null) : null;
+  const tokens = withTokens ? t.metrics?.tokens : undefined; // 一覧の細い列では数字だけにする
+  return {
+    cost: paid, apiEquivalent: eq, billing: t.billing, ...(t.costSource ? { source: t.costSource } : {}),
+    ...(tokens ? { tokens } : {}), ...(sub && paid ? { sub } : {}),
+  };
+};
 
 export const taskHref =(id: string) => `/tasks/${encodeURIComponent(id)}`;
 
