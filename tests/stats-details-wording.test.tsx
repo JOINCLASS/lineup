@@ -59,8 +59,8 @@ describe('T8 種類の推定', () => {
 describe('T8 言葉と表示', () => {
   const view = (o: Partial<TaskRow>) => renderToStaticMarkup(createElement(TaskViewView, {
     task: { id: 't1', title: 't', prompt: 'p', kind: '不具合修正', agentKind: 'claude', model: 'sonnet', baseBranch: 'main', workspaceId: 'w1', status: 'active', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', state: 'working', ...o } as TaskRow,
-    changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
     onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
   }));
   test('使用量が無いとき「単価が未設定」が出ない', () => {

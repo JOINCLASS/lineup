@@ -36,9 +36,9 @@ const task = (o: Partial<TaskRow> = {}): TaskRow => ({
   workspaceId: 'w1', status: 'completed', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', state: 'done', ...o,
 });
 const taskView = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
-  task: t, changes: [], selected: null, message: '', busy: false, error: '',
+  task: t, changes: [], selected: null, busy: false, error: '',
   terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-  onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+  onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
   onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
 }));
 

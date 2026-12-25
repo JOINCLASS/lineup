@@ -25,8 +25,8 @@ const task = (o: Record<string, unknown> = {}): TaskRow => ({
   status: 'active', state: 'working', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', verifyCommand: 'sh check.sh', ...o,
 } as never);
 const view = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
-  task: t, changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T09:00:00Z'),
-  onSelect() {}, onMessage() {}, onSend() {}, onVerify() {}, onComplete() {}, onAbort() {}, onRename() {}, onFixByAgent() {}, onFocusTerminal() {},
+  task: t, changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T09:00:00Z'),
+  onSelect() {}, onVerify() {}, onComplete() {}, onAbort() {}, onRename() {}, onFixByAgent() {}, onFocusTerminal() {},
 }));
 
 describe('T7 検証失敗の出力', () => {

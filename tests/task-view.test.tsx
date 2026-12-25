@@ -22,9 +22,9 @@ describe('T4: タスク画面の見本の中身', () => {
     demoDiff: { 'src/a.ts': '@@ -1,2 +1,3 @@\n a\n+b' }, demoOutput: ['> x', '編集します。よろしいですか？ (y/n)'], ...o,
   } as never);
   const viewT = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
-    task: t, changes: [], selected: null, message: '', busy: false, error: '',
+    task: t, changes: [], selected: null, busy: false, error: '',
     terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
     onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
   }));
 
@@ -73,9 +73,9 @@ const task = (o: Partial<TaskRow> = {}): TaskRow => ({
 
 const view = (t: TaskRow, extra: Record<string, unknown> = {}) =>
   renderToStaticMarkup(createElement(TaskViewView, {
-    task: t, changes: [{ path: 'a.ts', status: 'M', staged: false } as never], selected: null, message: '', busy: false, error: '',
-    terminal: createElement('div', { className: 'stub-term' }), viewer: createElement('div', { className: 'stub-viewer' }),
-    now: Date.parse('2026-01-01T00:18:00Z'), onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    task: t, changes: [{ path: 'a.ts', status: 'M', staged: false } as never], selected: null, busy: false, error: '',
+terminal: createElement('div', { className: 'stub-term' }), viewer: createElement('div', { className: 'stub-viewer' }),
+    now: Date.parse('2026-01-01T00:18:00Z'), onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
     onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {}, ...extra,
   }));
 
@@ -98,7 +98,10 @@ describe('タスク画面', () => {
     expect(h).toContain('a.ts'); // 変更一覧
     expect(h).toContain('stub-term');
     expect(h).toContain('stub-viewer');
-    for (const b of ['送信', '検証を実行', 'Merge', 'Discard']) expect(h).toContain(b);
+    for (const b of ['検証を実行', 'Merge', 'Discard']) expect(h).toContain(b);
+    // 追加の指示は Terminal に直接入力する。専用の入力欄は置かない
+    expect(h).not.toContain('composer reply');
+    expect(h).not.toContain('Agent に追加の指示を送る');
   });
   test('Merge ボタンは「Merge」表示で Merge アイコンを使う', () => {
     const h = view(task({ state: 'waiting', verifyCommand: 'x', verifyResult: { ok: true, output: '', at: '2026-01-01T00:00:00Z', workspaceId: 'w1', taskId: 't1' } as never }));
@@ -574,8 +577,8 @@ describe('r10-#7: 停止の理由（本物のタスク）', () => {
 
 describe('T7: 骨組み・1 files・新規ファイルの行数', () => {
   const base = {
-    changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
     onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
   };
   test('r4-#5: 差分を読み込む前は「変更ファイルなし」でなく骨組みが出る', () => {

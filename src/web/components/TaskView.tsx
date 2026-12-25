@@ -1,5 +1,5 @@
 import { isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, RotateCcw, Terminal, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, RotateCcw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
@@ -118,11 +118,10 @@ function TaskLoading({ title }: { title?: string }) {
 
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onRestart, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
+export function TaskViewView({ task, changes, selected, busy, error, terminal, viewer, now, agentName, onSelect, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onRestart, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
-  message: string;
   busy: boolean;
   error: string;
   terminal: ReactNode;
@@ -130,8 +129,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   now: number;
   agentName?: string;
   onSelect: (path: string) => void;
-  onMessage: (m: string) => void;
-  onSend: () => void;
   onVerify: () => void;
   onComplete: () => void;
   onAbort: () => void;
@@ -447,18 +444,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                 <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
-              {key !== 'stopped' && <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
-                <textarea
-                  className="composer-input" name="message" rows={1} aria-label="追加の指示" placeholder="Agent に追加の指示を送る" value={message}
-                  onChange={(e) => onMessage(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSend(); } }}
-                />
-                <div className="composer-bar">
-                  <span className="spacer" />
-                  <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>送信</span>
-                  <button type="submit" className="btn primary icon-only" aria-label="送信" disabled={busy || closed || !message.trim()}><ArrowUp className="icon-sm" aria-hidden="true" /></button>
-                </div>
-              </form>}
             </section>
           </div>
         )}
@@ -474,7 +459,6 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ head: string; working: string } | null>(null);
-  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
@@ -567,12 +551,11 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
 
   return (
     <TaskViewView
-      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} message={message} busy={busy} error={error} now={now}
+      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
       terminal={termNode}
       viewer={viewer}
-      onSelect={setSelected} onMessage={setMessage}
-      onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
+      onSelect={setSelected}
       onVerify={() => void act(verifyNow)}
       verifying={verifying}
       onComplete={() => void act(async () => {

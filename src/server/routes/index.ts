@@ -131,6 +131,22 @@ function relay(socket: WebSocket, onInput: (d: string) => void, onResize: (c: nu
   });
 }
 
+/** Terminal へのユーザー入力から、Enter で確定した空でない行を数える（バックスペースと ESC 列は無視） */
+class LineCounter {
+  private len = 0;
+  constructor(private readonly onLine: () => unknown) {}
+  feed(data: string): void {
+    // eslint-disable-next-line no-control-regex
+    for (const ch of data.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[O\]]?./g, '')) {
+      if (ch === '\r' || ch === '\n') {
+        if (this.len > 0) this.onLine();
+        this.len = 0;
+      } else if (ch === '\x7f' || ch === '\b') this.len = Math.max(0, this.len - 1);
+      else if (ch.trim() !== '' && ch >= ' ') this.len++;
+    }
+  }
+}
+
 export function defineRoutes(): Route[] {
   const routes: Route[] = [];
   const get = (path: string, description: string, params: HttpRoute['params'], handler: HttpRoute['handler']) =>
@@ -575,7 +591,9 @@ export function defineRoutes(): Route[] {
       if (!agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
       socket.send(agents.output(params.aid, 256 * 1024));
       const off = agents.subscribe(params.aid, (d) => socket.readyState === socket.OPEN && socket.send(d));
-      relay(socket, (d) => agents.input(params.aid, d), (c, r) => agents.resize(params.aid, c, r));
+      const wsId = agents.list().find((a) => a.id === params.aid)?.workspaceId;
+      const lines = new LineCounter(() => wsId && svc.tasks.countTerminalPrompt(wsId, params.aid));
+      relay(socket, (d) => { agents.input(params.aid, d); lines.feed(d); }, (c, r) => agents.resize(params.aid, c, r));
       socket.on('close', off);
     },
   });

@@ -317,6 +317,13 @@ export class TaskManager {
     this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
   }
 
+  /** Terminal でユーザーが Enter で送った空でない行を 1 回として数える（自動入力・起動時の指示は通らない） */
+  countTerminalPrompt(workspaceId: string, agentId: string): void {
+    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict') && latestSession(this.d.agents, t)?.id === agentId);
+    if (!task) return;
+    this.d.store.update(task.id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
+  }
+
   /**
    * 競合の修復準備: タスクの Workspace で Base 最新を merge 試行して競合状態にし（中止しない）、
    * 競合ファイル名と、Agent へ渡す指示文を返す。Base の取り込み自体に失敗したら 409（指示は作らない）

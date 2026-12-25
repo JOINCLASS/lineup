@@ -13,8 +13,8 @@ const row = (o: Record<string, unknown>): TaskRow => ({
   changes: { files: 0, added: 0, deleted: 0 }, ...o,
 }) as never;
 const view = (t: TaskRow, withRestart = true) => renderToStaticMarkup(createElement(TaskViewView, {
-  task: t, changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-  onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+  task: t, changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+  onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
   onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {}, ...(withRestart ? { onRestart: () => {} } : {}),
 }));
 const primaries = (html: string) => [...html.matchAll(/<button[^>]*class="btn primary"[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
