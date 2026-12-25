@@ -1,12 +1,12 @@
 import { isValidElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, RotateCcw, Terminal, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, Ellipsis, FolderOpen, GitBranch, GitMerge, ListChecks, Pencil, RefreshCw, RotateCcw, Terminal, Trash2 } from 'lucide-react';
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
 import { humanizeGitOutput } from '../gitOutput';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
-import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
+import { statusKeyOf, taskCostProps, type TaskRow } from '../taskListState';
 import { canMergeConflict, conflictMergeReason } from '../../shared/mergeability';
 import { STOP_AGENT_MESSAGE, isMergeConflictError, mergeGate, moreMenuItems, abortTask, completeWithMode, fixByAgent, fixInWorkspace, demoChanges, demoDiffText, demoOutputText, firstFile, savedFileDiff, localTime, relativeTime, renameTask, runVerify, sendInstruction } from '../taskViewState';
 import { StatusBadge, TaskStatusIcon } from '../taskStatus';
@@ -15,7 +15,7 @@ import { statsHref, workspaceHref } from '../route';
 import { copyText } from '../clipboard';
 import type { Change } from '../types';
 import { isFailedTask, meaningfulLine, taskElapsedMs, verifyOf } from '../../shared/task';
-import { equivalent, money } from './Home';
+import { CostDisplay } from './CostDisplay';
 import { elapsedText } from '../../shared/format';
 import { agentDisplayName } from '../../shared/agentNames';
 import { DemoTerminal } from './DemoTerminal';
@@ -41,7 +41,6 @@ function waitMs(t: TaskRow, now: number): number {
   return sum;
 }
 
-const kfmt = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 function RelTime({ at, now }: { at: string; now: number }) {
   return <span className="rel-time" title={localTime(at)}>{relativeTime(at, now)}</span>;
@@ -118,11 +117,10 @@ function TaskLoading({ title }: { title?: string }) {
 
 /** 変更ファイルの印。未追跡（git の「??」）は「?」にせず「U」 */
 
-export function TaskViewView({ task, changes, selected, message, busy, error, terminal, viewer, now, agentName, onSelect, onMessage, onSend, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onRestart, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
+export function TaskViewView({ task, changes, selected, busy, error, terminal, viewer, now, agentName, onSelect, onVerify, onComplete, onAbort, onRename, onFixByAgent, onFixInWorkspace, onFocusTerminal, onRestart, onDuplicate, onCopyBranch, onStop, verifying, changesLoaded = true }: {
   task: TaskRow;
   changes: Change[];
   selected: string | null;
-  message: string;
   busy: boolean;
   error: string;
   terminal: ReactNode;
@@ -130,8 +128,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   now: number;
   agentName?: string;
   onSelect: (path: string) => void;
-  onMessage: (m: string) => void;
-  onSend: () => void;
   onVerify: () => void;
   onComplete: () => void;
   onAbort: () => void;
@@ -207,12 +203,8 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
   const conflictBand = conflict && !task.conflictResolved && task.conflictFiles?.length !== 0;
   const fixed = task.finalDiff ?? task.lastDiff;
   const ch = task.changes ?? (fixed ? { files: fixed.filesChanged ?? 0, added: fixed.linesAdded ?? 0, deleted: fixed.linesDeleted ?? 0 } : { files: changes.length, added: 0, deleted: 0 });
-  const cost = money(task);
-  const approx = cost ? null : equivalent(task);
-  const tokens = task.metrics?.tokens;
   const limitHits = task.metrics?.limitHits ?? 0;
   const limitText = `上限で停止 ${limitHits} 回・待ち ${Math.round((task.metrics?.limitWaitMs ?? 0) / 60000)} 分`;
-  const costSub = [task.status === 'active' && cost ? '途中' : '', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' · ');
   const wsHref = workspaceHref(task.workspaceId);
   const selectedChange = changes.find((c) => c.path === selected);
   // Diff の帯は `.diff-pane` 直下に1段だけ。中身は表示中の差分（viewer の props）から数える
@@ -238,6 +230,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
         <Crumb key={task.title} title={task.title} onRename={onRename} />
         {unverified
           ? <span className="status s-unverified" title="検証が失敗のまま取り込みました"><CircleCheck className="icon-sm s-unverified" aria-hidden="true" /><span className="lbl">完了</span></span>
+          : conflict && task.conflictResolved ? <StatusBadge state="waiting" label="Merge 待ち" />
           : <StatusBadge state={key} />}
         <div className="head-actions">
           {!closed && (
@@ -325,7 +318,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
-            {onRestart && <button type="button" className={canCompleteEmpty && !failed ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
+            {onRestart && <button type="button" className={canCompleteEmpty && !failed && !task.agentLost ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
             {canCompleteEmpty && <button type="button" className={onRestart || failed ? 'btn' : 'btn primary'} onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
           </div>
         </div>
@@ -360,7 +353,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           <section className="sec">
             <div className="figures">
               <div className="figure"><div className="k">経過</div><div className="v">{elapsedText(taskElapsedMs(task, now))}</div><div className="s one-line"><span>{`作業 ${elapsedText(work)}`}</span>{wait > 0 && <span>{`うち待ち ${elapsedText(wait)}`}</span>}{limitHits > 0 && <span title={limitText}>{limitText}</span>}</div></div>
-              <div className="figure"><div className="k">費用</div><div className="v">{cost ?? (approx ? <span title={EQ_TITLE}>{approx}</span> : <span className="muted">{task.billing === 'unknown' ? '—（単価が未設定）' : '—'}</span>)}</div><div className="s">{cost ? costSub : approx ? ['（API 換算）', tokens ? `入力 ${kfmt(tokens.input)} · 出力 ${kfmt(tokens.output)}` : ''].filter(Boolean).join(' ') : tokens && task.billing !== 'unknown' ? '単価が未設定' : ''}</div></div>
+              <div className="figure"><div className="k">費用</div><div className="v"><CostDisplay {...taskCostProps(task, task.status === 'active' ? '途中' : undefined)} /></div></div>
               <div className="figure"><div className="k">変更</div><div className="v">{ch.files}<small>ファイル</small></div><div className="s"><span className="add">+{ch.added}</span> <span className="del">−{ch.deleted}</span></div></div>
               <div className="figure"><div className="k">追加の指示</div><div className="v">{task.extraPrompts ?? 0}<small>回</small></div></div>
             </div>
@@ -447,18 +440,6 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
                 <span className="tabbtn on"><Terminal className="icon-sm" aria-hidden="true" />{agentName ?? agentDisplayName(task.agentKind)}<TaskStatusIcon state={key} /></span>
               </div>
               <div className="term-out">{terminal}</div>
-              {key !== 'stopped' && <form className="composer reply" onSubmit={(e) => { e.preventDefault(); onSend(); }}>
-                <textarea
-                  className="composer-input" name="message" rows={1} aria-label="追加の指示" placeholder="Agent に追加の指示を送る" value={message}
-                  onChange={(e) => onMessage(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSend(); } }}
-                />
-                <div className="composer-bar">
-                  <span className="spacer" />
-                  <span className="composer-meta"><span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>送信</span>
-                  <button type="submit" className="btn primary icon-only" aria-label="送信" disabled={busy || closed || !message.trim()}><ArrowUp className="icon-sm" aria-hidden="true" /></button>
-                </div>
-              </form>}
             </section>
           </div>
         )}
@@ -474,7 +455,6 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
   const [changesLoaded, setChangesLoaded] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [diff, setDiff] = useState<{ head: string; working: string } | null>(null);
-  const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
@@ -567,12 +547,11 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
 
   return (
     <TaskViewView
-      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} message={message} busy={busy} error={error} now={now}
+      task={task} changes={changes} changesLoaded={changesLoaded} selected={current} busy={busy} error={error} now={now}
       agentName={kindLabels.get(task.agentKind)}
       terminal={termNode}
       viewer={viewer}
-      onSelect={setSelected} onMessage={setMessage}
-      onSend={() => void act(async () => { const r = await sendInstruction(api, id, message); if (r.ok) setMessage(''); return r; })}
+      onSelect={setSelected}
       onVerify={() => void act(verifyNow)}
       verifying={verifying}
       onComplete={() => void act(async () => {

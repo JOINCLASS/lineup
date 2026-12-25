@@ -55,12 +55,12 @@ export function TaskStatusIcon({ state }: { state: TaskStatusKey }) {
 }
 
 /** 印＋文字。見本の `<span class="status s-x"><svg/><span class="lbl">…</span></span>` */
-export function StatusBadge({ state }: { state: TaskStatusKey }) {
+export function StatusBadge({ state, label: shown }: { state: TaskStatusKey; label?: string }) {
   const { label, className } = TASK_STATUS[state];
   return (
     <span className={`status ${className}`}>
       <TaskStatusIcon state={state} />
-      <span className="lbl">{label}</span>
+      <span className="lbl">{shown ?? label}</span>
     </span>
   );
 }

@@ -209,8 +209,8 @@ describe('古い検証の表示（3 箇所）', () => {
     verifyResult: { ok: true, output: 'pass', at: '2026-01-01T00:05:00Z', taskId: 't1', workspaceId: 'w1' }, ...o,
   }) as never;
   const detail = (t: never) => renderToStaticMarkup(createElement(TaskViewView, {
-    task: t, changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {}, onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
+    task: t, changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
+    onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {}, onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
   } as never));
   const list = (t: never) => renderToStaticMarkup(createElement(HomeView, { tasks: [t], now: Date.parse('2026-01-01T00:10:00Z'), agentLabel: (k: string) => k, composer: null } as never));
 

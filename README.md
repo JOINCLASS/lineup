@@ -30,15 +30,15 @@ Basic flow:
 
 1. **Create**: type the instruction into the single prompt box on Home (or press C anywhere) and start with Cmd+Enter. The title is taken from the first sentence and the kind is guessed from the text; the chips under the box let you change the kind, the Agent and model (the recommended one is marked) and the base branch. A Workspace with a dedicated branch is created and the agent starts.
 2. **Watch**: Home groups tasks by state (needs attention, conflict, waiting for input, working, stopped, done, discarded) and shows Diff size, verification result, elapsed time and cost per task. The sidebar shows the running count against the concurrency limit and today's cost.
-3. **Respond**: open the task, answer the agent's prompts in the Terminal yourself (Lineup never sends an automatic Yes), review the Diff, send extra instructions. A stopped agent can be restarted as a new session with the task's model.
+3. **Respond**: open the task, answer the agent's prompts in the Terminal yourself (Lineup never sends an automatic Yes), review the Diff. To give the agent more instructions, type them into the same Terminal; there is no separate input box. The task view is for reading and deciding; anything you need to fix goes through "Fix in Workspace". A stopped agent can be restarted as a new session with the task's model.
 4. **Verify**: run the approved `verifyCommands` in the Workspace. A result becomes stale when the code changes after the run.
 5. **Merge or Discard**: Merge commits and merges into the base branch. If verification failed, was not run or is stale, a dialog asks for explicit acknowledgement. Discard stops the agent and removes the worktree and branch; uncommitted changes need explicit confirmation.
 
-If the base branch has moved and Merge conflicts, the task shows the conflicting files. You can send a fix instruction to the agent (through the same path as extra instructions), or bring the base into the Workspace and resolve the blocks in the editor yourself, then commit the merge and Merge again.
+If the base branch has moved and Merge conflicts, the task shows the conflicting files. You can ask the agent to fix it, or open the Workspace, bring the base in and resolve the blocks in the editor yourself, then commit the merge and Merge again.
 
 ## Workspace
 
-Each Workspace is a small editor for reading and touching up the agent's work: a file tree, editor tabs with split view (Cmd+\\), open by file name (Cmd+P), search and replace across files with a preview (Cmd+Shift+F), Markdown preview (Cmd+Shift+V), image preview, and several Terminals (Cmd+J). The right panel lists staged, unstaged and base-branch changes, and supports per-file and per-hunk staging, a multi-line commit message (Cmd+Enter), Merge, and Push / pull request (via `gh`, each needs a confirmation). Saving refuses to overwrite a file that changed on disk after you opened it.
+The task view only reads (state, Terminal, read-only Diff, verification, Merge, Discard). The Workspace is where you fix things. It is a small editor for touching up the agent's work: a file tree, editor tabs with split view (Cmd+\\), open by file name (Cmd+P), search and replace across files with a preview (Cmd+Shift+F), Markdown preview (Cmd+Shift+V), image preview, and several Terminals (Cmd+J). The right panel lists staged, unstaged and base-branch changes, and supports per-file and per-hunk staging, a multi-line commit message (Cmd+Enter), Merge, and Push / pull request (via `gh`, each needs a confirmation). Saving refuses to overwrite a file that changed on disk after you opened it.
 
 Keys: J/K to move, Enter to open, C to write an instruction, / to filter, Cmd+K for the command palette, G then T / S / W for Tasks, Stats and Workspaces, Cmd+, for Settings, ? for the full list.
 
@@ -62,6 +62,8 @@ Built-in agents: Claude Code, Codex CLI, Gemini CLI, Aider and Ollama (Ollama re
 ```
 
 `price` is USD per million tokens. `cacheRead` and `cacheWrite` are optional; without them 0.1x and 1.25x of the input price are used. `billing` is `api` (pay per token) or `subscription` (a flat-rate plan), with an optional `plan` name; a model with a `price` and no `billing` is treated as `api`. The concurrency limit can also be changed in Settings › General.
+
+Without any configuration, cost is still shown as a number: Lineup keeps default prices published for Claude (opus, sonnet, haiku), Codex (gpt-5) and Gemini (2.5-pro, 2.5-flash), marked "default price" (changeable in Settings). A price in the configuration always wins. A model with no known price shows a dash and a small note instead of a number.
 
 ## Stats
 

@@ -118,8 +118,6 @@ export const TASK_RULES = (state: string): Rule[] => [
     : [
         { selector: '.work > .diff-pane > .pane-head', min: 1, max: 1 },
         { selector: '.work > .term > .pane-head', min: 1, max: 1 },
-        { selector: '.work > .term > .composer.reply > .composer-input', min: 1, max: 1 },
-        { selector: '.term > .composer.reply > .composer-bar', min: 1, max: 1 },
       ]),
 ];
 

@@ -25,6 +25,7 @@ import { normalizeSetupCommands, type ConfigTrust } from '../configTrust';
 import type { SetupRunner } from '../setup';
 import { addExtraModel, persistEnabled, setPersistEnabled, writeMaxConcurrentTasks } from '../tokenStore';
 import { resolveBilling, type TaskConfig } from '../taskConfig';
+import { resolveModelPrice, withDefaultPrice } from '../../shared/defaultPricing';
 import { TaskError, taskSession, type TaskManager } from '../taskManager';
 import type { TaskStore } from '../taskStore';
 import { aggregateOverall, filterByPeriod, statsRowsFor } from '../statsAggregate';
@@ -129,6 +130,22 @@ function relay(socket: WebSocket, onInput: (d: string) => void, onResize: (c: nu
       /* 不正なメッセージは無視 */
     }
   });
+}
+
+/** Terminal へのユーザー入力から、Enter で確定した空でない行を数える（バックスペースと ESC 列は無視） */
+class LineCounter {
+  private len = 0;
+  constructor(private readonly onLine: () => unknown) {}
+  feed(data: string): void {
+    // eslint-disable-next-line no-control-regex
+    for (const ch of data.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[O\]]?./g, '')) {
+      if (ch === '\r' || ch === '\n') {
+        if (this.len > 0) this.onLine();
+        this.len = 0;
+      } else if (ch === '\x7f' || ch === '\b') this.len = Math.max(0, this.len - 1);
+      else if (ch.trim() !== '' && ch >= ' ') this.len++;
+    }
+  }
 }
 
 export function defineRoutes(): Route[] {
@@ -575,7 +592,9 @@ export function defineRoutes(): Route[] {
       if (!agents.has(params.aid)) throw new HttpError('エージェントが見つからない', 404);
       socket.send(agents.output(params.aid, 256 * 1024));
       const off = agents.subscribe(params.aid, (d) => socket.readyState === socket.OPEN && socket.send(d));
-      relay(socket, (d) => agents.input(params.aid, d), (c, r) => agents.resize(params.aid, c, r));
+      const wsId = agents.list().find((a) => a.id === params.aid)?.workspaceId;
+      const lines = new LineCounter(() => wsId && svc.tasks.countTerminalPrompt(wsId, params.aid));
+      relay(socket, (d) => { agents.input(params.aid, d); lines.feed(d); }, (c, r) => agents.resize(params.aid, c, r));
       socket.on('close', off);
     },
   });
@@ -621,7 +640,7 @@ export function defineRoutes(): Route[] {
     let tokens = t.metrics?.tokens ?? null;
     let cost = t.metrics?.cost ?? t.demoCost ?? null;
     if (!t.metrics && !t.demoCost && cwd) {
-      const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined;
+      const entry = withDefaultPrice(effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice } | undefined, t);
       try {
         const u = await computeTaskUsage(await svc.tasks.bindUsage(t, cwd), { workdir: cwd, startMs: Date.parse(t.createdAt), endMs: now, launchesMs: svc.agents.list(t.workspaceId).map((a) => a.startedAt), ...(entry?.price ? { price: entry.price } : {}) });
         tokens = u.tokens;
@@ -633,12 +652,13 @@ export function defineRoutes(): Route[] {
   /** 一覧の費用の欄。定額（subscription）の値は費用（cost、実際の支払い）ではなく apiEquivalentCost（API 換算の参考値）に分ける */
   const costFields = async (svc: Services, t: Task, cwd: string | undefined, now: number) => {
     const { cost } = await taskUsage(svc, t, cwd, now);
-    const entry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: unknown; billing?: 'subscription' | 'api' } | undefined;
-    const billing = resolveBilling(entry);
-    if (billing !== 'subscription') return { billing, cost: billing === 'unknown' ? null : cost };
+    const rawEntry = effectiveModels(svc.taskConfig().models).find((m) => m.agentKind === t.agentKind && m.model === t.model) as { price?: ModelPrice; billing?: 'subscription' | 'api' } | undefined;
+    const billing = resolveBilling(withDefaultPrice(rawEntry, t));
+    const costSource = resolveModelPrice(t, rawEntry).source;
+    if (billing !== 'subscription') return { billing, costSource, cost: billing === 'unknown' ? null : cost };
     // 定額は作業中・見本・確定前の旧記録も cost ではなく API 換算に入れる
     const eq = t.metrics ? (t.metrics.apiEquivalentCost ?? t.metrics.cost) : cost;
-    return { billing, cost: null, ...(eq ? { apiEquivalentCost: eq } : {}) };
+    return { billing, costSource, cost: null, ...(eq ? { apiEquivalentCost: eq } : {}) };
   };
   /** 検証の鮮度。作業中・競合は今のコードと比べ、完了は Merge 時に古かった検証だけ stale（Workspace が無いので記録から） */
   const freshnessField = async (svc: Services, t: Task): Promise<{ verifyFreshness?: VerifyFreshness }> => {
@@ -674,11 +694,15 @@ export function defineRoutes(): Route[] {
     if (days != null && !(Number.isInteger(days) && days > 0)) throw new HttpError('days が不正です: ' + query.days);
     const tasks = filterByPeriod(svc.taskStore.list(), days);
     const models = effectiveModels(svc.taskConfig().models) as Array<{ agentKind: string; model: string; price?: unknown; billing?: 'subscription' | 'api' }>;
-    const billingOf = (t: Task) => resolveBilling(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never);
+    const billingOf = (t: Task) => resolveBilling(withDefaultPrice(models.find((x) => x.agentKind === t.agentKind && x.model === t.model) as never, t));
     const rows = statsRowsFor(tasks, svc.taskConfig().stats.minCount, models);
     // 全体費用（絞り込み後の行の元になったタスクと同じ範囲。合計は各タスク費用の和）。行は配列のままなので各行に同じ値を付ける
     const overall = aggregateOverall(kind ? tasks.filter((t) => t.kind === kind) : tasks, billingOf);
-    return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({ ...r, overall }));
+    return (kind ? rows.filter((r) => r.kind === kind) : rows).map((r) => ({
+      ...r,
+      costSource: resolveModelPrice(r, models.find((x) => x.agentKind === r.agentKind && x.model === r.model) as never).source,
+      overall,
+    }));
   });
   get('/api/stats/export', '終わったタスクの実績を本文なしの NDJSON（1 件 1 行）で返す。from・to（finishedAt の期間。ISO 8601）で絞れる', { from: 'query: 開始日時（任意）', to: 'query: 終了日時（任意）' }, async ({ svc, query }) => {
     for (const k of ['from', 'to'] as const) if (query[k] && !Number.isFinite(Date.parse(query[k]!))) throw new HttpError(k + ' が不正です: ' + query[k]);
@@ -692,7 +716,7 @@ export function defineRoutes(): Route[] {
       ...(query.to ? { to: query.to } : {}),
       billingOf: (t) => {
         const m = models.find((x) => x.agentKind === t.agentKind && x.model === t.model);
-        return { billing: resolveBilling(m as never), plan: m?.plan ?? null };
+        return { billing: resolveBilling(withDefaultPrice(m as never, t)), plan: m?.plan ?? null };
       },
     });
     return new RawBody('application/x-ndjson; charset=utf-8', rows.map((r) => JSON.stringify(r) + '\n').join(''));

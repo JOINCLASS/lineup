@@ -3,6 +3,9 @@ import { humanizeGitOutput } from './gitOutput';
 
 export const SUCCESS_TTL_MS = 4000;
 
+/** 競合を直した Commit（merge の確定）の成功文。普通の Commit と区別する */
+export const MERGE_COMMIT_NOTICE = 'Merge を確定しました';
+
 /** 7 操作の成功文（用語は監査の用語表に合わせる） */
 export const SUCCESS = {
   create: 'Workspace を作成しました',

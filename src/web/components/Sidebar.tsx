@@ -1,8 +1,8 @@
 import { RepoSwitch } from './RepoSwitch';
 import { ChartColumn, FolderGit2, ListTodo, Plus, Search, Settings, ShieldCheck, WifiOff } from 'lucide-react';
 import type { Route } from '../route';
-import { EQ_TITLE } from '../taskListState';
-import { concurrencyBreakdown, sideGroups, todayCost, todayEquivalent } from '../sidebarState';
+import { CostDisplay } from './CostDisplay';
+import { concurrencyBreakdown, sideGroups, todayCost, todayCostDisplay, todayEquivalent } from '../sidebarState';
 import { TaskStatusIcon } from '../taskStatus';
 import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
@@ -44,6 +44,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const cost = todayCost(tasks);
   const eq = todayEquivalent(tasks);
+  const todayCosts = todayCostDisplay(tasks);
   const bd = breakdown ?? concurrencyBreakdown(tasks);
   const slots =Math.max(1, limit);
   const nav = [
@@ -79,7 +80,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
             <div className="side-group-title"><span>{g.title}</span><span className={`count-pill${g.attn ? ' attn' : ''} num`}>{g.items.length}</span></div>
             {g.items.map(({ task, state }) => (
               <a key={task.id} className="side-task" href={taskHref(task.id)} title={task.title} {...current(route?.page === 'task' && route.id === task.id)}>
-                <TaskStatusIcon state={state} /><span className="t">{task.title}</span>{state === 'conflict' && <span className="side-tag">競合</span>}
+                <TaskStatusIcon state={state} /><span className="t">{task.title}</span>{state === 'conflict' && <span className="side-tag">{task.conflictResolved ? 'Merge 待ち' : '競合'}</span>}
               </a>
             ))}
           </div>
@@ -89,10 +90,9 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
         <div>
           <div className="capacity" title={`${concurrencyTitle(running, limit, bd)}${cost !== null ? ` · 今日 $${cost.toFixed(2)}` : ''}${eq !== null ? ` · ${cost !== null ? '定額' : '今日'} ≈$${eq.toFixed(2)}（API 換算）` : ''}`}>
             <span className="cap-l">同時実行 <span className="num">{running} / {limit}</span></span>
-            {cost !== null && <span className="num muted cap-today">今日 ${cost.toFixed(2)}</span>}
-            {cost === null && eq !== null && <span className="num muted cap-today" title={EQ_TITLE}>今日 ≈${eq.toFixed(2)}</span>}
+            {todayCosts.main && <span className="num muted cap-today">今日 <CostDisplay {...todayCosts.main} /></span>}
           </div>
-          {cost !== null && eq !== null && <div className="cap-eq num muted" title={EQ_TITLE}>定額 ≈${eq.toFixed(2)}</div>}
+          {todayCosts.eq && <div className="cap-eq num muted">定額 <CostDisplay {...todayCosts.eq} /></div>}
           <div className="capacity-bar" style={{ ['--slots' as string]: slots }}>
             {Array.from({ length: slots }, (_, i) => <i key={i} className={i < running ? 'on' : undefined} />)}
           </div>

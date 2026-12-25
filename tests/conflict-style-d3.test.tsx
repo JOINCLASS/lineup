@@ -19,7 +19,7 @@ describe('色: 2 か所で共通のトークン', () => {
   test('Editor と右の欄が同じトークンを使う', () => {
     for (const side of ['task', 'main']) {
       expect(css).toMatch(new RegExp(`\\.conflict-${side}\\s*\\{[^}]*var\\(--conflict-${side}-bg\\)`));
-      expect(css).toMatch(new RegExp(`\\.conflict-side\\.${side}\\s*\\{[^}]*var\\(--conflict-${side}-bg\\)`));
+      expect(css).toMatch(new RegExp(`\\.conflict-side\\.${side === 'main' ? 'base' : side}\\s*\\{[^}]*var\\(--conflict-${side}-bg\\)`));
     }
   });
   test('`=======` の行はどちらにも塗らない', () => {
@@ -36,7 +36,7 @@ describe('札', () => {
       onToggle() {}, onMessage() {}, onCommit() {}, onMergeMode() {}, onMerge() {}, onPush() {}, onPr() {},
     } as never));
     expect(html).toMatch(/class="conflict-badge task"[^>]*>タスク側</);
-    expect(html).toMatch(/class="conflict-badge main"[^>]*>main 側</);
+    expect(html).toMatch(/class="conflict-badge base"[^>]*>main 側</);
   });
   test('Editor の <<<<<<< ・>>>>>>> の行の右に札（after の装飾）', () => {
     expect(monaco).toContain('conflict-mark-task');
@@ -44,7 +44,7 @@ describe('札', () => {
     // 地の div の ::after は字に重なるので、行の字の後ろに続く装飾（after）にする
     expect(css).not.toMatch(/\.conflict-mark-(task|main)::after/);
     expect(monaco).toMatch(/after:\s*\{\s*content:\s*'タスク側（このブランチ）',\s*inlineClassName:\s*'conflict-label task'/);
-    expect(monaco).toMatch(/after:\s*\{\s*content:\s*'main 側',\s*inlineClassName:\s*'conflict-label main'/);
+    expect(monaco).toMatch(/after:\s*\{\s*content:\s*'main 側',\s*inlineClassName:\s*'conflict-label base'/);
   });
 });
 

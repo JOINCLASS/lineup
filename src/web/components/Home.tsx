@@ -2,7 +2,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Bot, ChevronDown, CircleCheck, CircleX, FileDiff, Filter, Search } from 'lucide-react';
 import { KEY_DEFS, footerHints } from '../keyDefs';
 import { taskElapsedMs, verifyOf } from '../../shared/task';
-import { EQ_TITLE, paidCost, filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { filterTasks, groupTasks, searchKeyAction, statusKeyOf, taskCostProps, taskHref, type HomeFilter, type TaskRow } from '../taskListState';
+import { CostDisplay } from './CostDisplay';
 import { TASK_STATUS, TaskStatusIcon } from '../taskStatus';
 import { KeyCaps } from './KeyCaps';
 import { ApprovalBanner } from './ApprovalBanner';
@@ -11,16 +12,6 @@ import { elapsedText } from '../../shared/format';
 /** 承認待ちの帯は ApprovalBanner の 1 つだけ（全画面で共有） */
 export { ApprovalBanner as ApprovalBand };
 
-export const money = (t: TaskRow): string | null => {
-  const c = paidCost(t);
-  return c ? `${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
-};
-
-/** 定額（subscription）のタスクの API 換算の参考値。費用ではないので「≈」を付ける */
-export const equivalent = (t: TaskRow): string | null => {
-  const c = t.billing === 'subscription' ? (t.apiEquivalentCost ?? t.metrics?.apiEquivalentCost) : null;
-  return c ? `≈${c.currency === 'USD' ? '$' : ''}${(Math.round(c.amount * 100) / 100).toFixed(2)}${c.currency === 'USD' ? '' : ` ${c.currency}`}` : null;
-};
 
 /** 完了グループで先に出す直近の件数。残りは「もっと見る」で開く */
 const RECENT_DONE = 5;
@@ -28,16 +19,8 @@ const RECENT_DONE = 5;
 function TaskRowView({ t, now, agentLabel, isNew, selected }: { t: TaskRow; now: number; agentLabel: (k: string) => string; isNew: boolean; selected: boolean }) {
   const key = statusKeyOf(t);
   const v = verifyOf(t) ?? t.verifyResult;
-  const cost = money(t);
-  const approx = cost ? null : equivalent(t);
-  // 費用は実際の支払い。定額のタスクは「≈」付きの API 換算を控えめに出す
-  const costCell = cost ? (
-    <span className="cell r num">{cost}</span>
-  ) : approx ? (
-    <span className="cell r num muted" title={EQ_TITLE}>{approx}</span>
-  ) : (
-    <span className="cell r num muted" title="費用が取れていません">—</span>
-  );
+  // 費用の見せ方は CostDisplay が決める（行全体が <a> なので入口は入れ子にしない）
+  const costCell = <span className="cell r num"><CostDisplay {...taskCostProps(t, undefined, false)} compact nested /></span>;
   const cls = ['row', isNew && 'new', selected && 'selected'].filter(Boolean).join(' ');
   const reasonColor = key === 'conflict' || key === 'stopped' ? { ['--reason-color' as string]: `var(--status-${key})` } : undefined;
   return (

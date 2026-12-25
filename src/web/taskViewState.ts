@@ -14,7 +14,7 @@ export const isMergeConflictError = (message: string): boolean => /^Base branch 
 /** Merge の失敗。競合は API の文（「取り込みに失敗: 衝突しました: …」）をそのまま出さず、直し方つきの文にする */
 const mergeFail = (e: unknown): Outcome =>
   e instanceof MergeConflictError && e.conflicts.length > 0
-    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を直してから Stage・Commit して、もう一度 Merge してください` }
+    ? { ok: false, error: `Base branch と競合しています（${e.conflicts.join(', ')}）。Workspace で競合を直してから、もう一度 Merge してください` }
     : fail(e);
 
 /** 追加の指示（空は送らない） */

@@ -264,10 +264,10 @@ button.kbds.help-key:hover { color: var(--text-primary); }
 .conflict-block { display: grid; grid-template-columns: 1fr; gap: 2px; margin-top: var(--space-1); font-size: var(--text-sm); }
 .conflict-side { margin: 0; padding: 2px var(--space-2); border-radius: var(--radius-sm); overflow: hidden; white-space: pre; text-overflow: ellipsis; }
 .conflict-side.task { background: var(--conflict-task-bg); }
-.conflict-side.main { background: var(--conflict-main-bg); }
+.conflict-side.base { background: var(--conflict-main-bg); }
 .conflict-badge { display: inline-block; justify-self: start; font-size: 12px; font-weight: 600; padding: 0 var(--space-2); border-radius: var(--radius-sm); border: 1px solid var(--border); color: var(--text-primary); background: var(--bg-elevated); }
 .conflict-badge.task { background: var(--conflict-task-bg); }
-.conflict-badge.main { background: var(--conflict-main-bg); }
+.conflict-badge.base { background: var(--conflict-main-bg); }
 .count-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--bg-active); color: var(--text-secondary); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
 .count-pill.attn { background: rgb(242 136 75 / .18); color: var(--status-attention); }
 [data-theme="light"] .count-pill.attn { color: #8a3706; }  /* --bg-active 上でも 4.5:1 以上 */
@@ -441,6 +441,16 @@ button.combo.on { background: var(--bg-active); }
 .figure:nth-child(n+3) { border-top: 1px solid var(--border-subtle); }
 .figure .k { font-size: var(--text-sm); color: var(--text-tertiary); display: flex; gap: 6px; align-items: center; }
 .figure .v { font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 費用表示（CostDisplay）: 注記と入口は数字より小さく、枠を押し広げない */
+.cost { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); max-width: 100%; }
+span.cost > small.cost-note, span.cost > .cost-link { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-regular); color: var(--text-tertiary); margin-left: 0; white-space: normal; }
+span.cost > .cost-link { color: var(--text-secondary); text-decoration: underline; cursor: pointer; padding: 0; border: 0; background: none; font-family: inherit; }
+.cost.compact { flex-direction: column; align-items: flex-end; }
+/* 下の帯は「今日 $x」を 1 行に。定額の注記は title に任せ、単価不明の注記と入口だけ出す */
+.side-foot .cost.compact { display: inline; text-decoration: none; }
+.side-foot .cost > .cost-amount { text-decoration: none; }
+.side-foot .cost[data-source="api-reference"] > .cost-note { display: none; }
+.side-foot .cost.compact[data-source="unknown"] { display: block; text-align: right; }
 .figure .v small { font-size: var(--text-sm); font-weight: var(--weight-regular); color: var(--text-secondary); margin-left: 4px; }
 .live-tag { font-size: var(--text-xs); color: var(--status-working); border: 1px solid rgb(78 161 255 / .4); border-radius: var(--radius-sm); padding: 0 4px; line-height: 14px; }
 .dl { display: grid; grid-template-columns: 84px minmax(0, 1fr); row-gap: 6px; column-gap: var(--space-3); margin: 0; font-size: var(--text-sm); }
@@ -1706,7 +1716,7 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 /* 札は行の字の後ろに続けて出す装飾（after）。地の div の ::after だと字の上に重なる */
 .conflict-label { margin-left: var(--space-3); padding: 0 var(--space-2); font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); color: var(--text-primary); }
 .conflict-label.task { background: var(--conflict-task-bg); }
-.conflict-label.main { background: var(--conflict-main-bg); }
+.conflict-label.base { background: var(--conflict-main-bg); }
 /* Monaco が widget の display を block にするので、間は gap でなく margin で取る */
 .monaco-editor .conflict-actions .btn + .btn { margin-left: 4px; }
 .conflict-actions { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; width: max-content; white-space: nowrap; height: 32px; }

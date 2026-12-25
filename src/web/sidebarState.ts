@@ -1,14 +1,15 @@
 import { runningCount } from '../shared/concurrency';
 import type { TaskStatusKey } from './taskStatus';
 import { paidCost, type TaskRow } from './taskListState';
+import type { CostDisplayProps } from './components/CostDisplay';
 
 /** 左の欄に出す状態（設計書 2.2）。停止・完了・Discard 済みは出さない */
 export type SideStatus = Extract<TaskStatusKey, 'attention' | 'conflict' | 'waiting' | 'working'>;
 
 /** タスクの記録と一覧の状態から、左の欄用の状態を決める。出さないものは null */
 export function sideStatusOf(t: Pick<TaskRow, 'status' | 'state'> & { conflictResolved?: boolean }): SideStatus | null {
-  // 競合を解消して Commit 済み: 「競合」ではなく Agent の状態（止まっていれば、もう一度 Merge を待つ入力待ち）で出す
-  if (t.status === 'conflict' && t.conflictResolved) return t.state === 'attention' || t.state === 'working' ? t.state : 'waiting';
+  // 競合を解消して merge を確定済み: Agent が動いていればその状態、止まっていれば「Merge 待ち」（要対応の群。「入力待ち」「停止」とは言わない）
+  if (t.status === 'conflict' && t.conflictResolved) return t.state === 'attention' || t.state === 'working' ? t.state : 'conflict';
   if (t.status === 'conflict') return 'conflict';
   if (t.status !== 'active') return null;
   return t.state === 'attention' || t.state === 'waiting' || t.state === 'working' ? t.state : null;
@@ -75,4 +76,21 @@ export function todayCost(tasks: TaskRow[], now = new Date()): number | null {
     return typeof amount === 'number' && !Number.isNaN(created.getTime()) && day(created) === day(now) ? [amount] : [];
   });
   return costs.length ? costs.reduce((a, b) => a + b, 0) : null;
+}
+
+/** 下の帯「今日」の費用表示の入力（CostDisplay に渡す）。main は費用・API 換算・単価不明のいずれか、費用と定額が両方あれば定額を eq に */
+export function todayCostDisplay(tasks: TaskRow[], now = new Date()): { main: CostDisplayProps | null; eq: CostDisplayProps | null } {
+  const day = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const today = tasks.filter((t) => { const c = new Date(t.createdAt); return !Number.isNaN(c.getTime()) && day(c) === day(now); });
+  const paid = todayCost(tasks, now);
+  const eqAmount = todayEquivalent(tasks, now);
+  const usd = (amount: number) => ({ amount, currency: 'USD' });
+  const eq: CostDisplayProps | null = eqAmount === null ? null : { billing: 'subscription', apiEquivalent: usd(eqAmount), compact: true };
+  if (paid !== null) {
+    const onlyDefault = today.filter((t) => paidCost(t)).every((t) => t.costSource === 'default');
+    return { main: { cost: usd(paid), billing: 'api', ...(onlyDefault ? { source: 'default' as const } : {}), compact: true }, eq };
+  }
+  if (eq) return { main: eq, eq: null };
+  if (today.some((t) => t.billing === 'unknown')) return { main: { billing: 'unknown', source: 'unknown', compact: true }, eq: null };
+  return { main: null, eq: null };
 }

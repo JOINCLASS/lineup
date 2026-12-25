@@ -36,16 +36,16 @@ const task = (o: Partial<TaskRow> = {}): TaskRow => ({
   workspaceId: 'w1', status: 'completed', createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', state: 'done', ...o,
 });
 const taskView = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
-  task: t, changes: [], selected: null, message: '', busy: false, error: '',
+  task: t, changes: [], selected: null, busy: false, error: '',
   terminal: null, viewer: null, now: Date.parse('2026-01-01T00:18:00Z'),
-  onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+  onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
   onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {},
 }));
 
 describe('費用の表示', () => {
-  test('不明モデルの費用が「—（単価が未設定）」と表示される', () => {
+  test('不明モデルの費用が「—」と小さい注記「単価が未設定」で表示される（T2: CostDisplay）', () => {
     const h = taskView(task({ billing: 'unknown', cost: null, metrics: { tokens: { input: 10, output: 5 } } } as never));
-    expect(h).toContain('—（単価が未設定）');
+    expect(h).toContain('<span class="cost-amount muted">—</span><small class="cost-note">単価が未設定');
   });
 });
 

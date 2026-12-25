@@ -2,6 +2,7 @@
 // 上限判定・Workspace作成・エージェント起動・保存はすべて同じリポジトリロック内で行い、並行作成でも上限を超えない。
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
+import { withDefaultPrice } from '../shared/defaultPricing';
 import { createHash, randomUUID } from 'node:crypto';
 import { atConcurrencyLimit, concurrencySnapshot, isTaskRunning, type ConcurrencyBreakdown } from '../shared/concurrency';
 import { getInstallId } from './installId';
@@ -270,6 +271,8 @@ export class TaskManager {
     // 競合中も Workspace と Agent が残る（「Agent に直させる」の作業を作業時間に入れる）
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict'));
     if (!task) return;
+    // Discard の最中に Lineup が止めた Agent の終了は、落ちたこととして記録しない
+    if (this.busy.get(task.id) === 'close') exit = undefined;
     // タスクの Agent 以外（同じ Workspace で後から起動した別の Agent）の状態は、タスクの状態にしない
     if (agentId) {
       const own = latestSession(this.d.agents, task);
@@ -315,6 +318,13 @@ export class TaskManager {
     if (!s || s.status === 'exited') throw new TaskError('エージェントが止まっている', 409);
     this.d.agents.input(s.id, message + '\r');
     this.d.store.update(id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
+  }
+
+  /** Terminal でユーザーが Enter で送った空でない行を 1 回として数える（自動入力・起動時の指示は通らない） */
+  countTerminalPrompt(workspaceId: string, agentId: string): void {
+    const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict') && latestSession(this.d.agents, t)?.id === agentId);
+    if (!task) return;
+    this.d.store.update(task.id, (t) => ({ ...t, extraPrompts: (t.extraPrompts ?? 0) + 1, updatedAt: new Date().toISOString() }));
   }
 
   /**
@@ -569,7 +579,8 @@ export class TaskManager {
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => {
+      return this.d.store.update(id, (cur) => {
+        const { exitCode: _c, lastOutput: _o, stoppedBy: _s, ...t } = cur; // Lineup が止めた終了コードは失敗ではない
         const workMs = taskWorkMs({ ...t, status: 'discarded', finishedAt: now }, Date.parse(now));
         return {
           ...t,
@@ -622,9 +633,12 @@ export class TaskManager {
     const startMs = Date.parse(task.createdAt);
     const endMs = Date.parse(endIso);
     const { filesChanged, linesAdded, linesDeleted } = stats;
-    const entry = effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
-      | { price?: ModelPrice; billing?: Billing }
-      | undefined;
+    const entry = withDefaultPrice(
+      effectiveModels(this.d.config().models).find((m) => m.agentKind === task.agentKind && m.model === task.model) as
+        | { price?: ModelPrice; billing?: Billing }
+        | undefined,
+      task,
+    );
     task = await this.bindUsage(task, wsPath);
     const usage = await computeTaskUsage(task, {
       workdir: wsPath,

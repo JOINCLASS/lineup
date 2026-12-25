@@ -75,7 +75,7 @@ describe.skipIf(!browser)('e2e: billing と費用表示が 4 画面で一致す�
       await p.close();
       return text;
     };
-    expect(await figure(sub!.id)).toContain(`≈$${fmt(sub!.apiEquivalentCost!)}（API換算）`);
+    expect(await figure(sub!.id)).toContain(`≈$${fmt(sub!.apiEquivalentCost!)}API換算の参考額`);
     const t2 = await figure(sub!.id, true);
     expect(t2).toContain('$1.23');
     expect(t2).not.toContain('≈');
@@ -91,7 +91,7 @@ describe.skipIf(!browser)('e2e: billing と費用表示が 4 画面で一致す�
     for (const t of tasks.filter((x) => x.billing === 'subscription' && x.apiEquivalentCost)) {
       const cell = page.locator(`a.row[data-id="${t.id}"] .cell.r.num`).last();
       if (!(await cell.count())) continue; // 一覧に出ていない古い完了タスク
-      expect((await cell.innerText()).trim()).toBe(`≈$${fmt(t.apiEquivalentCost!)}`);
+      expect((await cell.locator('.cost-amount').innerText()).trim()).toBe(`≈$${fmt(t.apiEquivalentCost!)}`);
     }
     const today = (d: string) => new Date(d).toDateString() === new Date().toDateString();
     const mine = tasks.filter((t) => today(t.createdAt));

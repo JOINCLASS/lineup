@@ -6,6 +6,7 @@ import { elapsedText, shortModel } from '../../shared/format';
 import { costPerPassNote, costPerPassOf, isVerifyExempt, type StatsSummary } from '../../shared/stats';
 import { EQ_TITLE } from '../taskListState';
 import { Select } from './Select';
+import { CostDisplay } from './CostDisplay';
 import { filterRows, pct, type RecommendResult, type StatsRow } from '../statsViewState';
 
 type Api = ReturnType<typeof createApi>;
@@ -513,7 +514,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
                             <td className="r">{r.avgDurationMs == null ? '—' : elapsedText(r.avgDurationMs)}</td>
                             <td className="r">{r.avgExtraPrompts == null ? '—' : r.avgExtraPrompts.toFixed(1)}</td>
                             {hasSub && <PassMetricCells r={r} />}
-                            <td className="r">{subscription ? '—' : usd(r.avgCost?.amount ?? null)}</td>
+                            <td className="r">{subscription ? '—' : <CostDisplay cost={r.avgCost ?? null} billing={r.billing} {...(r.costSource ? { source: r.costSource } : {})} compact />}</td>
                             <td className="r">{subscription ? '—' : usd(perPass?.amount ?? null)}</td>
                             {hasEq && <td className="r api-eq">{subscription && r.apiEquivalentCost ? usd(r.apiEquivalentCost.amount) : '—'}</td>}
                           </tr>

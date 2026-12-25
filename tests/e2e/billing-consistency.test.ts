@@ -159,10 +159,11 @@ describe.skipIf(!browser)('e2e: 定額は API 換算として費用と分離す�
         for (const t of subs) {
           const cell = page.locator(`a.row[data-id="${t.id}"]`).locator('.cell.r.num').last();
           if (!(await cell.count())) continue; // 一覧に出ていない古い完了タスク
-          expect((await cell.innerText()).trim()).toBe(`≈$${t.apiEquivalentCost!.amount.toFixed(2)}`);
-          expect(await cell.getAttribute('title')).toBe(EQ_TITLE);
+          // T2: 数字は CostDisplay の .cost-amount（title 付き）、下に小さい注記「API 換算の参考額」
+          expect((await cell.locator('.cost-amount').innerText()).trim()).toBe(`≈$${t.apiEquivalentCost!.amount.toFixed(2)}`);
+          expect(await cell.locator('.cost-amount').getAttribute('title')).toBe(EQ_TITLE);
         }
-        expect(await page.locator(`a.row .cell[title="${EQ_TITLE}"]`).count()).toBeGreaterThan(0);
+        expect(await page.locator(`a.row .cost-amount[title="${EQ_TITLE}"]`).count()).toBeGreaterThan(0);
         // API のタスクは従来どおり $（title に API 換算を付けない）
         const apiRow = tasks.find((t) => t.cost);
         if (apiRow) {

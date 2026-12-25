@@ -20,8 +20,8 @@ const demo = () => loadLineupDemo({ env: { LINEUP_DEMO: '1' }, dev: true, baseDi
 const noop = () => {};
 const primaries = (html: string) => [...html.matchAll(/<button[^>]*class="btn primary"[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
 const taskView = (t: TaskRow) => renderToStaticMarkup(createElement(TaskViewView, {
-  task: t, changes: [], selected: null, message: '', busy: false, error: '', terminal: null, viewer: null, now: Date.now(),
-  onSelect: noop, onMessage: noop, onSend: noop, onVerify: noop, onComplete: noop, onAbort: noop, onRename: noop,
+  task: t, changes: [], selected: null, busy: false, error: '', terminal: null, viewer: null, now: Date.now(),
+  onSelect: noop, onVerify: noop, onComplete: noop, onAbort: noop, onRename: noop,
   onFixByAgent: noop, onFocusTerminal: noop, onRestart: noop,
 } as never));
 

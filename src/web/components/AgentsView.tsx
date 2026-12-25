@@ -12,6 +12,9 @@ const STATUS = {
   'not-installed': { cls: 's-neutral', Icon: CircleDashed },
 } as const;
 
+/** 状態「不明」の title（ログインできているかを確かめる手がかりが無い） */
+const UNKNOWN_TITLE = 'ログインできているかを確かめる手がかり（認証の設定やログイン情報）が見つかりませんでした。使える場合があります';
+
 /** --version の出力は警告などが混ざることがある。版らしい最初の語だけを1行で出す */
 export function shortVersion(v: string | null): string | null {
   if (!v) return null;
@@ -89,6 +92,7 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
   const docs = agentDocs(a.id);
   const ver = shortVersion(a.version);
   const detailId = `agent-detail-${a.id}`;
+  const statusTitle = a.statusLabel === '不明' ? UNKNOWN_TITLE : undefined;
   const installed = a.status !== 'not-installed';
   const noModels = installed && !!hidden && !models?.length;
   // モデルごとに課金（定額（プラン）／API）を添える。単価が無いものは何も付けない
@@ -109,9 +113,9 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
         <ChevronRight className="icon-sm chev" aria-hidden="true" />
         <span className="nm"><b>{a.label}</b><span className="mono">{a.command}{billing && <span data-billing={billing}> · {billing.split(',').map((b) => (b === 'subscription' ? '定額' : b === 'unknown' ? '単価未設定' : 'API')).join('・')}{plan && <span data-plan={plan}> · {plan}</span>}</span>}</span></span>
         {a.status === 'unknown' && !ver ? (
-          <span className="st"><span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub" title="版を確かめられないため、ログインできているかも確かめられません（使える場合があります）">版を確かめられない</span></span>
+          <span className="st"><span className={`status ${cls}`} title={statusTitle}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span><span className="st-sub" title="版を確かめられないため、ログインできているかも確かめられません（使える場合があります）">版を確かめられない</span></span>
         ) : (
-          <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
+          <span className={`status ${cls}`} title={statusTitle}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
         )}
         <span className={`models-sum${noModels ? ' attn' : ''}`} title={noModels ? hidden!.reason : summary}>{summary}</span>
         <span className="ver mono num" title={versionTitle(a.version, ver)}>{ver ?? (a.path ? '不明' : '—')}</span>

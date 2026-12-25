@@ -23,9 +23,9 @@ const task = (o: Partial<TaskRow> = {}): TaskRow => ({
 });
 const view = (t: TaskRow, extra: Record<string, unknown> = {}) =>
   renderToStaticMarkup(createElement(TaskViewView, {
-    task: t, changes: [{ path: 'a.ts', status: 'M', staged: false } as never], selected: null, message: '', busy: false, error: '',
+    task: t, changes: [{ path: 'a.ts', status: 'M', staged: false } as never], selected: null, busy: false, error: '',
     terminal: createElement('div'), viewer: createElement('div'), now: Date.parse('2026-01-01T00:18:00Z'),
-    onSelect: () => {}, onMessage: () => {}, onSend: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
+    onSelect: () => {}, onVerify: () => {}, onComplete: () => {}, onAbort: () => {},
     onRename: () => {}, onFixByAgent: () => {}, onFocusTerminal: () => {}, onRestart: () => {}, ...extra,
   }));
 
