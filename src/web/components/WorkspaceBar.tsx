@@ -9,7 +9,7 @@ import { KEY_DEFS } from '../keyDefs';
 export function WorkspaceBar({ workspace, task, split = false, onPalette, onSearch, onSplit, onSettings, onHelp, onDelete, initialMenuOpen = false }: {
   workspace: Workspace;
   /** この Workspace のタスク。あれば題名をパンくずに出し、タスクへのリンクを置く */
-  task?: { id: string; title: string; state?: string } | null;
+  task?: { id: string; title: string; state?: string; status?: string; conflictResolved?: boolean } | null;
   split?: boolean;
   onPalette?: () => void;
   onSearch: () => void;
@@ -80,7 +80,7 @@ export function WorkspaceBar({ workspace, task, split = false, onPalette, onSear
           <GitBranch className="icon-sm" aria-hidden="true" /><span className="nm">{workspace.branch}</span>
         </button>
       )}
-      {state && <StatusBadge state={state} />}
+      {task?.status === 'conflict' && task.conflictResolved ? <StatusBadge state="waiting" label="Merge 待ち" /> : state && <StatusBadge state={state} />}
       <div className="head-actions">
         {task && <a className="btn ghost" href={`/tasks/${encodeURIComponent(task.id)}`}><ArrowUpRight className="icon-sm" aria-hidden="true" /><span className="bl">タスクを開く</span></a>}
         {onPalette && <IconButton className="btn icon-only" label="ファイルを開く" title={`ファイルを開く ${KEY_DEFS.quickOpen.keys[0]}`} icon={FileCode} onClick={onPalette} />}

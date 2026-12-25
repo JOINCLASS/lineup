@@ -107,7 +107,7 @@ describe.skipIf(!browser)('e2e: Editor の競合の印の行 (r19)', () => {
   });
 
   it('札の矩形が >>>>>>> main の字の矩形と重ならない', async () => {
-    const r = await rects('>>>>>>> main', 'main');
+    const r = await rects('>>>>>>> main', 'base');
     expect(r.label, JSON.stringify(r)).toBeTruthy();
     expect(overlap(r.text, r.label!), JSON.stringify(r)).toBe(false);
   });

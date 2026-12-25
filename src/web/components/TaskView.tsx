@@ -230,6 +230,7 @@ export function TaskViewView({ task, changes, selected, busy, error, terminal, v
         <Crumb key={task.title} title={task.title} onRename={onRename} />
         {unverified
           ? <span className="status s-unverified" title="検証が失敗のまま取り込みました"><CircleCheck className="icon-sm s-unverified" aria-hidden="true" /><span className="lbl">完了</span></span>
+          : conflict && task.conflictResolved ? <StatusBadge state="waiting" label="Merge 待ち" />
           : <StatusBadge state={key} />}
         <div className="head-actions">
           {!closed && (

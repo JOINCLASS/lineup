@@ -8,8 +8,8 @@ export type SideStatus = Extract<TaskStatusKey, 'attention' | 'conflict' | 'wait
 
 /** タスクの記録と一覧の状態から、左の欄用の状態を決める。出さないものは null */
 export function sideStatusOf(t: Pick<TaskRow, 'status' | 'state'> & { conflictResolved?: boolean }): SideStatus | null {
-  // 競合を解消して Commit 済み: 「競合」ではなく Agent の状態（止まっていれば、もう一度 Merge を待つ入力待ち）で出す
-  if (t.status === 'conflict' && t.conflictResolved) return t.state === 'attention' || t.state === 'working' ? t.state : 'waiting';
+  // 競合を解消して merge を確定済み: Agent が動いていればその状態、止まっていれば「Merge 待ち」（要対応の群。「入力待ち」「停止」とは言わない）
+  if (t.status === 'conflict' && t.conflictResolved) return t.state === 'attention' || t.state === 'working' ? t.state : 'conflict';
   if (t.status === 'conflict') return 'conflict';
   if (t.status !== 'active') return null;
   return t.state === 'attention' || t.state === 'waiting' || t.state === 'working' ? t.state : null;

@@ -125,7 +125,7 @@ function attachConflictBlocks(ed: ConflictEd): void {
         { range: { startLineNumber: b.start + 1, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
         { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.mid, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-sep' } },
         { range: { startLineNumber: b.mid + 1, startColumn: 1, endLineNumber: b.end - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
-        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: (lines[b.end - 1]?.length ?? 0) + 1 }, options: { isWholeLine: true, className: 'conflict-mark-main', after: { content: 'main 側', inlineClassName: 'conflict-label main' } } },
+        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: (lines[b.end - 1]?.length ?? 0) + 1 }, options: { isWholeLine: true, className: 'conflict-mark-main', after: { content: 'main 側', inlineClassName: 'conflict-label base' } } },
       ]),
     );
     if (next === sig) return;

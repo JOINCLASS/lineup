@@ -80,7 +80,7 @@ export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'reposi
             <div className="side-group-title"><span>{g.title}</span><span className={`count-pill${g.attn ? ' attn' : ''} num`}>{g.items.length}</span></div>
             {g.items.map(({ task, state }) => (
               <a key={task.id} className="side-task" href={taskHref(task.id)} title={task.title} {...current(route?.page === 'task' && route.id === task.id)}>
-                <TaskStatusIcon state={state} /><span className="t">{task.title}</span>{state === 'conflict' && <span className="side-tag">競合</span>}
+                <TaskStatusIcon state={state} /><span className="t">{task.title}</span>{state === 'conflict' && <span className="side-tag">{task.conflictResolved ? 'Merge 待ち' : '競合'}</span>}
               </a>
             ))}
           </div>

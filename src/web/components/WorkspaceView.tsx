@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSPrope
 import type { createApi } from '../api';
 import { isTyping } from '../appKeys';
 import { humanizeGitOutput } from '../gitOutput';
-import { notify, SUCCESS } from '../toastState';
+import { notify, SUCCESS, MERGE_COMMIT_NOTICE } from '../toastState';
 import { confirmMessage } from '../confirmState';
 import { baseDiffRequest, DIFF_PREFIX, openDiffTab, closeTabChoice, editTab, hasUnsaved, isSaveKey, loadTab, openTab, isDirty, overwriteTab, refreshTabs, saveTab, syncSaved, takeDisk, type Tab } from '../editorState';
 import { useEvents } from '../useEvents';
@@ -730,7 +730,8 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
               await runCommit(api, id, commitMsg, changes.filter((c) => c.staged).length, merging);
               setCommitMsg('');
               saveCommitDraft(id, '');
-              notify.success(SUCCESS.commit);
+              if (merging) notify.success(MERGE_COMMIT_NOTICE);
+              else notify.success(SUCCESS.commit);
             })
           }
           onMergeMode={setMergeMode}
