@@ -239,8 +239,16 @@ export class TaskManager {
     const at = new Date().toISOString();
     const next = this.d.store.update(id, (t) => {
       const { exitCode: _c, lastOutput: _o, stoppedBy: _s, ...rest } = t;
+      // 前のセッションの使用量を消さない。Codex・Gemini は新しいファイルを起動時刻で結び付け直す
+      const prevIds = [...(t.sessionIds ?? []), ...(sessionId && t.sessionId ? [t.sessionId] : [])];
+      const prevFiles = [...(t.usageSessions ?? []), ...(t.usageSession ? [t.usageSession] : [])];
+      const { usageSession: _u, ...keep } = rest;
+      const isClaude = !!sessionId;
       return {
-        ...rest,
+        ...(isClaude ? rest : keep),
+        ...(prevIds.length ? { sessionIds: prevIds } : {}),
+        ...(!isClaude && prevFiles.length ? { usageSessions: prevFiles } : {}),
+        ...(!isClaude ? { launchRecord: { taskId: id, agentKind: t.agentKind, launchedAtMs, workdir: ws.path } } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(started.pid ? { agentPid: started.pid } : {}),
         agentSessionId: started.id,

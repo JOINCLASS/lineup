@@ -158,6 +158,10 @@ export interface Task {
   launchRecord?: LaunchRecord;
   /** Codex・Gemini のセッションファイルの実パス。起動後に一度だけ特定して保存し、使用量はこのファイルだけから数える。旧データには無い（その場合は「不明」） */
   usageSession?: string;
+  /** 「起動し直す」前の Claude の session-id（現在の sessionId は含まない）。使用量はこれらの jsonl も合計する */
+  sessionIds?: string[];
+  /** 「起動し直す」前の Codex・Gemini のセッションファイルの実パス（現在の usageSession は含まない） */
+  usageSessions?: string[];
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
