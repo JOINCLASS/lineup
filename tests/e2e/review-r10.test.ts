@@ -55,13 +55,13 @@ describe.skipIf(!browser)('e2e: review-r10 #1 #2', () => {
   it('r10-#1: 競合タスクで「Workspace で直す」をクリックすると Workspace 画面に着き対象ファイルが開く', async () => {
     const t = byTitle('ルーティングの見直し');
     await open(`/tasks/${t.id}`);
-    await page.getByRole('button', { name: 'Workspace で直す' }).click();
+    await page.getByRole('button', { name: 'Workspace を開く' }).click();
     await page.waitForURL(/\/workspaces\//);
     const u = new URL(page.url());
     expect(u.pathname).toBe(`/workspaces/${encodeURIComponent(t.workspaceId)}`);
     expect(u.searchParams.get('file')).toBeTruthy();
     expect(await page.locator('.page-head').count()).toBeLessThanOrEqual(1);
-    expect(await page.getByRole('button', { name: 'Workspace で直す' }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: 'Workspace を開く' }).count()).toBe(0);
   });
 
   it('r10-#2: 要対応のタスク画面で Merge が無効になり理由が出る', async () => {

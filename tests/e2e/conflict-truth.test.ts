@@ -136,7 +136,8 @@ describe.skipIf(!browser)('e2e: 競合の Diff と状態', () => {
     await page.getByRole('button', { name: 'もう一度 Merge' }).waitFor();
     await page.locator('.band').getByText('解消済み').waitFor();
     const task$ = await page.locator('#root, body').first().innerText();
-    expect(task$).not.toContain('競合');
+    // 解消後の帯の文言（D5「競合を直しました」）は除く。競合の状態表示が残っていないことを見る
+    expect(task$.replace('競合を直しました', '')).not.toContain('競合');
     // 左の欄
     expect(await page.locator('aside, nav, .sidebar').first().innerText()).not.toContain('競合');
     // 一覧

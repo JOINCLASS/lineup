@@ -18,7 +18,7 @@ import { GitPanel } from './GitPanel';
 import { conflictMergeReason } from '../../shared/mergeability';
 import { guideFromRefusal, type ConflictGuideFile } from '../conflictGuide';
 import { completeTask, mergeAsksConfirm, mergeGate, STOP_AGENT_MESSAGE } from '../taskViewState';
-import { confirmAndRun, draftMessage, loadCommitDraft, saveCommitDraft, latestOnly, mergeModeChoices, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
+import { confirmAndRun, draftMessage, ownChangedFiles, loadCommitDraft, saveCommitDraft, latestOnly, mergeModeChoices, runCommit, runMerge, toggleStage, type MergeMode, type VerifyState } from '../gitPanelState';
 import { HunkPanel } from './HunkPanel';
 import { applyHunkAndReload, loadHunks } from '../hunkState';
 import type { DiffFile } from '../hunkDiff';
@@ -712,7 +712,7 @@ export function WorkspaceView({ api, workspace, onDeleted, onNavigate, kinds = [
           onDraft={
             task
               ? () => {
-                  const d = draftMessage(task.title, changes.filter((c) => c.staged));
+                  const d = draftMessage(task.title, merging ? ownChangedFiles(changes.filter((c) => c.staged), baseChanges) : changes.filter((c) => c.staged));
                   setCommitMsg(d);
                   saveCommitDraft(id, d);
                 }

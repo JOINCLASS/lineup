@@ -247,7 +247,8 @@ describe.skipIf(!browserR2)('第2回レビュー是正: 主要な流れの統合
     const conflict = demo.tasks.find((x) => x.status === 'conflict')!;
     await open(`/tasks/${conflict.id}`);
     const ctext = await page.locator('.band.conflict').innerText();
-    expect(ctext).toContain(`${conflict.conflictFiles!.length} 件`);
+    // merge の途中は「残り n ファイル」（D5）。途中でなければ「n 件が競合」
+    expect(ctext).toMatch(new RegExp(`残り ${conflict.conflictFiles!.length} ファイル|${conflict.conflictFiles!.length} 件`));
     for (const f of conflict.conflictFiles!) expect(ctext).toContain(f);
     const stopped = demo.tasks.find((x) => x.demoExitCode !== undefined)!;
     await open(`/tasks/${stopped.id}`);

@@ -78,6 +78,13 @@ export function saveCommitDraft(id: string, msg: string): void {
   try { if (msg) localStorage.setItem(draftKey(id), msg); else localStorage.removeItem(draftKey(id)); } catch { /* 保存できなくても入力は続けられる */ }
 }
 
+/** Merge の途中は main 側から入ったファイルも Stage 済みに並ぶ。下書きにはタスク自身の変更（own）にあるものだけを使う */
+export function ownChangedFiles<T extends { path: string }>(staged: T[], own: { path: string }[] | undefined | null): T[] {
+  if (!own) return staged;
+  const set = new Set(own.map((c) => c.path));
+  return staged.filter((c) => set.has(c.path));
+}
+
 /** 「下書き」: 題名＝件名、本文＝Stage 済みファイル一覧（`M src/a.ts` 形式）＋元の指示の先頭 200 文字。手元の情報だけで作る */
 export function draftMessage(title: string, staged: { path: string; status: string }[]): string {
   // 指示（prompt）の写しは入れない。題名と変えたファイルだけにする

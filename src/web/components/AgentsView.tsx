@@ -21,6 +21,12 @@ export function shortVersion(v: string | null): string | null {
   return line ? line.slice(0, 16) : null;
 }
 
+/** 版の欄の title。版の文字列が取れているのに番号を読み取れず「不明」と出すときは、その理由を添える */
+export function versionTitle(version: string | null, ver: string | null): string | undefined {
+  if (!version) return undefined;
+  return ver ? version : `版の文字列は取れていますが、番号として読み取れませんでした: ${version.trim().slice(0, 80)}`;
+}
+
 export interface AgentsViewProps {
   agents: AgentDetection[];
   /** 入力欄に出る既定モデル一覧と、外した Agent の理由 */
@@ -108,7 +114,7 @@ function AgentItem({ a, models, hidden, count, onCopy, onRun, onAddModel }: {
           <span className={`status ${cls}`}><Icon className="icon-sm" aria-hidden="true" /><span className="lbl">{a.statusLabel}</span></span>
         )}
         <span className={`models-sum${noModels ? ' attn' : ''}`} title={noModels ? hidden!.reason : summary}>{summary}</span>
-        <span className="ver mono num" title={a.version ?? undefined}>{ver ?? (a.path ? '不明' : '—')}</span>
+        <span className="ver mono num" title={versionTitle(a.version, ver)}>{ver ?? (a.path ? '不明' : '—')}</span>
         <span className={`r num${count ? '' : ' muted'}`}>{count} 件</span>
       </summary>
       <div className="agent-detail" id={detailId}>

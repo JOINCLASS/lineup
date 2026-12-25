@@ -74,7 +74,7 @@ describe.skipIf(!browser)('e2e: タスク画面の状態別表示と Workspace �
     await open(`/tasks/${t.id}`);
     const band = page.locator('.band.conflict');
     const text = await band.innerText();
-    expect(text).toContain(`${t.conflictFiles!.length} 件`);
+    expect(text).toMatch(new RegExp(`残り ${t.conflictFiles!.length} ファイル|${t.conflictFiles!.length} 件`));
     for (const f of t.conflictFiles!) expect(text).toContain(f);
   });
 

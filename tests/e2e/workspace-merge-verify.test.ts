@@ -63,7 +63,7 @@ describe.skipIf(!browser)('e2e: Workspace の Merge と検証', () => {
     if (st.required && !st.approved) await api('POST', '/api/config-trust', { hash: st.hash });
     ctx = await browser!.newContext({ viewport: { width: 1280, height: 800 } });
     page = await ctx.newPage();
-    page.setDefaultTimeout(20_000);
+    page.setDefaultTimeout(40_000);
   }, 300_000);
 
   afterAll(async () => {

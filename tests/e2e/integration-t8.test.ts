@@ -86,7 +86,7 @@ describe.skipIf(!browser)('e2e: T8 統合確認（第5版K）', () => {
   it('競合タスク → Workspace で直す → ファイルが開く → Merge が状態に応じて拒否/許可される', async () => {
     const conflict = byState('conflict');
     await open(`/tasks/${conflict.id}`);
-    await page.getByRole('button', { name: 'Workspace で直す' }).click();
+    await page.getByRole('button', { name: 'Workspace を開く' }).click();
     await page.waitForURL(/\/workspaces\//);
     const u = new URL(page.url());
     expect(u.pathname).toBe(`/workspaces/${encodeURIComponent(conflict.workspaceId)}`);

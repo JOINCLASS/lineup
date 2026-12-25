@@ -50,7 +50,7 @@ export function meaningfulLine(lines: readonly string[]): string {
   const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-_]/g;
   const kept = lines
     .map((l) => lastOutputLine(l).replace(ansi, '').trim())
-    .filter((l) => l !== '' && !/^[$>#%❯›»]+$/.test(l) && !/^Agent が終了コード \d+ で終了しました$/.test(l));
+    .filter((l) => l !== '' && !/^[$>#%❯›»]+$/.test(l) && !/^\??\s*for shortcuts$/i.test(l) && !/^Agent が終了コード \d+ で終了しました$/.test(l));
   const err = [...kept].reverse().find((l) => /error|failed/i.test(l));
   return err ?? kept[kept.length - 1] ?? '';
 }
