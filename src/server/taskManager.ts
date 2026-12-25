@@ -271,6 +271,8 @@ export class TaskManager {
     // 競合中も Workspace と Agent が残る（「Agent に直させる」の作業を作業時間に入れる）
     const task = this.d.store.list().find((t) => t.workspaceId === workspaceId && (t.status === 'active' || t.status === 'conflict'));
     if (!task) return;
+    // Discard の最中に Lineup が止めた Agent の終了は、落ちたこととして記録しない
+    if (this.busy.get(task.id) === 'close') exit = undefined;
     // タスクの Agent 以外（同じ Workspace で後から起動した別の Agent）の状態は、タスクの状態にしない
     if (agentId) {
       const own = latestSession(this.d.agents, task);
@@ -577,7 +579,8 @@ export class TaskManager {
       // Workspaceは既に消えているので、ブランチ削除の失敗（既に無い等）でタスクを active のまま残さない
       await git(this.d.repo, ['branch', '-D', ws.branch]).catch(() => undefined);
       const now = new Date().toISOString();
-      return this.d.store.update(id, (t) => {
+      return this.d.store.update(id, (cur) => {
+        const { exitCode: _c, lastOutput: _o, stoppedBy: _s, ...t } = cur; // Lineup が止めた終了コードは失敗ではない
         const workMs = taskWorkMs({ ...t, status: 'discarded', finishedAt: now }, Date.parse(now));
         return {
           ...t,

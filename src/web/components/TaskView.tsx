@@ -318,7 +318,7 @@ export function TaskViewView({ task, changes, selected, busy, error, terminal, v
           </div>
           <div className="acts">
             <button type="button" className="btn" onClick={onFocusTerminal}>Terminal で全部見る</button>
-            {onRestart && <button type="button" className={canCompleteEmpty && !failed ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
+            {onRestart && <button type="button" className={canCompleteEmpty && !failed && !task.agentLost ? 'btn' : 'btn primary'} onClick={onRestart} disabled={busy} title={`タスクのモデル（${task.model || '既定'}）で新しいセッションとして起動します`}><RotateCcw className="icon-sm" aria-hidden="true" />起動し直す</button>}
             {canCompleteEmpty && <button type="button" className={onRestart || failed ? 'btn' : 'btn primary'} onClick={onComplete} disabled={busy} title="変更がないので、完了にすると Workspace を削除します">完了にする</button>}
           </div>
         </div>
