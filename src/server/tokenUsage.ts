@@ -265,11 +265,38 @@ export async function bindUsageSession(
  * タスクの使用量の唯一の入口。一覧・詳細・作業中・確定の 4 経路がすべてこれを呼び、
  * sessionId・launchedAtMs・pid を同じタスクの記録から渡す。launchesMs は Workspace の全 Agent の起動時刻。
  */
-export function computeTaskUsage(
-  task: Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid' | 'launchRecord' | 'usageSession'>,
-  o: { workdir: string; startMs: number; endMs: number; price?: ModelPrice; homeDir?: string; launchesMs?: number[] },
-): Promise<TokenUsageResult> {
+type UsageTask = Pick<Task, 'agentKind' | 'model' | 'sessionId' | 'launchedAtMs' | 'agentPid' | 'launchRecord' | 'usageSession' | 'sessionIds' | 'usageSessions'>;
+type UsageOpts = { workdir: string; startMs: number; endMs: number; price?: ModelPrice; homeDir?: string; launchesMs?: number[] };
+
+function addUsage(a: TokenUsageResult, b: TokenUsageResult, price?: ModelPrice): TokenUsageResult {
+  if (!a.tokens) return b;
+  if (!b.tokens) return a;
+  const tokens = { input: a.tokens.input + b.tokens.input, output: a.tokens.output + b.tokens.output, cacheRead: (a.tokens.cacheRead ?? 0) + (b.tokens.cacheRead ?? 0), cacheWrite: (a.tokens.cacheWrite ?? 0) + (b.tokens.cacheWrite ?? 0) };
+  return { tokens, cost: price ? { amount: tokenCost(tokens, price), currency: price.currency } : null };
+}
+
+/** 起動し直す前のセッション（Claude の sessionIds・Codex/Gemini の usageSessions）の分も合計する */
+export async function computeTaskUsage(task: UsageTask, o: UsageOpts): Promise<TokenUsageResult> {
+  let total = await computeCurrentUsage(task, o);
+  const isClaude = task.agentKind === 'claude';
+  const earlier = (isClaude ? task.sessionIds : task.usageSessions) ?? [];
+  for (const prev of new Set(earlier)) {
+    const same = isClaude ? prev === task.sessionId : prev === task.usageSession;
+    if (same) continue;
+    const part = await computeTokenUsage({
+      agentKind: task.agentKind, model: task.model, workdir: o.workdir, startMs: o.startMs, endMs: o.endMs,
+      ...(isClaude ? { sessionId: prev } : { sessionFile: prev }),
+      ...(o.price ? { price: o.price } : {}), ...(o.homeDir ? { homeDir: o.homeDir } : {}),
+    });
+    total = addUsage(total, part, o.price);
+  }
+  return total;
+}
+
+function computeCurrentUsage(task: UsageTask, o: UsageOpts): Promise<TokenUsageResult> {
   if (task.agentKind === 'codex' || task.agentKind === 'gemini') {
+    // 起動し直した直後でまだファイルを結び付けていない間は、前のセッションの分だけを数える
+    if (!task.usageSession && task.usageSessions?.length) return Promise.resolve(NONE);
     // 保存したセッションがあればそれだけを数える（起動一覧・時間の窓には頼らない）
     if (task.usageSession) {
       return computeTokenUsage({

@@ -22,10 +22,12 @@ const draftKey = (repo: string) => `lineup.draft.${repo}`;
 /** ホーム: 常設の入力欄1つと状態別の一覧。始めても画面は移らない（⌘⇧↵ のときだけ移る） */
 const EMPTY_STATS: StatsRow[] = [];
 
-import { concurrencyTitle } from '../../shared/concurrency';
+import { concurrencyTitle, type ConcurrencyBreakdown } from '../../shared/concurrency';
 import { concurrencyBreakdown } from '../sidebarState';
 
-export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, limit, pendingApproval, hasPrevious, unapprovedAgents, verifyPending, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
+export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repository', running, breakdown, limit, pendingApproval, hasPrevious, unapprovedAgents, verifyPending, approvalVersion = 0, focusSignal, onReviewApproval, go, onStarted }: {
+  /** サーバーが数と同じ関数で作った内訳 */
+  breakdown?: ConcurrencyBreakdown;
   api: Api;
   tasks: TaskRow[];
   now: number;
@@ -190,7 +192,7 @@ export function HomeScreen({ api, tasks, loading = false, now, repoName = 'repos
             loading={!choices || !options || !recFor}
             busy={busy}
             running={running}
-            runningTitle={concurrencyTitle(running, limit, concurrencyBreakdown(tasks))}
+            runningTitle={concurrencyTitle(running, limit, breakdown ?? concurrencyBreakdown(tasks))}
             limit={limit}
             openMenu={openMenu}
             onEscape={() => {

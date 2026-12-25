@@ -8,6 +8,33 @@ export interface ConcurrencyItem {
 export const countConcurrent = (items: readonly ConcurrencyItem[]): number =>
   items.filter((i) => (i.status === 'active' || i.status === 'conflict') && i.running).length;
 
+export interface ConcurrencyBreakdown {
+  working: number;
+  waiting: number;
+  attention: number;
+  conflict: number;
+}
+
+/** 数え上げの入力。state は一覧の状態（working・waiting・attention・stopped…） */
+export interface ConcurrencyRow extends ConcurrencyItem {
+  state?: string;
+}
+
+/**
+ * 同時実行の数と内訳（1 つの関数・1 つの状態から作る。数 = 内訳の和）。
+ * 数える対象は countConcurrent と同じ。未解消の競合は「競合」、動いている active は状態で振り分ける
+ */
+export function concurrencySnapshot(rows: readonly ConcurrencyRow[]): { running: number; breakdown: ConcurrencyBreakdown } {
+  const breakdown: ConcurrencyBreakdown = { working: 0, waiting: 0, attention: 0, conflict: 0 };
+  for (const r of rows) {
+    if (!((r.status === 'active' || r.status === 'conflict') && r.running)) continue;
+    if (r.status === 'conflict') breakdown.conflict++;
+    else if (r.state === 'waiting' || r.state === 'attention') breakdown[r.state]++;
+    else breakdown.working++;
+  }
+  return { running: countConcurrent(rows), breakdown };
+}
+
 /** 上限に達しているか（達していれば新しいタスクは拒否） */
 export const atConcurrencyLimit = (count: number, limit: number): boolean => count >= limit;
 

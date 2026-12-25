@@ -2,7 +2,7 @@ import { useCallback, useRef, useEffect, useState, type MouseEvent } from 'react
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { initTheme } from './theme';
-import { concurrencyTitle } from '../shared/concurrency';
+import { concurrencyTitle, type ConcurrencyBreakdown } from '../shared/concurrency';
 import { concurrencyBreakdown } from './sidebarState';
 import { createApi } from './api';
 import { HomeScreen } from './components/HomeScreen';
@@ -61,6 +61,8 @@ function App() {
   const [limit, setLimit] = useState(4);
   // Agent が動いているタスクの数。サーバーの定義（TaskManager.activeCount）の値をそのまま表示する
   const [running, setRunning] = useState(0);
+  // 内訳も同じ応答（数と同じ関数・同じ状態）から受け取る。無い古い応答だけ一覧から数える
+  const [breakdown, setBreakdown] = useState<ConcurrencyBreakdown | undefined>(undefined);
   // 操作・未捕捉の失敗は通知（右下）へ出す。裏の定期更新の失敗はトーストにせず、左の欄の下に「接続が切れました · 再接続中」を出す
   const [disconnected, setDisconnected] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -71,7 +73,7 @@ function App() {
   const refresh = useCallback(() => {
     Promise.all([api.workspaces(), api.agents(), api.tasks(), api.concurrency().catch(() => undefined)])
       .then(([w, a, t, c]) => {
-        if (c) { setRunning(c.running); setLimit(c.limit); }
+        if (c) { setRunning(c.running); setLimit(c.limit); setBreakdown(c.breakdown); }
         // 入力待ち・終了に変わったエージェントを OS 通知（Electron）する
         notifyTransitions(agentTransitions(prevStates.current, a));
         prevStates.current = new Map(a.map((x) => [x.id, x.status]));
@@ -248,9 +250,9 @@ function App() {
           onPick={(it) => { setPaletteOpen(false); if (it.action?.startsWith('conflict-')) window.__wbConflict?.choose(it.action.slice(9) as 'main' | 'task' | 'both'); else if (it.action === 'complete') (window as unknown as { __wbCompleteEmpty?: () => void }).__wbCompleteEmpty?.(); else if (it.action === 'compose') setQuick({ prompt: it.prompt ?? '' }); else if (it.action === 'settings') void go('/settings/general'); else if (it.action === 'approve') setReviewOpen(true); else if (it.action === 'keys') void go('/settings/keys'); else if (it.action === 'rescan') { api.agentsRescan().then(() => { setApprovalVersion((v) => v + 1); notify.success('Agent を再検出しました'); }).catch((e: unknown) => notify.error(e)); } else if (it.href) void go(it.href); }}
         />
       )}
-      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} running={running} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
+      <Sidebar tasks={tasks} workspaces={workspaces} repoName={repo?.name} running={running} breakdown={breakdown} limit={limit} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} route={route} pendingApproval={pendingApproval} onReviewApproval={() => setReviewOpen(true)} open={sideOpen} disconnected={disconnected} repoLoading={!repo && !repoFailed} countsLoading={!loaded} />
       {quick && (
-        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} runningTitle={concurrencyTitle(running, limit, concurrencyBreakdown(tasks))} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
+        <QuickCompose api={api} repoName={repo?.name} initial={quick} running={running} runningTitle={concurrencyTitle(running, limit, breakdown ?? concurrencyBreakdown(tasks))} limit={limit} approvalVersion={approvalVersion} onClose={closeQuick} onStarted={refresh} go={go} />
       )}
       {reviewOpen && (
         <ConfigTrustDialog
@@ -284,6 +286,7 @@ function App() {
             now={now}
             repoName={repo?.name}
             running={running}
+            breakdown={breakdown}
             limit={limit}
             pendingApproval={pendingApproval}
             hasPrevious={!!trust?.previousContent}

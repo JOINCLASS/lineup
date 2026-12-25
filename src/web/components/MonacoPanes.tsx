@@ -64,11 +64,14 @@ export function CodeEditor({ path, value, onChange, onSave, line, modelKey }: Co
         attachConflictBlocks(ed);
         registerConflictKeys(ed, monaco);
         // 競合の印の行は構文エラーになる。診断が付いたらその都度消す
-        const sub = monaco.editor.onDidChangeMarkers(() => {
+        // 内容が競合の印に変わる前に診断が付くことがあるので、診断の変化と内容の変化の両方で消す
+        const silence = () => {
           const model = ed.getModel();
-          if (model && findConflictBlocks(model.getLinesContent()).length > 0 && monaco.editor.getModelMarkers({ resource: model.uri }).length > 0) silenceConflictMarkers(monaco, model);
-        });
-        ed.onDidDispose(() => sub.dispose());
+          if (model && findConflictBlocks(model.getLinesContent()).length > 0 && monaco.editor.getModelMarkers({ resource: model.uri }).length > 0) { setTimeout(() => silenceConflictMarkers(monaco, model), 0); }
+        };
+        const subs = [monaco.editor.onDidChangeMarkers(silence), ed.onDidChangeModelContent(silence), ed.onDidChangeModel(silence)];
+        silence();
+        ed.onDidDispose(() => subs.forEach((s) => s.dispose()));
       }}
     />
   );
@@ -118,11 +121,11 @@ function attachConflictBlocks(ed: ConflictEd): void {
     const next = JSON.stringify(blocks);
     decorations.set(
       blocks.flatMap((b) => [
-        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.start, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-task' } },
+        { range: { startLineNumber: b.start, startColumn: 1, endLineNumber: b.start, endColumn: (lines[b.start - 1]?.length ?? 0) + 1 }, options: { isWholeLine: true, className: 'conflict-mark-task', after: { content: 'タスク側（このブランチ）', inlineClassName: 'conflict-label task' } } },
         { range: { startLineNumber: b.start + 1, startColumn: 1, endLineNumber: b.mid - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-task' } },
         { range: { startLineNumber: b.mid, startColumn: 1, endLineNumber: b.mid, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-sep' } },
         { range: { startLineNumber: b.mid + 1, startColumn: 1, endLineNumber: b.end - 1, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-main' } },
-        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: 1 }, options: { isWholeLine: true, className: 'conflict-mark-main' } },
+        { range: { startLineNumber: b.end, startColumn: 1, endLineNumber: b.end, endColumn: (lines[b.end - 1]?.length ?? 0) + 1 }, options: { isWholeLine: true, className: 'conflict-mark-main', after: { content: 'main 側', inlineClassName: 'conflict-label main' } } },
       ]),
     );
     if (next === sig) return;

@@ -50,7 +50,7 @@ export function meaningfulLine(lines: readonly string[]): string {
   const ansi = /\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-_]/g;
   const kept = lines
     .map((l) => lastOutputLine(l).replace(ansi, '').trim())
-    .filter((l) => l !== '' && !/^[$>#%❯›»]+$/.test(l) && !/^Agent が終了コード \d+ で終了しました$/.test(l));
+    .filter((l) => l !== '' && !/^[$>#%❯›»]+$/.test(l) && !/^\??\s*for shortcuts$/i.test(l) && !/^Agent が終了コード \d+ で終了しました$/.test(l));
   const err = [...kept].reverse().find((l) => /error|failed/i.test(l));
   return err ?? kept[kept.length - 1] ?? '';
 }
@@ -158,6 +158,10 @@ export interface Task {
   launchRecord?: LaunchRecord;
   /** Codex・Gemini のセッションファイルの実パス。起動後に一度だけ特定して保存し、使用量はこのファイルだけから数える。旧データには無い（その場合は「不明」） */
   usageSession?: string;
+  /** 「起動し直す」前の Claude の session-id（現在の sessionId は含まない）。使用量はこれらの jsonl も合計する */
+  sessionIds?: string[];
+  /** 「起動し直す」前の Codex・Gemini のセッションファイルの実パス（現在の usageSession は含まない） */
+  usageSessions?: string[];
   verifyCommand?: string;
   verifyResult?: VerifyResult;
   /** 検証の鮮度（API の応答だけが持つ。保存はしない） */
@@ -226,6 +230,9 @@ export interface TaskMetrics {
   /** 上限（rate limit）で止まった回数と待ち時間（ms）。旧データには無い */
   limitHits?: number;
   limitWaitMs?: number;
+  /** Agent が終了コード ≠ 0 で落ちたタスク（完了にしても失敗のまま残す）と、その終了コード */
+  failed?: boolean;
+  exitCode?: number;
   /** 定額 Agent の API 換算の参考費用（単価があるときのみ） */
   apiEquivalentCost?: { amount: number; currency: string } | null;
 }

@@ -1703,9 +1703,12 @@ label.radio { display: inline-flex; align-items: center; gap: var(--space-2); }
 .conflict-task { background: var(--conflict-task-bg); }
 .conflict-sep { background: transparent; }
 .conflict-mark-task, .conflict-mark-main { background: var(--conflict-mark-bg); }
-.conflict-mark-task::after, .conflict-mark-main::after { margin-left: var(--space-3); padding: 0 var(--space-2); font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); color: var(--text-primary); }
-.conflict-mark-task::after { content: "タスク側（このブランチ）"; background: var(--conflict-task-bg); }
-.conflict-mark-main::after { content: "main 側"; background: var(--conflict-main-bg); }
+/* 札は行の字の後ろに続けて出す装飾（after）。地の div の ::after だと字の上に重なる */
+.conflict-label { margin-left: var(--space-3); padding: 0 var(--space-2); font-size: 12px; font-weight: 600; border-radius: var(--radius-sm); color: var(--text-primary); }
+.conflict-label.task { background: var(--conflict-task-bg); }
+.conflict-label.main { background: var(--conflict-main-bg); }
+/* Monaco が widget の display を block にするので、間は gap でなく margin で取る */
+.monaco-editor .conflict-actions .btn + .btn { margin-left: 4px; }
 .conflict-actions { display: flex; flex-wrap: nowrap; gap: 4px; align-items: center; width: max-content; white-space: nowrap; height: 32px; }
 .conflict-actions .btn { height: 24px; padding: 0 8px; font-size: 12px; flex: none; }
 /* 幅 1199px 以下のホーム: Agent 名を残し、モデル名を省く（モデルは title に出る） */

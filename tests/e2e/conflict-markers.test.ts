@@ -180,10 +180,19 @@ describe.skipIf(!browser)('e2e: 競合マーカーと表示', () => {
     await page.getByRole('button', { name: /^Commit/ }).first().waitFor();
     const msg = page.getByLabel('Commit メッセージ');
     await msg.fill('try-commit');
-    await page.getByRole('button', { name: /^Commit/ }).first().click();
-    const d = page.getByRole('alertdialog');
-    await d.waitFor();
-    expect(await d.innerText()).toContain('競合マーカー');
+    const commitBtn = page.getByRole('button', { name: /^Commit/ }).first();
+    if (await commitBtn.isDisabled()) {
+      // 画面は未解決が残る間は確定を押させない（第5版W3b D2）。サーバーも同じ理由で 409 にする
+      expect(await page.getByTestId('commit-reason').innerText()).toContain('f.txt');
+      const r = await fetch(`${server.url}api/workspaces/${task.workspaceId}/commit`, { method: 'POST', headers, body: JSON.stringify({ message: 'try-commit' }) });
+      expect(r.status).toBe(409);
+      expect(await r.text()).toContain('競合マーカー');
+    } else {
+      await commitBtn.click();
+      const d = page.getByRole('alertdialog');
+      await d.waitFor();
+      expect(await d.innerText()).toContain('競合マーカー');
+    }
     expect(git(wsPath, 'log', '-1', '--format=%s').trim()).not.toBe('try-commit');
   });
 });

@@ -458,7 +458,7 @@ export function defineRoutes(): Route[] {
     };
   });
   get('/api/concurrency', '同時実行の現在数と上限（Agent が動いているタスクの数。未解決の競合を含む。数の定義はサーバーの 1 箇所）', {}, ({ svc }) => ({
-    running: svc.tasks.activeCount(),
+    ...svc.tasks.concurrency(),
     limit: svc.taskConfig().maxConcurrentTasks,
   }));
   put('/api/task-options', '同時実行上限を更新する（1 以上 100 以下の整数）', { maxConcurrentTasks: 'body: 上限' }, ({ svc, body }) => {
@@ -709,8 +709,16 @@ export function defineRoutes(): Route[] {
   });
   /** 競合中のタスクの未解消ファイル。Base を取り込み済みで未解消が無ければ []（解消後に画面の競合表示を消す）。測れなければ undefined */
   const unresolvedConflicts = async (t: Task, cwd?: string): Promise<string[] | undefined> => {
-    if (t.status !== 'conflict' || !t.conflictFixing || !cwd ||!t.baseBranch || t.baseBranch.startsWith('-')) return undefined;
+    if (t.status !== 'conflict' || !cwd || !t.baseBranch || t.baseBranch.startsWith('-')) return undefined;
     try {
+      // merge の途中（MERGE_HEAD）なら conflictFixing に関係なく判定する（見本の競合・外から始めた merge にも効く）
+      if (!t.conflictFixing && !(await git(cwd, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).then(() => true, () => false))) {
+        // merge の途中でなければ、Base を取り込んだ commit 済み（確定後）のときだけ解消済みとして扱う
+        const merged =
+          (await git(cwd, ['rev-parse', '-q', '--verify', 'HEAD^2']).then(() => true, () => false)) &&
+          (await git(cwd, ['merge-base', '--is-ancestor', t.baseBranch, 'HEAD']).then(() => true, () => false));
+        return merged ? conflictMarkerFiles(cwd, t.conflictFiles ?? []) : undefined;
+      }
       const unmerged = (await git(cwd, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
       if (unmerged.length) return unmerged;
       // 修復を始めた後、未解消が無く merge の途中でもなければ解消済み

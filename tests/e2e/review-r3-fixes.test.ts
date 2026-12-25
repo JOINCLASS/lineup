@@ -92,7 +92,7 @@ describe.skipIf(!browser)('e2e: review-r3 の残りの修正', () => {
       const band = await page.locator('.band.conflict').innerText();
       const n = t.conflictFiles?.length ?? 0;
       expect(n).toBeGreaterThan(0);
-      expect(band).toContain(`${n} 件`);
+      expect(band).toMatch(new RegExp(`残り ${n} ファイル|${n} 件`));
       for (const f of t.conflictFiles ?? []) expect(band).toContain(f);
       // 競合のファイルは一覧で「競合」の札、数は一覧の行と同じ
       const rows = page.locator('.files li');

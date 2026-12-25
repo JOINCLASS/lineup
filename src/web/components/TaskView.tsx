@@ -3,6 +3,7 @@ import { ArrowUp, ArrowUpRight, Bot, ChevronRight, CircleCheck, CircleX, Copy, E
 import type { createApi } from '../api';
 import { duplicateDraft, type ComposeInitial } from '../composeState';
 import { errorMessage } from '../errors';
+import { humanizeGitOutput } from '../gitOutput';
 import { confirmMessage } from '../confirmState';
 import { notify } from '../toastState';
 import { EQ_TITLE, statusKeyOf, type TaskRow } from '../taskListState';
@@ -244,7 +245,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
               <button type="button" className="btn" onClick={onVerify} disabled={busy}><ListChecks className="icon-sm" aria-hidden="true" />検証を実行</button>
               <button type="button" className="btn danger" onClick={onAbort} disabled={busy}><Trash2 className="icon-sm" aria-hidden="true" />Discard</button>
               {conflict
-                ? <button type="button" className="btn" onClick={onComplete} disabled={busy || !canMergeConflict(task)} title={conflictMergeReason(task)}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
+                ? <button type="button" className={task.conflictResolved ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !canMergeConflict(task)} title={conflictMergeReason(task)}><GitMerge className="icon-sm" aria-hidden="true" />もう一度 Merge</button>
                 : <button type="button" className={gate.primary ? 'btn primary' : 'btn'} onClick={onComplete} disabled={busy || !gate.allowed || noChanges} title={noChanges ? '変更がないので Merge するものがありません' : gate.reason}><GitMerge className="icon-sm" aria-hidden="true" />Merge</button>}
             </>
           )}
@@ -284,10 +285,22 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
       {conflict && task.conflictResolved && (
         <div className="band done" role="status">
           <TaskStatusIcon state="done" />
-          <div className="bt"><span className="main-line">解消済み · もう一度 Merge できます</span></div>
+          <div className="bt"><span className="main-line">解消済み · 競合を直しました。{task.baseBranch} へ Merge できます</span></div>
         </div>
       )}
-      {conflictBand && (
+      {conflictBand && task.merging && (
+        <div className="band conflict" role="status">
+          <TaskStatusIcon state="conflict" />
+          <div className="bt">
+            <span className="main-line">Workspace で競合を直しています{task.conflictFiles ? `（残り ${task.conflictFiles.length} ファイル）` : ''}</span>
+            {task.conflictFiles && task.conflictFiles.length > 0 && <span className="sub-line mono">競合: {task.conflictFiles.join(', ')}</span>}
+          </div>
+          <div className="acts">
+            <button type="button" className="btn primary" onClick={onFixInWorkspace} disabled={busy}><FolderOpen className="icon-sm" aria-hidden="true" />Workspace を開く</button>
+          </div>
+        </div>
+      )}
+      {conflictBand && !task.merging && (
         <div className="band conflict" role="status">
           <TaskStatusIcon state="conflict" />
           <div className="bt">
@@ -303,7 +316,7 @@ export function TaskViewView({ task, changes, selected, message, busy, error, te
           </div>
         </div>
       )}
-      {key === 'stopped' && !closed && (
+      {key === 'stopped' && !closed && !(conflict && task.conflictResolved) && (
         <div className="band stopped" role="status">
           <TaskStatusIcon state="stopped" />
           <div className="bt">
@@ -517,7 +530,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
     if (r.ok) {
       if (r.href) onLeave(r.href);
       else load();
-    } else if (r.error) setError(r.error);
+    } else if (r.error) setError(humanizeGitOutput(r.error));
   };
 
   const verifyNow = async () => {
@@ -574,7 +587,7 @@ export function TaskView({ api, id, token, titleHint, onLeave, onCompose }: { ap
       })}
       onRename={(title) => void renameTask(api, id, title, task.title).then((r) => {
         if (r.ok) setTask((t) => (t ? { ...t, title: r.title } : t));
-        else setError(r.error);
+        else setError(humanizeGitOutput(r.error));
       })}
       onFixByAgent={() => void act(() => fixByAgent(api, id))}
       onRestart={() => void act(async () => { try { await api.taskRestart(id); return { ok: true as const }; } catch (e) { return { ok: false as const, error: errorMessage(e) }; } })}

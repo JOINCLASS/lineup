@@ -26,6 +26,8 @@ export interface StatsRow {
   totalCost?: { amount: number; currency: string } | null;
   /** 変更なしで完了した件数（完了に数え、Discard・失敗に数えない） */
   noChangeCount?: number;
+  /** 落ちた（終了コード ≠ 0）タスクの件数。count・完了率には入れない */
+  failedCount?: number;
   /** 課金形態（集計時に billingOf を渡したときのみ） */
   billing?: Billing;
   /** 定額向け: 合格 1 件あたりの重み付きトークン。合格 0 件・トークン不明は null */
@@ -82,7 +84,7 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
   const groups = new Map<string, { kind: string; agentKind: string; model: string; items: Array<{ m: NonNullable<Task['metrics']>; t: Task }> }>();
   for (const t of tasks) {
     const m = t.metrics;
-    if (!m || isFailedTask(t)) continue;
+    if (!m) continue;
     const model = t.model || '';
     const key = JSON.stringify([t.kind, t.agentKind, model]);
     let g = groups.get(key);
@@ -90,11 +92,14 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
     g.items.push({ m, t });
   }
   const rows: StatsRow[] = [];
-  for (const g of groups.values()) {
+  for (const all of groups.values()) {
+    // 落ちたタスクは完了率・合格率・平均の分母には入れず、行と費用の合計には残す（件数は failedCount）
+    const g = { ...all, items: all.items.filter((i) => !isFailedTask(i.t)) };
+    const failed = all.items.filter((i) => isFailedTask(i.t));
     const ms = g.items.map((i) => i.m);
     // 変更なし完了は完了に数える（合格率の分母・分子からは summarizeStats が除く）
     const done = g.items.filter((i) => i.m.outcome === 'done').length;
-    const billing = billingOf?.(g.items[0].t);
+    const billing = billingOf?.(all.items[0].t);
     const sm = summarizeStats(g.items.map((i) => (billing === 'unknown' ? withoutCost(i.t) : i.t)));
     const toks = ms.flatMap((m) => (m.tokens ? [m.tokens] : []));
     const workOf = (t: Task, m: NonNullable<Task['metrics']>) => t.workMs ?? taskWorkMs(t, Date.parse(t.finishedAt ?? t.createdAt)) ?? m.durationMs;
@@ -110,7 +115,7 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
       agentKind: g.agentKind,
       model: g.model,
       count: ms.length,
-      completionRate: done / ms.length,
+      completionRate: ms.length ? done / ms.length : 0,
       passRate: sm.passRate,
       // 作業時間（作業中区間の和）を優先し、無い旧データは所要時間
       avgDurationMs: mean(
@@ -125,7 +130,8 @@ export function aggregateStats(tasks: Task[], minCount: number, billingOf?: (t: 
       insufficient: ms.length < minCount,
       verifiedCount: sm.verifiedCount,
       passCount: sm.passCount,
-      totalCost: sm.totalCost,
+      totalCost: failed.length ? summarizeStats(all.items.map((i) => (billing === 'unknown' ? withoutCost(i.t) : i.t))).totalCost : sm.totalCost,
+      failedCount: failed.length,
       noChangeCount: g.items.filter((i) => isNoChangeDone(i.t)).length,
     });
   }

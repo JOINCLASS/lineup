@@ -241,7 +241,7 @@ describe.skipIf(!browser)('e2e: 全画面の統合確認（LINEUP_DEMO）', () =
     const id = byState('conflict');
     await page.setViewportSize(VIEWPORTS[0]);
     await open(`/tasks/${id}`);
-    await page.getByRole('button', { name: 'Workspace で直す' }).click();
+    await page.getByRole('button', { name: 'Workspace を開く' }).click();
     await page.waitForURL(/\/workspaces\/[^/?]+/, { timeout: 30_000 });
     const wsId = new URL(page.url()).pathname.split('/').pop()!;
     await page.locator('.ws-git, [aria-label="Git"]').first().waitFor().catch(() => undefined);
