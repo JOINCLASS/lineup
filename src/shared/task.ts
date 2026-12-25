@@ -230,6 +230,9 @@ export interface TaskMetrics {
   /** 上限（rate limit）で止まった回数と待ち時間（ms）。旧データには無い */
   limitHits?: number;
   limitWaitMs?: number;
+  /** Agent が終了コード ≠ 0 で落ちたタスク（完了にしても失敗のまま残す）と、その終了コード */
+  failed?: boolean;
+  exitCode?: number;
   /** 定額 Agent の API 換算の参考費用（単価があるときのみ） */
   apiEquivalentCost?: { amount: number; currency: string } | null;
 }

@@ -8,7 +8,7 @@ import type { TaskRow } from '../taskListState';
 import { taskHref } from '../taskListState';
 import type { Workspace } from '../types';
 import { workspaceCount } from '../workspaceCount';
-import { concurrencyTitle } from '../../shared/concurrency';
+import { concurrencyTitle, type ConcurrencyBreakdown } from '../../shared/concurrency';
 
 export interface SidebarProps {
   tasks?: TaskRow[];
@@ -20,6 +20,8 @@ export interface SidebarProps {
   /** 同時実行の上限（maxConcurrentTasks） */
   /** サーバーが数えた、Agent が動いているタスクの数 */
   running?: number;
+  /** サーバーが数と同じ関数で作った内訳（無ければ一覧から数える） */
+  breakdown?: ConcurrencyBreakdown;
   limit?: number;
   onSearch?: () => void;
   /** 左下の ?（キー表を開く） */
@@ -38,11 +40,11 @@ export interface SidebarProps {
 }
 
 /** 左の欄（幅 240px、全画面で同じ。設計書 2.2）。Workspace の一覧と New workspace は置かない */
-export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', running = 0, limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false, repoLoading = false, countsLoading = false }: SidebarProps) {
+export function Sidebar({ tasks = [], workspaces = [], route, repoName = 'repository', running = 0, breakdown, limit = 4, onSearch, onHelp, pendingApproval = false, onReviewApproval, open = false, disconnected = false, repoLoading = false, countsLoading = false }: SidebarProps) {
   const current = (on: boolean) => (on ? ({ 'aria-current': 'page' } as const) : {});
   const cost = todayCost(tasks);
   const eq = todayEquivalent(tasks);
-  const bd = concurrencyBreakdown(tasks);
+  const bd = breakdown ?? concurrencyBreakdown(tasks);
   const slots =Math.max(1, limit);
   const nav = [
     { href: '/', label: 'Tasks', Icon: ListTodo, count: countsLoading ? undefined : tasks.length, on: route?.page === 'dashboard' || route?.page === 'task' },

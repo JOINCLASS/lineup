@@ -458,7 +458,7 @@ export function defineRoutes(): Route[] {
     };
   });
   get('/api/concurrency', '同時実行の現在数と上限（Agent が動いているタスクの数。未解決の競合を含む。数の定義はサーバーの 1 箇所）', {}, ({ svc }) => ({
-    running: svc.tasks.activeCount(),
+    ...svc.tasks.concurrency(),
     limit: svc.taskConfig().maxConcurrentTasks,
   }));
   put('/api/task-options', '同時実行上限を更新する（1 以上 100 以下の整数）', { maxConcurrentTasks: 'body: 上限' }, ({ svc, body }) => {

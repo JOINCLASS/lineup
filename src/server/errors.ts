@@ -24,7 +24,7 @@ export interface Classified {
 }
 
 // git の stderr が「状態の衝突」を示すときは 409、それ以外の git 失敗は 400
-const GIT_CONFLICT = /already exists|already checked out|already used by worktree|contains modified or untracked|is locked|would be overwritten|conflict/i;
+const GIT_CONFLICT = /already exists|already checked out|already used by worktree|contains modified or untracked|is locked|would be overwritten|conflict|競合マーカーが残|未解決の競合/i;
 
 /** 1 行目を要点（error）、複数行なら全文を detail に入れる */
 function split(message: string, fallback: string): ErrorBody {

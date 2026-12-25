@@ -64,6 +64,7 @@ function summary(rows: StatsRow[], all: StatsRow[], overall: Overall, allOverall
   return {
     n,
     allN: sum(all, (r) => r.count),
+    failed: sum(rows, (r) => r.failedCount ?? 0),
     done,
     discard: n - done,
     completion: n ? done / n : null,
@@ -136,6 +137,7 @@ export function mergeByModel(rows: StatsRow[]): StatsRow[] {
       passCount: counted ? passed : undefined,
       totalCost: total,
       noChangeCount: sum(g, (r) => r.noChangeCount ?? 0),
+      failedCount: sum(g, (r) => r.failedCount ?? 0),
       avgDurationMs: wavg(g, (r) => r.avgDurationMs),
       avgExtraPrompts: wavg(g, (r) => r.avgExtraPrompts),
       avgTokens: null,
@@ -409,7 +411,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
           ) : (
           <>
           <div className={`summary${!allSub && eqMetric ? ' six' : ''}`} style={allSub && !eqMetric ? { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' } : undefined} aria-label={`${title}の数字`}>
-            <div className="metric"><div className="k">タスク</div><div className="v">{s.n}<small>件</small></div><div className="sub">全体 {s.allN} 件</div></div>
+            <div className="metric"><div className="k">タスク</div><div className="v">{s.n}<small>件</small></div><div className="sub">全体 {s.allN} 件{s.failed > 0 && ` · 落ちた ${s.failed} 件`}</div></div>
             <div className="metric"><div className="k">完了率</div><div className="v">{pct(s.completion)}</div><div className="sub">完了 {s.done} · Discard {s.discard}</div></div>
             <div className="metric"><div className="k">検証合格率</div><div className="v">{pct(s.pass)}</div><div className="sub" /></div>
             {allSub ? (
@@ -498,6 +500,7 @@ export function StatsView({ rows: rawRows, kinds, kind, onKind, recommends = [],
                                 {r.insufficient && <span className="badge warn">実績不足</span>}
                                 {r.billing === 'unknown' ? <span className="badge" title="単価が設定に無いため、このモデルの費用は合計に入れていません">単価が無いため費用に入れない</span> : !r.avgCost && !subscription && <span className="badge">費用不明</span>}
                                 {subscription && <span className="badge">定額</span>}
+                                {(r.failedCount ?? 0) > 0 && <span className="badge warn" title="Agent が終了コード ≠ 0 で落ちたタスク。完了率・合格率には入れず、費用には含めます">落ちた {r.failedCount} 件</span>}
                               </span>
                             </td>
                             <td className="r">{r.count}</td>

@@ -3,10 +3,10 @@
 import { execFile } from 'node:child_process';
 import { checkTaskModel, effectiveModels } from '../shared/models';
 import { createHash, randomUUID } from 'node:crypto';
-import { atConcurrencyLimit, countConcurrent, isTaskRunning } from '../shared/concurrency';
+import { atConcurrencyLimit, concurrencySnapshot, isTaskRunning, type ConcurrencyBreakdown } from '../shared/concurrency';
 import { getInstallId } from './installId';
 import { worktreeState } from './worktreeHash';
-import { CONFLICT_RESOLUTION, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
+import { CONFLICT_RESOLUTION, deriveTaskState, isFailedTask, lastOutputLine, taskLeadTimeMs, taskWorkMs, verifyFreshness, verifyOf, verifyTail, type VerifyFreshness, type ModelPrice, type Task, type TaskMetrics, type VerifyResult } from '../shared/task';
 import { bindUsageSession, computeTaskLimitHits, computeTaskUsage } from './tokenUsage';
 import { type AgentSession, type Agents } from './agents';
 import type { AgentKind } from './config';
@@ -131,12 +131,17 @@ export class TaskManager {
   }
 
   /** 上限に数えるタスク数: 完了・やめる・止まった（エージェント終了／不在）以外 */
-  activeCount(): number {
-    return countConcurrent(this.d.store.list().map((t) => {
+  /** 同時実行の数と内訳。数（countConcurrent の定義）と内訳は同じ関数 concurrencySnapshot・同じ状態から作る */
+  concurrency(): { running: number; breakdown: ConcurrencyBreakdown } {
+    return concurrencySnapshot(this.d.store.list().map((t) => {
       const s = latestSession(this.d.agents, t);
       // 見本（LINEUP_DEMO）は生きた Agent が無いので、demoState が作業中・入力待ち・要対応なら生きているとみなす
-      return { status: t.status, running: isTaskRunning(s?.status, t) };
+      return { status: t.status, running: isTaskRunning(s?.status, t), state: deriveTaskState(s?.status, t) };
     }));
+  }
+
+  activeCount(): number {
+    return this.concurrency().running;
   }
 
   async create(input: CreateTaskInput): Promise<Task> {
@@ -649,6 +654,7 @@ export class TaskManager {
       tokens: usage.tokens,
       limitHits: limits.limitHits,
       limitWaitMs: limits.limitWaitMs,
+      ...(isFailedTask(task) ? { failed: true, exitCode: task.exitCode ?? task.demoExitCode } : {}),
       ...settleCost(usage.cost, resolveBilling(entry)),
     };
   }

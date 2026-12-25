@@ -1,5 +1,5 @@
 import type { createApi } from './api';
-import { verifyOf, type Task, type VerifyResult } from '../shared/task';
+import { isFailedTask, verifyOf, type Task, type VerifyResult } from '../shared/task';
 import { errorMessage, MergeConflictError } from './errors';
 import { mergeModeChoices, type MergeMode } from './gitPanelState';
 
@@ -57,7 +57,7 @@ async function confirmed(confirm: Confirm, messages: Step[], run: () => Promise<
   }
 }
 
-type VerifyTask = { status?: Task['status'] } & Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number } };
+type VerifyTask = { status?: Task['status'] } & Pick<Task, 'id' | 'workspaceId' | 'verifyCommand' | 'verifyResult' | 'verifyFreshness'> & { changes?: { files: number }; exitCode?: number; demoExitCode?: number };
 
 /** 検証が要るのに不合格・未実行のときの Merge 確認の理由（要らない・合格なら null） */
 export function unverifiedReason(task?: VerifyTask): string | null {
@@ -92,8 +92,22 @@ export function completeWithMode(api: Api, id: string, confirm: Confirm, task: V
 /** completeTask が確認ダイアログを出すか（合格済みで検証コマンドがあるときは出さない） */
 export const mergeAsksConfirm = (task?: VerifyTask): boolean => mergeSteps(task, unverifiedReason(task)).length > 0;
 
-/** Merge の確認（設計 7.15 の表）。1回だけ出す。合格済みは確認なし */
+/** Merge の確認。Agent が落ちた（終了コード ≠ 0）タスクは、確認の文で失敗に触れる（実績も失敗のまま残る） */
 function mergeSteps(task: VerifyTask | undefined, reason: string | null): Step[] {
+  const steps = mergeStepsBase(task, reason);
+  const code = task?.exitCode ?? task?.demoExitCode;
+  if (!task || !isFailedTask(task)) return steps;
+  const note = `Agent は終了コード ${code} で失敗して止まっています。完了にしても実績は失敗のまま残ります。`;
+  if (steps.length === 0) return [[note, { title: '失敗したタスクを完了にしますか', confirmLabel: '完了にする' }]];
+  return steps.map((st, i): Step => {
+    if (i > 0) return st;
+    const [text, o] = typeof st === 'string' ? [st, undefined] : st;
+    return [`${note}${text}`, { ...o, title: `失敗したタスクを${o?.title ?? '完了にしますか'}` }];
+  });
+}
+
+/** Merge の確認（設計 7.15 の表）。1回だけ出す。合格済みは確認なし */
+function mergeStepsBase(task: VerifyTask | undefined, reason: string | null): Step[] {
   const files = task?.changes?.files;
   if (files === 0) return [['Workspace に変更がありません。完了にすると Workspace を削除します。', { title: '変更なしで完了にしますか', confirmLabel: '完了にする' }]];
   const cmd = task?.verifyCommand;
