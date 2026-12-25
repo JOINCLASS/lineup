@@ -1,76 +1,102 @@
 # Lineup
 
-1つのリポジトリの複数ブランチ（git worktree）で、複数の LLM エージェントを並列に動かす社内開発エディタ。
+Lineup は、タスクを中心にした開発エディタです。複数の LLM コーディング Agent を、それぞれ専用の git worktree で並列に動かし、進み具合・費用・品質を一か所で追えます。
 
-[English](README.md) | 日本語
+[English (README.md)](README.md) | 日本語
 
-![ホーム](docs/screenshots/home.png)
-![タスク画面](docs/screenshots/task.png)
+![Home: 入力欄1つと、状態ごとに分かれたタスク](docs/screenshots/home.png)
+![タスク画面: Diff・Terminal・Merge](docs/screenshots/task.png)
+
+## なぜ作ったか
+
+1つのリポジトリで複数のコーディング Agent を動かすと、すぐに Terminal だらけになります。Lineup はタスクごとに専用のブランチと Workspace を用意し、いま手を貸すべきタスクを示します。かかった時間・費用・検証に通ったかを記録し、その実績から、どの種類の仕事にどの Agent とモデルが合うかを薦めます。必要なら、同じアプリでソースを読み、少し直せます。同じ指示を複数の Agent に投げて比べる道具ではありません。
 
 ## クイックスタート
-- 必要なもの: Node.js、macOS、Agent CLI（例: Claude Code）
-- `git clone <このリポジトリ>` → `npm ci` → `npm run app`（開発は `npm run dev`）
 
-## 使い方（タスク中心）
-1. **作成**: ホーム `/` の「New task」→ `/tasks/new` で題名・指示文・種類・種別（LLM）・モデル・元ブランチ・検証コマンド（承認済み設定から選択）を指定して作成する。専用ブランチのWorkspaceが作られ、指定の種別・モデルでエージェントが起動して指示が渡される。同時に動かせる数は設定の `maxConcurrentTasks`（既定 4）まで。超えると理由つきで拒否される
-2. **一覧で監視**: ホーム `/` のタスク一覧で、題名・種類・LLM／モデル・状態（作業中・入力待ち・要対応・止まった・完了）・経過時間・変更量・検証結果を見る。要対応が最上位、続いて入力待ち・作業中・止まった・完了の順
-3. **要対応に応答**: 行を押して `/tasks/:id` を開き、端末で許可・確認に自分で答える（Workbench は自動で Yes を送らない）。追加の指示は指示欄から送れる。変更ファイルの差分と Monaco での閲覧・少しの修正もこの画面でできる
-4. **検証**: 「検証を実行」で、承認済み設定の `verifyCommands` に書かれたコマンドだけをWorkspaceで実行し、結果を一覧と画面に表示する
-5. **完了**: 「完了にする」（確認ダイアログ）で commit し元ブランチへ取り込み、状態が「完了」になる。競合などで失敗したら状態は変わらず原因が出る。不要なら「やめる」でエージェントを止め、Workspaceとブランチを破棄する
-- API: `POST /api/tasks`・`GET /api/tasks`・`GET /api/tasks/:id`・`POST /api/tasks/:id/message|verify|complete|abort`。MCP: `task_create` `task_list` `task_get` `task_send` `task_verify` `task_complete` `task_abort`
-- 設定ファイル（承認対象）: `models`（種別×モデル）、`taskKinds`、`maxConcurrentTasks`、`verifyCommands`、`allowCustomModel`
+必要なもの: Node.js、macOS（デスクトップアプリの場合）、Claude Code などの Agent CLI を1つ以上。
 
-## 実績・成績画面・推奨
-- **実績の記録**: 完了・やめるの時点で、タスクに作業時間、追加の指示の回数、検証結果（合格・不合格・未実行）と実行回数、結果（完了・やめる）、変更ファイル数・追加行・削除行、トークン（入力・出力）と費用を保存する。取れない値は 0 でなく「不明」（null）。実績の無い古いタスクは集計の対象外
-- **トークンと費用**: Claude Code の種別だけ、Workspaceに対応する `~/.claude/projects/<Workspaceパスの英数字以外を - にした名前>/*.jsonl` を読み、作成〜完了・やめるの間の `message.usage` を合計する（他の種別は不明）。設定 `models` の項目に `price`（`{ input, output, currency }`、100万トークンあたり）があるときだけ費用を計算する
-- **`/stats`**: 種類×（種別・モデル）ごとに件数・完了率・検証合格率・平均作業時間・平均追加指示・平均トークン／費用を表示する。種類で絞り込める。件数が最小件数（既定 3）未満の行には「実績不足」が出る。ホームから入る。モデルが空の行は「CLI の既定」。API は `GET /api/stats/models?kind=`、MCP は `stats_models`
-- **推奨**: 作成画面で種類を選ぶと、件数が最小件数以上で、完了率と検証合格率がともに基準（既定 0.8）以上の組み合わせのうち、平均費用が最小のもの（費用が無ければ平均トークン、さらに無ければ平均作業時間）を初期選択にし、根拠（件数・合格率・平均費用）を 1 行で出す。該当が無いときは理由を出して選択は変えない。変更は自由。API は `GET /api/stats/recommend?kind=`、MCP は `stats_recommend`
-- **設定項目**（承認対象）: `models[].price`、`stats.minCount`（既定 3）、`stats.minCompletionRate`（既定 0.8）、`stats.minPassRate`（既定 0.8）。`models` が空のときは claude の `opus`・`sonnet`・`haiku` と「CLI の既定モデル」（モデル引数なしで起動）が選べる
-- **精度の限界**: 同じWorkspaceで複数のタスクが並行するとトークンが重なって数えられる。Workspaceパスの命名が Claude Code の実際と違うと集計せず不明になる。件数が少ないうちは推奨も目安にとどまる
+```sh
+git clone <this repository>
+cd lineup
+npm ci
+npm run app      # desktop app (Electron)
+```
 
-## ブラウザ版
-- 開発: `npm run dev`（http://127.0.0.1:4330/）
-- 本番: `npm run build` の後 `npm start`（起動時にトークン付き URL を表示）。`--repo <path>` で対象リポジトリを指定
+開発中は `npm run dev` を実行し、http://127.0.0.1:4330/ を開きます（番号は `PORT` で変えられます）。ブラウザ版は `npm run build` の後に `npm start` を実行します。アクセストークン付きの URL が表示されます。対象のリポジトリは `--repo <path>` で選びます。デスクトップアプリでは、左上のリポジトリ名を押すと、最近のリポジトリに切り替えたり、別のリポジトリを開いたりできます。
 
-## トークン（ブラウザ版）
-- 初回起動でランダムなトークンを生成し、`~/.config/ai-workbench/token`（保存場所・`workbench.config.json`・`X-Workbench`・`WORKBENCH_*` は旧名の名残りで、互換のため変えない。`WORKBENCH_CONFIG_DIR` で場所を変更可。ファイル権限 600・フォルダ 700）に保存して、次回以降も使い回す。権限が広い・壊れているファイルは使わず作り直す
-- `WORKBENCH_TOKEN` を指定するとそれを使う（保存しない）
-- 保存したくないときは、設定画面（トークン設定）で「保存しない」にするか、`settings.json` に `"persistToken": false` を書く。保存済みのファイルは消え、起動ごとに新しいトークンになる
-- 作り直すとき: `token` ファイルを削除して再起動する（新しいトークン付き URL が表示される）。MCP は同じファイルを読んで認証する
+本物のデータに触れずに画面を試すなら、`LINEUP_DEMO=1 npm run dev` で開発サーバーを起動します。一時フォルダにサンプルのリポジトリとタスクが用意されます。
 
-## Mac デスクトップアプリ（Electron）
-- 起動（開発中）: `npm run app`
-  - アプリ内で src/server を 127.0.0.1 の空き番号（OS が選ぶ。4317・4330 は避ける）で起動し、起動ごとのランダムなトークンを必須にして、ウィンドウで開く
-  - 初回はフォルダ選択ダイアログでリポジトリを選ぶ。最後に開いたものを覚えて次回はそれを開く。切り替えは「ファイル > リポジトリを開く…」（Cmd+O）
-  - 起動時にログインシェル（`$SHELL -ilc`）から PATH を取るので、claude / gemini / aider / ollama などが見つかる
-  - ウィンドウを閉じるとサーバーと、起動した端末・エージェントのプロセスはすべて終わる
-- ビルド: `npm run dist:mac`（`release/` に `Lineup.app`。署名なし。社内利用のみ）
-  - node-pty は `build/electron-native/` に複製して Electron 向けにビルドし、アプリに同梱する。`node_modules` は書き換えないので `npm test` はそのまま通る
-  - アイコンは `assets/icon.svg` が元。直したら `npm run icon` で `assets/icon.png`・`assets/icon.icns` を作り直す（macOS の sips・iconutil と Chrome を使う）
-  - 初めて開くときは Finder で右クリック > 開く（署名なしのため）
+基本の流れ:
 
-## 使い方の追加点
-- Workspaceの作成: 元ブランチを選び、準備コマンド（複数行）を指定できる。準備コマンドは設定の承認ダイアログで承認されるまで実行されず、失敗してもWorkspaceは残る
-- Workspaceの画面: ファイルの新規作成・削除・名前変更、全体検索（ripgrep、無ければ `git grep`。最大 500 件）、Cmd+P のファイル名検索、ペインのリサイズ。ショートカットは画面の「？」で確認する
-- 新しい API は `GET /api` と `AGENTS.md` を参照（`/api/repo/branches`、`/api/workspaces/:id/search`、`/files`、`/file/create|rename`、`/setup`、`/api/config-trust`、一括置換 `POST /api/workspaces/:id/replace/preview|apply`：apply は版不一致ファイルを書かず 409 で個別に返す）
-- 空・取得失敗の画面には「Workspaceを作成」「再読み込み」とサーバー状態の確認方法を表示する
+1. **作成**: Home の入力欄（1つだけ）に指示を書き（どこでも C で開けます）、Cmd+Enter で始めます。題名は最初の文から取り、種類は本文から推測します。入力欄の下のチップで、種類・Agent とモデル（推奨に印が付きます）・元のブランチを変えられます。専用ブランチの Workspace が作られ、Agent が起動します。
+2. **見守る**: Home はタスクを状態ごとに分けます（要対応・競合・入力待ち・作業中・停止・完了・Discard 済み）。タスクごとに Diff の量・検証結果・経過時間・費用が出ます。左の欄には、同時実行上限に対する実行中の数と、今日の費用が出ます。
+3. **応える**: タスクを開き、Agent の確認には Terminal で自分で答えます（Lineup が自動で Yes を送ることはありません）。Diff を見て、追加の指示を送ります。止まった Agent は、タスクのモデルで新しいセッションとして起動し直せます。
+4. **検証**: 承認済みの `verifyCommands` を Workspace で実行します。実行後にコードが変わると、結果は「古い」になります。
+5. **Merge か Discard**: Merge は Commit して元のブランチに取り込みます。検証が不合格・未実行・古いときは、ダイアログで明示的に了承を求めます。Discard は Agent を止め、worktree とブランチを消します。Commit していない変更があるときは、明示的な確認が要ります。
 
-## エディタ拡張
-- 分割エディタ: ワークスペース画面の「分割」で左右 2 ペイン（同一ファイル可）。片方で保存すると他方に内容と版が反映され、未保存の編集があるペインは上書きせず競合表示（409 系）になる。分割は永続化しない
-- hunk 単位の stage/unstage: Git／差分画面の各 hunk に Stage／Unstage ボタン。API は `POST /api/workspaces/:id/hunk`（`{path, patch, op: "stage"|"unstage"}`。patch は diff API の 1 ファイル分のヘッダー + hunk 本文。他パス・リポジトリ外・`.git` は拒否、untracked とバイナリは対象外）
-- 一括置換: 検索画面に置換語入力とプレビュー。対象をチェックで選び（既定は全選択）「適用」。`POST /api/workspaces/:id/replace/preview|apply`。版不一致のファイルは 409 で書き換えず、結果に明示する
+元のブランチが先に進んで Merge が競合したときは、タスクに競合したファイルが出ます。Agent に直す指示を送るか（追加の指示と同じ経路です）、元のブランチを Workspace に取り込んでエディタで自分で直します。直したら merge を Commit し、もう一度 Merge します。
 
-## 指示の渡し方（promptMode）
-- 種別ごとの `promptMode`: `arg`（指示を起動引数の配列で渡す。シェル非経由。claude は `claude "<指示>"`、gemini は `gemini -i "<指示>"`）、`ready`（readyPattern の出力を待ってから書き込む。タイムアウト 15 秒で書き込み、警告を出す）、`immediate`（起動直後に書き込む）。対話が終わる形（aider の `--message` 等）は採用せず `ready` にする
-- 承認済みの設定ファイルで種別ごとに `promptMode`・`readyPattern` を上書きできる。不正な値は拒否して既定値に戻し、理由を示す
-- claude はWorkspaceのフォルダごとに信頼の確認が出る。最初に端末で Yes を選ぶ（確認画面の初期位置は「No, exit」で、Workbench は自動で選ばない）
-- gemini は認証が必要。未認証だと認証の選択・ログイン失敗の画面で止まるので、先に端末で認証する
-- tests/fixtures/ は実機で録った出力（2026-12-12、claude 2.1.332・gemini 0.28.0）。詳細は tests/fixtures/README.md
+## Workspace
 
-## MCP ツール一覧
-`list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `get_diff` `send_input` `stop_agent` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `replace_preview` `replace_apply` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `get_config_trust`。引数の検査とエラーは HTTP と共通で、リポジトリ外・.git は拒否される。
+Workspace は、Agent の仕事を読んで手直しするための小さなエディタです。ファイルツリー、分割表示できるエディタのタブ（Cmd+\\）、ファイル名で開く（Cmd+P）、プレビュー付きのファイル横断の検索・置換（Cmd+Shift+F）、Markdown のプレビュー（Cmd+Shift+V）、画像のプレビュー、複数の Terminal（Cmd+J）があります。右の欄には Stage 済み・未 Stage・元のブランチとの差の変更が並びます。ファイル単位・hunk 単位の Stage、複数行の Commit メッセージ（Cmd+Enter）、Merge、Push / PR（`gh` を使います。どちらも確認があります）ができます。開いた後にディスク上で変わったファイルは、保存で上書きしません。
 
-## 検証
+キー: J/K で移動、Enter で開く、C で指示を書く、/ で絞り込み、Cmd+K でコマンドパレット、G の後に T / S / W で Tasks・Stats・Workspaces、Cmd+, で Settings、? で一覧。
+
+## Agent とモデル
+
+組み込みの Agent: Claude Code、Codex CLI、Gemini CLI、Aider、Ollama（Ollama はモデルの指定が必要）。Settings › Agents では、どの CLI が入っているかが分かり、ログインシェルから探し直したり、モデルを足したりできます。モデルを空にすると CLI の既定を使います。自作の Agent やタスクの設定は、リポジトリの `workbench.config.json` に書きます。設定ダイアログで承認するまでは効きません。ダイアログには `verifyCommands`・`models`・`price` が出ます。
+
+```json
+{
+  "agents": [{ "id": "my-agent", "label": "My Agent", "command": "my-agent", "args": [] }],
+  "models": [
+    { "agentKind": "claude", "model": "sonnet", "billing": "subscription", "plan": "Max" },
+    { "agentKind": "codex", "model": "gpt-5", "price": { "input": 1.25, "output": 10, "cacheRead": 0.125, "currency": "USD" } }
+  ],
+  "taskKinds": ["bugfix", "feature"],
+  "maxConcurrentTasks": 4,
+  "verifyCommands": ["npm run typecheck", "npm test"],
+  "allowCustomModel": true,
+  "stats": { "minCount": 3, "minCompletionRate": 0.8, "minPassRate": 0.8 }
+}
+```
+
+`price` は 100 万トークンあたりの USD です。`cacheRead` と `cacheWrite` は省略でき、省くと入力の単価の 0.1 倍と 1.25 倍を使います。`billing` は `api`（トークンごとの従量課金）か `subscription`（定額プラン）で、`plan` に名前を付けられます。`price` があって `billing` が無いモデルは `api` として扱います。同時実行上限は Settings › General でも変えられます。
+
+## Stats
+
+![Stats: Agent・モデルごとの検証合格率と費用](docs/screenshots/stats.png)
+
+Stats 画面には、種類と Agent・モデルの組ごとに、完了率・検証合格率・作業時間・トークン（入力・出力・キャッシュ読み込み・キャッシュ書き込み）・費用が出ます。検証合格率を費用またはトークンと並べた図もあり、種類ごとに推奨の組を出します。同じ推奨が、入力欄の初期値になります。候補は、費用が分かるものが1つでもあれば費用で、無ければトークンで、それも無ければ作業時間で比べます。費用が分からない候補は、理由を添えて外します。
+
+`subscription` のモデルは費用を空のままにします。主に見るのは、合格1件あたりの重み付きトークン、合格1件あたりの作業時間、利用上限で止まった回数です。単価を設定していれば、API で払った場合の費用を参考として出しますが、費用の合計には足しません。定額の Agent が直近5時間に上限に達していたら、入力欄にそう出ます（タスクは止めません）。
+
+`GET /api/stats/export?from=&to=` は、終わったタスクを NDJSON で返します。指示・題名・コード・パス・ブランチ名・出力は含めません。各記録には作成者（git の `user.name` と `user.email` のハッシュ）、インストール ID、リポジトリ ID が付くので、あとで複数人の記録をまとめられます。項目は [docs/data/stats-export.md](docs/data/stats-export.md) にあります。Lineup 自身がこのデータをどこかへ送ることはありません。
+
+## 安全
+
+- サーバーは `--dev` を含め 127.0.0.1 だけで待ち受けます。Host・Origin・`X-Workbench` ヘッダーとアクセストークンを確かめます。
+- リポジトリの外のパスと `.git` の下は拒否します。
+- 設定ファイルは、承認するまでコマンドを実行しません。
+- Lineup が Agent の確認に代わりに答えることはありません。
+- トークンは `~/.config/ai-workbench/token` に権限 600 で保存します。保存は Settings で止められます。保存場所・`workbench.config.json`・`X-Workbench` ヘッダー・`WORKBENCH_*` 環境変数は、製品の旧名の名残りです。互換のため残しています。
+
+## API と MCP
+
+`GET /api` で全ルートが分かります。タスクのルート: `POST /api/tasks`、`GET /api/tasks`、`GET /api/tasks/:id`、`PATCH /api/tasks/:id`（題名）、`POST /api/tasks/:id/message|verify|restart|complete|abort|conflict/prepare|conflict/fix`。`complete` は `acknowledgeUnverified` と `mode`（`ff` か `merge`）を、`abort` は `confirmDiscardDirty` を受け付けます。Stats のルート: `GET /api/stats/models?kind=`、`GET /api/stats/recommend?kind=`、`GET /api/stats/export`。Agent の検出: `GET /api/agents/status` と `POST /api/agents/rescan`。
+
+MCP（`npm run mcp`）のツール: `list_workspaces` `create_workspace` `start_agent` `wait_agent` `get_agent_output` `get_diff` `send_input` `stop_agent` `read_file` `write_file` `stage_commit` `merge` `wait` `search` `replace_preview` `replace_apply` `create_file` `delete_file` `rename_file` `folder_info` `delete_folder` `get_config_trust` `agents_status` `agents_rescan` `task_create` `task_list` `task_get` `task_send` `task_verify` `task_complete` `task_abort` `stats_models` `stats_recommend`。引数は HTTP API と同じ方法で検査します。
+
+## 開発
+
 - `npm run typecheck`
-- `npm test`
-- e2e: `npm test -- tests/e2e`（実 Chrome が必要。無い環境では skip される）
+- `npm test`（e2e テストは Chrome が必要。無ければ skip します）
+- `npm run screenshots` は、サンプルのデータで `docs/screenshots` のスクリーンショットを撮り直します（Chrome が必要）
+- `npm run dist:mac` は `release/Lineup.app` をビルドします（署名なし）
+- `npm run icon` は `assets/icon.svg` からアイコンのファイルを作り直します
+
+画面は、既定では Mac の明るい／暗いの設定に合わせます。Settings › General で Light か Dark に固定できます。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照してください。
