@@ -174,10 +174,12 @@ describe.skipIf(!browser)('e2e: 競合を Workspace で解決する', () => {
     await page.keyboard.press('ControlOrMeta+s');
     await expect.poll(() => readFileSync(join(t.path, 'a.txt'), 'utf8')).toBe('one\nA-task\nthree\n');
     await settle(page);
-    // Stage は 0 件のまま「Merge を確定する」で Commit できる
+    // 未 Stage が 0 になるまで確定できない（第5版W3b D2）。案内の「Stage」で Stage してから Commit する
     await page.getByLabel('Commit メッセージ').fill('Merge を確定する');
     const commit = page.getByRole('button', { name: 'Merge を確定する' });
-    expect(await commit.isDisabled()).toBe(false);
+    expect(await commit.isDisabled()).toBe(true);
+    await page.getByTestId('conflict-file').getByRole('button', { name: 'Stage', exact: true }).click();
+    await expect.poll(() => commit.isDisabled()).toBe(false);
     await commit.click();
     await expect.poll(async () => (await api('GET', `/api/tasks/${t.id}`)).conflictResolved, { timeout: 15000 }).toBe(true);
     await settle(page);

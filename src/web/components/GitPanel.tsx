@@ -61,7 +61,8 @@ const splitPath = (path: string) => {
   return i < 0 ? { name: path, dir: '' } : { name: path.slice(i + 1), dir: path.slice(0, i) };
 };
 
-function commitHint(message: string, stagedCount: number, merging = false): string {
+function commitHint(message: string, stagedCount: number, merging = false, remaining: string[] = []): string {
+  if (merging && remaining.length) return `未解決・未 Stage が残っています: ${remaining.join('・')}`;
   if (merging) return message.trim() ? 'merge の途中です。Commit して確定します' : 'メッセージを書くと Merge を確定できます';
   if (stagedCount === 0) return 'Stage したファイルがありません';
   if (!message.trim()) return 'メッセージを書くと Commit できます';
@@ -76,19 +77,25 @@ export function GitPanel(p: Props) {
   // 解決済み（印が 0）のファイルは「U 競合」にせず、通常の Stage・未 Stage の群で扱う。競合の一覧は未解決だけ
   const resolvedSet = new Set(p.merging && guide ? guide.filter((g) => g.marks === 0).map((g) => g.path) : []);
   const conflictSet = new Set((p.conflictFiles ?? []).filter((path) => !resolvedSet.has(path)));
+  // 案内（競合の一覧）がある間は、そのファイルを下の群に重ねて出さない（右の欄は 1 つの一覧）
+  const guidePaths = new Set(guide ? guide.map((g) => g.path) : []);
   const conflicts: Change[] = [...conflictSet].map((path) => {
     const c = p.changes.find((x) => x.path === path) ?? (p.baseChanges ?? []).find((x) => x.path === path);
     return { ...(c ?? { path, status: 'U' }), status: 'U' } as Change;
   });
-  const rest = p.changes.filter((c) => !conflictSet.has(c.path)).map((c) => (resolvedSet.has(c.path) && c.status === 'U' ? { ...c, status: 'M' } : c));
+  const rest = p.changes.filter((c) => !conflictSet.has(c.path) && !guidePaths.has(c.path)).map((c) => (resolvedSet.has(c.path) && c.status === 'U' ? { ...c, status: 'M' } : c));
   const staged = rest.filter((c) => c.staged);
   const unstaged = rest.filter((c) => !c.staged);
   // 未 commit と重ならない Base との差（commit 済み）。未 commit が 0 でも一覧に出す
-  const base = (p.baseChanges ?? []).filter((b) => !conflictSet.has(b.path) && !p.changes.some((c) => c.path === b.path));
+  const base = (p.baseChanges ?? []).filter((b) => !conflictSet.has(b.path) && !guidePaths.has(b.path) && !p.changes.some((c) => c.path === b.path));
   // 同じファイルが Stage 済みと未 Stage の両方にあっても 1 件と数える
-  const changeCount = new Set([...rest.map((c) => c.path), ...conflictSet]).size;
+  const changeCount = new Set([...rest.map((c) => c.path), ...conflictSet, ...guidePaths]).size;
   const stagedAll = p.changes.filter((c) => c.staged);
-  const commitOk = canCommit(p.message, stagedAll.length, !!p.merging);
+  // merge の途中は、未解決（印が残る）か未 Stage のファイルが 0 になるまで確定できない
+  // 変更の一覧に未 Stage の行が残るファイルが未 Stage（Stage 済みで HEAD と同じ内容になったファイルは一覧から消える）
+  const unstagedPaths = new Set(p.changes.filter((c) => !c.staged).map((c) => c.path));
+  const remaining = p.merging && guide ? guide.filter((g) => g.marks > 0 || unstagedPaths.has(g.path)).map((g) => g.path) : [];
+  const commitOk = canCommit(p.message, stagedAll.length, !!p.merging) && remaining.length === 0;
   const subjectLen = subjectLength(p.message);
   // 2 行から最大 10 行まで自動伸長（超えたぶんは欄内でスクロール）
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -154,12 +161,15 @@ export function GitPanel(p: Props) {
             <ul className="conflict-files">
               {guide.map((f) => {
                 const done = !!p.merging && f.marks === 0;
+                const stagedChange = p.changes.find((c) => c.path === f.path);
+                const isStaged = done && !!stagedChange?.staged;
                 return (
                   <li key={f.path} className="conflict-file-row" data-testid="conflict-file">
                     <div className="conflict-file-head">
+                      {done && stagedChange && <input type="checkbox" className="check" aria-label={isStaged ? `${f.path} の Stage を外す` : `${f.path} を Stage`} checked={isStaged} onChange={() => p.onToggle(stagedChange)} />}
                       <button type="button" className="change-name" title={f.path} onClick={() => p.onSelect?.(f.path)}><span className="nm">{f.path}</span></button>
-                      <span className={`badge ${done ? 'ok' : 'warn'}`}>{done ? '解決済み' : p.merging ? `未解決 ${f.marks} 塊` : '競合'}</span>
-                      {done && p.onStageConflict && <button type="button" className="btn sm" onClick={() => p.onStageConflict?.(f.path)}>Stage</button>}
+                      <span className={`badge ${done ? 'ok' : 'warn'}`}>{isStaged ? 'Stage 済み' : done ? '解決済み' : p.merging ? `未解決 ${f.marks} 塊` : '競合'}</span>
+                      {done && !isStaged && p.onStageConflict && <button type="button" className="btn sm" onClick={() => p.onStageConflict?.(f.path)}>Stage</button>}
                     </div>
                     {f.blocks.map((b) => (
                       <div key={b.line} className="conflict-block" data-testid="conflict-block">
@@ -209,10 +219,10 @@ export function GitPanel(p: Props) {
           {p.onDraft && !p.message.trim() && (
             <button type="button" className="btn md" onClick={p.onDraft} title="題名と Stage 済みファイルから下書きを作ります（手元の情報のみ）">下書き</button>
           )}
-          <button type="button" className="btn primary md commit-btn" aria-label={p.merging ? 'Commit（Merge を確定する）' : 'Commit'} disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length, p.merging)} onClick={p.onCommit}>
+          <button type="button" className="btn primary md commit-btn" aria-label={p.merging ? 'Commit（Merge を確定する）' : 'Commit'} disabled={!commitOk} title={commitOk ? undefined : commitHint(p.message, stagedAll.length, p.merging, remaining)} onClick={p.onCommit}>
             <GitCommitHorizontal className="icon-sm" aria-hidden="true" />{p.merging ? 'Merge を確定する' : 'Commit'}<span className="kbds"><Kbd>⌘</Kbd><Kbd>↵</Kbd></span>
           </button>
-          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length, p.merging)}</p>
+          <p className="help" data-testid="commit-reason">{commitHint(p.message, stagedAll.length, p.merging, remaining)}</p>
         </div>
       )}
       {!p.hideMerge && <div className="merge-box">
